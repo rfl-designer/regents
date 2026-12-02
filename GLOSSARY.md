@@ -61,17 +61,21 @@ An optional Kanban board belonging to a single **Channel** (at most one per **Ch
 _Avoid_: Kanban, project board, pipeline
 
 **Column**:
-A workflow stage within a **Board** that holds **Tasks** and may designate either a responsible **Agent** or human review.
+A workflow stage within a **Board** that holds **Tasks** and is one of three kinds: passive (no responsible party), owned by a single responsible **Agent** with a stage instruction, or a human review stage.
 _Avoid_: Lane, list, stage, status bucket
 
 **Task**:
 A unit of work belonging to a **Board**, occupying exactly one **Column** at a time, with its own dedicated **Thread**.
 _Avoid_: Card, ticket, issue, work item
 
+**Handoff**:
+An automatic move of a **Task** performed by an **Agent**, either advancing it to its **Column**'s configured destination or returning it to the **Column** it most recently came from.
+_Avoid_: Transition, auto-move, pass-along
+
 ### Agent Runtime & Governance
 
 **Session**:
-A persistent conversational context maintained by an **Agent** for a single **Thread**, **DirectMessage**, or **Task**, spanning one or more **Runs**.
+A persistent conversational context maintained by an **Agent** for a single **Thread**, **DirectMessage**, or **Task**, spanning one or more **Runs**; each **Agent** working on a **Task** keeps its own **Session** for it.
 _Avoid_: Conversation state, CLI thread, context window
 
 **Run**:
