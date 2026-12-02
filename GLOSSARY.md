@@ -46,6 +46,10 @@ _Avoid_: Room, group, stream
 A private one-to-one conversation within a **Workspace** between two **Members** or between a **Member** and an **Agent**, without a **Board**.
 _Avoid_: DM, chat, private chat, group DM
 
+**Mention**:
+A reference to a **Member** or **Agent** inside a **Message**; mentioning an **Agent** invited to the conversation triggers a **Run** of that **Agent**, whether the author is a **Member** or another **Agent**.
+_Avoid_: Ping, tag, call, summon
+
 **Thread**:
 A focused stream of **Messages** either anchored to a parent **Message** in a **Channel** or **DirectMessage**, or serving as the dedicated conversation of a **Task**.
 _Avoid_: Reply chain, sub-chat, discussion
@@ -75,11 +79,11 @@ _Avoid_: Transition, auto-move, pass-along
 ### Agent Runtime & Governance
 
 **Session**:
-A persistent conversational context maintained by an **Agent** for a single **Thread**, **DirectMessage**, or **Task**, spanning one or more **Runs**; each **Agent** working on a **Task** keeps its own **Session** for it.
+A persistent conversational context maintained by an **Agent** for a single scope (the main timeline of a **Channel**, the main timeline of a **DirectMessage**, a **Thread**, or a **Task**), spanning one or more **Runs**; a **Member** can reset the **Session** of a main timeline to start it fresh, and each **Agent** working on a **Task** keeps its own **Session** for it.
 _Avoid_: Conversation state, CLI thread, context window
 
 **Run**:
-A single discrete execution of an **Agent** within a **Session**, triggered by a mention, **DirectMessage**, **Column** entry, or **Routine**, tracking its status and resource usage.
+A single discrete execution of an **Agent** within a **Session**, triggered by a **Mention**, **DirectMessage**, **Column** entry, or **Routine**, tracking its status and resource usage.
 _Avoid_: Execution, job, turn, invocation
 
 **ApprovalRequest**:
