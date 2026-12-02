@@ -1,0 +1,179 @@
+<!doctype html><html lang="pt-BR"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Regents · Identidades vivas / Sol</title><style>
+:root{font-family:Inter,system-ui,sans-serif;color-scheme:dark;--bg:#0A0D12;--panel:#111822;--ink:#EAF1F7;--muted:#99AABB;--line:#293746;--accent:#22D3EE}*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink)}body.light{color-scheme:light;--bg:#F4F7FA;--panel:#fff;--ink:#172638;--muted:#52677A;--line:#D3DFE9;--accent:#0284C7}button,input{font:inherit}button{cursor:pointer}button:focus-visible,input:focus-visible{outline:2px solid var(--accent);outline-offset:4px}main{max-width:1320px;margin:auto;padding:32px 32px 110px}header,.row{display:flex;align-items:center;gap:12px}header{justify-content:space-between;padding-bottom:34px}.brand,h1,h2{font-family:'Bricolage Grotesque',system-ui,sans-serif}.brand{font-size:24px;font-weight:700}.baton{display:inline-block;width:5px;height:25px;border-radius:5px;background:var(--accent);transform:rotate(32deg);margin-right:14px}.eyebrow,small,code{font-family:'IBM Plex Mono',monospace}small,.muted{color:var(--muted)}.eyebrow{color:var(--accent);font-size:11px;letter-spacing:2px}h1{font-size:52px;letter-spacing:-2px;margin:10px 0}h2{font-size:22px;margin:0 0 20px}p{line-height:1.65}.intro{max-width:760px;margin-bottom:30px}.grid{display:grid;grid-template-columns:235px 1fr 300px;border:1px solid var(--line);border-radius:20px;overflow:hidden;background:var(--panel)}aside,.content,.profile{padding:24px}aside{border-right:1px solid var(--line)}.profile{border-left:1px solid var(--line)}.person{display:flex;gap:10px;align-items:center;margin:20px 0}.person span:last-child{min-width:0}.person small{display:block;font-size:10px;margin-top:4px}.av{display:inline-flex;position:relative;flex-shrink:0;width:var(--s);height:var(--s);vertical-align:middle}.av svg{width:100%;height:100%;overflow:visible}.human-baton{position:absolute;right:-2px;bottom:0;width:3px;height:50%;background:var(--accent);transform:rotate(32deg);border-radius:3px;box-shadow:0 0 0 2px var(--panel)}.human{border-radius:50%;background:#BCA5CF;color:#251A35;align-items:center;justify-content:center;font-weight:700;font-size:calc(var(--s) * .32)}.state{position:absolute;bottom:-3px;right:-4px;background:var(--panel);border:1px solid var(--line);border-radius:5px;font:700 10px monospace;padding:1px 3px;color:var(--accent)}.mention{display:inline-flex;align-items:center;gap:5px;background:color-mix(in srgb,var(--accent) 12%,transparent);color:var(--accent);border-radius:6px;padding:2px 5px}.message{border-bottom:1px solid var(--line);padding-bottom:24px}.board{display:grid;grid-template-columns:1fr 1fr;gap:14px;margin-top:24px}.task{border:1px solid var(--line);border-radius:12px;padding:16px;margin-top:12px;background:var(--bg)}.task p{margin:10px 0 18px;font-size:14px}.chip{font:11px 'IBM Plex Mono',monospace;border:1px solid var(--line);border-radius:5px;padding:4px 6px;color:var(--muted)}.control{background:var(--panel);color:var(--ink);border:1px solid var(--line);padding:9px 12px;border-radius:9px}.profile>.av{margin:8px 0 20px}.profile p{font-size:13px}.states{display:grid;grid-template-columns:repeat(4,1fr);gap:16px;margin-top:24px}.sample{padding:22px;border:1px solid var(--line);border-radius:14px;background:var(--panel)}.sample .row{margin-bottom:15px}.sizes{display:flex;flex-wrap:wrap;gap:22px;align-items:end;margin-top:20px}.sizes figure{margin:0;text-align:center}.sizes figcaption{font:10px monospace;margin-top:10px;color:var(--muted)}.running svg{animation:breathe 1.2s ease-out infinite alternate}@keyframes breathe{to{transform:translateY(-2px) rotate(3deg)}}@media(prefers-reduced-motion:reduce){.running svg{animation:none}}@media(max-width:950px){.grid{grid-template-columns:190px 1fr}.profile{grid-column:1/-1;border-left:0;border-top:1px solid var(--line)}.states{grid-template-columns:1fr 1fr}}@media(max-width:600px){main{padding:20px 16px 100px}h1{font-size:38px}.grid{display:block}aside{border-right:0;border-bottom:1px solid var(--line)}.board{grid-template-columns:1fr}.states{grid-template-columns:1fr 1fr}.sample{padding:14px}}
+.proto-picker {
+  position: fixed;
+  bottom: 24px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 2147483647;
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  padding: 4px;
+  border-radius: 999px;
+  background: rgba(10, 10, 10, 0.82);
+  -webkit-backdrop-filter: blur(12px) saturate(1.4);
+  backdrop-filter: blur(12px) saturate(1.4);
+  box-shadow:
+    0 0 0 1px rgba(255, 255, 255, 0.08) inset,
+    0 8px 24px rgba(0, 0, 0, 0.24),
+    0 2px 6px rgba(0, 0, 0, 0.12);
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  font-size: 13px;
+  line-height: 1;
+  -webkit-font-smoothing: antialiased;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.proto-picker-highlight {
+  position: absolute;
+  top: 4px;
+  left: 0;
+  height: 28px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.12);
+}
+
+/* The slide is enabled only after first paint (data-ready), so load doesn't animate. */
+.proto-picker[data-ready] .proto-picker-highlight {
+  transition:
+    transform 250ms cubic-bezier(0.23, 1, 0.32, 1),
+    width 250ms cubic-bezier(0.23, 1, 0.32, 1);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .proto-picker[data-ready] .proto-picker-highlight { transition: none; }
+}
+
+.proto-picker-item {
+  position: relative; /* sits above the highlight */
+  display: flex;
+  align-items: center;
+  height: 28px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: rgba(255, 255, 255, 0.55);
+  font: inherit;
+  cursor: pointer;
+  transition:
+    color 150ms ease-out,
+    transform 160ms cubic-bezier(0.23, 1, 0.32, 1);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .proto-picker-item:hover {
+    color: rgba(255, 255, 255, 0.85);
+  }
+}
+
+.proto-picker-item:active {
+  transform: scale(0.97);
+}
+
+.proto-picker-item:focus-visible {
+  outline: 2px solid rgba(255, 255, 255, 0.4);
+  outline-offset: 2px;
+}
+
+.proto-picker-item[data-active] {
+  color: #fff;
+}
+
+.proto-picker-divider {
+  width: 1px;
+  height: 16px;
+  margin: 0 4px;
+  background: rgba(255, 255, 255, 0.12);
+}
+
+.proto-picker-replay {
+  padding: 0 10px;
+  font-size: 14px;
+}
+
+.proto-picker[data-position="top"] {
+  bottom: auto;
+  top: 24px;
+}
+</style><body><main><header><div class="brand"><i class="baton"></i>Regents</div><button class="control" id="theme">Dark / Light</button></header><div id="stage"></div></main><nav class="proto-picker" aria-label="Prototype variants">
+  <span class="proto-picker-highlight" aria-hidden="true"></span>
+  <button class="proto-picker-item" data-active aria-current="true">Cordas</button>
+  <button class="proto-picker-item">Partitura</button>
+  <button class="proto-picker-item">Estante</button>
+  <span class="proto-picker-divider" aria-hidden="true"></span>
+  <button class="proto-picker-item proto-picker-replay" aria-label="Replay animation (R)">↻</button>
+</nav>
+<script>
+let seed=0, uploaded='';
+const defs=[['Cordas','Pequenos músicos, grandes entradas.','Um instrumento de cordas por ID: caixa, verniz e cravelhas compõem a identidade. O humano dá a entrada; o Agent toca sua parte.'],['Partitura','Uma voz em cada folha.','Escolha um músico de papel: Melodia, Ritmo ou Harmonia. Pés dobrados e pauta fazem a silhueta; a batuta pertence ao Regent humano.'],['Estante','Seu músico tem lugar na orquestra.','Envie o retrato do seu músico. A estante permanece como assinatura de Agent, inclusive em 16 px; sem imagem, um pequeno percussionista ocupa o lugar.']];
+function avatar(v,size=36,id=0,state=''){
+let colors=['#83DDD2','#F5BC86','#B8ACF1'], c=colors[(id+seed)%3];let art='';
+if(v===0)art=`<path d="M28 4h8v24h-8z" fill="#EFCB92"/><path d="M23 6h18m-18 7h18" stroke="${c}" stroke-width="4" stroke-linecap="round"/><path d="M24 24q-15-8-16 8 0 7 9 10-14 19 15 20 29-1 15-20 9-3 9-10-1-16-16-8Z" fill="${c}"/><path d="M30 13v41m4-41v41" stroke="#172638" opacity=".25"/><path d="M23 52h18" stroke="#172638" stroke-width="3" stroke-linecap="round"/>`;
+if(v===1)art=`<path d="M13 7h34l7 9v35l-12 4-10-4-10 4-12-4Z" fill="${c}"/><path d="m47 7-1 11h8" fill="#FFF0CB"/><path d="M18 20h28M18 25h28M18 30h28M18 35h28" stroke="#172638" opacity=".16" stroke-width="1.5"/><path d="m20 54-4 7m27-7 5 7" stroke="${c}" stroke-width="4" stroke-linecap="round"/>${(id+seed)%3===0?'<path d="M39 39v-16l8-2v15" fill="none" stroke="#172638" stroke-width="3"/><ellipse cx="36" cy="40" rx="4" ry="3" fill="#172638"/>':(id+seed)%3===1?'<path d="m17 40 7-16m-6 4 9 4m-12 3 9 4" stroke="#172638" stroke-width="2"/>':'<path d="M17 38v-9m5 9V25m5 13V21" stroke="#172638" stroke-width="3" stroke-linecap="round"/>'}`;
+if(v===2)art=`<path d="M32 39v19m-12 3 12-4 12 4" fill="none" stroke="${c}" stroke-width="4" stroke-linecap="round"/><rect x="5" y="6" width="54" height="43" rx="9" fill="${c}"/>`+(uploaded?`<image href="${uploaded}" x="10" y="10" width="44" height="34" preserveAspectRatio="xMidYMid slice"/>`:`<path d="M19 36V22q0-12 13-12t13 12v14" fill="#FFF0CB"/><path d="M16 34h32v9H16z" fill="#E5A273"/><path d="m17 19 8 9m22-9-8 9" stroke="#FFF0CB" stroke-width="3" stroke-linecap="round"/>`)+`<path d="M9 44h46" stroke="#172638" stroke-width="3" stroke-linecap="round"/>`;
+let face=uploaded&&v===2?'':`<path d="M27 32v2m10-2v2" stroke="#172638" stroke-width="3.5" stroke-linecap="round"/><path d="M29 40q3 3 6 0" fill="none" stroke="#172638" stroke-width="2" stroke-linecap="round"/>`;
+return `<span class="av ${state==='Run'?'running':''}" style="--s:${size}px" role="img" aria-label="Agent ${defs[v][0]}${state?' · '+state:''}"><svg viewBox="0 0 64 64" aria-hidden="true">${art}${face}</svg>${state?`<b class="state">${{'Run':'↗','Fila':'··','ApprovalRequest':'!','Device offline':'×'}[state]}</b>`:''}</span>`}
+const human=(s=36)=>`<span class="av human" style="--s:${s}px" role="img" aria-label="Rafael · Member · Regent humano">RO<i class="human-baton" aria-hidden="true"></i></span>`;
+function render(v){let d=defs[v];return `<div class="intro"><span class="eyebrow">ORQUESTRA / 0${v+1} · ${['GERADA','CURADA','ENVIADA'][v]}</span><h1>${d[0]}. ${d[1]}</h1><p class="muted">${d[2]}</p></div><div class="grid"><aside><small>WORKSPACE / CORE</small><p># engenharia</p><p class="muted"># produto</p><br><small>AGENTS</small>${['claude-backend','codex-review','agy-design'].map((n,i)=>`<div class="person">${avatar(v,32,i)}<span>${n}<small>${['claude','codex','agy'][i]}</small></span></div>`).join('')}<br><small>REGENT / MEMBER</small><div class="person">${human()}<span>Rafael<small>Owner · rege</small></span></div></aside><section class="content"><h2># engenharia</h2><div class="message"><div class="person">${human()}<strong>Rafael</strong><small>14:32</small></div><p><span class="mention">${avatar(v,16)} @claude-backend</span> revise o guard de autenticação e rode os testes.</p><div class="person">${avatar(v,40,0,'Run')}<span><strong>claude-backend</strong><small>Agent · claude · Run em execução</small></span></div><p class="muted">Estou conferindo os headers antes de executar a suíte.</p></div><div class="board"><div><small>EM EXECUÇÃO · 1</small><article class="task"><span class="chip">TASK / 128</span><p>Validar autenticação do Device</p><div class="row">${avatar(v,24,0,'Run')}<small>claude-backend</small></div></article></div><div><small>AGUARDANDO · 1</small><article class="task"><span class="chip">TASK / 129</span><p>Revisar permissões do Workspace</p><div class="row">${avatar(v,24,1,'ApprovalRequest')}<small>ApprovalRequest</small></div></article></div></div></section><section class="profile"><small>PERFIL / AGENT</small><br>${avatar(v,128)}<h2>claude-backend</h2><span class="chip">claude</span><p class="muted">Device · macbook-pro<br>Raiz · ~/code/regents<br>AutonomyLevel · supervisionado</p>${v===2?'<label class="control" style="display:block">Enviar imagem<input id="upload" type="file" accept="image/*" style="display:block;width:100%;font-size:11px;margin-top:10px"></label>':`<button class="control" id="identity">${v===0?'Outra semente':'Próximo músico'}</button>`}<p class="muted">${v===0?'Outro ID, outro instrumento. Renomear preserva o timbre visual.':v===1?'Escolha explícita; músicos podem se repetir.':'Percussionista de reserva se nenhuma imagem for enviada.'}</p><div class="row">${human(28)}<small>Member rege · círculo + batuta</small></div></section></div><div class="states">${['Run','Fila','ApprovalRequest','Device offline'].map((s,i)=>`<article class="sample"><div class="row">${avatar(v,48,0,s)}${avatar(v,20,0,s)}</div><strong>${['Em execução','Na fila','Aguardando aprovação','Device offline'][i]}</strong><p class="muted" style="font-size:12px">${['Movimento discreto; seta fixa quando movimento é reduzido.','Reticências estáticas; Run ainda não começou.','Exclamação pede atenção; não concede permissão.','Cruz indica conexão; identidade permanece visível.'][i]}</p></article>`).join('')}</div><div class="sizes">${[16,24,32,48,96].map(s=>`<figure>${avatar(v,s)}<figcaption>${s}px</figcaption></figure>`).join('')}<small>Sem letras de CLI dentro do rosto.<br>Nome e CLI acompanham o ícone.</small></div>`}
+const variants=defs.map((_,i)=>()=>render(i));
+// `variants` is an array of render functions, one per variant, in picker order.
+const stage = document.getElementById('stage');
+const picker = document.querySelector('.proto-picker');
+const highlight = picker.querySelector('.proto-picker-highlight');
+const items = [...picker.querySelectorAll('.proto-picker-item:not(.proto-picker-replay)')];
+const replay = picker.querySelector('.proto-picker-replay');
+let current = 0;
+
+function moveHighlight() {
+  const el = items[current];
+  highlight.style.width = el.offsetWidth + 'px';
+  highlight.style.transform = `translateX(${el.offsetLeft}px)`;
+}
+
+function mount(i) {
+  stage.innerHTML = '';
+  // Clear first, render next frame, so entrance animations re-run.
+  requestAnimationFrame(() => { stage.innerHTML = variants[i](); });
+}
+
+function setActive(i) {
+  if (i < 0 || i >= variants.length) return;
+  current = i;
+  items.forEach((el, j) => {
+    el.toggleAttribute('data-active', j === i);
+    if (j === i) el.setAttribute('aria-current', 'true');
+    else el.removeAttribute('aria-current');
+  });
+  moveHighlight();
+  const url = new URL(location);
+  url.searchParams.set('v', i + 1);
+  history.replaceState(null, '', url);
+  mount(i);
+}
+
+items.forEach((el, i) => el.addEventListener('click', () => setActive(i)));
+replay?.addEventListener('click', () => mount(current));
+window.addEventListener('resize', moveHighlight);
+
+document.addEventListener('keydown', (e) => {
+  if (/^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName) || e.target.isContentEditable) return;
+  if (e.metaKey || e.ctrlKey || e.altKey) return;
+  const num = parseInt(e.key, 10);
+  if (num >= 1 && num <= variants.length) setActive(num - 1);
+  else if (e.key === 'ArrowRight') setActive((current + 1) % variants.length);
+  else if (e.key === 'ArrowLeft') setActive((current - 1 + variants.length) % variants.length);
+  else if (e.key === 'r' || e.key === 'R') mount(current);
+});
+
+const requested = parseInt(new URLSearchParams(location.search).get('v'), 10);
+setActive(requested >= 1 && requested <= variants.length ? requested - 1 : 0);
+// Enable the slide only after first paint, so load doesn't animate.
+requestAnimationFrame(() => requestAnimationFrame(() => picker.setAttribute('data-ready', '')));
+
+document.getElementById('theme').onclick=()=>document.body.classList.toggle('light');
+stage.addEventListener('click',e=>{if(e.target.id==='identity'){seed++;mount(current)}});
+stage.addEventListener('change',e=>{if(e.target.id==='upload'&&e.target.files[0]){const f=e.target.files[0];if(!f.type.startsWith('image/'))return;const reader=new FileReader();reader.onload=()=>{uploaded=reader.result;mount(current)};reader.readAsDataURL(f)}});
+</script></body></html>

@@ -1,0 +1,3740 @@
+<!doctype html>
+<html lang="pt-BR">
+    <head>
+        <meta charset="UTF-8" />
+        <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+        <title>Regents — Protótipo: Avatares e Ícones dos Agents (Orquestra)</title>
+        <link rel="preconnect" href="https://fonts.googleapis.com" />
+        <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+        <link
+            href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,700&family=IBM+Plex+Mono:wght@400;500;600&family=Inter:wght@400;500;600;700&display=swap"
+            rel="stylesheet"
+        />
+        <style>
+            *,
+            *::before,
+            *::after {
+                box-sizing: border-box;
+            }
+
+            html,
+            body {
+                margin: 0;
+                padding: 0;
+                min-height: 100%;
+                -webkit-font-smoothing: antialiased;
+                -moz-osx-font-smoothing: grayscale;
+            }
+
+            /* =========================================================================
+               PICKER CHROME — VERBATIM FROM PICKER.md (DO NOT RESTYLE)
+               ========================================================================= */
+            .proto-picker {
+                position: fixed;
+                bottom: 24px;
+                left: 50%;
+                transform: translateX(-50%);
+                z-index: 2147483647;
+                display: flex;
+                align-items: center;
+                gap: 2px;
+                padding: 4px;
+                border-radius: 999px;
+                background: rgba(10, 10, 10, 0.82);
+                -webkit-backdrop-filter: blur(12px) saturate(1.4);
+                backdrop-filter: blur(12px) saturate(1.4);
+                box-shadow:
+                    0 0 0 1px rgba(255, 255, 255, 0.08) inset,
+                    0 8px 24px rgba(0, 0, 0, 0.24),
+                    0 2px 6px rgba(0, 0, 0, 0.12);
+                font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+                font-size: 13px;
+                line-height: 1;
+                -webkit-font-smoothing: antialiased;
+                user-select: none;
+                -webkit-user-select: none;
+            }
+
+            .proto-picker-highlight {
+                position: absolute;
+                top: 4px;
+                left: 0;
+                height: 28px;
+                border-radius: 999px;
+                background: rgba(255, 255, 255, 0.12);
+            }
+
+            /* The slide is enabled only after first paint (data-ready), so load doesn't animate. */
+            .proto-picker[data-ready] .proto-picker-highlight {
+                transition:
+                    transform 250ms cubic-bezier(0.23, 1, 0.32, 1),
+                    width 250ms cubic-bezier(0.23, 1, 0.32, 1);
+            }
+
+            @media (prefers-reduced-motion: reduce) {
+                .proto-picker[data-ready] .proto-picker-highlight {
+                    transition: none;
+                }
+            }
+
+            .proto-picker-item {
+                position: relative; /* sits above the highlight */
+                display: flex;
+                align-items: center;
+                height: 28px;
+                padding: 0 12px;
+                border: 0;
+                border-radius: 999px;
+                background: transparent;
+                color: rgba(255, 255, 255, 0.55);
+                font: inherit;
+                cursor: pointer;
+                transition:
+                    color 150ms ease-out,
+                    transform 160ms cubic-bezier(0.23, 1, 0.32, 1);
+            }
+
+            @media (hover: hover) and (pointer: fine) {
+                .proto-picker-item:hover {
+                    color: rgba(255, 255, 255, 0.85);
+                }
+            }
+
+            .proto-picker-item:active {
+                transform: scale(0.97);
+            }
+
+            .proto-picker-item:focus-visible {
+                outline: 2px solid rgba(255, 255, 255, 0.4);
+                outline-offset: 2px;
+            }
+
+            .proto-picker-item[data-active] {
+                color: #fff;
+            }
+
+            .proto-picker-divider {
+                width: 1px;
+                height: 16px;
+                margin: 0 4px;
+                background: rgba(255, 255, 255, 0.12);
+            }
+
+            .proto-picker-replay {
+                padding: 0 10px;
+                font-size: 14px;
+            }
+
+            .proto-picker[data-position="top"] {
+                bottom: auto;
+                top: 24px;
+            }
+
+            /* =========================================================================
+               MAESTRO DESIGN TOKENS (DARK & LIGHT) — LOCKED FROM brand-direction
+               ========================================================================= */
+            .canvas[data-theme="dark"] {
+                --bg: #0a0d12;
+                --surface: #0f131a;
+                --surface-subtle: #0c1016;
+                --surface-elevated: #151b24;
+                --surface-hover: #1c2430;
+                --sidebar-bg: #0c0f15;
+                --hero-bg:
+                    linear-gradient(to right, rgba(34, 211, 238, 0.038) 1px, transparent 1px) 0 0 / 24px 24px,
+                    linear-gradient(to bottom, rgba(34, 211, 238, 0.038) 1px, transparent 1px) 0 0 / 24px 24px,
+                    #0f131a;
+                --fg: #edf2f7;
+                --fg-muted: #94a3b8;
+                --fg-subtle: #64748b;
+                --border: #1e2736;
+                --border-strong: #2e3b50;
+                --accent: #22d3ee;
+                --accent-text: #67e8f9;
+                --accent-soft: rgba(34, 211, 238, 0.11);
+                --accent-border: rgba(34, 211, 238, 0.32);
+                --nav-active-bg: rgba(34, 211, 238, 0.11);
+                --btn-primary-bg: #22d3ee;
+                --btn-primary-fg: #06131a;
+                --btn-primary-border: #67e8f9;
+                --success: #34d399;
+                --success-bg: rgba(52, 211, 153, 0.09);
+                --success-border: rgba(52, 211, 153, 0.3);
+                --success-badge-bg: rgba(52, 211, 153, 0.16);
+                --warn-fg: #fbbf24;
+                --warn-bg: rgba(251, 191, 36, 0.08);
+                --warn-border: rgba(251, 191, 36, 0.34);
+                --warn-badge-bg: rgba(251, 191, 36, 0.16);
+                --danger: #fb7185;
+                --danger-bg: rgba(251, 113, 133, 0.08);
+                --danger-border: rgba(251, 113, 133, 0.3);
+                --danger-badge-bg: rgba(251, 113, 133, 0.16);
+                --queue-fg: #93c5fd;
+                --queue-bg: rgba(147, 197, 253, 0.09);
+                --queue-border: rgba(147, 197, 253, 0.3);
+                --offline-fg: #64748b;
+                --offline-bg: rgba(100, 116, 139, 0.1);
+                --offline-border: rgba(100, 116, 139, 0.28);
+                --shadow-xs: 0 1px 2px rgba(0, 0, 0, 0.45);
+                --shadow-sm: 0 0 0 1px rgba(34, 211, 238, 0.06);
+                --shadow-mark: 0 0 28px rgba(34, 211, 238, 0.13);
+                --avatar-stage: #0b1018;
+                --badge-cutout: #0f131a;
+            }
+
+            .canvas[data-theme="light"] {
+                --bg: #f4f7fa;
+                --surface: #ffffff;
+                --surface-subtle: #f8fafc;
+                --surface-elevated: #ffffff;
+                --surface-hover: #eef3f8;
+                --sidebar-bg: #eff3f8;
+                --hero-bg:
+                    linear-gradient(to right, rgba(2, 132, 199, 0.045) 1px, transparent 1px) 0 0 / 24px 24px,
+                    linear-gradient(to bottom, rgba(2, 132, 199, 0.045) 1px, transparent 1px) 0 0 / 24px 24px,
+                    #ffffff;
+                --fg: #0f172a;
+                --fg-muted: #475569;
+                --fg-subtle: #64748b;
+                --border: #d9e2ec;
+                --border-strong: #bcccdc;
+                --accent: #0284c7;
+                --accent-text: #0369a1;
+                --accent-soft: rgba(2, 132, 199, 0.1);
+                --accent-border: rgba(2, 132, 199, 0.28);
+                --nav-active-bg: rgba(2, 132, 199, 0.1);
+                --btn-primary-bg: #0284c7;
+                --btn-primary-fg: #ffffff;
+                --btn-primary-border: #0369a1;
+                --success: #059669;
+                --success-bg: rgba(5, 150, 105, 0.08);
+                --success-border: rgba(5, 150, 105, 0.26);
+                --success-badge-bg: rgba(5, 150, 105, 0.14);
+                --warn-fg: #b45309;
+                --warn-bg: rgba(217, 119, 6, 0.08);
+                --warn-border: rgba(217, 119, 6, 0.28);
+                --warn-badge-bg: rgba(217, 119, 6, 0.14);
+                --danger: #be123c;
+                --danger-bg: rgba(225, 29, 72, 0.07);
+                --danger-border: rgba(190, 18, 60, 0.25);
+                --danger-badge-bg: rgba(225, 29, 72, 0.12);
+                --queue-fg: #1d4ed8;
+                --queue-bg: rgba(37, 99, 235, 0.07);
+                --queue-border: rgba(37, 99, 235, 0.24);
+                --offline-fg: #64748b;
+                --offline-bg: rgba(100, 116, 139, 0.08);
+                --offline-border: rgba(100, 116, 139, 0.24);
+                --shadow-xs: 0 1px 2px rgba(15, 23, 42, 0.07);
+                --shadow-sm: 0 2px 8px rgba(15, 23, 42, 0.05);
+                --shadow-mark: 0 8px 24px rgba(15, 23, 42, 0.09);
+                --avatar-stage: #f1f5f9;
+                --badge-cutout: #ffffff;
+            }
+
+            .canvas {
+                --font-display: "Bricolage Grotesque", -apple-system, sans-serif;
+                --font-sans: "Inter", -apple-system, BlinkMacSystemFont, sans-serif;
+                --font-mono: "IBM Plex Mono", ui-monospace, monospace;
+                --radius-lg: 12px;
+                --radius-md: 9px;
+                --radius-sm: 7px;
+                --radius-control: 8px;
+                --radius-pill: 999px;
+                --motion-dur: 200ms;
+                --motion-ease: cubic-bezier(0.23, 1, 0.32, 1);
+
+                min-height: 100vh;
+                background: var(--bg);
+                color: var(--fg);
+                font-family: var(--font-sans);
+                padding: 22px 20px 96px;
+            }
+
+            .shell {
+                max-width: 1180px;
+                margin: 0 auto;
+                display: flex;
+                flex-direction: column;
+                gap: 18px;
+            }
+
+            /* =========================================================================
+               MOTION SYSTEM — EMIL KOWALSKI STANDARDS (ease-out, sub-300ms, reduced)
+               ========================================================================= */
+            @keyframes enterUp {
+                from {
+                    opacity: 0;
+                    transform: translateY(8px);
+                }
+                to {
+                    opacity: 1;
+                    transform: translateY(0);
+                }
+            }
+
+            @keyframes enterPop {
+                from {
+                    opacity: 0;
+                    transform: scale(0.92);
+                }
+                to {
+                    opacity: 1;
+                    transform: scale(1);
+                }
+            }
+
+            @keyframes tempoSwing {
+                0%,
+                100% {
+                    transform: rotate(-22deg);
+                }
+                50% {
+                    transform: rotate(22deg);
+                }
+            }
+
+            @keyframes naipeSway {
+                0%,
+                100% {
+                    transform: rotate(-3deg) translateY(0px);
+                }
+                50% {
+                    transform: rotate(3deg) translateY(-1.2px);
+                }
+            }
+
+            @keyframes eqBar1 {
+                0%,
+                100% {
+                    transform: scaleY(0.45);
+                }
+                50% {
+                    transform: scaleY(1);
+                }
+            }
+
+            @keyframes eqBar2 {
+                0%,
+                100% {
+                    transform: scaleY(1);
+                }
+                50% {
+                    transform: scaleY(0.38);
+                }
+            }
+
+            @keyframes eqBar3 {
+                0%,
+                100% {
+                    transform: scaleY(0.6);
+                }
+                50% {
+                    transform: scaleY(0.95);
+                }
+            }
+
+            @keyframes ringOrbit {
+                from {
+                    stroke-dashoffset: 0;
+                }
+                to {
+                    stroke-dashoffset: -176;
+                }
+            }
+
+            @keyframes queueMarch {
+                from {
+                    stroke-dashoffset: 0;
+                }
+                to {
+                    stroke-dashoffset: -28;
+                }
+            }
+
+            @keyframes warnPulse {
+                0%,
+                100% {
+                    opacity: 1;
+                }
+                50% {
+                    opacity: 0.48;
+                }
+            }
+
+            @keyframes batonBeckon {
+                0%,
+                100% {
+                    transform: rotate(0deg);
+                }
+                50% {
+                    transform: rotate(-8deg);
+                }
+            }
+
+            @keyframes noteBounce {
+                0%,
+                100% {
+                    transform: translateY(0px);
+                }
+                50% {
+                    transform: translateY(-2.4px);
+                }
+            }
+
+            @keyframes floatSpark {
+                0%,
+                100% {
+                    opacity: 0.95;
+                    transform: translateY(0px) scale(1);
+                }
+                50% {
+                    opacity: 0.4;
+                    transform: translateY(-2.2px) scale(0.82);
+                }
+            }
+
+            @keyframes queueDot {
+                0%,
+                80%,
+                100% {
+                    opacity: 0.3;
+                }
+                40% {
+                    opacity: 1;
+                }
+            }
+
+            @keyframes sleepFloat {
+                0%,
+                100% {
+                    opacity: 0.45;
+                    transform: translate(0, 0);
+                }
+                50% {
+                    opacity: 0.95;
+                    transform: translate(1.2px, -1.8px);
+                }
+            }
+
+            @keyframes pulseDot {
+                0%,
+                100% {
+                    opacity: 1;
+                    transform: scale(1);
+                }
+                50% {
+                    opacity: 0.42;
+                    transform: scale(0.82);
+                }
+            }
+
+            @keyframes blinkCaret {
+                0%,
+                49% {
+                    opacity: 1;
+                }
+                50%,
+                100% {
+                    opacity: 0;
+                }
+            }
+
+            .anim-enter {
+                animation: enterUp var(--motion-dur) var(--motion-ease) both;
+            }
+            .anim-d1 {
+                animation-delay: 35ms;
+            }
+            .anim-d2 {
+                animation-delay: 70ms;
+            }
+            .anim-d3 {
+                animation-delay: 105ms;
+            }
+            .anim-pop {
+                animation: enterPop 220ms var(--motion-ease) both;
+            }
+
+            .svg-tempo-run {
+                transform-origin: 32px 45px;
+                animation: tempoSwing 1.15s cubic-bezier(0.45, 0.05, 0.55, 0.95) infinite;
+            }
+            .svg-naipe-run {
+                transform-origin: 32px 34px;
+                animation: naipeSway 1.5s ease-in-out infinite;
+            }
+            .svg-eq-1 {
+                transform-origin: center bottom;
+                transform-box: fill-box;
+                animation: eqBar1 0.8s ease-in-out infinite;
+            }
+            .svg-eq-2 {
+                transform-origin: center bottom;
+                transform-box: fill-box;
+                animation: eqBar2 0.72s ease-in-out infinite;
+            }
+            .svg-eq-3 {
+                transform-origin: center bottom;
+                transform-box: fill-box;
+                animation: eqBar3 0.92s ease-in-out infinite;
+            }
+            .svg-ring-run {
+                animation: ringOrbit 2.2s linear infinite;
+            }
+            .svg-ring-queue {
+                animation: queueMarch 1.8s linear infinite;
+            }
+            .svg-warn-pulse {
+                animation: warnPulse 1.35s ease-in-out infinite;
+            }
+            .svg-baton-cue {
+                transform-origin: center;
+                transform-box: fill-box;
+                animation: batonBeckon 1.2s ease-in-out infinite;
+            }
+            .svg-note-run {
+                animation: noteBounce 1.1s ease-in-out infinite;
+            }
+            .svg-spark-1 {
+                animation: floatSpark 1.2s ease-in-out infinite;
+            }
+            .svg-spark-2 {
+                animation: floatSpark 1.2s ease-in-out 0.45s infinite;
+            }
+            .svg-qdot-1 {
+                animation: queueDot 1.2s ease-in-out 0s infinite;
+            }
+            .svg-qdot-2 {
+                animation: queueDot 1.2s ease-in-out 0.2s infinite;
+            }
+            .svg-qdot-3 {
+                animation: queueDot 1.2s ease-in-out 0.4s infinite;
+            }
+            .svg-zzz {
+                animation: sleepFloat 2.4s ease-in-out infinite;
+            }
+
+            @media (prefers-reduced-motion: reduce) {
+                .anim-enter,
+                .anim-pop,
+                .svg-tempo-run,
+                .svg-naipe-run,
+                .svg-eq-1,
+                .svg-eq-2,
+                .svg-eq-3,
+                .svg-ring-run,
+                .svg-ring-queue,
+                .svg-warn-pulse,
+                .svg-baton-cue,
+                .svg-note-run,
+                .svg-spark-1,
+                .svg-spark-2,
+                .svg-qdot-1,
+                .svg-qdot-2,
+                .svg-qdot-3,
+                .svg-zzz,
+                .pulse-dot,
+                .stream-caret {
+                    animation: none !important;
+                }
+                * {
+                    transition-duration: 0.01ms !important;
+                }
+            }
+
+            /* =========================================================================
+               TOPBAR & PANELS
+               ========================================================================= */
+            .topbar {
+                display: flex;
+                flex-wrap: wrap;
+                align-items: center;
+                justify-content: space-between;
+                gap: 12px;
+                padding-bottom: 14px;
+                border-bottom: 1px solid var(--border);
+            }
+
+            .topbar-left {
+                display: flex;
+                align-items: center;
+                gap: 12px;
+                flex-wrap: wrap;
+            }
+
+            .brand-lockup {
+                display: inline-flex;
+                align-items: center;
+                gap: 9px;
+            }
+
+            .wordmark {
+                font-family: var(--font-display);
+                font-weight: 700;
+                font-size: 20px;
+                letter-spacing: -0.03em;
+                color: var(--fg);
+                line-height: 1;
+            }
+
+            .axis-pill {
+                display: inline-flex;
+                align-items: center;
+                gap: 6px;
+                padding: 5px 11px;
+                border-radius: var(--radius-pill);
+                border: 1px solid var(--border);
+                background: var(--surface);
+                color: var(--fg-muted);
+                font-size: 12px;
+                font-weight: 500;
+            }
+
+            .axis-pill strong {
+                color: var(--fg);
+                font-weight: 600;
+            }
+
+            .mode-toggle {
+                display: inline-flex;
+                align-items: center;
+                gap: 2px;
+                padding: 3px;
+                border-radius: var(--radius-control);
+                background: var(--surface);
+                border: 1px solid var(--border);
+            }
+
+            .mode-btn {
+                border: 0;
+                background: transparent;
+                color: var(--fg-muted);
+                font-family: var(--font-sans);
+                font-size: 12px;
+                font-weight: 500;
+                padding: 5px 10px;
+                border-radius: calc(var(--radius-control) - 3px);
+                cursor: pointer;
+                display: inline-flex;
+                align-items: center;
+                gap: 5px;
+                transition:
+                    background 150ms ease-out,
+                    color 150ms ease-out,
+                    transform 140ms ease-out;
+            }
+
+            .mode-btn:active {
+                transform: scale(0.97);
+            }
+
+            .mode-btn[data-active="true"] {
+                background: var(--surface-elevated);
+                color: var(--fg);
+                box-shadow: var(--shadow-xs);
+            }
+
+            .kbd-hint {
+                font-family: var(--font-mono);
+                font-size: 10px;
+                padding: 1px 4px;
+                border-radius: 4px;
+                background: var(--bg);
+                color: var(--fg-subtle);
+                border: 1px solid var(--border);
+            }
+
+            .panel {
+                background: var(--surface);
+                border: 1px solid var(--border);
+                border-radius: var(--radius-lg);
+                overflow: hidden;
+            }
+
+            .panel-header {
+                display: flex;
+                align-items: center;
+                justify-content: space-between;
+                gap: 12px;
+                padding: 10px 16px;
+                border-bottom: 1px solid var(--border);
+                background: var(--surface-subtle);
+                flex-wrap: wrap;
+            }
+
+            .panel-kicker {
+                font-family: var(--font-mono);
+                font-size: 11px;
+                font-weight: 600;
+                letter-spacing: 0.06em;
+                text-transform: uppercase;
+                color: var(--fg-subtle);
+            }
+
+            .panel-meta {
+                font-size: 12px;
+                color: var(--fg-muted);
+            }
+
+            /* =========================================================================
+               ROW 1: AGENT PROFILE LAB + MEMBER CONTRAST & OPTICAL SCALE
+               ========================================================================= */
+            .lab-grid {
+                display: grid;
+                grid-template-columns: minmax(0, 1.12fr) minmax(0, 0.88fr);
+                gap: 18px;
+            }
+
+            .profile-lab {
+                padding: 20px;
+                background: var(--hero-bg);
+                display: flex;
+                flex-direction: column;
+                gap: 16px;
+            }
+
+            .profile-head {
+                display: flex;
+                align-items: center;
+                gap: 18px;
+                flex-wrap: wrap;
+            }
+
+            .profile-avatar-stage {
+                width: 96px;
+                height: 96px;
+                border-radius: 22px;
+                background: var(--avatar-stage);
+                border: 1px solid var(--border-strong);
+                box-shadow: var(--shadow-mark);
+                display: flex;
+                align-items: center;
+                justify-content: center;
+                flex-shrink: 0;
+                position: relative;
+            }
+
+            .profile-info {
+                flex: 1;
+                min-width: 200px;
+                display: flex;
+                flex-direction: column;
+                gap: 6px;
+            }
+
+            .profile-title-row {
+                display: flex;
+                align-items: center;
+                gap: 8px;
+                flex-wrap: wrap;
+            }
+
+            .profile-name {
+                font-family: var(--font-display);
+                font-size: 26px;
+                font-weight: 700;
+                letter-spacing: -0.03em;
+                line-height: 1.05;
+                margin: 0;
+                color: var(--fg);
+            }
+
+            .cli-chip {
+                font-family: var(--font-mono);
+                font-size: 11px;
+                font-weight: 600;
+                padding: 2px 8px;
+                border-radius: var(--radius-pill);
+                border: 1px solid var(--border-strong);
+                background: var(--surface-elevated);
+                color: var(--fg);
+                display: inline-flex;
+                align-items: center;
+                gap: 5px;
+            }
+
+            .cli-dot {
+                width: 7px;
+                height: 7px;
+                border-radius: 50%;
+            }
+
+            .profile-sub {
+                font-size: 12.5px;
+                color: var(--fg-muted);
+                line-height: 1.45;
+                margin: 0;
+            }
+
+            .profile-meta-row {
+                display: flex;
+                align-items: center;
+                gap: 8px;
+                flex-wrap: wrap;
+                margin-top: 2px;
+            }
+
+            .meta-tag {
+                font-family: var(--font-mono);
+                font-size: 10.5px;
+                padding: 2px 7px;
+                border-radius: 6px;
+                background: var(--surface);
+                border: 1px solid var(--border);
+                color: var(--fg-muted);
+            }
+
+            .origin-box {
+                background: var(--surface);
+                border: 1px solid var(--border);
+                border-radius: var(--radius-md);
+                padding: 13px 14px;
+                display: flex;
+                flex-direction: column;
+                gap: 11px;
+            }
+
+            .origin-row {
+                display: flex;
+                align-items: center;
+                justify-content: space-between;
+                gap: 10px;
+                flex-wrap: wrap;
+            }
+
+            .origin-label {
+                font-family: var(--font-mono);
+                font-size: 10.5px;
+                font-weight: 600;
+                text-transform: uppercase;
+                letter-spacing: 0.06em;
+                color: var(--accent-text);
+            }
+
+            .origin-desc {
+                font-size: 12px;
+                color: var(--fg-muted);
+            }
+
+            .controls-inline {
+                display: flex;
+                align-items: center;
+                gap: 8px;
+                flex-wrap: wrap;
+            }
+
+            .seed-input {
+                flex: 1;
+                min-width: 150px;
+                padding: 7px 10px;
+                border-radius: var(--radius-control);
+                border: 1px solid var(--border-strong);
+                background: var(--bg);
+                color: var(--fg);
+                font-family: var(--font-mono);
+                font-size: 12.5px;
+                outline: none;
+                transition: border-color 150ms ease-out;
+            }
+
+            .seed-input:focus {
+                border-color: var(--accent);
+                box-shadow: 0 0 0 3px var(--accent-soft);
+            }
+
+            .btn-mini {
+                border: 1px solid var(--border-strong);
+                background: var(--surface-elevated);
+                color: var(--fg);
+                font-family: var(--font-sans);
+                font-size: 12px;
+                font-weight: 500;
+                padding: 6px 10px;
+                border-radius: var(--radius-control);
+                cursor: pointer;
+                display: inline-flex;
+                align-items: center;
+                gap: 5px;
+                transition:
+                    background 150ms ease-out,
+                    border-color 150ms ease-out,
+                    transform 140ms ease-out;
+            }
+
+            .btn-mini:hover {
+                background: var(--surface-hover);
+            }
+
+            .btn-mini:active {
+                transform: scale(0.97);
+            }
+
+            .btn-mini[data-active="true"] {
+                background: var(--accent-soft);
+                border-color: var(--accent-border);
+                color: var(--accent-text);
+                font-weight: 600;
+            }
+
+            .catalog-grid {
+                display: grid;
+                grid-template-columns: repeat(4, minmax(0, 1fr));
+                gap: 7px;
+            }
+
+            .catalog-btn {
+                border: 1px solid var(--border);
+                background: var(--surface-subtle);
+                color: var(--fg-muted);
+                border-radius: var(--radius-sm);
+                padding: 7px 6px;
+                cursor: pointer;
+                display: flex;
+                flex-direction: column;
+                align-items: center;
+                gap: 4px;
+                font-family: var(--font-sans);
+                font-size: 11px;
+                font-weight: 500;
+                transition:
+                    border-color 150ms ease-out,
+                    background 150ms ease-out,
+                    transform 140ms ease-out;
+            }
+
+            .catalog-btn:hover {
+                border-color: var(--border-strong);
+                background: var(--surface-hover);
+                color: var(--fg);
+            }
+
+            .catalog-btn:active {
+                transform: scale(0.97);
+            }
+
+            .catalog-btn[data-active="true"] {
+                border-color: var(--accent);
+                background: var(--accent-soft);
+                color: var(--fg);
+                font-weight: 600;
+            }
+
+            .color-dots {
+                display: flex;
+                align-items: center;
+                gap: 7px;
+                flex-wrap: wrap;
+            }
+
+            .color-swatch {
+                width: 22px;
+                height: 22px;
+                border-radius: 50%;
+                border: 2px solid transparent;
+                cursor: pointer;
+                padding: 0;
+                transition: transform 140ms ease-out;
+            }
+
+            .color-swatch:hover {
+                transform: scale(1.1);
+            }
+
+            .color-swatch[data-active="true"] {
+                border-color: var(--fg);
+                box-shadow: 0 0 0 2px var(--bg) inset;
+            }
+
+            .upload-label {
+                border: 1px dashed var(--accent-border);
+                background: var(--accent-soft);
+                color: var(--accent-text);
+                font-family: var(--font-sans);
+                font-size: 12px;
+                font-weight: 600;
+                padding: 6px 11px;
+                border-radius: var(--radius-control);
+                cursor: pointer;
+                display: inline-flex;
+                align-items: center;
+                gap: 6px;
+            }
+
+            .upload-label input {
+                display: none;
+            }
+
+            /* Contrast & Optical Scale Panel */
+            .contrast-stage {
+                padding: 16px 18px;
+                display: flex;
+                flex-direction: column;
+                justify-content: space-between;
+                gap: 14px;
+            }
+
+            .scale-table {
+                display: flex;
+                flex-direction: column;
+                gap: 8px;
+            }
+
+            .scale-head-row {
+                display: grid;
+                grid-template-columns: 74px 1fr 1fr;
+                gap: 8px;
+                align-items: center;
+                padding-bottom: 6px;
+                border-bottom: 1px solid var(--border);
+                font-family: var(--font-mono);
+                font-size: 10px;
+                text-transform: uppercase;
+                letter-spacing: 0.06em;
+                color: var(--fg-subtle);
+            }
+
+            .scale-row {
+                display: grid;
+                grid-template-columns: 74px 1fr 1fr;
+                gap: 8px;
+                align-items: center;
+                padding: 5px 8px;
+                border-radius: var(--radius-sm);
+                background: var(--surface-subtle);
+                border: 1px solid var(--border);
+            }
+
+            .scale-size-tag {
+                font-family: var(--font-mono);
+                font-size: 11px;
+                color: var(--fg-muted);
+                line-height: 1.25;
+            }
+
+            .scale-size-tag small {
+                display: block;
+                font-size: 9.5px;
+                color: var(--fg-subtle);
+            }
+
+            .scale-pair-cell {
+                display: flex;
+                align-items: center;
+                gap: 8px;
+                min-height: 28px;
+            }
+
+            .scale-caption {
+                font-size: 11.5px;
+                color: var(--fg-muted);
+                white-space: nowrap;
+                overflow: hidden;
+                text-overflow: ellipsis;
+            }
+
+            .anatomy-specs {
+                display: grid;
+                grid-template-columns: 1fr 1fr;
+                gap: 8px;
+                padding-top: 10px;
+                border-top: 1px solid var(--border);
+            }
+
+            .spec-chip {
+                padding: 8px 10px;
+                border-radius: var(--radius-sm);
+                background: var(--surface-subtle);
+                border: 1px solid var(--border);
+                display: flex;
+                flex-direction: column;
+                gap: 2px;
+            }
+
+            .spec-chip span:first-child {
+                font-family: var(--font-mono);
+                font-size: 9.5px;
+                text-transform: uppercase;
+                letter-spacing: 0.06em;
+                color: var(--accent-text);
+            }
+
+            .spec-chip span:last-child {
+                font-size: 11.5px;
+                color: var(--fg);
+                line-height: 1.35;
+            }
+
+            /* =========================================================================
+               ROW 2: 4 LIVE STATES STRIP
+               ========================================================================= */
+            .states-grid {
+                display: grid;
+                grid-template-columns: repeat(4, minmax(0, 1fr));
+                gap: 12px;
+                padding: 14px 16px;
+            }
+
+            .state-card {
+                border: 1px solid var(--border);
+                background: var(--surface-subtle);
+                border-radius: var(--radius-md);
+                padding: 12px;
+                display: flex;
+                flex-direction: column;
+                gap: 10px;
+                cursor: pointer;
+                text-align: left;
+                transition:
+                    border-color 150ms ease-out,
+                    background 150ms ease-out,
+                    transform 140ms ease-out;
+            }
+
+            .state-card:hover {
+                border-color: var(--border-strong);
+                background: var(--surface-hover);
+            }
+
+            .state-card:active {
+                transform: scale(0.985);
+            }
+
+            .state-card[data-active="true"] {
+                border-color: var(--accent);
+                background: var(--surface-elevated);
+                box-shadow: 0 0 0 1px var(--accent-border);
+            }
+
+            .state-visuals {
+                display: flex;
+                align-items: flex-end;
+                justify-content: space-between;
+                gap: 10px;
+            }
+
+            .state-sizes {
+                display: flex;
+                align-items: center;
+                gap: 10px;
+            }
+
+            .state-pill {
+                font-family: var(--font-mono);
+                font-size: 10px;
+                font-weight: 600;
+                padding: 2px 7px;
+                border-radius: var(--radius-pill);
+                border: 1px solid transparent;
+            }
+
+            .state-pill[data-state="running"] {
+                background: var(--accent-soft);
+                color: var(--accent-text);
+                border-color: var(--accent-border);
+            }
+
+            .state-pill[data-state="queued"] {
+                background: var(--queue-bg);
+                color: var(--queue-fg);
+                border-color: var(--queue-border);
+            }
+
+            .state-pill[data-state="approval"] {
+                background: var(--warn-badge-bg);
+                color: var(--warn-fg);
+                border-color: var(--warn-border);
+            }
+
+            .state-pill[data-state="offline"] {
+                background: var(--offline-bg);
+                color: var(--offline-fg);
+                border-color: var(--offline-border);
+            }
+
+            .state-title {
+                font-size: 13px;
+                font-weight: 600;
+                color: var(--fg);
+                line-height: 1.25;
+            }
+
+            .state-desc {
+                font-size: 11.5px;
+                color: var(--fg-muted);
+                line-height: 1.4;
+            }
+
+            /* =========================================================================
+               ROW 3: REAL WORKSPACE CONTEXT (SIDEBAR + CHAT + MENTIONS + BOARD)
+               ========================================================================= */
+            .ws-shell {
+                display: grid;
+                grid-template-columns: 242px minmax(0, 1fr);
+            }
+
+            .ws-sidebar {
+                background: var(--sidebar-bg);
+                border-right: 1px solid var(--border);
+                padding: 12px;
+                display: flex;
+                flex-direction: column;
+                justify-content: space-between;
+                gap: 14px;
+            }
+
+            .ws-brand-row {
+                display: flex;
+                align-items: center;
+                justify-content: space-between;
+                padding: 2px 6px 10px;
+                border-bottom: 1px solid var(--border);
+            }
+
+            .ws-group-title {
+                font-family: var(--font-mono);
+                font-size: 10px;
+                font-weight: 600;
+                letter-spacing: 0.08em;
+                text-transform: uppercase;
+                color: var(--fg-subtle);
+                padding: 10px 6px 5px;
+                display: flex;
+                align-items: center;
+                justify-content: space-between;
+            }
+
+            .ws-nav-item {
+                display: flex;
+                align-items: center;
+                justify-content: space-between;
+                gap: 8px;
+                padding: 5px 7px;
+                border-radius: var(--radius-sm);
+                font-size: 12.5px;
+                color: var(--fg-muted);
+                width: 100%;
+                border: 0;
+                background: transparent;
+                font-family: var(--font-sans);
+                text-align: left;
+            }
+
+            .ws-nav-item.clickable {
+                cursor: pointer;
+                transition: background 140ms ease-out;
+            }
+
+            .ws-nav-item.clickable:hover {
+                background: var(--surface-hover);
+                color: var(--fg);
+            }
+
+            .ws-nav-item[data-active="true"] {
+                background: var(--nav-active-bg);
+                color: var(--fg);
+                font-weight: 600;
+            }
+
+            .ws-person-left {
+                display: flex;
+                align-items: center;
+                gap: 8px;
+                min-width: 0;
+            }
+
+            .ws-person-name {
+                white-space: nowrap;
+                overflow: hidden;
+                text-overflow: ellipsis;
+                font-size: 12.5px;
+            }
+
+            .ws-status-text {
+                font-family: var(--font-mono);
+                font-size: 9.5px;
+                color: var(--fg-subtle);
+                flex-shrink: 0;
+            }
+
+            .ws-status-text[data-state="running"] {
+                color: var(--accent-text);
+            }
+            .ws-status-text[data-state="approval"] {
+                color: var(--warn-fg);
+                font-weight: 600;
+            }
+            .ws-status-text[data-state="queued"] {
+                color: var(--queue-fg);
+            }
+
+            .ws-unread {
+                font-family: var(--font-mono);
+                font-size: 10px;
+                padding: 1px 6px;
+                border-radius: 99px;
+                background: var(--accent-soft);
+                color: var(--accent-text);
+                font-weight: 600;
+            }
+
+            .device-card {
+                padding: 9px 10px;
+                border-radius: var(--radius-sm);
+                background: var(--surface-elevated);
+                border: 1px solid var(--border);
+                display: flex;
+                flex-direction: column;
+                gap: 3px;
+            }
+
+            .device-row {
+                display: flex;
+                align-items: center;
+                gap: 6px;
+                font-size: 12px;
+                font-weight: 600;
+                color: var(--fg);
+            }
+
+            .pulse-dot {
+                width: 7px;
+                height: 7px;
+                border-radius: 50%;
+                background: var(--success);
+                animation: pulseDot 1.8s ease-in-out infinite;
+                flex-shrink: 0;
+            }
+
+            .device-sub {
+                font-family: var(--font-mono);
+                font-size: 10px;
+                color: var(--fg-subtle);
+            }
+
+            .ws-main {
+                background: var(--bg);
+                display: flex;
+                flex-direction: column;
+            }
+
+            .ws-header {
+                padding: 10px 16px;
+                border-bottom: 1px solid var(--border);
+                background: var(--surface);
+                display: flex;
+                align-items: center;
+                justify-content: space-between;
+                gap: 10px;
+                flex-wrap: wrap;
+            }
+
+            .ws-chan-title {
+                display: flex;
+                align-items: center;
+                gap: 8px;
+                font-size: 13.5px;
+                font-weight: 600;
+                color: var(--fg);
+            }
+
+            .ws-split {
+                display: flex;
+                flex-direction: column;
+            }
+
+            .chat-section {
+                padding: 15px 16px;
+                display: flex;
+                flex-direction: column;
+                gap: 14px;
+                border-bottom: 1px solid var(--border);
+            }
+
+            .msg {
+                display: flex;
+                gap: 11px;
+                align-items: flex-start;
+            }
+
+            .msg-avatar {
+                flex-shrink: 0;
+                margin-top: 1px;
+            }
+
+            .msg-content {
+                flex: 1;
+                min-width: 0;
+                display: flex;
+                flex-direction: column;
+                gap: 5px;
+            }
+
+            .msg-meta {
+                display: flex;
+                align-items: center;
+                gap: 7px;
+                flex-wrap: wrap;
+            }
+
+            .msg-author {
+                font-size: 13px;
+                font-weight: 600;
+                color: var(--fg);
+            }
+
+            .role-badge {
+                font-family: var(--font-mono);
+                font-size: 10px;
+                padding: 1.5px 6px;
+                border-radius: var(--radius-pill);
+                background: var(--surface);
+                color: var(--fg-muted);
+                border: 1px solid var(--border);
+            }
+
+            .agent-badge {
+                font-family: var(--font-mono);
+                font-size: 10px;
+                padding: 1.5px 7px;
+                border-radius: var(--radius-pill);
+                background: var(--accent-soft);
+                color: var(--accent-text);
+                border: 1px solid var(--accent-border);
+            }
+
+            .msg-time {
+                font-family: var(--font-mono);
+                font-size: 10.5px;
+                color: var(--fg-subtle);
+            }
+
+            .msg-text {
+                font-size: 13px;
+                line-height: 1.62;
+                color: var(--fg-muted);
+                margin: 0;
+            }
+
+            .msg-text code {
+                font-family: var(--font-mono);
+                font-size: 11.5px;
+                padding: 1px 5px;
+                border-radius: 4px;
+                background: var(--surface);
+                border: 1px solid var(--border);
+                color: var(--fg);
+            }
+
+            /* Inline Mention Chips with 16px Avatar */
+            .mention-chip {
+                display: inline-flex;
+                align-items: center;
+                gap: 4px;
+                padding: 1px 7px 1px 3px;
+                border-radius: var(--radius-pill);
+                font-size: 12px;
+                font-weight: 600;
+                vertical-align: -3px;
+                line-height: 1.35;
+                margin: 0 1px;
+            }
+
+            .mention-chip.is-agent {
+                background: var(--accent-soft);
+                color: var(--accent-text);
+                border: 1px solid var(--accent-border);
+                font-family: var(--font-mono);
+                font-size: 11.5px;
+            }
+
+            .mention-chip.is-human {
+                background: var(--surface-elevated);
+                color: var(--fg);
+                border: 1px solid var(--border-strong);
+            }
+
+            .stream-box {
+                background: var(--surface);
+                border: 1px solid var(--border);
+                border-radius: var(--radius-sm);
+                padding: 9px 11px;
+                display: flex;
+                flex-direction: column;
+                gap: 5px;
+            }
+
+            .tool-line {
+                font-family: var(--font-mono);
+                font-size: 11px;
+                color: var(--fg-subtle);
+                display: flex;
+                align-items: center;
+                gap: 7px;
+            }
+
+            .stream-caret {
+                display: inline-block;
+                width: 6px;
+                height: 13px;
+                background: var(--accent);
+                vertical-align: -2px;
+                margin-left: 3px;
+                animation: blinkCaret 0.95s step-end infinite;
+            }
+
+            .hitl-card {
+                background: var(--warn-bg);
+                border: 1px solid var(--warn-border);
+                border-radius: var(--radius-md);
+                padding: 10px 12px;
+                display: flex;
+                flex-direction: column;
+                gap: 8px;
+                transition:
+                    background 180ms ease-out,
+                    border-color 180ms ease-out;
+            }
+
+            .hitl-card[data-state="approved"] {
+                background: var(--success-bg);
+                border-color: var(--success-border);
+            }
+
+            .hitl-card[data-state="rejected"] {
+                background: var(--danger-bg);
+                border-color: var(--danger-border);
+            }
+
+            .hitl-top {
+                display: flex;
+                align-items: center;
+                justify-content: space-between;
+                gap: 8px;
+                flex-wrap: wrap;
+            }
+
+            .hitl-title {
+                font-size: 12px;
+                font-weight: 600;
+                color: var(--fg);
+                display: flex;
+                align-items: center;
+                gap: 7px;
+            }
+
+            .hitl-tag {
+                font-family: var(--font-mono);
+                font-size: 10px;
+                font-weight: 600;
+                text-transform: uppercase;
+                letter-spacing: 0.05em;
+                padding: 2px 7px;
+                border-radius: var(--radius-pill);
+                background: var(--warn-badge-bg);
+                color: var(--warn-fg);
+            }
+
+            .hitl-card[data-state="approved"] .hitl-tag {
+                background: var(--success-badge-bg);
+                color: var(--success);
+            }
+
+            .hitl-card[data-state="rejected"] .hitl-tag {
+                background: var(--danger-badge-bg);
+                color: var(--danger);
+            }
+
+            .hitl-cmd {
+                font-family: var(--font-mono);
+                font-size: 11.5px;
+                color: var(--fg);
+                background: var(--bg);
+                border: 1px solid var(--border);
+                border-radius: var(--radius-sm);
+                padding: 6px 9px;
+                overflow-x: auto;
+            }
+
+            .hitl-actions {
+                display: flex;
+                align-items: center;
+                gap: 8px;
+                flex-wrap: wrap;
+            }
+
+            .btn-approve {
+                border: 0;
+                background: var(--btn-primary-bg);
+                color: var(--btn-primary-fg);
+                font-family: var(--font-sans);
+                font-size: 12px;
+                font-weight: 600;
+                padding: 5px 11px;
+                border-radius: var(--radius-control);
+                cursor: pointer;
+                transition: transform 140ms ease-out;
+            }
+
+            .btn-approve:active {
+                transform: scale(0.97);
+            }
+
+            .btn-reject {
+                border: 1px solid var(--border-strong);
+                background: var(--surface);
+                color: var(--fg-muted);
+                font-family: var(--font-sans);
+                font-size: 12px;
+                font-weight: 500;
+                padding: 5px 10px;
+                border-radius: var(--radius-control);
+                cursor: pointer;
+                transition: transform 140ms ease-out;
+            }
+
+            .btn-reject:active {
+                transform: scale(0.97);
+            }
+
+            /* Board Section (Always visible below Chat) */
+            .board-section {
+                padding: 14px 16px 16px;
+                background: var(--surface-subtle);
+                display: flex;
+                flex-direction: column;
+                gap: 11px;
+            }
+
+            .board-bar {
+                display: flex;
+                align-items: center;
+                justify-content: space-between;
+                gap: 10px;
+                flex-wrap: wrap;
+            }
+
+            .kanban-grid {
+                display: grid;
+                grid-template-columns: repeat(3, minmax(0, 1fr));
+                gap: 10px;
+            }
+
+            .kanban-col {
+                background: var(--surface);
+                border: 1px solid var(--border);
+                border-radius: var(--radius-md);
+                padding: 10px;
+                display: flex;
+                flex-direction: column;
+                gap: 8px;
+            }
+
+            .kanban-col-head {
+                display: flex;
+                align-items: center;
+                justify-content: space-between;
+                gap: 6px;
+                padding-bottom: 7px;
+                border-bottom: 1px solid var(--border);
+            }
+
+            .kanban-col-name {
+                font-size: 12px;
+                font-weight: 600;
+                color: var(--fg);
+            }
+
+            .kanban-owner {
+                display: inline-flex;
+                align-items: center;
+                gap: 5px;
+                font-family: var(--font-mono);
+                font-size: 10px;
+                color: var(--fg-muted);
+                background: var(--bg);
+                border: 1px solid var(--border);
+                padding: 2px 7px 2px 3px;
+                border-radius: var(--radius-pill);
+            }
+
+            .kanban-owner.is-agent {
+                color: var(--accent-text);
+                background: var(--accent-soft);
+                border-color: var(--accent-border);
+            }
+
+            .kanban-card {
+                background: var(--surface-elevated);
+                border: 1px solid var(--border);
+                border-radius: var(--radius-sm);
+                padding: 10px;
+                display: flex;
+                flex-direction: column;
+                gap: 8px;
+            }
+
+            .kanban-card-top {
+                display: flex;
+                align-items: center;
+                justify-content: space-between;
+                gap: 6px;
+            }
+
+            .task-id {
+                font-family: var(--font-mono);
+                font-size: 10px;
+                color: var(--fg-subtle);
+            }
+
+            .kanban-card-title {
+                font-size: 12px;
+                font-weight: 600;
+                color: var(--fg);
+                line-height: 1.38;
+            }
+
+            .kanban-card-foot {
+                display: flex;
+                align-items: center;
+                justify-content: space-between;
+                gap: 8px;
+                font-family: var(--font-mono);
+                font-size: 10px;
+                color: var(--fg-subtle);
+            }
+
+            .task-assignee {
+                display: inline-flex;
+                align-items: center;
+                gap: 6px;
+                color: var(--fg-muted);
+                font-family: var(--font-sans);
+                font-size: 11px;
+                font-weight: 500;
+            }
+
+            .kanban-move-btn {
+                border: 1px solid var(--border);
+                background: var(--bg);
+                color: var(--fg-muted);
+                font-family: var(--font-sans);
+                font-size: 11px;
+                font-weight: 500;
+                padding: 4px 8px;
+                border-radius: var(--radius-sm);
+                cursor: pointer;
+                align-self: flex-start;
+                transition:
+                    border-color 140ms ease-out,
+                    color 140ms ease-out;
+            }
+
+            .kanban-move-btn:hover {
+                border-color: var(--accent-border);
+                color: var(--fg);
+            }
+
+            /* =========================================================================
+               RESPONSIVE
+               ========================================================================= */
+            @media (max-width: 960px) {
+                .lab-grid {
+                    grid-template-columns: 1fr;
+                }
+                .states-grid {
+                    grid-template-columns: repeat(2, minmax(0, 1fr));
+                }
+                .ws-shell {
+                    grid-template-columns: 1fr;
+                }
+                .ws-sidebar {
+                    border-right: 0;
+                    border-bottom: 1px solid var(--border);
+                }
+                .kanban-grid {
+                    grid-template-columns: 1fr;
+                }
+            }
+
+            @media (max-width: 560px) {
+                .states-grid {
+                    grid-template-columns: 1fr;
+                }
+                .catalog-grid {
+                    grid-template-columns: repeat(2, minmax(0, 1fr));
+                }
+                .anatomy-specs {
+                    grid-template-columns: 1fr;
+                }
+            }
+        </style>
+    </head>
+    <body>
+        <main id="stage"></main>
+
+        <!-- Picker markup verbatim from PICKER.md -->
+        <nav class="proto-picker" aria-label="Prototype variants">
+            <span class="proto-picker-highlight" aria-hidden="true"></span>
+            <button class="proto-picker-item" data-active aria-current="true">Afinação</button>
+            <button class="proto-picker-item">Naipe</button>
+            <button class="proto-picker-item">Estante</button>
+            <button class="proto-picker-item">Colcheias</button>
+            <span class="proto-picker-divider" aria-hidden="true"></span>
+            <button class="proto-picker-item proto-picker-replay" aria-label="Replay animation (R)">↻</button>
+        </nav>
+
+        <script>
+            let svgUid = 0;
+            const uid = (prefix) => `${prefix}-${++svgUid}`;
+
+            /* =========================================================================
+               BRAND MARK (MAESTRO 32° BATON — THE HUMAN REGENT'S GESTURE)
+               ========================================================================= */
+            function markMaestro(size, theme) {
+                const fg = theme === "dark" ? "#EDF2F7" : "#0F172A";
+                const accent = theme === "dark" ? "#22D3EE" : "#0284C7";
+                return `
+                    <svg width="${size}" height="${size}" viewBox="0 0 32 32" fill="none" aria-hidden="true">
+                        <circle cx="9.7" cy="9.4" r="3.9" fill="${fg}" />
+                        <g transform="translate(10.7 21.1) rotate(32)">
+                            <rect x="-2.45" y="1.4" width="4.9" height="4.5" rx="2.25" fill="${fg}" />
+                            <path d="M-1.05 -3.1L-1.5 1.8H1.5L1.05 -3.1H-1.05Z" fill="${fg}" />
+                            <path d="M-0.75 -6.4C-0.75 -6.88 -0.42 -7.2 0 -7.2C0.42 -7.2 0.75 -6.88 0.75 -6.4L1.05 -3.1H-1.05L-0.75 -6.4Z" fill="${accent}" />
+                        </g>
+                        <path d="M19.0 6.8C23.2 7.3 26.2 10.7 26.2 14.9C26.2 17.6 24.9 19.9 22.7 21.3L25.6 25.5C25.9 25.9 25.6 26.5 25.1 26.5H20.4C20.1 26.5 19.8 26.3 19.6 26.1L16.3 21.2C16.0 20.7 16.3 20.0 16.9 19.9C19.7 19.4 21.5 17.5 21.5 14.9C21.5 12.9 20.2 11.3 18.4 10.8C17.8 10.6 17.5 10.0 17.7 9.4L18.2 7.5C18.3 7.1 18.6 6.8 19.0 6.8Z" fill="${accent}" />
+                    </svg>
+                `;
+            }
+
+            /* =========================================================================
+               REGENT'S 32° BATON CUE — APPEARS ONLY WHEN WAITING FOR HUMAN APPROVAL
+               ========================================================================= */
+            function renderRegentBatonBadge(cx, cy, r, warnColor, cutoutColor) {
+                return `
+                    <g class="svg-warn-pulse">
+                        <circle cx="${cx}" cy="${cy}" r="${r}" fill="${warnColor}" stroke="${cutoutColor}" stroke-width="2.4" />
+                        <g transform="translate(${cx} ${cy}) rotate(32) scale(1.18)" class="svg-baton-cue">
+                            <rect x="-1.75" y="1.35" width="3.5" height="3.5" rx="1.75" fill="#0A0D12" />
+                            <path d="M-0.85 -5.1C-0.85 -5.6 -0.45 -5.95 0 -5.95C0.45 -5.95 0.85 -5.6 0.85 -5.1L1.25 1.8H-1.25L-0.85 -5.1Z" fill="#0A0D12" />
+                        </g>
+                    </g>
+                `;
+            }
+
+            /* =========================================================================
+               DOMAIN DATA & STATE
+               ========================================================================= */
+            const CLI_META = {
+                claude: {
+                    label: "claude",
+                    dark: "#FB923C",
+                    light: "#EA580C",
+                },
+                codex: {
+                    label: "codex",
+                    dark: "#34D399",
+                    light: "#059669",
+                },
+                agy: {
+                    label: "agy",
+                    dark: "#A78BFA",
+                    light: "#7C3AED",
+                },
+            };
+
+            const STATE_META = {
+                running: {
+                    label: "Em execução",
+                    short: "tocando · 18s",
+                    desc: "Run ativo tocando em streaming no Device",
+                },
+                queued: {
+                    label: "Na fila",
+                    short: "pausa #2",
+                    desc: "Em compasso de espera na mesma Session",
+                },
+                approval: {
+                    label: "ApprovalRequest",
+                    short: "deixa!",
+                    desc: "Pausado aguardando o sinal de batuta do Regent humano",
+                },
+                offline: {
+                    label: "Device offline",
+                    short: "offline",
+                    desc: "Músico fora do palco · Device desconectado",
+                },
+            };
+
+            const PALETTE = [
+                { id: "cyan", name: "Ciano", dark: "#22D3EE", light: "#0284C7", bodyDark: "#154052", bodyLight: "#E0F2FE", inkDark: "#E0F9FF", inkLight: "#0C4A6E" },
+                { id: "mint", name: "Menta", dark: "#34D399", light: "#059669", bodyDark: "#123D34", bodyLight: "#DCFCE7", inkDark: "#D1FAE5", inkLight: "#064E3B" },
+                { id: "lavender", name: "Lavanda", dark: "#A78BFA", light: "#7C3AED", bodyDark: "#2D224E", bodyLight: "#EDE9FE", inkDark: "#EDE9FE", inkLight: "#4C1D95" },
+                { id: "peach", name: "Pêssego", dark: "#FB923C", light: "#EA580C", bodyDark: "#452617", bodyLight: "#FFEDD5", inkDark: "#FFEDD5", inkLight: "#7C2D12" },
+                { id: "rose", name: "Coral", dark: "#FB7185", light: "#E11D48", bodyDark: "#461B2A", bodyLight: "#FFE4E6", inkDark: "#FFE4E6", inkLight: "#881337" },
+                { id: "sky", name: "Cobalto", dark: "#60A5FA", light: "#2563EB", bodyDark: "#172D52", bodyLight: "#DBEAFE", inkDark: "#DBEAFE", inkLight: "#1E3A8A" },
+            ];
+
+            const NAIPE_CATALOG = [
+                { id: "tuning", name: "Diapasão", role: "Review / QA" },
+                { id: "drum", name: "Tambor", role: "CI / Deploy" },
+                { id: "horn", name: "Trompinha", role: "Backend" },
+                { id: "synth", name: "Synth", role: "Frontend" },
+                { id: "bell", name: "Sino", role: "Routines" },
+                { id: "harp", name: "Harpinha", role: "Arquitetura" },
+                { id: "radar", name: "Corneta", role: "Ops" },
+                { id: "cello", name: "Violoncelo", role: "Wiki" },
+            ];
+
+            const STICKER_CATALOG = [
+                { id: "cat", name: "Gato-Cordas" },
+                { id: "octo", name: "Polvo-Percussão" },
+                { id: "owl", name: "Coruja-Teclas" },
+                { id: "fox", name: "Raposa-Metais" },
+            ];
+
+            const MEMBERS = {
+                rafael: { id: "rafael", name: "Rafael", fullName: "Rafael Oliveira", role: "Owner", initials: "RO", style: "photo-rafael", online: true },
+                clara: { id: "clara", name: "Clara", fullName: "Clara Mendes", role: "Admin", initials: "CM", style: "photo-clara", online: true },
+                lucas: { id: "lucas", name: "Lucas", fullName: "Lucas Ferreira", role: "Member", initials: "LF", style: "initials-warm", online: false },
+            };
+
+            const WORKSPACE_AGENTS = [
+                {
+                    id: "claude-backend",
+                    name: "claude-backend",
+                    cli: "claude",
+                    state: "running",
+                    device: "macbook-pro-m4",
+                    root: "~/code/regents",
+                    autonomy: "Edits allowed",
+                    naipe: "horn",
+                    colorIdx: 0,
+                    sticker: "cat",
+                },
+                {
+                    id: "codex-review",
+                    name: "codex-review",
+                    cli: "codex",
+                    state: "queued",
+                    device: "macbook-pro-m4",
+                    root: "~/code/regents",
+                    autonomy: "Autonomous",
+                    naipe: "tuning",
+                    colorIdx: 1,
+                    sticker: "fox",
+                },
+                {
+                    id: "agy-ui",
+                    name: "agy-ui",
+                    cli: "agy",
+                    state: "approval",
+                    device: "studio-mini-m2",
+                    root: "~/apps/regents-ui",
+                    autonomy: "Supervised",
+                    naipe: "synth",
+                    colorIdx: 2,
+                    sticker: "octo",
+                },
+                {
+                    id: "claude-ops",
+                    name: "claude-ops",
+                    cli: "claude",
+                    state: "offline",
+                    device: "vps-prod-01",
+                    root: "/srv/regents",
+                    autonomy: "Supervised",
+                    naipe: "drum",
+                    colorIdx: 3,
+                    sticker: "owl",
+                },
+            ];
+
+            const SEED_PRESETS = ["claude-backend", "codex-review", "agy-ui", "solo-qa", "rust-cellist", "vite-synth"];
+
+            const appState = {
+                theme: "dark",
+                labName: "claude-backend",
+                labCli: "claude",
+                labState: "running",
+                labNaipe: "horn",
+                labColorIdx: 0,
+                labPartituraMode: "sticker", // 'sticker' | 'upload' | 'seed'
+                labSticker: "cat",
+                labUploadSample: "sample-photo", // 'sample-photo' | 'sample-art' | 'custom'
+                labUploadDataUrl: null,
+                hitlStatus: "pending", // 'pending' | 'approved' | 'rejected'
+                taskMoved: false,
+            };
+
+            /* =========================================================================
+               DETERMINISTIC SEED HASHING
+               ========================================================================= */
+            function hashSeed(str) {
+                let h = 2166136261;
+                const s = String(str || "regents-agent").toLowerCase().trim() || "regents-agent";
+                for (let i = 0; i < s.length; i++) {
+                    h ^= s.charCodeAt(i);
+                    h = Math.imul(h, 16777619);
+                }
+                return h >>> 0;
+            }
+
+            function seedTraits(name) {
+                const h = hashSeed(name);
+                return {
+                    palette: PALETTE[h % PALETTE.length],
+                    ears: (h >>> 4) % 4,
+                    eyes: (h >>> 8) % 4,
+                    detail: (h >>> 12) % 4,
+                    accessory: (h >>> 16) % 4,
+                };
+            }
+
+            function themeColors(theme) {
+                const isDark = theme === "dark";
+                return {
+                    isDark,
+                    accent: isDark ? "#22D3EE" : "#0284C7",
+                    warn: isDark ? "#FBBF24" : "#D97706",
+                    queue: isDark ? "#93C5FD" : "#2563EB",
+                    offline: isDark ? "#64748B" : "#94A3B8",
+                    surface: isDark ? "#0F131A" : "#FFFFFF",
+                    fg: isDark ? "#EDF2F7" : "#0F172A",
+                    cutout: isDark ? "#0F131A" : "#FFFFFF",
+                };
+            }
+
+            /* =========================================================================
+               HUMAN MEMBER (THE REGENT) — ALWAYS A CLEAN CIRCLE FOR INSTANT CONTRAST
+               ========================================================================= */
+            function renderHumanAvatar(member, size, showPresence = false) {
+                const c = themeColors(appState.theme);
+                const clipId = uid("hum");
+                let inner = "";
+                if (member.style === "photo-rafael") {
+                    inner = `
+                        <rect width="64" height="64" fill="${c.isDark ? "#273449" : "#DCE7F5"}" />
+                        <circle cx="32" cy="25" r="11.5" fill="#E8B896" />
+                        <path d="M20.5 23C21 15 26 11.5 32.5 11.5C39.2 11.5 43.2 15.5 43.5 22.5C40.5 19.5 37 18.5 31.8 18.5C27.2 18.5 23.5 20.2 20.5 23Z" fill="#2A211C" />
+                        <path d="M13 62C14.8 47.5 22.4 42 32 42C41.6 42 49.2 47.5 51 62Z" fill="${c.isDark ? "#3B526E" : "#334155"}" />
+                        <circle cx="28.2" cy="25.5" r="1.4" fill="#1E293B" />
+                        <circle cx="35.8" cy="25.5" r="1.4" fill="#1E293B" />
+                        <path d="M28.8 30.8C30.4 32.2 33.6 32.2 35.2 30.8" stroke="#9A6145" stroke-width="1.8" stroke-linecap="round" />
+                    `;
+                } else if (member.style === "photo-clara") {
+                    inner = `
+                        <rect width="64" height="64" fill="${c.isDark ? "#3A2838" : "#F6E2EE"}" />
+                        <path d="M17 31C17 17.5 23.2 11 32 11C40.8 11 47 17.5 47 31V44H17V31Z" fill="#4A271B" />
+                        <circle cx="32" cy="26.5" r="11" fill="#F2C8A9" />
+                        <path d="M21 23.5C23.5 18 28.5 15.8 35 16.5C39.5 17 42.2 19.8 43 23.5C39.5 21.5 35.8 20.2 31.5 20.2C27.5 20.2 24 21.5 21 23.5Z" fill="#4A271B" />
+                        <path d="M14 62C16 48 23 42.5 32 42.5C41 42.5 48 48 50 62Z" fill="${c.isDark ? "#9D4E6E" : "#BE185D"}" />
+                        <circle cx="28.4" cy="27" r="1.35" fill="#1E293B" />
+                        <circle cx="35.6" cy="27" r="1.35" fill="#1E293B" />
+                        <path d="M29 31.8C30.8 33.2 33.2 33.2 35 31.8" stroke="#B06D53" stroke-width="1.8" stroke-linecap="round" />
+                    `;
+                } else {
+                    inner = `
+                        <rect width="64" height="64" fill="${c.isDark ? "#3B2D24" : "#F3E4D8"}" />
+                        <text x="32" y="39" text-anchor="middle" font-family="Inter, sans-serif" font-weight="700" font-size="22" fill="${c.isDark ? "#FCD5B5" : "#7C3E18"}">${member.initials}</text>
+                    `;
+                }
+
+                const presenceDot =
+                    showPresence && size >= 20
+                        ? `<circle cx="53" cy="53" r="${size <= 24 ? 7.5 : 6.5}" fill="${member.online ? (c.isDark ? "#34D399" : "#059669") : "#64748B"}" stroke="${c.cutout}" stroke-width="3.2" />`
+                        : "";
+
+                return `
+                    <svg width="${size}" height="${size}" viewBox="0 0 64 64" fill="none" style="display:block;flex-shrink:0;" aria-label="Member ${member.fullName}">
+                        <defs><clipPath id="${clipId}"><circle cx="32" cy="32" r="29" /></clipPath></defs>
+                        <g clip-path="url(#${clipId})">${inner}</g>
+                        <circle cx="32" cy="32" r="29" stroke="${c.isDark ? "rgba(255,255,255,0.14)" : "rgba(15,23,42,0.12)"}" stroke-width="2" />
+                        ${presenceDot}
+                    </svg>
+                `;
+            }
+
+            /* =========================================================================
+               CLI MICRO-GLYPH HELPER
+               ========================================================================= */
+            function renderCliGlyph(cli, cx, cy, scale, color) {
+                if (cli === "claude") {
+                    return `
+                        <g transform="translate(${cx} ${cy}) scale(${scale})" stroke="${color}" stroke-width="2.4" stroke-linecap="round">
+                            <line x1="0" y1="-4.2" x2="0" y2="4.2" />
+                            <line x1="-3.7" y1="-2.1" x2="3.7" y2="2.1" />
+                            <line x1="-3.7" y1="2.1" x2="3.7" y2="-2.1" />
+                        </g>
+                    `;
+                }
+                if (cli === "codex") {
+                    return `
+                        <g transform="translate(${cx} ${cy}) scale(${scale})" stroke="${color}" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round" fill="none">
+                            <path d="M-2.2 -3.4L-5.2 0L-2.2 3.4" />
+                            <path d="M2.2 -3.4L5.2 0L2.2 3.4" />
+                        </g>
+                    `;
+                }
+                return `
+                    <g transform="translate(${cx} ${cy}) scale(${scale})">
+                        <path d="M0 -4.8L1.3 -1.3L4.8 0L1.3 1.3L0 4.8L-1.3 1.3L-4.8 0L-1.3 -1.3Z" fill="${color}" />
+                    </g>
+                `;
+            }
+
+            /* =========================================================================
+               VARIANT 1: AFINAÇÃO — SEED-GENERATED TEMPO/TUNER MUSICIAN + REGENT BATON CUE
+               ========================================================================= */
+            function renderAfinacaoAvatar(agent, size) {
+                const c = themeColors(appState.theme);
+                const traits = seedTraits(agent.name);
+                const pal = traits.palette;
+                const cli = CLI_META[agent.cli] || CLI_META.claude;
+                const state = agent.state || "running";
+                const isMicro = size <= 20;
+                const isOffline = state === "offline";
+
+                const shellFill = isOffline
+                    ? c.isDark
+                        ? "#1E2530"
+                        : "#E2E8F0"
+                    : c.isDark
+                      ? pal.bodyDark
+                      : pal.bodyLight;
+                const shellStroke = isOffline
+                    ? c.offline
+                    : state === "approval"
+                      ? c.warn
+                      : state === "running"
+                        ? c.accent
+                        : c.isDark
+                          ? pal.dark
+                          : pal.light;
+                const faceFill = isOffline
+                    ? c.isDark
+                        ? "#131820"
+                        : "#F1F5F9"
+                    : c.isDark
+                      ? "#0A1018"
+                      : "#FFFFFF";
+                const eyeColor = isOffline ? c.offline : c.isDark ? pal.inkDark : pal.inkLight;
+                const tipColor = isOffline
+                    ? c.offline
+                    : state === "approval"
+                      ? c.warn
+                      : c.isDark
+                        ? cli.dark
+                        : cli.light;
+                const rodColor = isOffline ? c.offline : c.isDark ? "#CBD5E1" : "#334155";
+
+                // Acoustic pegs / tuning ears from seed
+                let earsMarkup = "";
+                if (!isMicro) {
+                    if (traits.ears === 0) {
+                        earsMarkup = `<path d="M24 21C24 16.5 27.5 14 32 14C36.5 14 40 16.5 40 21" stroke="${shellStroke}" stroke-width="2.6" stroke-linecap="round" fill="none" />`;
+                    } else if (traits.ears === 1) {
+                        earsMarkup = `
+                            <path d="M19 24L16 14.5L25 19.5Z" fill="${shellFill}" stroke="${shellStroke}" stroke-width="2" stroke-linejoin="round" />
+                            <path d="M45 24L48 14.5L39 19.5Z" fill="${shellFill}" stroke="${shellStroke}" stroke-width="2" stroke-linejoin="round" />
+                        `;
+                    } else if (traits.ears === 2) {
+                        earsMarkup = `
+                            <circle cx="19.5" cy="20" r="4.2" fill="${shellFill}" stroke="${shellStroke}" stroke-width="2.2" />
+                            <circle cx="44.5" cy="20" r="4.2" fill="${shellFill}" stroke="${shellStroke}" stroke-width="2.2" />
+                        `;
+                    } else {
+                        earsMarkup = `<rect x="24" y="14.5" width="16" height="5.5" rx="2.75" fill="${shellFill}" stroke="${shellStroke}" stroke-width="2.1" />`;
+                    }
+                }
+
+                // Orchestra tempo needle (NOT a baton — the musician's tuning/tempo pendulum)
+                let needleGroup = "";
+                if (state === "running") {
+                    needleGroup = `
+                        <g class="svg-tempo-run">
+                            <line x1="32" y1="44" x2="32" y2="8" stroke="${rodColor}" stroke-width="${isMicro ? 4 : 3.2}" stroke-linecap="round" />
+                            <polygon points="32,5 36.2,11.5 27.8,11.5" fill="${tipColor}" />
+                        </g>
+                    `;
+                } else if (state === "queued") {
+                    needleGroup = `
+                        <g transform="rotate(0 32 45)">
+                            <line x1="32" y1="44" x2="32" y2="9.5" stroke="${rodColor}" stroke-width="${isMicro ? 3.8 : 3}" stroke-linecap="round" />
+                            <circle cx="32" cy="9.5" r="${isMicro ? 4 : 3.3}" fill="${c.queue}" />
+                        </g>
+                    `;
+                } else if (state === "approval") {
+                    needleGroup = `
+                        <g transform="rotate(-14 32 45)">
+                            <line x1="32" y1="44" x2="32" y2="9.5" stroke="${c.warn}" stroke-width="${isMicro ? 3.8 : 3}" stroke-linecap="round" />
+                            <circle cx="32" cy="9.5" r="${isMicro ? 4.2 : 3.6}" fill="${c.warn}" />
+                        </g>
+                    `;
+                } else {
+                    needleGroup = `
+                        <g transform="rotate(-24 32 45)" opacity="0.5">
+                            <line x1="32" y1="44" x2="32" y2="14" stroke="${c.offline}" stroke-width="3" stroke-linecap="round" />
+                            <circle cx="32" cy="14" r="2.8" fill="${c.offline}" />
+                        </g>
+                    `;
+                }
+
+                // Eyes & expression by live state + seed
+                let faceMarkup = "";
+                const eyeR = isMicro ? 3.2 : 2.6;
+                if (state === "offline") {
+                    faceMarkup = `
+                        <path d="M22.5 36.5C24 38.6 26.8 38.6 28.3 36.5" stroke="${c.offline}" stroke-width="${isMicro ? 2.8 : 2.2}" stroke-linecap="round" fill="none" />
+                        <path d="M35.7 36.5C37.2 38.6 40 38.6 41.5 36.5" stroke="${c.offline}" stroke-width="${isMicro ? 2.8 : 2.2}" stroke-linecap="round" fill="none" />
+                    `;
+                } else if (state === "approval") {
+                    faceMarkup = `
+                        <circle cx="25.5" cy="36" r="${eyeR + 0.5}" fill="${c.warn}" />
+                        <circle cx="38.5" cy="36" r="${eyeR + 0.5}" fill="${c.warn}" />
+                        <circle cx="26.6" cy="34.9" r="0.95" fill="${faceFill}" />
+                        <circle cx="39.6" cy="34.9" r="0.95" fill="${faceFill}" />
+                        ${!isMicro ? `<ellipse cx="32" cy="43" rx="2.6" ry="2.1" fill="${c.warn}" opacity="0.85" />` : ""}
+                    `;
+                } else if (state === "queued") {
+                    faceMarkup = `
+                        <circle cx="26.8" cy="35.5" r="${eyeR}" fill="${eyeColor}" />
+                        <circle cx="39.8" cy="35.5" r="${eyeR}" fill="${eyeColor}" />
+                        <circle cx="26" cy="43.5" r="1.7" fill="${c.queue}" class="svg-qdot-1" />
+                        <circle cx="32" cy="43.5" r="1.7" fill="${c.queue}" class="svg-qdot-2" />
+                        <circle cx="38" cy="43.5" r="1.7" fill="${c.queue}" class="svg-qdot-3" />
+                    `;
+                } else {
+                    if (traits.eyes === 0 || isMicro) {
+                        faceMarkup = `
+                            <circle cx="25.5" cy="36" r="${eyeR}" fill="${eyeColor}" />
+                            <circle cx="38.5" cy="36" r="${eyeR}" fill="${eyeColor}" />
+                            ${!isMicro ? `<circle cx="26.4" cy="34.9" r="0.95" fill="${c.accent}" /><circle cx="39.4" cy="34.9" r="0.95" fill="${c.accent}" />` : ""}
+                            ${!isMicro ? `<path d="M28.5 42.2C30.3 44.2 33.7 44.2 35.5 42.2" stroke="${eyeColor}" stroke-width="2" stroke-linecap="round" fill="none" />` : ""}
+                        `;
+                    } else if (traits.eyes === 1) {
+                        faceMarkup = `
+                            <path d="M22.8 36.8C24.2 34.2 27 34.2 28.4 36.8" stroke="${eyeColor}" stroke-width="2.4" stroke-linecap="round" fill="none" />
+                            <path d="M35.6 36.8C37 34.2 39.8 34.2 41.2 36.8" stroke="${eyeColor}" stroke-width="2.4" stroke-linecap="round" fill="none" />
+                            <path d="M28.8 42.4C30.5 44.2 33.5 44.2 35.2 42.4" stroke="${eyeColor}" stroke-width="2" stroke-linecap="round" fill="none" />
+                        `;
+                    } else if (traits.eyes === 2) {
+                        faceMarkup = `
+                            <rect x="23" y="33.2" width="5" height="5.6" rx="2.5" fill="${eyeColor}" />
+                            <rect x="36" y="33.2" width="5" height="5.6" rx="2.5" fill="${eyeColor}" />
+                            <path d="M29.2 42.6H34.8" stroke="${eyeColor}" stroke-width="2.1" stroke-linecap="round" />
+                        `;
+                    } else {
+                        faceMarkup = `
+                            <circle cx="25.5" cy="36" r="2.7" fill="${eyeColor}" />
+                            <path d="M35.5 36.5C37 34.3 39.6 34.3 41 36.5" stroke="${eyeColor}" stroke-width="2.4" stroke-linecap="round" fill="none" />
+                            <path d="M28.5 42.2C30.4 44.3 33.6 44.3 35.5 42.2" stroke="${eyeColor}" stroke-width="2" stroke-linecap="round" fill="none" />
+                        `;
+                    }
+                }
+
+                const cheeks =
+                    !isMicro && !isOffline
+                        ? `<circle cx="20.8" cy="40.5" r="2.1" fill="${c.isDark ? "#FB7185" : "#F43F5E"}" opacity="0.28" />
+                           <circle cx="43.2" cy="40.5" r="2.1" fill="${c.isDark ? "#FB7185" : "#F43F5E"}" opacity="0.28" />`
+                        : "";
+
+                const cliFoot =
+                    size >= 28 && !isOffline
+                        ? `<rect x="25" y="49.5" width="14" height="7.5" rx="3.75" fill="${c.isDark ? "#0A0D12" : "#FFFFFF"}" stroke="${tipColor}" stroke-width="1.3" />
+                           ${renderCliGlyph(agent.cli, 32, 53.2, 0.56, tipColor)}`
+                        : "";
+
+                // ApprovalRequest = Regent's 32° baton cue badge!
+                let stateOverlay = "";
+                if (state === "approval") {
+                    stateOverlay = renderRegentBatonBadge(52.5, 14.5, isMicro ? 9.5 : 8.5, c.warn, c.cutout);
+                } else if (state === "offline" && !isMicro) {
+                    stateOverlay = `
+                        <g class="svg-zzz">
+                            <text x="50" y="17" font-family="IBM Plex Mono, monospace" font-weight="600" font-size="9.5" fill="${c.offline}">z</text>
+                            <text x="55" y="11" font-family="IBM Plex Mono, monospace" font-weight="600" font-size="7.5" fill="${c.offline}" opacity="0.75">z</text>
+                        </g>
+                    `;
+                }
+
+                return `
+                    <svg width="${size}" height="${size}" viewBox="0 0 64 64" fill="none" style="display:block;flex-shrink:0;" aria-label="Agent ${agent.name} (${STATE_META[state].label})">
+                        ${needleGroup}
+                        ${earsMarkup}
+                        <path d="M18.5 23C19.6 18.2 24.4 16.5 32 16.5C39.6 16.5 44.4 18.2 45.5 23L51 49.5C52 54.8 47.6 59 42 59H22C16.4 59 12 54.8 13 49.5L18.5 23Z"
+                              fill="${shellFill}" stroke="${shellStroke}" stroke-width="${isMicro ? 3.2 : 2.3}" stroke-linejoin="round"
+                              ${state === "queued" ? 'stroke-dasharray="5 3"' : ""} />
+                        <rect x="17.5" y="27" width="29" height="20.5" rx="8.5" fill="${faceFill}" stroke="${shellStroke}" stroke-opacity="0.32" stroke-width="1.3" />
+                        ${cheeks}
+                        ${faceMarkup}
+                        ${cliFoot}
+                        ${stateOverlay}
+                    </svg>
+                `;
+            }
+
+            /* =========================================================================
+               VARIANT 2: NAIPE — CURATED ORCHESTRA INSTRUMENT MASCOTS ON SCORE SHEET
+               ========================================================================= */
+            function renderNaipeCharacter(naipeId, fg, accent, detail, isMicro, isOffline) {
+                const faceColor = isOffline ? "#64748B" : fg;
+                const smile = !isMicro
+                    ? `<path d="M29 39.5C30.6 41.3 33.4 41.3 35 39.5" stroke="${faceColor}" stroke-width="1.9" stroke-linecap="round" fill="none" />`
+                    : "";
+                const eyes = isOffline
+                    ? `<path d="M25.5 35C26.5 36.5 28.5 36.5 29.5 35" stroke="${faceColor}" stroke-width="2" stroke-linecap="round" />
+                       <path d="M34.5 35C35.5 36.5 37.5 36.5 38.5 35" stroke="${faceColor}" stroke-width="2" stroke-linecap="round" />`
+                    : `<circle cx="27.2" cy="34.5" r="${isMicro ? 2.6 : 2.1}" fill="${faceColor}" />
+                       <circle cx="36.8" cy="34.5" r="${isMicro ? 2.6 : 2.1}" fill="${faceColor}" />`;
+
+                switch (naipeId) {
+                    case "tuning":
+                        return `
+                            <path d="M22 18V33C22 38.8 26.5 43 32 43C37.5 43 42 38.8 42 33V18" stroke="${accent}" stroke-width="5.2" stroke-linecap="round" fill="none" />
+                            <line x1="32" y1="43" x2="32" y2="51.5" stroke="${accent}" stroke-width="5" stroke-linecap="round" />
+                            <rect x="20" y="26.5" width="24" height="16" rx="8" fill="${detail}" />
+                            ${eyes}${smile}
+                        `;
+                    case "drum":
+                        return `
+                            <line x1="17" y1="18" x2="47" y2="30" stroke="${accent}" stroke-width="2.8" stroke-linecap="round" opacity="0.85" />
+                            <line x1="47" y1="18" x2="17" y2="30" stroke="${accent}" stroke-width="2.8" stroke-linecap="round" opacity="0.85" />
+                            <circle cx="17" cy="18" r="2.7" fill="${accent}" />
+                            <circle cx="47" cy="18" r="2.7" fill="${accent}" />
+                            <circle cx="32" cy="35" r="14.5" fill="${detail}" stroke="${accent}" stroke-width="3" />
+                            ${eyes}${smile}
+                        `;
+                    case "horn":
+                        return `
+                            <path d="M18 35C18 26 24.5 21 33 21H38L46 16V37L38 33" fill="${accent}" opacity="0.24" />
+                            <rect x="17" y="25" width="24" height="20" rx="10" fill="${detail}" stroke="${accent}" stroke-width="2.8" />
+                            <path d="M40 28L48.5 22.5V43.5L40 38Z" fill="${accent}" stroke="${accent}" stroke-width="1.5" stroke-linejoin="round" />
+                            ${eyes}${smile}
+                        `;
+                    case "synth":
+                        return `
+                            <rect x="15" y="21" width="34" height="27" rx="8" fill="${detail}" stroke="${accent}" stroke-width="2.8" />
+                            ${eyes}
+                            <rect x="19" y="40" width="26" height="6" rx="2.5" fill="${accent}" opacity="0.25" />
+                            <rect x="23.5" y="40" width="3.2" height="4.2" rx="1" fill="${faceColor}" />
+                            <rect x="30.4" y="40" width="3.2" height="4.2" rx="1" fill="${faceColor}" />
+                            <rect x="37.3" y="40" width="3.2" height="4.2" rx="1" fill="${faceColor}" />
+                        `;
+                    case "bell":
+                        return `
+                            <circle cx="32" cy="16.5" r="3.2" fill="${accent}" />
+                            <path d="M20 42C20 28 24.5 20 32 20C39.5 20 44 28 44 42L47.5 46H16.5L20 42Z" fill="${detail}" stroke="${accent}" stroke-width="2.8" stroke-linejoin="round" />
+                            <circle cx="32" cy="48.5" r="3.2" fill="${accent}" />
+                            ${eyes}${smile}
+                        `;
+                    case "harp":
+                        return `
+                            <path d="M20 17C20 15 22 14 24 15C33 19.5 42 18 44 24C46 31 44 45 36 47H20V17Z" fill="${detail}" stroke="${accent}" stroke-width="2.8" stroke-linejoin="round" />
+                            <line x1="25.5" y1="19" x2="25.5" y2="45" stroke="${accent}" stroke-opacity="0.35" stroke-width="1.4" />
+                            <line x1="31.5" y1="20" x2="31.5" y2="45" stroke="${accent}" stroke-opacity="0.35" stroke-width="1.4" />
+                            <line x1="37.5" y1="22" x2="37.5" y2="44" stroke="${accent}" stroke-opacity="0.35" stroke-width="1.4" />
+                            <circle cx="27.5" cy="34.5" r="${isMicro ? 2.5 : 2}" fill="${faceColor}" />
+                            <circle cx="35.5" cy="34.5" r="${isMicro ? 2.5 : 2}" fill="${faceColor}" />
+                            ${smile}
+                        `;
+                    case "radar":
+                        return `
+                            <path d="M18 39C18 28 24.5 21 32 21C39.5 21 46 28 46 39V44C46 46.5 44 48 41.5 48H22.5C20 48 18 46.5 18 44V39Z" fill="${detail}" stroke="${accent}" stroke-width="2.8" />
+                            <path d="M24 16.5C28.8 13 35.2 13 40 16.5" stroke="${accent}" stroke-width="2.4" stroke-linecap="round" fill="none" />
+                            ${eyes}${smile}
+                        `;
+                    default:
+                        return `
+                            <path d="M24 20C20 20 18 24 21 29C17 33 17.5 45 25 47H39C46.5 45 47 33 43 29C46 24 44 20 40 20H24Z" fill="${detail}" stroke="${accent}" stroke-width="2.8" />
+                            <line x1="32" y1="14" x2="32" y2="20" stroke="${accent}" stroke-width="3.2" stroke-linecap="round" />
+                            ${eyes}${smile}
+                        `;
+                }
+            }
+
+            function renderNaipeAvatar(agent, size) {
+                const c = themeColors(appState.theme);
+                const pal = PALETTE[(agent.colorIdx ?? 0) % PALETTE.length];
+                const state = agent.state || "running";
+                const isMicro = size <= 20;
+                const isOffline = state === "offline";
+
+                const cardBg = isOffline
+                    ? c.isDark
+                        ? "#151A22"
+                        : "#E9EFF6"
+                    : c.isDark
+                      ? pal.bodyDark
+                      : pal.bodyLight;
+                const accent = isOffline
+                    ? c.offline
+                    : state === "approval"
+                      ? c.warn
+                      : c.isDark
+                        ? pal.dark
+                        : pal.light;
+                const detail = isOffline
+                    ? c.isDark
+                        ? "#1E2530"
+                        : "#F8FAFC"
+                    : c.isDark
+                      ? "#0E1622"
+                      : "#FFFFFF";
+                const fg = c.isDark ? pal.inkDark : pal.inkLight;
+                const borderColor =
+                    state === "running"
+                        ? c.accent
+                        : state === "approval"
+                          ? c.warn
+                          : state === "queued"
+                            ? c.queue
+                            : c.offline;
+
+                // Score-sheet silhouette: squircle with folded page corner on top-right
+                const sheetPath = "M15 6H41.5L58 19.5V49C58 54 54 58 49 58H15C10 58 6 54 6 49V15C6 10 10 6 15 6Z";
+                const foldPath = "M41.5 6V16.5C41.5 18.2 42.8 19.5 44.5 19.5H58L41.5 6Z";
+
+                // Live state indicators on score sheet
+                let stateLayer = "";
+                if (state === "running") {
+                    stateLayer = isMicro
+                        ? `<circle cx="53" cy="53" r="6.5" fill="${c.accent}" stroke="${c.cutout}" stroke-width="2.4" />`
+                        : `
+                            <g transform="translate(23 50.5)">
+                                <rect x="0" y="0" width="3.5" height="6" rx="1.75" fill="${c.accent}" class="svg-eq-1" />
+                                <rect x="7" y="0" width="3.5" height="6" rx="1.75" fill="${c.accent}" class="svg-eq-2" />
+                                <rect x="14" y="0" width="3.5" height="6" rx="1.75" fill="${c.accent}" class="svg-eq-3" />
+                            </g>
+                        `;
+                } else if (state === "queued") {
+                    stateLayer = `
+                        <circle cx="52.5" cy="52.5" r="${isMicro ? 8 : 7.5}" fill="${c.queue}" stroke="${c.cutout}" stroke-width="2.4" />
+                        <rect x="49.5" y="48.8" width="2.2" height="7.4" rx="1" fill="${c.isDark ? "#0A0D12" : "#FFFFFF"}" />
+                        <rect x="53.3" y="48.8" width="2.2" height="7.4" rx="1" fill="${c.isDark ? "#0A0D12" : "#FFFFFF"}" />
+                    `;
+                } else if (state === "approval") {
+                    // Regent's baton cue in corner when musician waits for maestro!
+                    stateLayer = `
+                        <path d="${sheetPath}" stroke="${c.warn}" stroke-width="4.5" opacity="0.28" class="svg-warn-pulse" />
+                        ${renderRegentBatonBadge(52, 52, isMicro ? 9.5 : 8.5, c.warn, c.cutout)}
+                    `;
+                } else {
+                    stateLayer = `
+                        <circle cx="52.5" cy="52.5" r="${isMicro ? 7.5 : 7}" fill="${c.offline}" stroke="${c.cutout}" stroke-width="2.4" />
+                        <line x1="48.8" y1="52.5" x2="56.2" y2="52.5" stroke="${c.isDark ? "#0A0D12" : "#FFFFFF"}" stroke-width="2.2" stroke-linecap="round" />
+                    `;
+                }
+
+                const charGroupClass = state === "running" ? "svg-naipe-run" : "";
+                const tilt = state === "approval" ? 'transform="rotate(-5 32 34)"' : "";
+
+                return `
+                    <svg width="${size}" height="${size}" viewBox="0 0 64 64" fill="none" style="display:block;flex-shrink:0;" aria-label="Agent ${agent.name} (${STATE_META[state].label})">
+                        <path d="${sheetPath}" fill="${cardBg}" stroke="${borderColor}" stroke-width="${isMicro ? 3.2 : 2.3}" ${state === "queued" ? 'stroke-dasharray="6 3"' : ""} />
+                        <path d="${foldPath}" fill="${borderColor}" fill-opacity="${isOffline ? 0.35 : 0.45}" />
+                        <g class="${charGroupClass}" ${tilt} opacity="${isOffline ? 0.6 : 1}">
+                            ${renderNaipeCharacter(agent.naipe || "horn", fg, accent, detail, isMicro, isOffline)}
+                        </g>
+                        ${stateLayer}
+                    </svg>
+                `;
+            }
+
+            /* =========================================================================
+               VARIANT 3: ESTANTE — HYBRID (UPLOAD / MUSICIAN STICKERS / SEED) + MUSIC STAND RING
+               ========================================================================= */
+            function renderStickerArt(stickerId, isDark) {
+                if (stickerId === "cat") {
+                    // Gato-Cordas (with violin bow neck at shoulder, musician not conductor!)
+                    return `
+                        <rect width="64" height="64" fill="${isDark ? "#13293D" : "#E0F2FE"}" />
+                        <line x1="12" y1="52" x2="52" y2="42" stroke="#F59E0B" stroke-width="2.4" stroke-linecap="round" />
+                        <path d="M18 25L20 13L29 20Z" fill="${isDark ? "#38BDF8" : "#0284C7"}" />
+                        <path d="M46 25L44 13L35 20Z" fill="${isDark ? "#38BDF8" : "#0284C7"}" />
+                        <ellipse cx="32" cy="34" rx="16.5" ry="13.8" fill="${isDark ? "#E2F1FF" : "#FFFFFF"}" stroke="${isDark ? "#38BDF8" : "#0284C7"}" stroke-width="2" />
+                        <circle cx="26" cy="33" r="2.4" fill="#0F172A" />
+                        <circle cx="38" cy="33" r="2.4" fill="#0F172A" />
+                        <circle cx="26.8" cy="32.2" r="0.8" fill="#FFFFFF" />
+                        <circle cx="38.8" cy="32.2" r="0.8" fill="#FFFFFF" />
+                        <path d="M29.5 37.5L32 39.5L34.5 37.5" stroke="#0F172A" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" fill="none" />
+                    `;
+                }
+                if (stickerId === "octo") {
+                    // Polvo-Percussão (holding tiny drumsticks!)
+                    return `
+                        <rect width="64" height="64" fill="${isDark ? "#261B44" : "#EDE9FE"}" />
+                        <line x1="14" y1="22" x2="22" y2="38" stroke="#FBBF24" stroke-width="2.2" stroke-linecap="round" />
+                        <circle cx="14" cy="22" r="2.4" fill="#FBBF24" />
+                        <line x1="50" y1="22" x2="42" y2="38" stroke="#FBBF24" stroke-width="2.2" stroke-linecap="round" />
+                        <circle cx="50" cy="22" r="2.4" fill="#FBBF24" />
+                        <path d="M17 45C17 39 22 40 23 47M26 46C27 40 30 41 30 49M34 49C34 41 37 40 38 46M41 47C42 40 47 39 47 45" stroke="${isDark ? "#A78BFA" : "#7C3AED"}" stroke-width="4" stroke-linecap="round" />
+                        <circle cx="32" cy="30" r="14" fill="${isDark ? "#C4B5FD" : "#8B5CF6"}" />
+                        <circle cx="26.8" cy="30" r="2.5" fill="#0F172A" />
+                        <circle cx="37.2" cy="30" r="2.5" fill="#0F172A" />
+                        <circle cx="27.6" cy="29" r="0.9" fill="#FFFFFF" />
+                        <circle cx="38" cy="29" r="0.9" fill="#FFFFFF" />
+                        <path d="M29 35.5C30.8 37.2 33.2 37.2 35 35.5" stroke="#0F172A" stroke-width="1.8" stroke-linecap="round" fill="none" />
+                    `;
+                }
+                if (stickerId === "owl") {
+                    // Coruja-Teclas (studio monitor headphones)
+                    return `
+                        <rect width="64" height="64" fill="${isDark ? "#1B2E2A" : "#DCFCE7"}" />
+                        <ellipse cx="32" cy="35" rx="15" ry="15.5" fill="${isDark ? "#34D399" : "#10B981"}" />
+                        <circle cx="25.5" cy="32" r="5.6" fill="#FFFFFF" />
+                        <circle cx="38.5" cy="32" r="5.6" fill="#FFFFFF" />
+                        <circle cx="26" cy="32" r="2.5" fill="#0F172A" />
+                        <circle cx="38" cy="32" r="2.5" fill="#0F172A" />
+                        <path d="M29.8 36.8L32 40L34.2 36.8Z" fill="#FBBF24" />
+                        <path d="M16 32C16 21 23 15 32 15C41 15 48 21 48 32" stroke="${isDark ? "#0F172A" : "#064E3B"}" stroke-width="3" fill="none" />
+                        <rect x="13" y="28" width="5" height="9" rx="2.5" fill="${isDark ? "#22D3EE" : "#0284C7"}" />
+                        <rect x="46" y="28" width="5" height="9" rx="2.5" fill="${isDark ? "#22D3EE" : "#0284C7"}" />
+                    `;
+                }
+                // Raposa-Metais (reading glasses for sheet music)
+                return `
+                    <rect width="64" height="64" fill="${isDark ? "#3A2215" : "#FFEDD5"}" />
+                    <path d="M16 26L20 13L30 22Z" fill="#FB923C" />
+                    <path d="M48 26L44 13L34 22Z" fill="#FB923C" />
+                    <path d="M16 32C16 22 23 19 32 19C41 19 48 22 48 32C48 42 40 48 32 48C24 48 16 42 16 32Z" fill="#FB923C" />
+                    <path d="M18 35C22 33 27 36 32 47C37 36 42 33 46 35C44 43 38 48 32 48C26 48 20 43 18 35Z" fill="#FFF7ED" />
+                    <circle cx="25.5" cy="32" r="4.2" fill="none" stroke="#0F172A" stroke-width="1.8" />
+                    <circle cx="38.5" cy="32" r="4.2" fill="none" stroke="#0F172A" stroke-width="1.8" />
+                    <line x1="29.7" y1="32" x2="34.3" y2="32" stroke="#0F172A" stroke-width="1.8" />
+                    <circle cx="25.5" cy="32" r="1.8" fill="#0F172A" />
+                    <circle cx="38.5" cy="32" r="1.8" fill="#0F172A" />
+                `;
+            }
+
+            function renderSampleUploadArt(kind, isDark) {
+                if (kind === "sample-photo") {
+                    return `
+                        <rect width="64" height="64" fill="#1E293B" />
+                        <circle cx="48" cy="16" r="16" fill="#22D3EE" opacity="0.25" />
+                        <circle cx="16" cy="50" r="18" fill="#F97316" opacity="0.24" />
+                        <ellipse cx="32" cy="40" rx="16" ry="13" fill="#F8FAFC" />
+                        <circle cx="23" cy="27" r="7" fill="#F8FAFC" />
+                        <circle cx="41" cy="27" r="7" fill="#F8FAFC" />
+                        <circle cx="23" cy="27" r="3.6" fill="#FDA4AF" />
+                        <circle cx="41" cy="27" r="3.6" fill="#FDA4AF" />
+                        <circle cx="26.5" cy="36" r="2.3" fill="#0F172A" />
+                        <circle cx="37.5" cy="36" r="2.3" fill="#0F172A" />
+                        <ellipse cx="32" cy="40.5" rx="3" ry="2.2" fill="#0F172A" />
+                    `;
+                }
+                return `
+                    <rect width="64" height="64" fill="${isDark ? "#0B1628" : "#0F172A"}" />
+                    <circle cx="32" cy="32" r="18" fill="none" stroke="#22D3EE" stroke-width="2.5" stroke-dasharray="6 4" />
+                    <circle cx="32" cy="32" r="10" fill="#22D3EE" opacity="0.25" />
+                    <circle cx="28" cy="31" r="2.2" fill="#EDF2F7" />
+                    <circle cx="36" cy="31" r="2.2" fill="#EDF2F7" />
+                    <path d="M28.5 36C30.4 37.8 33.6 37.8 35.5 36" stroke="#22D3EE" stroke-width="2" stroke-linecap="round" />
+                `;
+            }
+
+            function renderEstanteAvatar(agent, size, isLabTarget = false) {
+                const c = themeColors(appState.theme);
+                const cli = CLI_META[agent.cli] || CLI_META.claude;
+                const state = agent.state || "running";
+                const isMicro = size <= 20;
+                const isOffline = state === "offline";
+                const clipId = uid("est");
+                const traits = seedTraits(agent.name);
+                const pal = traits.palette;
+
+                const cliColor = isOffline ? c.offline : c.isDark ? cli.dark : cli.light;
+                const mode = isLabTarget ? appState.labPartituraMode : "sticker";
+
+                let innerContent = "";
+                if (mode === "upload") {
+                    if (appState.labUploadSample === "custom" && appState.labUploadDataUrl) {
+                        innerContent = `<image href="${appState.labUploadDataUrl}" x="8" y="8" width="48" height="48" preserveAspectRatio="xMidYMid slice" />`;
+                    } else {
+                        innerContent = renderSampleUploadArt(appState.labUploadSample, c.isDark);
+                    }
+                } else if (mode === "seed") {
+                    const mono = (agent.name || "AG").replace(/[^a-z0-9]/gi, "").slice(0, 2).toUpperCase() || "AG";
+                    innerContent = `
+                        <rect width="64" height="64" fill="${c.isDark ? pal.bodyDark : pal.bodyLight}" />
+                        <line x1="8" y1="22" x2="56" y2="22" stroke="${c.isDark ? pal.dark : pal.light}" stroke-opacity="0.22" stroke-width="1.2" />
+                        <line x1="8" y1="30" x2="56" y2="30" stroke="${c.isDark ? pal.dark : pal.light}" stroke-opacity="0.22" stroke-width="1.2" />
+                        <line x1="8" y1="38" x2="56" y2="38" stroke="${c.isDark ? pal.dark : pal.light}" stroke-opacity="0.22" stroke-width="1.2" />
+                        <circle cx="25" cy="27" r="2.4" fill="${c.isDark ? pal.inkDark : pal.inkLight}" />
+                        <circle cx="39" cy="27" r="2.4" fill="${c.isDark ? pal.inkDark : pal.inkLight}" />
+                        <text x="32" y="45" text-anchor="middle" font-family="IBM Plex Mono, monospace" font-weight="700" font-size="14" fill="${c.isDark ? pal.dark : pal.light}">${mono}</text>
+                    `;
+                } else {
+                    innerContent = renderStickerArt(agent.sticker || "cat", c.isDark);
+                }
+
+                // Music-stand frame & orbital compass ring
+                let ringMarkup = "";
+                if (state === "running") {
+                    ringMarkup = `
+                        <rect x="3.5" y="3.5" width="57" height="57" rx="16" stroke="${c.accent}" stroke-opacity="0.22" stroke-width="2.6" />
+                        <rect x="3.5" y="3.5" width="57" height="57" rx="16" stroke="${c.accent}" stroke-width="2.8" stroke-linecap="round" stroke-dasharray="58 118" class="svg-ring-run" />
+                    `;
+                } else if (state === "queued") {
+                    ringMarkup = `
+                        <rect x="3.5" y="3.5" width="57" height="57" rx="16" stroke="${c.queue}" stroke-width="2.6" stroke-linecap="round" stroke-dasharray="9 5" class="svg-ring-queue" />
+                    `;
+                } else if (state === "approval") {
+                    ringMarkup = `
+                        <rect x="3.5" y="3.5" width="57" height="57" rx="16" stroke="${c.warn}" stroke-width="3.2" class="svg-warn-pulse" />
+                    `;
+                } else {
+                    ringMarkup = `
+                        <rect x="3.5" y="3.5" width="57" height="57" rx="16" stroke="${c.offline}" stroke-width="2.2" stroke-dasharray="4 5" opacity="0.65" />
+                    `;
+                }
+
+                // Little music-stand ledge accent on bottom edge (subtle architectural cue)
+                const standLedge = !isMicro
+                    ? `<line x1="21" y1="60.5" x2="36" y2="60.5" stroke="${state === "approval" ? c.warn : state === "running" ? c.accent : c.offline}" stroke-width="2.4" stroke-linecap="round" opacity="0.7" />`
+                    : "";
+
+                // Bottom-right CLI Dock Badge — switches to Regent's 32° baton ONLY during ApprovalRequest!
+                let dockBadge = "";
+                if (isMicro) {
+                    const badgeColor = state === "approval" ? c.warn : cliColor;
+                    dockBadge = `
+                        <rect x="44" y="44" width="17" height="17" rx="5.5" fill="${badgeColor}" stroke="${c.cutout}" stroke-width="2.6" />
+                    `;
+                } else if (state === "approval") {
+                    dockBadge = renderRegentBatonBadge(50.5, 50.5, 10, c.warn, c.cutout);
+                } else if (state === "offline") {
+                    dockBadge = `
+                        <rect x="41" y="41" width="20" height="20" rx="7" fill="${c.isDark ? "#1E2530" : "#CBD5E1"}" stroke="${c.cutout}" stroke-width="2.6" />
+                        <line x1="46.5" y1="55.5" x2="55.5" y2="46.5" stroke="${c.offline}" stroke-width="2.4" stroke-linecap="round" />
+                    `;
+                } else {
+                    dockBadge = `
+                        <rect x="40" y="40" width="21" height="21" rx="7" fill="${c.isDark ? "#0A0D12" : "#FFFFFF"}" stroke="${cliColor}" stroke-width="2.2" />
+                        ${renderCliGlyph(agent.cli, 50.5, 50.5, 0.92, cliColor)}
+                    `;
+                }
+
+                return `
+                    <svg width="${size}" height="${size}" viewBox="0 0 64 64" fill="none" style="display:block;flex-shrink:0;" aria-label="Agent ${agent.name} (${STATE_META[state].label})">
+                        <defs>
+                            <clipPath id="${clipId}"><rect x="8.5" y="8.5" width="47" height="47" rx="12" /></clipPath>
+                        </defs>
+                        ${ringMarkup}
+                        ${standLedge}
+                        <g clip-path="url(#${clipId})" style="${isOffline ? "filter:grayscale(0.88) opacity(0.62);" : ""}">
+                            ${innerContent}
+                        </g>
+                        <rect x="8.5" y="8.5" width="47" height="47" rx="12" stroke="${c.isDark ? "rgba(255,255,255,0.12)" : "rgba(15,23,42,0.1)"}" stroke-width="1.2" />
+                        ${dockBadge}
+                    </svg>
+                `;
+            }
+
+            /* =========================================================================
+               VARIANT 4: COLCHEIAS — LIVING MUSICAL NOTE MUSICIANS + CLI FLAG + DIRECT MOOD
+               ========================================================================= */
+            function renderColcheiaAvatar(agent, size) {
+                const c = themeColors(appState.theme);
+                const traits = seedTraits(agent.name);
+                const pal = traits.palette;
+                const cli = CLI_META[agent.cli] || CLI_META.claude;
+                const state = agent.state || "running";
+                const isMicro = size <= 20;
+                const isOffline = state === "offline";
+
+                const bodyFill = isOffline
+                    ? c.isDark
+                        ? "#2A3342"
+                        : "#CBD5E1"
+                    : state === "approval"
+                      ? "#F59E0B"
+                      : c.isDark
+                        ? pal.dark
+                        : pal.light;
+
+                const bodyStroke = isOffline
+                    ? c.offline
+                    : state === "approval"
+                      ? c.warn
+                      : c.isDark
+                        ? pal.inkDark
+                        : pal.inkLight;
+
+                const faceInk = isOffline
+                    ? c.isDark
+                        ? "#94A3B8"
+                        : "#475569"
+                    : state === "approval"
+                      ? "#0A0D12"
+                      : c.isDark
+                        ? "#08121B"
+                        : "#FFFFFF";
+                const cliColor = isOffline ? c.offline : c.isDark ? cli.dark : cli.light;
+
+                // Subtle musical staff lines behind the note at >= 32px
+                const staffHalo =
+                    size >= 32
+                        ? `
+                            <circle cx="30" cy="36" r="24" fill="${state === "approval" ? c.warn : bodyFill}" opacity="${c.isDark ? 0.11 : 0.1}" />
+                            <line x1="8" y1="30" x2="54" y2="30" stroke="${c.fg}" stroke-opacity="0.09" stroke-width="1" />
+                            <line x1="8" y1="38" x2="54" y2="38" stroke="${c.fg}" stroke-opacity="0.09" stroke-width="1" />
+                            <line x1="8" y1="46" x2="54" y2="46" stroke="${c.fg}" stroke-opacity="0.09" stroke-width="1" />
+                        `
+                        : "";
+
+                // CLI becomes the musical stem/flag anatomy (each CLI is a distinct musical figure!)
+                let flagAnatomy = "";
+                if (agent.cli === "claude") {
+                    flagAnatomy = `
+                        <path d="M40.5 34V12.5C40.5 11.2 41.8 10.4 43 11C47.5 13.2 52 16.5 53 22.5" stroke="${cliColor}" stroke-width="${isMicro ? 4.2 : 3.4}" stroke-linecap="round" fill="none" />
+                        <path d="M51 9L52.6 13.2L56.8 14.8L52.6 16.4L51 20.6L49.4 16.4L45.2 14.8L49.4 13.2Z" fill="${cliColor}" />
+                    `;
+                } else if (agent.cli === "codex") {
+                    flagAnatomy = `
+                        <path d="M40.5 34V13.5L55 9.5V22" stroke="${cliColor}" stroke-width="${isMicro ? 4 : 3.2}" stroke-linecap="round" stroke-linejoin="round" fill="none" />
+                        <line x1="40.5" y1="19" x2="55" y2="15" stroke="${cliColor}" stroke-width="${isMicro ? 3.2 : 2.6}" stroke-linecap="round" />
+                        <circle cx="53.5" cy="24.2" r="${isMicro ? 4.4 : 3.8}" fill="${cliColor}" />
+                    `;
+                } else {
+                    flagAnatomy = `
+                        <line x1="40.5" y1="34" x2="40.5" y2="12" stroke="${cliColor}" stroke-width="${isMicro ? 4 : 3.2}" stroke-linecap="round" />
+                        <ellipse cx="44" cy="14" rx="11.5" ry="4.5" transform="rotate(-24 44 14)" stroke="${cliColor}" stroke-width="${isMicro ? 3.2 : 2.5}" fill="none" />
+                        <circle cx="53.5" cy="10.2" r="${isMicro ? 3.8 : 3.2}" fill="${cliColor}" />
+                    `;
+                }
+
+                // Emotional expression directly conveys live state
+                let faceExpr = "";
+                if (state === "running") {
+                    faceExpr = `
+                        <path d="M20.5 39.5C22 36.4 25.2 36.4 26.7 39.5" stroke="${faceInk}" stroke-width="${isMicro ? 3.1 : 2.5}" stroke-linecap="round" fill="none" />
+                        <path d="M31.5 38.2C33 35.1 36.2 35.1 37.7 38.2" stroke="${faceInk}" stroke-width="${isMicro ? 3.1 : 2.5}" stroke-linecap="round" fill="none" />
+                        ${!isMicro ? `<path d="M26.5 43.2C28.4 45.3 31.4 45 33 42.8" stroke="${faceInk}" stroke-width="2.1" stroke-linecap="round" fill="none" />` : ""}
+                        ${!isMicro ? `<circle cx="19.5" cy="43" r="2.2" fill="#FFFFFF" opacity="0.45" /><circle cx="38.2" cy="41.4" r="2.2" fill="#FFFFFF" opacity="0.45" />` : ""}
+                    `;
+                } else if (state === "queued") {
+                    const eyeSpark = c.isDark ? "#FFFFFF" : "#0F172A";
+                    faceExpr = `
+                        <circle cx="24.5" cy="39" r="${isMicro ? 2.9 : 2.4}" fill="${faceInk}" />
+                        <circle cx="35.2" cy="37.8" r="${isMicro ? 2.9 : 2.4}" fill="${faceInk}" />
+                        <circle cx="25.4" cy="38.6" r="0.9" fill="${eyeSpark}" />
+                        <circle cx="36.1" cy="37.4" r="0.9" fill="${eyeSpark}" />
+                        ${!isMicro ? `<line x1="27.2" y1="44.2" x2="32.2" y2="43.5" stroke="${faceInk}" stroke-width="2.1" stroke-linecap="round" />` : ""}
+                    `;
+                } else if (state === "approval") {
+                    faceExpr = `
+                        <circle cx="23.5" cy="39.2" r="${isMicro ? 3.4 : 3.2}" fill="#FFFFFF" />
+                        <circle cx="34.5" cy="38" r="${isMicro ? 3.4 : 3.2}" fill="#FFFFFF" />
+                        <circle cx="23.7" cy="38.2" r="${isMicro ? 2 : 1.7}" fill="#0F172A" />
+                        <circle cx="34.7" cy="37" r="${isMicro ? 2 : 1.7}" fill="#0F172A" />
+                        ${!isMicro ? `<circle cx="29.5" cy="44.3" r="2.2" fill="#0F172A" />` : ""}
+                    `;
+                } else {
+                    faceExpr = `
+                        <path d="M20.5 39.8C22 42 25.2 42 26.7 39.8" stroke="${faceInk}" stroke-width="${isMicro ? 3 : 2.4}" stroke-linecap="round" fill="none" />
+                        <path d="M31.5 38.6C33 40.8 36.2 40.8 37.7 38.6" stroke="${faceInk}" stroke-width="${isMicro ? 3 : 2.4}" stroke-linecap="round" fill="none" />
+                    `;
+                }
+
+                // Seed micro-accessory (in-ear monitor or score glasses at >= 28px)
+                let accessory = "";
+                if (!isMicro && !isOffline && traits.accessory === 1) {
+                    accessory = `<circle cx="15" cy="40" r="3.4" fill="${bodyStroke}" opacity="0.45" />`;
+                } else if (!isMicro && !isOffline && traits.accessory === 2) {
+                    accessory = `<circle cx="23.5" cy="39" r="4.8" stroke="${faceInk}" stroke-width="1.3" opacity="0.55" /><circle cx="34.5" cy="37.8" r="4.8" stroke="${faceInk}" stroke-width="1.3" opacity="0.55" />`;
+                }
+
+                // Ambient cue — ApprovalRequest shows the human Regent's 32° baton cue!
+                let ambientCue = "";
+                if (state === "running") {
+                    ambientCue = `
+                        <circle cx="14" cy="21" r="${isMicro ? 3.2 : 2.6}" fill="${c.accent}" class="svg-spark-1" />
+                        <circle cx="22" cy="14" r="${isMicro ? 2.6 : 2}" fill="${cliColor}" class="svg-spark-2" />
+                    `;
+                } else if (state === "queued") {
+                    ambientCue = `
+                        <circle cx="15" cy="20" r="2.4" fill="${c.queue}" class="svg-qdot-1" />
+                        <circle cx="22.5" cy="17.5" r="2.4" fill="${c.queue}" class="svg-qdot-2" />
+                        <circle cx="30" cy="15" r="2.4" fill="${c.queue}" class="svg-qdot-3" />
+                    `;
+                } else if (state === "approval") {
+                    ambientCue = renderRegentBatonBadge(17, 16, isMicro ? 10 : 9, c.warn, c.cutout);
+                } else {
+                    ambientCue = `
+                        <g class="svg-zzz">
+                            <text x="14" y="22" font-family="IBM Plex Mono, monospace" font-weight="700" font-size="${isMicro ? 12 : 10}" fill="${c.offline}">z</text>
+                            ${!isMicro ? `<text x="21" y="15" font-family="IBM Plex Mono, monospace" font-weight="700" font-size="8" fill="${c.offline}" opacity="0.7">z</text>` : ""}
+                        </g>
+                    `;
+                }
+
+                return `
+                    <svg width="${size}" height="${size}" viewBox="0 0 64 64" fill="none" style="display:block;flex-shrink:0;" aria-label="Agent ${agent.name} (${STATE_META[state].label})">
+                        ${staffHalo}
+                        <g class="${state === "running" ? "svg-note-run" : ""}">
+                            ${flagAnatomy}
+                            <ellipse cx="28.5" cy="40.5" rx="16.2" ry="13.5" transform="rotate(-14 28.5 40.5)" fill="${bodyFill}" stroke="${bodyStroke}" stroke-opacity="0.35" stroke-width="1.6" />
+                            ${accessory}
+                            ${faceExpr}
+                        </g>
+                        ${ambientCue}
+                    </svg>
+                `;
+            }
+
+            /* =========================================================================
+               VARIANT DEFINITIONS (4 GENUINELY DISTINCT ORCHESTRA DIRECTIONS)
+               ========================================================================= */
+            const variantDefs = [
+                {
+                    id: "afinacao",
+                    name: "Afinação",
+                    axis: "Gerado por Semente · Afinador-Músico Cinético",
+                    tagline: "Cada Agent nasce da semente como um afinador-metrônomo da orquestra; só pausa quando chama a batuta do Regent humano.",
+                    specs: [
+                        ["Origem", "100% determinístico via semente (nome/ID) — zero setup"],
+                        ["Agent × Member", "Caixa acústica + agulha de compasso vs. círculo do Regent"],
+                        ["CLI no ícone", "Cor da agulha de afinação + micro-emblema na base (28px+)"],
+                        ["Estados vivos", "Agulha oscila, pausa em 0°, chama batuta âmbar 32° ou dorme"],
+                    ],
+                    renderAgent: (agent, size) => renderAfinacaoAvatar(agent, size),
+                    renderOriginControls: (labAgent) => `
+                        <div class="origin-box">
+                            <div class="origin-row">
+                                <span class="origin-label">Origem · Semente Determinística</span>
+                                <span class="origin-desc">Digite qualquer nome de Agent para gerar caixa acústica, cravelhas e expressão</span>
+                            </div>
+                            <div class="controls-inline">
+                                <input class="seed-input" id="lab-seed-input" type="text" value="${escapeHtml(labAgent.name)}" placeholder="ex: claude-backend" aria-label="Semente do Agent" />
+                                <button class="btn-mini" data-action="roll-seed">Sortear semente</button>
+                            </div>
+                            <div class="controls-inline">
+                                <span class="origin-desc" style="font-family:var(--font-mono);font-size:11px;">CLI:</span>
+                                ${["claude", "codex", "agy"]
+                                    .map(
+                                        (k) => `
+                                    <button class="btn-mini" data-action="set-cli" data-value="${k}" data-active="${appState.labCli === k}">
+                                        <span class="cli-dot" style="background:${appState.theme === "dark" ? CLI_META[k].dark : CLI_META[k].light};"></span>
+                                        ${k}
+                                    </button>
+                                `,
+                                    )
+                                    .join("")}
+                            </div>
+                        </div>
+                        <div class="origin-box">
+                            <div class="origin-row">
+                                <span class="origin-label">Amostras da Orquestra · Sementes Diferentes</span>
+                                <span class="origin-desc">Clique para carregar no perfil</span>
+                            </div>
+                            <div class="catalog-grid">
+                                ${[
+                                    { name: "claude-backend", cli: "claude" },
+                                    { name: "codex-review", cli: "codex" },
+                                    { name: "agy-ui", cli: "agy" },
+                                    { name: "rust-cellist", cli: "claude" },
+                                ]
+                                    .map(
+                                        (ex) => `
+                                    <button class="catalog-btn" data-action="load-seed" data-name="${ex.name}" data-cli="${ex.cli}" data-active="${appState.labName === ex.name}">
+                                        ${renderAfinacaoAvatar({ name: ex.name, cli: ex.cli, state: "running" }, 34)}
+                                        <span style="font-family:var(--font-mono);font-size:10px;">@${ex.name.split("-")[0]}</span>
+                                    </button>
+                                `,
+                                    )
+                                    .join("")}
+                            </div>
+                        </div>
+                    `,
+                },
+                {
+                    id: "naipe",
+                    name: "Naipe",
+                    axis: "Catálogo Curado · Instrumentinhos de Orquestra",
+                    tagline: "O Regent escolhe um instrumentinho-músico por papel dentro de uma partitura dobrada; a batuta aparece só na aprovação humana.",
+                    specs: [
+                        ["Origem", "Catálogo curado de 8 instrumentos + 6 cores de naipe"],
+                        ["Agent × Member", "Folha de partitura dobrada no canto vs. círculo do Regent"],
+                        ["CLI no ícone", "Fora do avatar (na etiqueta) — instrumento limpo em 16px"],
+                        ["Estados vivos", "Equalizador tocando, pausa tracejada, batuta âmbar 32°, bastidores"],
+                    ],
+                    renderAgent: (agent, size) => renderNaipeAvatar(agent, size),
+                    renderOriginControls: (labAgent) => `
+                        <div class="origin-box">
+                            <div class="origin-row">
+                                <span class="origin-label">Origem · Catálogo Curado de Naipes</span>
+                                <span class="origin-desc">Escolha o instrumento da orquestra que representa a função do Agent</span>
+                            </div>
+                            <div class="catalog-grid">
+                                ${NAIPE_CATALOG.map(
+                                    (item) => `
+                                    <button class="catalog-btn" data-action="set-naipe" data-value="${item.id}" data-active="${appState.labNaipe === item.id}">
+                                        ${renderNaipeAvatar({ ...labAgent, naipe: item.id, state: "running" }, 30)}
+                                        <span>${item.name}</span>
+                                    </button>
+                                `,
+                                ).join("")}
+                            </div>
+                            <div class="origin-row">
+                                <div class="color-dots">
+                                    ${PALETTE.map(
+                                        (p, idx) => `
+                                        <button class="color-swatch" data-action="set-color" data-value="${idx}" data-active="${appState.labColorIdx === idx}" title="${p.name}" style="background:${appState.theme === "dark" ? p.dark : p.light};" aria-label="Cor ${p.name}"></button>
+                                    `,
+                                    ).join("")}
+                                </div>
+                                <div class="controls-inline">
+                                    ${["claude", "codex", "agy"]
+                                        .map(
+                                            (k) => `
+                                        <button class="btn-mini" data-action="set-cli" data-value="${k}" data-active="${appState.labCli === k}">${k}</button>
+                                    `,
+                                        )
+                                        .join("")}
+                                </div>
+                            </div>
+                        </div>
+                    `,
+                },
+                {
+                    id: "estante",
+                    name: "Estante",
+                    axis: "Híbrido (Upload / Stickers Músicos / Semente) · Moldura de Estante",
+                    tagline: "Qualquer sticker de músico ou foto enviada ganha a moldura da estante de partitura + selo da CLI — nunca se confunde com o Regent.",
+                    specs: [
+                        ["Origem", "Upload de imagem, 4 bichinhos-músicos ou fallback de pauta"],
+                        ["Agent × Member", "Estante squircle + anel de compasso + selo CLI vs. círculo"],
+                        ["CLI no ícone", "Selo acoplado no canto (28px+); vira batuta 32° em ApprovalRequest"],
+                        ["Estados vivos", "Anel orbital gira, marca pausa, chama batuta âmbar ou apaga"],
+                    ],
+                    renderAgent: (agent, size, isLab) => renderEstanteAvatar(agent, size, isLab),
+                    renderOriginControls: (labAgent) => `
+                        <div class="origin-box">
+                            <div class="origin-row">
+                                <span class="origin-label">Origem · Híbrida na Estante de Partitura</span>
+                                <div class="controls-inline">
+                                    <button class="btn-mini" data-action="set-pmode" data-value="sticker" data-active="${appState.labPartituraMode === "sticker"}">Stickers</button>
+                                    <button class="btn-mini" data-action="set-pmode" data-value="upload" data-active="${appState.labPartituraMode === "upload"}">Upload / Foto</button>
+                                    <button class="btn-mini" data-action="set-pmode" data-value="seed" data-active="${appState.labPartituraMode === "seed"}">Semente</button>
+                                </div>
+                            </div>
+                            ${
+                                appState.labPartituraMode === "sticker"
+                                    ? `
+                                <div class="catalog-grid">
+                                    ${STICKER_CATALOG.map(
+                                        (st) => `
+                                        <button class="catalog-btn" data-action="set-sticker" data-value="${st.id}" data-active="${appState.labSticker === st.id}">
+                                            ${renderEstanteAvatar({ ...labAgent, sticker: st.id, state: "running" }, 32, false)}
+                                            <span>${st.name}</span>
+                                        </button>
+                                    `,
+                                    ).join("")}
+                                </div>
+                            `
+                                    : appState.labPartituraMode === "upload"
+                                      ? `
+                                <div class="controls-inline">
+                                    <label class="upload-label">
+                                        Enviar imagem...
+                                        <input type="file" accept="image/*" id="partitura-file-input" />
+                                    </label>
+                                    <button class="btn-mini" data-action="set-sample" data-value="sample-photo" data-active="${appState.labUploadSample === "sample-photo"}">Foto Urso</button>
+                                    <button class="btn-mini" data-action="set-sample" data-value="sample-art" data-active="${appState.labUploadSample === "sample-art"}">Arte Orbital</button>
+                                </div>
+                            `
+                                      : `
+                                <div class="controls-inline">
+                                    <input class="seed-input" id="lab-seed-input" type="text" value="${escapeHtml(labAgent.name)}" placeholder="ex: codex-review" aria-label="Semente do fallback" />
+                                    <button class="btn-mini" data-action="roll-seed">Sortear</button>
+                                </div>
+                            `
+                            }
+                            <div class="controls-inline">
+                                <span class="origin-desc" style="font-family:var(--font-mono);font-size:11px;">Selo CLI:</span>
+                                ${["claude", "codex", "agy"]
+                                    .map(
+                                        (k) => `
+                                    <button class="btn-mini" data-action="set-cli" data-value="${k}" data-active="${appState.labCli === k}">
+                                        <span class="cli-dot" style="background:${appState.theme === "dark" ? CLI_META[k].dark : CLI_META[k].light};"></span>
+                                        ${k}
+                                    </button>
+                                `,
+                                    )
+                                    .join("")}
+                            </div>
+                        </div>
+                    `,
+                },
+                {
+                    id: "colcheias",
+                    name: "Colcheias",
+                    axis: "Emocional · Nota-Músico Viva sem Caixa Rígida",
+                    tagline: "Notas musicais que saltam da partitura para tocar sob a regência do humano: a CLI define a bandeirola e o rosto expressa o estado.",
+                    specs: [
+                        ["Origem", "CLI define figura musical (bandeirola) + semente gera cor/detalhe"],
+                        ["Agent × Member", "Silhueta livre de colcheia (toca) vs. círculo do Regent (rege)"],
+                        ["CLI no ícone", "Anatômica (colcheia-faísca, semicolcheia dupla ou fermata-órbita)"],
+                        ["Estados vivos", "Expressão direta: cantando, esperando, batuta âmbar 32°, dormindo"],
+                    ],
+                    renderAgent: (agent, size) => renderColcheiaAvatar(agent, size),
+                    renderOriginControls: (labAgent) => `
+                        <div class="origin-box">
+                            <div class="origin-row">
+                                <span class="origin-label">Origem · Figura Musical da CLI + Semente</span>
+                                <span class="origin-desc">A CLI define a bandeirola da nota; o nome gera cor e acessório de palco</span>
+                            </div>
+                            <div class="controls-inline">
+                                ${[
+                                    ["claude", "claude · Colcheia-Faísca"],
+                                    ["codex", "codex · Semicolcheia Dupla"],
+                                    ["agy", "agy · Fermata-Órbita"],
+                                ]
+                                    .map(
+                                        ([k, lbl]) => `
+                                    <button class="btn-mini" data-action="set-cli" data-value="${k}" data-active="${appState.labCli === k}">
+                                        <span class="cli-dot" style="background:${appState.theme === "dark" ? CLI_META[k].dark : CLI_META[k].light};"></span>
+                                        ${lbl}
+                                    </button>
+                                `,
+                                    )
+                                    .join("")}
+                            </div>
+                            <div class="controls-inline">
+                                <input class="seed-input" id="lab-seed-input" type="text" value="${escapeHtml(labAgent.name)}" placeholder="ex: agy-ui" aria-label="Nome do Agent" />
+                                <button class="btn-mini" data-action="roll-seed">Sortear cor</button>
+                            </div>
+                        </div>
+                        <div class="origin-box">
+                            <div class="origin-row">
+                                <span class="origin-label">Família das 3 CLIs na Orquestra</span>
+                                <span class="origin-desc">A silhueta da bandeirola identifica a CLI mesmo em 16px</span>
+                            </div>
+                            <div class="catalog-grid">
+                                ${[
+                                    { name: "claude-backend", cli: "claude", lbl: "claude · Faísca" },
+                                    { name: "codex-review", cli: "codex", lbl: "codex · Dupla" },
+                                    { name: "agy-ui", cli: "agy", lbl: "agy · Órbita" },
+                                    { name: "solo-qa", cli: "codex", lbl: "semente extra" },
+                                ]
+                                    .map(
+                                        (ex) => `
+                                    <button class="catalog-btn" data-action="load-seed" data-name="${ex.name}" data-cli="${ex.cli}" data-active="${appState.labName === ex.name && appState.labCli === ex.cli}">
+                                        ${renderColcheiaAvatar({ name: ex.name, cli: ex.cli, state: "running" }, 36)}
+                                        <span style="font-size:10px;">${ex.lbl}</span>
+                                    </button>
+                                `,
+                                    )
+                                    .join("")}
+                            </div>
+                        </div>
+                    `,
+                },
+            ];
+
+            function escapeHtml(str) {
+                return String(str).replace(/[&<>"']/g, (m) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[m]);
+            }
+
+            function getLabAgent() {
+                return {
+                    id: "lab-agent",
+                    name: appState.labName || "claude-backend",
+                    cli: appState.labCli,
+                    state: appState.labState,
+                    device: appState.labState === "offline" ? "vps-prod-01" : "macbook-pro-m4",
+                    root: "~/code/regents",
+                    autonomy: appState.labState === "approval" ? "Supervised" : "Edits allowed",
+                    naipe: appState.labNaipe,
+                    colorIdx: appState.labColorIdx,
+                    sticker: appState.labSticker,
+                };
+            }
+
+            function getLiveWorkspaceAgents() {
+                return WORKSPACE_AGENTS.map((a) => {
+                    if (a.id === "agy-ui") {
+                        const dynamicState =
+                            appState.hitlStatus === "approved"
+                                ? "running"
+                                : appState.hitlStatus === "rejected"
+                                  ? "queued"
+                                  : "approval";
+                        return { ...a, state: dynamicState };
+                    }
+                    return a;
+                });
+            }
+
+            /* =========================================================================
+               FULL VARIANT STAGE RENDERER
+               ========================================================================= */
+            function renderVariant(def) {
+                const theme = appState.theme;
+                const labAgent = getLabAgent();
+                const wsAgents = getLiveWorkspaceAgents();
+                const agBackend = wsAgents[0];
+                const agReview = wsAgents[1];
+                const agUi = wsAgents[2];
+                const agOps = wsAgents[3];
+                const cliInfo = CLI_META[labAgent.cli];
+
+                const hitlBadge =
+                    appState.hitlStatus === "approved"
+                        ? "Aprovado pelo Regent · Tocando"
+                        : appState.hitlStatus === "rejected"
+                          ? "Recusado · Em pausa"
+                          : "ApprovalRequest · Aguardando batuta";
+
+                const sizes = [
+                    { px: 16, ctx: "Mention" },
+                    { px: 22, ctx: "Sidebar" },
+                    { px: 28, ctx: "Task" },
+                    { px: 36, ctx: "Message" },
+                    { px: 56, ctx: "Perfil" },
+                ];
+
+                return `
+                    <div class="canvas" data-theme="${theme}">
+                        <div class="shell">
+
+                            <!-- TOPBAR -->
+                            <header class="topbar anim-enter">
+                                <div class="topbar-left">
+                                    <div class="brand-lockup">
+                                        ${markMaestro(28, theme)}
+                                        <span class="wordmark">Regents</span>
+                                    </div>
+                                    <span class="axis-pill">
+                                        <strong>${def.name}</strong> — ${def.axis}
+                                    </span>
+                                </div>
+
+                                <div class="mode-toggle" role="group" aria-label="Tema escuro ou claro">
+                                    <button class="mode-btn" data-action="set-theme" data-value="dark" data-active="${theme === "dark"}">
+                                        Dark <span class="kbd-hint">T</span>
+                                    </button>
+                                    <button class="mode-btn" data-action="set-theme" data-value="light" data-active="${theme === "light"}">
+                                        Light
+                                    </button>
+                                </div>
+                            </header>
+
+                            <!-- ROW 1: LARGE PROFILE LAB + MEMBER CONTRAST & OPTICAL SCALE -->
+                            <section class="lab-grid anim-enter anim-d1">
+                                <div class="panel profile-lab">
+                                    <div class="profile-head">
+                                        <div class="profile-avatar-stage anim-pop" data-slot="lab-hero-avatar">
+                                            ${def.renderAgent(labAgent, 80, true)}
+                                        </div>
+                                        <div class="profile-info">
+                                            <div class="profile-title-row">
+                                                <h1 class="profile-name" data-slot="lab-name">@${escapeHtml(labAgent.name)}</h1>
+                                                <span class="cli-chip">
+                                                    <span class="cli-dot" style="background:${theme === "dark" ? cliInfo.dark : cliInfo.light};"></span>
+                                                    ${cliInfo.label}
+                                                </span>
+                                                <span class="state-pill" data-state="${labAgent.state}">${STATE_META[labAgent.state].label}</span>
+                                            </div>
+                                            <p class="profile-sub">${def.tagline}</p>
+                                            <div class="profile-meta-row">
+                                                <span class="meta-tag">Device: ${labAgent.device}</span>
+                                                <span class="meta-tag">AutonomyLevel: ${labAgent.autonomy}</span>
+                                                <span class="meta-tag">Root: ${labAgent.root}</span>
+                                            </div>
+                                        </div>
+                                    </div>
+
+                                    ${def.renderOriginControls(labAgent)}
+                                </div>
+
+                                <!-- Member (Regent) vs Agent (Orquestra) Contrast & Optical Scale -->
+                                <div class="panel contrast-stage">
+                                    <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;">
+                                        <span class="panel-kicker">Regent (Member) × Orquestra (Agent) · Escala</span>
+                                        <span class="kbd-hint">16px → 56px</span>
+                                    </div>
+
+                                    <div class="scale-table" data-slot="scale-table">
+                                        <div class="scale-head-row">
+                                            <span>Tamanho</span>
+                                            <span>Member (Quem rege)</span>
+                                            <span>Agent (Quem toca)</span>
+                                        </div>
+                                        ${sizes
+                                            .map(
+                                                (s) => `
+                                            <div class="scale-row">
+                                                <div class="scale-size-tag">${s.px}px<small>${s.ctx}</small></div>
+                                                <div class="scale-pair-cell">
+                                                    ${renderHumanAvatar(s.px === 28 ? MEMBERS.lucas : s.px === 36 ? MEMBERS.clara : MEMBERS.rafael, s.px, s.px === 22)}
+                                                    <span class="scale-caption">${s.px === 28 ? "Lucas" : s.px === 36 ? "Clara" : "Rafael"}</span>
+                                                </div>
+                                                <div class="scale-pair-cell">
+                                                    ${def.renderAgent(labAgent, s.px, true)}
+                                                    <span class="scale-caption" style="font-family:var(--font-mono);font-size:11px;">@${escapeHtml(labAgent.name)}</span>
+                                                </div>
+                                            </div>
+                                        `,
+                                            )
+                                            .join("")}
+                                    </div>
+
+                                    <div class="anatomy-specs">
+                                        ${def.specs
+                                            .map(
+                                                ([k, v]) => `
+                                            <div class="spec-chip">
+                                                <span>${k}</span>
+                                                <span>${v}</span>
+                                            </div>
+                                        `,
+                                            )
+                                            .join("")}
+                                    </div>
+                                </div>
+                            </section>
+
+                            <!-- ROW 2: ALL 4 LIVE STATES SIDE BY SIDE -->
+                            <section class="panel anim-enter anim-d2">
+                                <div class="panel-header">
+                                    <span class="panel-kicker">Os 4 Estados Vivos · Grande (52px) + Pequeno (20px)</span>
+                                    <span class="panel-meta">Observe a batuta 32° do Regent surgindo só no ApprovalRequest · clique para testar</span>
+                                </div>
+                                <div class="states-grid" data-slot="states-grid">
+                                    ${["running", "queued", "approval", "offline"]
+                                        .map((st) => {
+                                            const stAgent = { ...labAgent, state: st };
+                                            return `
+                                            <button class="state-card" data-action="set-state" data-value="${st}" data-active="${appState.labState === st}">
+                                                <div class="state-visuals">
+                                                    <div class="state-sizes">
+                                                        ${def.renderAgent(stAgent, 52, true)}
+                                                        ${def.renderAgent(stAgent, 20, true)}
+                                                    </div>
+                                                    <span class="state-pill" data-state="${st}">${STATE_META[st].short}</span>
+                                                </div>
+                                                <div>
+                                                    <div class="state-title">${STATE_META[st].label}</div>
+                                                    <div class="state-desc">${STATE_META[st].desc}</div>
+                                                </div>
+                                            </button>
+                                        `;
+                                        })
+                                        .join("")}
+                                </div>
+                            </section>
+
+                            <!-- ROW 3: REAL WORKSPACE CONTEXT (SIDEBAR + CHAT/MENTIONS + BOARD/TASKS) -->
+                            <section class="panel anim-enter anim-d3">
+                                <div class="panel-header">
+                                    <span class="panel-kicker">Contexto Real · Sidebar, Mentions, Messages, ApprovalRequest e Board de Tasks</span>
+                                    <span class="panel-meta">Clique num Agent na Sidebar para inspecioná-lo no perfil</span>
+                                </div>
+
+                                <div class="ws-shell">
+                                    <!-- SIDEBAR -->
+                                    <aside class="ws-sidebar">
+                                        <div>
+                                            <div class="ws-brand-row">
+                                                <span class="brand-lockup">
+                                                    ${markMaestro(20, theme)}
+                                                    <span class="wordmark" style="font-size:15.5px;">Regents</span>
+                                                </span>
+                                                <span class="kbd-hint">Core</span>
+                                            </div>
+
+                                            <div class="ws-group-title"><span>Channels</span></div>
+                                            <div class="ws-nav-item" data-active="true"><span># core-api</span><span class="ws-unread">2</span></div>
+                                            <div class="ws-nav-item"><span># frontend-ui</span></div>
+                                            <div class="ws-nav-item"><span># release-train</span></div>
+
+                                            <div class="ws-group-title"><span>Members (Regents)</span><span>3</span></div>
+                                            ${[MEMBERS.rafael, MEMBERS.clara, MEMBERS.lucas]
+                                                .map(
+                                                    (m) => `
+                                                <div class="ws-nav-item">
+                                                    <span class="ws-person-left">
+                                                        ${renderHumanAvatar(m, 22, true)}
+                                                        <span class="ws-person-name">${m.name}</span>
+                                                    </span>
+                                                    <span class="ws-status-text">${m.role}</span>
+                                                </div>
+                                            `,
+                                                )
+                                                .join("")}
+
+                                            <div class="ws-group-title"><span>Agents (Orquestra)</span><span>4</span></div>
+                                            ${wsAgents
+                                                .map(
+                                                    (ag) => `
+                                                <button class="ws-nav-item clickable" data-action="inspect-agent" data-id="${ag.id}" data-active="${appState.labName === ag.name}">
+                                                    <span class="ws-person-left">
+                                                        ${def.renderAgent(ag, 22, false)}
+                                                        <span class="ws-person-name" style="font-family:var(--font-mono);font-size:11.5px;">@${ag.name}</span>
+                                                    </span>
+                                                    <span class="ws-status-text" data-state="${ag.state}">${STATE_META[ag.state].short}</span>
+                                                </button>
+                                            `,
+                                                )
+                                                .join("")}
+                                        </div>
+
+                                        <div class="device-card">
+                                            <div class="device-row"><span class="pulse-dot"></span><span>macbook-pro-m4</span></div>
+                                            <div class="device-sub">2 Agents tocando · 14ms</div>
+                                        </div>
+                                    </aside>
+
+                                    <!-- MAIN: CHAT WITH MENTIONS + BOARD WITH TASKS -->
+                                    <div class="ws-main">
+                                        <div class="ws-header">
+                                            <div class="ws-chan-title">
+                                                <span># core-api</span>
+                                                <span class="axis-pill" style="padding:2px 8px;font-size:11px;">3 Members · 4 Agents</span>
+                                            </div>
+                                            <span class="panel-meta">Channel + Board</span>
+                                        </div>
+
+                                        <div class="ws-split">
+                                            <!-- CHAT & MENTIONS -->
+                                            <div class="chat-section">
+                                                <!-- Human Message with both Human & Agent Mentions (16px inline) -->
+                                                <div class="msg">
+                                                    <div class="msg-avatar">${renderHumanAvatar(MEMBERS.rafael, 36)}</div>
+                                                    <div class="msg-content">
+                                                        <div class="msg-meta">
+                                                            <span class="msg-author">Rafael Oliveira</span>
+                                                            <span class="role-badge">Owner</span>
+                                                            <span class="msg-time">10:41</span>
+                                                        </div>
+                                                        <p class="msg-text">
+                                                            <span class="mention-chip is-agent">${def.renderAgent(agBackend, 16, false)}@claude-backend</span>
+                                                            ajusta o teto do <code>DeviceGrant</code> e passa o diff para
+                                                            <span class="mention-chip is-agent">${def.renderAgent(agReview, 16, false)}@codex-review</span>.
+                                                            Depois <span class="mention-chip is-human">${renderHumanAvatar(MEMBERS.clara, 16)}@Clara</span> rege a validação final com
+                                                            <span class="mention-chip is-agent">${def.renderAgent(agUi, 16, false)}@agy-ui</span>.
+                                                        </p>
+                                                    </div>
+                                                </div>
+
+                                                <!-- Running Agent Message -->
+                                                <div class="msg">
+                                                    <div class="msg-avatar">${def.renderAgent(agBackend, 36, false)}</div>
+                                                    <div class="msg-content">
+                                                        <div class="msg-meta">
+                                                            <span class="msg-author">@claude-backend</span>
+                                                            <span class="agent-badge">claude · macbook-pro-m4 · Em execução</span>
+                                                            <span class="msg-time">10:42</span>
+                                                        </div>
+                                                        <div class="stream-box">
+                                                            <div class="tool-line">
+                                                                <span class="pulse-dot"></span>
+                                                                <span>edit_file src/models/device_grant.rs · Run #418</span>
+                                                            </div>
+                                                            <p class="msg-text" style="color:var(--fg);">
+                                                                Cap de <code>AutonomyLevel</code> aplicado no <code>DeviceGrant</code>. Rodando testes de feature antes do Handoff para a próxima Column<span class="stream-caret"></span>
+                                                            </p>
+                                                        </div>
+                                                    </div>
+                                                </div>
+
+                                                <!-- Agent awaiting ApprovalRequest (interactive!) -->
+                                                <div class="msg">
+                                                    <div class="msg-avatar">${def.renderAgent(agUi, 36, false)}</div>
+                                                    <div class="msg-content">
+                                                        <div class="msg-meta">
+                                                            <span class="msg-author">@agy-ui</span>
+                                                            <span class="agent-badge">agy · studio-mini-m2 · ${STATE_META[agUi.state].label}</span>
+                                                            <span class="msg-time">10:43</span>
+                                                        </div>
+                                                        <div class="hitl-card" data-state="${appState.hitlStatus}">
+                                                            <div class="hitl-top">
+                                                                <span class="hitl-title">
+                                                                    <span class="hitl-tag">${hitlBadge}</span>
+                                                                    <span>Ação de CLI no Device</span>
+                                                                </span>
+                                                                <span class="msg-time">AutonomyLevel: Supervised</span>
+                                                            </div>
+                                                            <div class="hitl-cmd">$ npm run build && npx vitest run resources/js/components/AgentAvatar.test.tsx</div>
+                                                            <div class="hitl-actions">
+                                                                ${
+                                                                    appState.hitlStatus === "pending"
+                                                                        ? `
+                                                                    <button class="btn-approve" data-action="hitl-approve">Aprovar uma vez</button>
+                                                                    <button class="btn-reject" data-action="hitl-reject">Recusar</button>
+                                                                `
+                                                                        : `
+                                                                    <span class="msg-time" style="color:var(--fg-muted);">
+                                                                        ${
+                                                                            appState.hitlStatus === "approved"
+                                                                                ? "Sinal dado por Rafael · @agy-ui voltou a tocar (veja o avatar acima e na Sidebar)."
+                                                                                : "ApprovalRequest recusado · Run encerrado e @agy-ui voltou para pausa na fila."
+                                                                        }
+                                                                    </span>
+                                                                    <button class="btn-reject" data-action="hitl-reset">Resetar</button>
+                                                                `
+                                                                }
+                                                            </div>
+                                                        </div>
+                                                    </div>
+                                                </div>
+                                            </div>
+
+                                            <!-- BOARD WITH TASKS IN COLUMNS -->
+                                            <div class="board-section">
+                                                <div class="board-bar">
+                                                    <span class="panel-kicker">Board do Channel #core-api · Tasks por Column</span>
+                                                    <span class="panel-meta">Avatares em 18px–24px em cabeçalhos de Column e cards de Task</span>
+                                                </div>
+
+                                                <div class="kanban-grid">
+                                                    <!-- Column 1: Human review -->
+                                                    <div class="kanban-col">
+                                                        <div class="kanban-col-head">
+                                                            <span class="kanban-col-name">Revisão Humana</span>
+                                                            <span class="kanban-owner">
+                                                                ${renderHumanAvatar(MEMBERS.clara, 18)}
+                                                                Clara
+                                                            </span>
+                                                        </div>
+                                                        <div class="kanban-card">
+                                                            <div class="kanban-card-top">
+                                                                <span class="task-id">REG-33</span>
+                                                                <span class="state-pill" data-state="${agUi.state}">${STATE_META[agUi.state].short}</span>
+                                                            </div>
+                                                            <div class="kanban-card-title">Definir sistema de avatares dos Agents no Regents</div>
+                                                            <div class="kanban-card-foot">
+                                                                <span class="task-assignee">
+                                                                    ${renderHumanAvatar(MEMBERS.clara, 22)}
+                                                                    ${def.renderAgent(agUi, 22, false)}
+                                                                    Clara + @agy-ui
+                                                                </span>
+                                                                <span>4 msgs</span>
+                                                            </div>
+                                                        </div>
+                                                    </div>
+
+                                                    <!-- Column 2: Agent implementation -->
+                                                    <div class="kanban-col">
+                                                        <div class="kanban-col-head">
+                                                            <span class="kanban-col-name">Implementação</span>
+                                                            <span class="kanban-owner is-agent">
+                                                                ${def.renderAgent(agBackend, 18, false)}
+                                                                @claude-backend
+                                                            </span>
+                                                        </div>
+                                                        ${
+                                                            !appState.taskMoved
+                                                                ? `
+                                                            <div class="kanban-card">
+                                                                <div class="kanban-card-top">
+                                                                    <span class="task-id">REG-41</span>
+                                                                    <span class="state-pill" data-state="running">tocando · 18s</span>
+                                                                </div>
+                                                                <div class="kanban-card-title">Aplicar teto de AutonomyLevel no DeviceGrant</div>
+                                                                <div class="kanban-card-foot">
+                                                                    <span class="task-assignee">
+                                                                        ${def.renderAgent(agBackend, 24, false)}
+                                                                        @claude-backend
+                                                                    </span>
+                                                                    <span>macbook-pro-m4</span>
+                                                                </div>
+                                                                <button class="kanban-move-btn" data-action="move-task">Handoff para Validação →</button>
+                                                            </div>
+                                                        `
+                                                                : `
+                                                            <div class="kanban-card" style="opacity:0.55;border-style:dashed;">
+                                                                <div class="kanban-card-title" style="font-weight:500;">Column livre · aguardando próxima Task</div>
+                                                            </div>
+                                                        `
+                                                        }
+                                                    </div>
+
+                                                    <!-- Column 3: Agent QA + Offline Device card -->
+                                                    <div class="kanban-col">
+                                                        <div class="kanban-col-head">
+                                                            <span class="kanban-col-name">Validação &amp; Ops</span>
+                                                            <span class="kanban-owner is-agent">
+                                                                ${def.renderAgent(agReview, 18, false)}
+                                                                @codex-review
+                                                            </span>
+                                                        </div>
+                                                        ${
+                                                            appState.taskMoved
+                                                                ? `
+                                                            <div class="kanban-card anim-pop">
+                                                                <div class="kanban-card-top">
+                                                                    <span class="task-id">REG-41</span>
+                                                                    <span class="state-pill" data-state="queued">pausa #2</span>
+                                                                </div>
+                                                                <div class="kanban-card-title">Aplicar teto de AutonomyLevel no DeviceGrant</div>
+                                                                <div class="kanban-card-foot">
+                                                                    <span class="task-assignee">
+                                                                        ${def.renderAgent(agReview, 24, false)}
+                                                                        @codex-review
+                                                                    </span>
+                                                                    <span>Handoff OK</span>
+                                                                </div>
+                                                                <button class="kanban-move-btn" data-action="move-task">← Retornar para Implementação</button>
+                                                            </div>
+                                                        `
+                                                                : `
+                                                            <div class="kanban-card">
+                                                                <div class="kanban-card-top">
+                                                                    <span class="task-id">REG-39</span>
+                                                                    <span class="state-pill" data-state="offline">offline</span>
+                                                                </div>
+                                                                <div class="kanban-card-title">Rotacionar AgentSecret de staging no vps-prod-01</div>
+                                                                <div class="kanban-card-foot">
+                                                                    <span class="task-assignee">
+                                                                        ${def.renderAgent(agOps, 24, false)}
+                                                                        @claude-ops
+                                                                    </span>
+                                                                    <span>Device offline</span>
+                                                                </div>
+                                                            </div>
+                                                        `
+                                                        }
+                                                    </div>
+                                                </div>
+                                            </div>
+                                        </div>
+                                    </div>
+                                </div>
+                            </section>
+
+                        </div>
+                    </div>
+                `;
+            }
+
+            const variants = variantDefs.map((def) => () => renderVariant(def));
+
+            /* =========================================================================
+               PICKER WIRING — VERBATIM CONTRACT FROM PICKER.md
+               ========================================================================= */
+            const stage = document.getElementById("stage");
+            const picker = document.querySelector(".proto-picker");
+            const highlight = picker.querySelector(".proto-picker-highlight");
+            const items = [...picker.querySelectorAll(".proto-picker-item:not(.proto-picker-replay)")];
+            const replay = picker.querySelector(".proto-picker-replay");
+            let current = 0;
+
+            function moveHighlight() {
+                const el = items[current];
+                highlight.style.width = el.offsetWidth + "px";
+                highlight.style.transform = `translateX(${el.offsetLeft}px)`;
+            }
+
+            function renderInPlace() {
+                stage.innerHTML = variants[current]();
+            }
+
+            function mount(i) {
+                stage.innerHTML = "";
+                // Clear first, render next frame, so entrance animations re-run.
+                requestAnimationFrame(() => {
+                    stage.innerHTML = variants[i]();
+                });
+            }
+
+            function setActive(i) {
+                if (i < 0 || i >= variants.length) return;
+                current = i;
+                items.forEach((el, j) => {
+                    el.toggleAttribute("data-active", j === i);
+                    if (j === i) el.setAttribute("aria-current", "true");
+                    else el.removeAttribute("aria-current");
+                });
+                moveHighlight();
+                try {
+                    const url = new URL(location);
+                    url.searchParams.set("v", i + 1);
+                    history.replaceState(null, "", url);
+                } catch (_) {}
+                mount(i);
+            }
+
+            items.forEach((el, i) => el.addEventListener("click", () => setActive(i)));
+            replay?.addEventListener("click", () => mount(current));
+            window.addEventListener("resize", moveHighlight);
+
+            /* Live seed typing without losing input focus */
+            function updateLabLiveSlots() {
+                const def = variantDefs[current];
+                const labAgent = getLabAgent();
+                const hero = stage.querySelector('[data-slot="lab-hero-avatar"]');
+                if (hero) hero.innerHTML = def.renderAgent(labAgent, 80, true);
+                const nameEl = stage.querySelector('[data-slot="lab-name"]');
+                if (nameEl) nameEl.textContent = `@${labAgent.name}`;
+
+                const scaleTable = stage.querySelector('[data-slot="scale-table"]');
+                if (scaleTable) {
+                    const sizes = [
+                        { px: 16, ctx: "Mention" },
+                        { px: 22, ctx: "Sidebar" },
+                        { px: 28, ctx: "Task" },
+                        { px: 36, ctx: "Message" },
+                        { px: 56, ctx: "Perfil" },
+                    ];
+                    scaleTable.innerHTML = `
+                        <div class="scale-head-row">
+                            <span>Tamanho</span>
+                            <span>Member (Quem rege)</span>
+                            <span>Agent (Quem toca)</span>
+                        </div>
+                        ${sizes
+                            .map(
+                                (s) => `
+                            <div class="scale-row">
+                                <div class="scale-size-tag">${s.px}px<small>${s.ctx}</small></div>
+                                <div class="scale-pair-cell">
+                                    ${renderHumanAvatar(s.px === 28 ? MEMBERS.lucas : s.px === 36 ? MEMBERS.clara : MEMBERS.rafael, s.px, s.px === 22)}
+                                    <span class="scale-caption">${s.px === 28 ? "Lucas" : s.px === 36 ? "Clara" : "Rafael"}</span>
+                                </div>
+                                <div class="scale-pair-cell">
+                                    ${def.renderAgent(labAgent, s.px, true)}
+                                    <span class="scale-caption" style="font-family:var(--font-mono);font-size:11px;">@${escapeHtml(labAgent.name)}</span>
+                                </div>
+                            </div>
+                        `,
+                            )
+                            .join("")}
+                    `;
+                }
+
+                const statesGrid = stage.querySelector('[data-slot="states-grid"]');
+                if (statesGrid) {
+                    statesGrid.innerHTML = ["running", "queued", "approval", "offline"]
+                        .map((st) => {
+                            const stAgent = { ...labAgent, state: st };
+                            return `
+                            <button class="state-card" data-action="set-state" data-value="${st}" data-active="${appState.labState === st}">
+                                <div class="state-visuals">
+                                    <div class="state-sizes">
+                                        ${def.renderAgent(stAgent, 52, true)}
+                                        ${def.renderAgent(stAgent, 20, true)}
+                                    </div>
+                                    <span class="state-pill" data-state="${st}">${STATE_META[st].short}</span>
+                                </div>
+                                <div>
+                                    <div class="state-title">${STATE_META[st].label}</div>
+                                    <div class="state-desc">${STATE_META[st].desc}</div>
+                                </div>
+                            </button>
+                        `;
+                        })
+                        .join("");
+                }
+            }
+
+            stage.addEventListener("input", (e) => {
+                if (e.target && e.target.id === "lab-seed-input") {
+                    appState.labName = e.target.value.trim() || "agent";
+                    updateLabLiveSlots();
+                }
+            });
+
+            stage.addEventListener("change", (e) => {
+                if (e.target && e.target.id === "partitura-file-input") {
+                    const file = e.target.files?.[0];
+                    if (!file) return;
+                    const reader = new FileReader();
+                    reader.onload = () => {
+                        appState.labUploadDataUrl = reader.result;
+                        appState.labUploadSample = "custom";
+                        appState.labPartituraMode = "upload";
+                        renderInPlace();
+                    };
+                    reader.readAsDataURL(file);
+                }
+            });
+
+            stage.addEventListener("click", (e) => {
+                const target = e.target.closest("[data-action]");
+                if (!target) return;
+                const action = target.dataset.action;
+
+                if (action === "set-theme") {
+                    appState.theme = target.dataset.value;
+                    renderInPlace();
+                } else if (action === "set-state") {
+                    appState.labState = target.dataset.value;
+                    renderInPlace();
+                } else if (action === "set-cli") {
+                    appState.labCli = target.dataset.value;
+                    renderInPlace();
+                } else if (action === "roll-seed") {
+                    const nextIdx = (SEED_PRESETS.indexOf(appState.labName) + 1) % SEED_PRESETS.length;
+                    const suffix = Math.floor(Math.random() * 90 + 10);
+                    appState.labName = nextIdx === 0 && SEED_PRESETS.includes(appState.labName) ? `musico-${suffix}` : SEED_PRESETS[nextIdx];
+                    renderInPlace();
+                } else if (action === "load-seed") {
+                    appState.labName = target.dataset.name;
+                    appState.labCli = target.dataset.cli;
+                    renderInPlace();
+                } else if (action === "set-naipe") {
+                    appState.labNaipe = target.dataset.value;
+                    renderInPlace();
+                } else if (action === "set-color") {
+                    appState.labColorIdx = parseInt(target.dataset.value, 10) || 0;
+                    renderInPlace();
+                } else if (action === "set-pmode") {
+                    appState.labPartituraMode = target.dataset.value;
+                    renderInPlace();
+                } else if (action === "set-sticker") {
+                    appState.labSticker = target.dataset.value;
+                    appState.labPartituraMode = "sticker";
+                    renderInPlace();
+                } else if (action === "set-sample") {
+                    appState.labUploadSample = target.dataset.value;
+                    appState.labPartituraMode = "upload";
+                    renderInPlace();
+                } else if (action === "inspect-agent") {
+                    const found = getLiveWorkspaceAgents().find((a) => a.id === target.dataset.id);
+                    if (found) {
+                        appState.labName = found.name;
+                        appState.labCli = found.cli;
+                        appState.labState = found.state;
+                        appState.labNaipe = found.naipe;
+                        appState.labColorIdx = found.colorIdx;
+                        appState.labSticker = found.sticker;
+                        renderInPlace();
+                    }
+                } else if (action === "hitl-approve") {
+                    appState.hitlStatus = "approved";
+                    renderInPlace();
+                } else if (action === "hitl-reject") {
+                    appState.hitlStatus = "rejected";
+                    renderInPlace();
+                } else if (action === "hitl-reset") {
+                    appState.hitlStatus = "pending";
+                    renderInPlace();
+                } else if (action === "move-task") {
+                    appState.taskMoved = !appState.taskMoved;
+                    renderInPlace();
+                }
+            });
+
+            document.addEventListener("keydown", (e) => {
+                if (/^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName) || e.target.isContentEditable) return;
+                if (e.metaKey || e.ctrlKey || e.altKey) return;
+                const num = parseInt(e.key, 10);
+                if (num >= 1 && num <= variants.length) setActive(num - 1);
+                else if (e.key === "ArrowRight") setActive((current + 1) % variants.length);
+                else if (e.key === "ArrowLeft") setActive((current - 1 + variants.length) % variants.length);
+                else if (e.key === "r" || e.key === "R") mount(current);
+                else if (e.key === "t" || e.key === "T") {
+                    appState.theme = appState.theme === "dark" ? "light" : "dark";
+                    renderInPlace();
+                }
+            });
+
+            const requested = parseInt(new URLSearchParams(location.search).get("v"), 10);
+            setActive(requested >= 1 && requested <= variants.length ? requested - 1 : 0);
+            // Enable the slide only after first paint, so load doesn't animate.
+            requestAnimationFrame(() => requestAnimationFrame(() => picker.setAttribute("data-ready", "")));
+        </script>
+    </body>
+</html>

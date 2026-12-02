@@ -1,0 +1,991 @@
+<!doctype html>
+<html lang="pt-BR" data-theme="dark">
+    <head>
+        <meta charset="UTF-8" />
+        <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+        <title>Regents — Avatares de Agent (Opus)</title>
+        <link rel="preconnect" href="https://fonts.googleapis.com" />
+        <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+        <link
+            href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,700&family=IBM+Plex+Mono:wght@400;500;600&family=Inter:wght@400;500;600;700&display=swap"
+            rel="stylesheet"
+        />
+        <style>
+            *, *::before, *::after { box-sizing: border-box; }
+            html, body { margin: 0; padding: 0; -webkit-font-smoothing: antialiased; -moz-osx-font-smoothing: grayscale; }
+
+            /* =========================================================================
+               PICKER CHROME — VERBATIM FROM PICKER.md (DO NOT RESTYLE)
+               ========================================================================= */
+            .proto-picker {
+              position: fixed;
+              bottom: 24px;
+              left: 50%;
+              transform: translateX(-50%);
+              z-index: 2147483647;
+              display: flex;
+              align-items: center;
+              gap: 2px;
+              padding: 4px;
+              border-radius: 999px;
+              background: rgba(10, 10, 10, 0.82);
+              -webkit-backdrop-filter: blur(12px) saturate(1.4);
+              backdrop-filter: blur(12px) saturate(1.4);
+              box-shadow:
+                0 0 0 1px rgba(255, 255, 255, 0.08) inset,
+                0 8px 24px rgba(0, 0, 0, 0.24),
+                0 2px 6px rgba(0, 0, 0, 0.12);
+              font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+              font-size: 13px;
+              line-height: 1;
+              -webkit-font-smoothing: antialiased;
+              user-select: none;
+              -webkit-user-select: none;
+            }
+
+            .proto-picker-highlight {
+              position: absolute;
+              top: 4px;
+              left: 0;
+              height: 28px;
+              border-radius: 999px;
+              background: rgba(255, 255, 255, 0.12);
+            }
+
+            /* The slide is enabled only after first paint (data-ready), so load doesn't animate. */
+            .proto-picker[data-ready] .proto-picker-highlight {
+              transition:
+                transform 250ms cubic-bezier(0.23, 1, 0.32, 1),
+                width 250ms cubic-bezier(0.23, 1, 0.32, 1);
+            }
+
+            @media (prefers-reduced-motion: reduce) {
+              .proto-picker[data-ready] .proto-picker-highlight { transition: none; }
+            }
+
+            .proto-picker-item {
+              position: relative; /* sits above the highlight */
+              display: flex;
+              align-items: center;
+              height: 28px;
+              padding: 0 12px;
+              border: 0;
+              border-radius: 999px;
+              background: transparent;
+              color: rgba(255, 255, 255, 0.55);
+              font: inherit;
+              cursor: pointer;
+              transition:
+                color 150ms ease-out,
+                transform 160ms cubic-bezier(0.23, 1, 0.32, 1);
+            }
+
+            @media (hover: hover) and (pointer: fine) {
+              .proto-picker-item:hover {
+                color: rgba(255, 255, 255, 0.85);
+              }
+            }
+
+            .proto-picker-item:active {
+              transform: scale(0.97);
+            }
+
+            .proto-picker-item:focus-visible {
+              outline: 2px solid rgba(255, 255, 255, 0.4);
+              outline-offset: 2px;
+            }
+
+            .proto-picker-item[data-active] {
+              color: #fff;
+            }
+
+            .proto-picker-divider {
+              width: 1px;
+              height: 16px;
+              margin: 0 4px;
+              background: rgba(255, 255, 255, 0.12);
+            }
+
+            .proto-picker-replay {
+              padding: 0 10px;
+              font-size: 14px;
+            }
+
+            .proto-picker[data-position="top"] {
+              bottom: auto;
+              top: 24px;
+            }
+
+            /* =========================================================================
+               MAESTRO TOKENS (prototypes/brand-direction, variante Maestro)
+               ========================================================================= */
+            [data-theme="dark"] {
+                color-scheme: dark;
+                --bg: #0a0d12; --surface: #0f131a; --surface-subtle: #0c1016; --surface-elevated: #151b24;
+                --surface-hover: #1c2430; --sidebar-bg: #0c0f15;
+                --fg: #edf2f7; --fg-muted: #94a3b8; --fg-subtle: #64748b;
+                --border: #1e2736; --border-strong: #2e3b50;
+                --accent: #22d3ee; --accent-text: #67e8f9; --accent-soft: rgba(34, 211, 238, 0.11); --accent-border: rgba(34, 211, 238, 0.32);
+                --btn-fg: #06131a;
+                --warn: #fbbf24; --warn-text: #fbbf24; --warn-bg: rgba(251, 191, 36, 0.07); --warn-border: rgba(251, 191, 36, 0.3);
+                --success: #34d399; --danger: #fb7185;
+                --ink-soft: #cbd5e1; --human-bg: #1c2430;
+            }
+            [data-theme="light"] {
+                color-scheme: light;
+                --bg: #f4f7fa; --surface: #ffffff; --surface-subtle: #f8fafc; --surface-elevated: #ffffff;
+                --surface-hover: #eef3f8; --sidebar-bg: #eff3f8;
+                --fg: #0f172a; --fg-muted: #475569; --fg-subtle: #64748b;
+                --border: #d9e2ec; --border-strong: #bcccdc;
+                --accent: #0284c7; --accent-text: #0369a1; --accent-soft: rgba(2, 132, 199, 0.1); --accent-border: rgba(2, 132, 199, 0.28);
+                --btn-fg: #ffffff;
+                --warn: #d97706; --warn-text: #b45309; --warn-bg: rgba(217, 119, 6, 0.07); --warn-border: rgba(217, 119, 6, 0.26);
+                --success: #059669; --danger: #be123c;
+                --ink-soft: #334155; --human-bg: #e2e8f0;
+            }
+            :root {
+                --font-display: 'Bricolage Grotesque', -apple-system, sans-serif;
+                --font-sans: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+                --font-mono: 'IBM Plex Mono', ui-monospace, monospace;
+                --radius-lg: 12px; --radius-md: 9px; --radius-sm: 7px; --radius-control: 8px;
+                --ease: cubic-bezier(0.23, 1, 0.32, 1);
+            }
+
+            body { background: var(--bg); color: var(--fg); font-family: var(--font-sans); font-size: 14px; line-height: 1.5; --cut: var(--bg); }
+            code, .mono { font-family: var(--font-mono); font-size: 0.86em; }
+            button { font: inherit; color: inherit; }
+
+            /* ---------- scene ---------- */
+            .scene { max-width: 1400px; margin: 0 auto; padding: 28px 24px 120px; }
+            .scene.enter { animation: enter 260ms var(--ease) both; }
+            @keyframes enter { from { opacity: 0; transform: translateY(6px); } }
+
+            .v-head { display: flex; justify-content: space-between; gap: 24px; align-items: flex-start; }
+            .eyebrow { font-family: var(--font-mono); font-size: 11px; letter-spacing: 0.06em; text-transform: uppercase; color: var(--fg-subtle); }
+            .v-title { font-family: var(--font-display); font-size: 40px; line-height: 1.05; margin: 6px 0 8px; letter-spacing: -0.02em; }
+            .v-tag { margin: 0; max-width: 720px; color: var(--fg-muted); font-size: 15px; }
+            .theme-btn {
+                flex: none; display: inline-flex; align-items: center; gap: 8px; height: 34px; padding: 0 14px;
+                border-radius: 999px; border: 1px solid var(--border-strong); background: var(--surface-elevated); cursor: pointer;
+                transition: transform 160ms var(--ease), background-color 150ms ease-out;
+            }
+            .theme-btn:active, .btn:active, .seg button:active, .pick:active, .hitl-actions button:active, .nav-agent:active { transform: scale(0.97); }
+
+            .decisions { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; margin: 20px 0 22px; }
+            .dec { border: 1px solid var(--border); background: var(--surface); border-radius: var(--radius-md); padding: 10px 12px; display: flex; flex-direction: column; gap: 3px; }
+            .dec-k { font-family: var(--font-mono); font-size: 10.5px; text-transform: uppercase; letter-spacing: 0.05em; color: var(--accent-text); }
+            .dec-v { font-size: 13px; color: var(--fg); }
+
+            /* ---------- app shell ---------- */
+            .app { display: grid; grid-template-columns: 236px minmax(0, 1fr) 330px; border: 1px solid var(--border); border-radius: 14px; overflow: hidden; background: var(--surface); --cut: var(--surface); }
+            .side { background: var(--sidebar-bg); border-right: 1px solid var(--border); padding: 14px 10px; display: flex; flex-direction: column; gap: 2px; --cut: var(--sidebar-bg); }
+            .ws { display: flex; align-items: center; gap: 8px; padding: 2px 8px 12px; }
+            .wordmark { font-family: var(--font-display); font-weight: 700; font-size: 17px; letter-spacing: -0.01em; }
+            .grp { font-family: var(--font-mono); font-size: 10.5px; text-transform: uppercase; letter-spacing: 0.06em; color: var(--fg-subtle); padding: 12px 8px 4px; }
+            .nav { display: flex; align-items: center; gap: 9px; padding: 0 8px; height: 32px; border-radius: var(--radius-sm); color: var(--fg-muted); font-size: 13.5px; border: 0; background: transparent; width: 100%; text-align: left; }
+            .nav[data-active] { background: var(--accent-soft); color: var(--fg); }
+            .nav-agent { cursor: pointer; transition: background-color 150ms ease-out, transform 160ms var(--ease); }
+            @media (hover: hover) and (pointer: fine) { .nav-agent:hover:not([data-active]) { background: var(--surface-hover); } }
+            .nav-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+            .unread { font-family: var(--font-mono); font-size: 10.5px; background: var(--accent); color: var(--btn-fg); border-radius: 999px; padding: 0 6px; }
+            .presence { width: 7px; height: 7px; border-radius: 999px; background: var(--success); flex: none; }
+            .presence.away { background: transparent; box-shadow: inset 0 0 0 1.5px var(--fg-subtle); }
+            .stx { font-family: var(--font-mono); font-size: 10px; padding: 1px 6px; border-radius: 999px; flex: none; }
+            .stx.st-running { color: var(--accent-text); background: var(--accent-soft); }
+            .stx.st-queued { color: var(--fg-muted); background: var(--surface-hover); }
+            .stx.st-approval { color: var(--warn-text); background: var(--warn-bg); box-shadow: inset 0 0 0 1px var(--warn-border); }
+            .stx.st-offline { color: var(--fg-subtle); background: transparent; box-shadow: inset 0 0 0 1px var(--border-strong); }
+            .stx.st-idle { color: var(--fg-subtle); }
+            .devices { margin-top: auto; border: 1px solid var(--border); border-radius: var(--radius-md); padding: 10px; font-size: 12px; display: flex; flex-direction: column; gap: 6px; background: var(--surface); }
+            .dev-row { display: flex; align-items: center; gap: 8px; font-family: var(--font-mono); font-size: 11.5px; }
+
+            .main { display: flex; flex-direction: column; min-width: 0; }
+            .chan-head { display: flex; align-items: center; gap: 10px; padding: 12px 18px; border-bottom: 1px solid var(--border); }
+            .chan { font-family: var(--font-display); font-weight: 700; font-size: 16px; }
+            .pill { font-family: var(--font-mono); font-size: 11px; color: var(--fg-muted); border: 1px solid var(--border); border-radius: 999px; padding: 1px 8px; }
+            .chat { padding: 16px 18px; display: flex; flex-direction: column; gap: 16px; }
+            .msg { display: flex; gap: 11px; align-items: flex-start; }
+            .msg-body { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 4px; }
+            .msg-meta { display: flex; align-items: center; gap: 7px; flex-wrap: wrap; }
+            .msg-author { font-weight: 600; font-size: 13.5px; }
+            .cli-chip { font-family: var(--font-mono); font-size: 10.5px; color: var(--fg-muted); border: 1px solid var(--border-strong); border-radius: 999px; padding: 0 7px; }
+            .msg-time { font-family: var(--font-mono); font-size: 10.5px; color: var(--fg-subtle); }
+            .msg-text { margin: 0; color: var(--fg); }
+            .mention { display: inline-flex; align-items: center; gap: 5px; padding: 1px 7px 1px 3px; margin: 0 1px; border-radius: 999px; background: var(--accent-soft); color: var(--accent-text); font-weight: 500; vertical-align: -3px; line-height: 20px; --cut: var(--surface); }
+            .mention.h { background: var(--surface-hover); color: var(--fg); }
+            .stream { border: 1px solid var(--border); background: var(--surface-subtle); border-radius: var(--radius-md); padding: 9px 11px; display: flex; flex-direction: column; gap: 6px; }
+            .tool-line { display: flex; align-items: center; gap: 8px; font-family: var(--font-mono); font-size: 11.5px; color: var(--fg-muted); }
+            .dot { width: 7px; height: 7px; border-radius: 999px; background: var(--accent); flex: none; }
+            .st-line { font-size: 13px; color: var(--fg-muted); }
+            .hitl { border: 1px solid var(--warn-border); background: var(--warn-bg); border-radius: var(--radius-md); padding: 11px 12px; display: flex; flex-direction: column; gap: 8px; }
+            .hitl-k { font-family: var(--font-mono); font-size: 10.5px; text-transform: uppercase; letter-spacing: 0.05em; color: var(--warn-text); }
+            .hitl-cmd { font-family: var(--font-mono); font-size: 12px; background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-sm); padding: 6px 8px; }
+            .hitl-actions { display: flex; gap: 6px; flex-wrap: wrap; }
+            .hitl-actions button, .btn {
+                height: 30px; padding: 0 12px; border-radius: var(--radius-control); border: 1px solid var(--border-strong); background: var(--surface-elevated);
+                cursor: pointer; font-size: 12.5px; font-weight: 500; transition: transform 160ms var(--ease), background-color 150ms ease-out;
+            }
+            .hitl-actions .primary, .btn.primary { background: var(--accent); color: var(--btn-fg); border-color: transparent; }
+            .resolved { font-size: 12.5px; color: var(--fg-muted); display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+            .linkbtn { border: 0; background: none; color: var(--accent-text); cursor: pointer; padding: 0; font-size: 12.5px; text-decoration: underline; text-underline-offset: 2px; }
+
+            .board { border-top: 1px solid var(--border); padding: 14px 18px 18px; margin-top: auto; }
+            .board-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 10px; }
+            .board-title { font-family: var(--font-display); font-weight: 700; font-size: 15px; }
+            .cols { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; }
+            .col { background: var(--surface-subtle); border: 1px solid var(--border); border-radius: var(--radius-md); padding: 8px; display: flex; flex-direction: column; gap: 8px; --cut: var(--surface-elevated); }
+            .col-name { font-size: 12px; font-weight: 600; color: var(--fg-muted); padding: 2px 2px 0; }
+            .card { background: var(--surface-elevated); border: 1px solid var(--border); border-radius: var(--radius-sm); padding: 9px; display: flex; flex-direction: column; gap: 8px; }
+            .card-title { font-size: 12.5px; font-weight: 500; line-height: 1.35; }
+            .card-foot { display: flex; align-items: center; gap: 7px; font-size: 11.5px; color: var(--fg-muted); }
+            .card-id { font-family: var(--font-mono); font-size: 10.5px; color: var(--fg-subtle); margin-left: auto; }
+
+            .profile { border-left: 1px solid var(--border); padding: 20px 18px; display: flex; flex-direction: column; gap: 14px; }
+            .pf-top { display: flex; flex-direction: column; align-items: center; text-align: center; gap: 12px; padding: 14px 0 4px; }
+            .pf-av { display: grid; place-items: center; min-height: 120px; }
+            .pf-name { font-family: var(--font-display); font-size: 22px; font-weight: 700; margin: 0; letter-spacing: -0.01em; }
+            .pf-sub { font-family: var(--font-mono); font-size: 11.5px; color: var(--fg-muted); }
+            .chips { display: flex; gap: 6px; flex-wrap: wrap; justify-content: center; }
+            .seg { display: grid; grid-template-columns: repeat(5, 1fr); gap: 2px; padding: 3px; background: var(--surface-subtle); border: 1px solid var(--border); border-radius: var(--radius-control); }
+            .seg button { border: 0; background: transparent; border-radius: 6px; padding: 6px 2px; font-size: 11px; cursor: pointer; color: var(--fg-muted); transition: transform 160ms var(--ease), background-color 150ms ease-out; line-height: 1.2; }
+            .seg button[aria-pressed="true"] { background: var(--surface-elevated); color: var(--fg); box-shadow: 0 0 0 1px var(--border-strong); }
+            .st-desc { margin: 0; font-size: 13px; color: var(--fg-muted); min-height: 40px; }
+            .pf-sec { border-top: 1px solid var(--border); padding-top: 12px; display: flex; flex-direction: column; gap: 10px; }
+            .pf-sec h3 { margin: 0; font-size: 12px; font-family: var(--font-mono); text-transform: uppercase; letter-spacing: 0.05em; color: var(--fg-subtle); font-weight: 500; }
+            .fld { display: flex; flex-direction: column; gap: 4px; font-size: 12px; color: var(--fg-muted); }
+            .inp { height: 34px; border-radius: var(--radius-control); border: 1px solid var(--border-strong); background: var(--surface-subtle); color: var(--fg); padding: 0 10px; font-family: var(--font-mono); font-size: 12.5px; }
+            .inp:focus-visible, .btn:focus-visible, .seg button:focus-visible, .pick:focus-visible, .theme-btn:focus-visible, .nav-agent:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+            .traits { font-size: 12.5px; color: var(--fg-muted); display: flex; flex-wrap: wrap; gap: 4px 12px; }
+            .traits b { color: var(--fg); font-weight: 600; }
+            .row { display: flex; gap: 6px; flex-wrap: wrap; }
+            .hint { margin: 0; font-size: 12px; color: var(--fg-subtle); }
+            .err { margin: 0; font-size: 12px; color: var(--danger); }
+            .picks { display: grid; grid-template-columns: repeat(6, 1fr); gap: 6px; }
+            .picks.five { grid-template-columns: repeat(5, 1fr); }
+            .pick { aspect-ratio: 1; display: grid; place-items: center; border-radius: var(--radius-sm); border: 1px solid var(--border); background: var(--surface-subtle); cursor: pointer; font-size: 20px; transition: transform 160ms var(--ease), border-color 150ms ease-out; padding: 0; --cut: var(--surface-subtle); }
+            .pick[aria-pressed="true"] { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
+            .drop { display: flex; align-items: center; justify-content: center; gap: 8px; height: 56px; border: 1.5px dashed var(--border-strong); border-radius: var(--radius-md); color: var(--fg-muted); font-size: 12.5px; cursor: pointer; }
+            .drop:focus-within { outline: 2px solid var(--accent); outline-offset: 2px; }
+            .drop input { position: absolute; width: 1px; height: 1px; opacity: 0; }
+            .legend { display: flex; flex-direction: column; gap: 6px; font-size: 12.5px; color: var(--fg-muted); }
+            .legend div { display: flex; align-items: center; gap: 10px; }
+            .legend b { color: var(--fg); font-weight: 600; }
+
+            /* ---------- legibility sections ---------- */
+            .sec { margin-top: 28px; }
+            .sec-h { display: flex; align-items: baseline; gap: 12px; flex-wrap: wrap; margin-bottom: 12px; }
+            .sec-h h2 { font-family: var(--font-display); font-size: 20px; margin: 0; }
+            .sec-h p { margin: 0; color: var(--fg-muted); font-size: 13px; }
+            .ladder { display: flex; align-items: flex-end; gap: 28px; flex-wrap: wrap; border: 1px solid var(--border); background: var(--surface); border-radius: 14px; padding: 26px 24px 18px; --cut: var(--surface); }
+            .rung { display: flex; flex-direction: column; align-items: center; gap: 14px; }
+            .rung-l { font-family: var(--font-mono); font-size: 10.5px; color: var(--fg-subtle); text-align: center; line-height: 1.3; }
+            .duo { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+            .panel { background: var(--bg); color: var(--fg); border: 1px solid var(--border); border-radius: 14px; padding: 16px 18px; --cut: var(--bg); }
+            .panel-h { font-family: var(--font-mono); font-size: 11px; text-transform: uppercase; letter-spacing: 0.06em; color: var(--fg-subtle); margin-bottom: 8px; }
+            .mx { width: 100%; border-collapse: collapse; }
+            .mx td { padding: 12px 8px; border-top: 1px solid var(--border); vertical-align: middle; text-align: center; }
+            .mx td:first-child { text-align: left; font-size: 12.5px; color: var(--fg-muted); width: 32%; }
+            .mx td:first-child b { display: block; color: var(--fg); font-weight: 600; }
+            .mx th { font-family: var(--font-mono); font-size: 10.5px; color: var(--fg-subtle); font-weight: 500; padding: 0 8px 6px; }
+
+            @media (max-width: 1180px) {
+                .app { grid-template-columns: 220px minmax(0, 1fr); }
+                .profile { grid-column: 1 / -1; border-left: 0; border-top: 1px solid var(--border); }
+                .decisions { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+            }
+            @media (max-width: 760px) {
+                .scene { padding: 20px 16px 120px; }
+                .app { grid-template-columns: 1fr; }
+                .side { border-right: 0; border-bottom: 1px solid var(--border); }
+                .cols { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+                .duo, .decisions { grid-template-columns: 1fr; }
+                .v-title { font-size: 32px; }
+            }
+
+            /* =========================================================================
+               AVATAR SYSTEMS
+               ========================================================================= */
+            .av { position: relative; display: inline-flex; flex: none; width: var(--s); height: var(--s); vertical-align: middle; }
+            .av > svg { display: block; overflow: visible; }
+            .mk { position: absolute; top: calc(var(--s) * -0.2); right: calc(var(--s) * -0.24); width: max(8px, calc(var(--s) * 0.46)); height: max(8px, calc(var(--s) * 0.46)); overflow: visible; }
+
+            /* Member: always a plain circle portrait */
+            .hu { border-radius: 999px; background: var(--human-bg); color: var(--fg); box-shadow: inset 0 0 0 1px var(--border-strong); display: grid; place-items: center; font-weight: 600; letter-spacing: -0.01em; }
+            .hu-baton { position: absolute; right: calc(var(--s) * -0.16); bottom: calc(var(--s) * -0.1); width: max(9px, calc(var(--s) * 0.5)); height: max(9px, calc(var(--s) * 0.5)); }
+
+            /* --- 1 · Naipe --- */
+            .nb { fill: var(--f); }
+            [data-theme="light"] .nb-g { filter: drop-shadow(0 0 0.55px var(--e)) drop-shadow(0 0 0.55px var(--e)); }
+            .n-ink { fill: var(--ink-soft); }
+            .n-play { transform-box: view-box; transform-origin: 20px 38px; }
+            .st-running .n-play { animation: n-sway 520ms ease-in-out infinite alternate; }
+            @keyframes n-sway { from { transform: rotate(-4deg); } to { transform: rotate(4deg); } }
+            .n-waves { stroke: var(--accent); fill: none; stroke-linecap: round; }
+            .st-running .n-waves path { animation: n-wave 1040ms ease-out infinite; }
+            .st-running .n-waves path:nth-child(2) { animation-delay: 260ms; }
+            @keyframes n-wave { 0% { opacity: 0.25; } 40% { opacity: 1; } 100% { opacity: 0.25; } }
+            .st-offline .n-play { filter: grayscale(1); opacity: 0.5; }
+            .n-case { fill: none; stroke: var(--fg-subtle); stroke-dasharray: 2.4 2.2; }
+            .cue { transform-box: view-box; transform-origin: 6px 13px; animation: cue 1200ms ease-in-out infinite; }
+            @keyframes cue { 0%, 100% { transform: rotate(32deg); } 50% { transform: rotate(8deg); } }
+
+            /* --- 2 · Estante --- */
+            .e-tile { position: absolute; left: 6%; top: 0; width: 88%; height: 84%; border-radius: 30%; background: var(--tile); overflow: hidden; display: grid; place-items: center; }
+            .e-tile img { width: 100%; height: 100%; object-fit: cover; display: block; }
+            .e-emoji { line-height: 1; transform: translateY(4%); }
+            .e-mono { font-family: var(--font-display); font-weight: 700; letter-spacing: -0.03em; line-height: 1; }
+            .e-ledge { position: absolute; left: 0; right: 0; bottom: 0; height: max(2px, 9%); border-radius: 999px; background: var(--ink-soft); }
+            .e-ring { position: absolute; left: calc(6% - var(--o)); top: calc(-1 * var(--o)); width: calc(88% + 2 * var(--o)); height: calc(84% + 2 * var(--o)); border-radius: 34%; pointer-events: none; border: var(--rw) solid transparent; }
+            .st-running .e-ring {
+                border: 0; padding: var(--rw);
+                background: conic-gradient(from var(--a), var(--accent) 0 30%, var(--accent-soft) 30% 100%);
+                -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+                -webkit-mask-composite: xor;
+                mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0);
+                animation: e-spin 1100ms linear infinite;
+            }
+            .st-running .e-ledge { background: var(--accent); }
+            .st-queued .e-ring { border-color: var(--fg-subtle); border-style: dashed; }
+            .st-approval .e-ring { border-color: var(--warn); animation: e-pulse 1400ms ease-in-out infinite; }
+            .st-approval .e-ledge { background: var(--warn); }
+            .st-offline .e-tile { filter: grayscale(1); opacity: 0.45; }
+            .st-offline .e-ledge { background: var(--border-strong); }
+            @property --a { syntax: '<angle>'; inherits: false; initial-value: 0deg; }
+            @keyframes e-spin { to { --a: 360deg; } }
+            @keyframes e-pulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.35; } }
+            .e-seal, .e-badge { position: absolute; display: grid; place-items: center; border-radius: 999px; box-shadow: 0 0 0 2px var(--cut); font-family: var(--font-mono); font-weight: 600; line-height: 1; }
+            .e-seal { right: calc(var(--ss) * -0.32); bottom: calc(var(--ss) * -0.08); min-width: var(--ss); height: var(--ss); padding: 0 calc(var(--ss) * 0.18); background: var(--surface-elevated); color: var(--fg); font-size: calc(var(--ss) * 0.56); box-shadow: 0 0 0 2px var(--cut), inset 0 0 0 1px var(--border-strong); }
+            .e-badge { top: calc(var(--bs) * -0.4); right: calc(var(--bs) * -0.4); min-width: var(--bs); height: var(--bs); padding: 0 calc(var(--bs) * 0.2); font-size: calc(var(--bs) * 0.62); }
+            .e-badge.q { background: var(--fg-subtle); color: var(--bg); }
+            .e-badge.a { background: var(--warn); color: #1a1203; }
+            .e-badge.o { background: var(--surface-hover); color: var(--fg-subtle); box-shadow: 0 0 0 2px var(--cut), inset 0 0 0 1px var(--border-strong); }
+            .e-badge svg { width: 78%; height: 78%; }
+
+            /* --- 3 · Partitura --- */
+            .pb { fill: var(--f); }
+            [data-theme="light"] .pb-g { filter: drop-shadow(0 0 0.55px var(--e)) drop-shadow(0 0 0.55px var(--e)); }
+            .st-offline .p-svg { filter: grayscale(1); opacity: 0.45; }
+            .p-note { animation: p-float 1300ms ease-out infinite; }
+            .p-note.b { animation-delay: 650ms; }
+            @keyframes p-float { 0% { transform: translateY(2px); opacity: 0; } 30% { opacity: 1; } 100% { transform: translateY(-5px); opacity: 0; } }
+            .p-fermata { transform-box: fill-box; transform-origin: 50% 100%; animation: p-hold 1400ms ease-in-out infinite; }
+            @keyframes p-hold { 0%, 100% { transform: scale(1); } 50% { transform: scale(1.12); } }
+
+            @media (prefers-reduced-motion: reduce) {
+                .scene.enter { animation: none; }
+                .st-running .n-play, .st-running .n-waves path, .cue, .st-running .e-ring, .st-approval .e-ring, .p-fermata { animation: none; }
+                .p-note { animation: none; opacity: 1; }
+                .p-note.b { display: none; }
+            }
+        </style>
+    </head>
+    <body>
+        <main id="stage"></main>
+
+        <nav class="proto-picker" aria-label="Prototype variants">
+          <span class="proto-picker-highlight" aria-hidden="true"></span>
+          <button class="proto-picker-item" data-active aria-current="true">Naipe</button>
+          <button class="proto-picker-item">Estante</button>
+          <button class="proto-picker-item">Partitura</button>
+          <span class="proto-picker-divider" aria-hidden="true"></span>
+          <button class="proto-picker-item proto-picker-replay" aria-label="Replay animation (R)">↻</button>
+        </nav>
+
+        <script>
+            /* =========================================================================
+               DOMAIN DATA — o Regent (Member humano) rege; os Agents são a orquestra
+               ========================================================================= */
+            const AGENTS = [
+                { id: 'claude-backend', name: 'claude-backend', cli: 'claude', device: 'macbook-pro-m4', root: '~/code/regents', autonomy: 'Edits allowed', state: 'running' },
+                { id: 'codex-review', name: 'codex-review', cli: 'codex', device: 'vps-prod-01', root: '/srv/regents', autonomy: 'Supervised', state: 'queued' },
+                { id: 'agy-docs', name: 'agy-docs', cli: 'agy', device: 'macbook-pro-m4', root: '~/code/regents/docs', autonomy: 'Supervised', state: 'approval' },
+                { id: 'claude-infra', name: 'claude-infra', cli: 'claude', device: 'mini-casa', root: '~/infra', autonomy: 'Autonomous', state: 'offline' },
+            ];
+            const MEMBERS = [
+                { name: 'Rafael Oliveira', short: 'Rafael', ini: 'RO', online: true },
+                { name: 'Bianca Torres', short: 'Bianca', ini: 'BT', online: true },
+                { name: 'Diego Lima', short: 'Diego', ini: 'DL', online: false },
+            ];
+            const STATE_KEYS = ['idle', 'running', 'queued', 'approval', 'offline'];
+            const STATES = {
+                idle: { label: 'Ocioso', short: 'ocioso' },
+                running: { label: 'Em execução', short: 'tocando' },
+                queued: { label: 'Na fila', short: 'na fila' },
+                approval: { label: 'Aguardando aprovação', short: 'aprovação' },
+                offline: { label: 'Device offline', short: 'offline' },
+            };
+            const INK = '#0B1220';
+            const PAL = [
+                { n: 'pêssego', f: '#FDBA74', e: '#C2410C' },
+                { n: 'lilás', f: '#C4B5FD', e: '#6D28D9' },
+                { n: 'menta', f: '#6EE7B7', e: '#047857' },
+                { n: 'rosa', f: '#F9A8D4', e: '#BE185D' },
+                { n: 'lima', f: '#BEF264', e: '#4D7C0F' },
+                { n: 'índigo', f: '#A5B4FC', e: '#4338CA' },
+                { n: 'coral', f: '#FCA5A5', e: '#B91C1C' },
+            ];
+
+            const CACTUS = 'data:image/svg+xml,' + encodeURIComponent(
+                "<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'><rect width='64' height='64' fill='#FDE7C8'/><circle cx='51' cy='13' r='6' fill='#FDBA74'/><path d='M21 53h22l-3 11H24z' fill='#C2410C'/><rect x='18' y='49' width='28' height='7' rx='2.5' fill='#EA580C'/><rect x='25' y='14' width='14' height='38' rx='7' fill='#22A06B'/><rect x='13' y='24' width='8' height='17' rx='4' fill='#22A06B'/><rect x='13' y='35' width='16' height='6' rx='3' fill='#22A06B'/><rect x='43' y='19' width='8' height='15' rx='4' fill='#22A06B'/><rect x='35' y='28' width='16' height='6' rx='3' fill='#22A06B'/><circle cx='29' cy='27' r='1.7' fill='#0B1220'/><circle cx='35' cy='27' r='1.7' fill='#0B1220'/><path d='M30 31q2 2 4 0' stroke='#0B1220' stroke-width='1.4' fill='none' stroke-linecap='round'/></svg>"
+            );
+
+            const app = {
+                theme: 'dark',
+                sel: 'claude-backend',
+                seeds: {},
+                estante: {
+                    'claude-backend': { kind: 'emoji', emoji: '🦉', upload: null },
+                    'codex-review': { kind: 'mono', emoji: '🐙', upload: null },
+                    'agy-docs': { kind: 'upload', emoji: '🐝', upload: CACTUS },
+                    'claude-infra': { kind: 'emoji', emoji: '🦔', upload: null },
+                },
+                estanteErr: '',
+                score: { 'claude-backend': 'colcheia', 'codex-review': 'sustenido', 'agy-docs': 'diapasao', 'claude-infra': 'bemol' },
+                approval: null,
+            };
+            try { app.theme = localStorage.getItem('regents-avatar-theme') || 'dark'; } catch (e) {}
+            document.documentElement.dataset.theme = app.theme;
+
+            const byId = (id) => AGENTS.find((a) => a.id === id);
+            const tierOf = (s) => (s <= 16 ? 'xs' : s <= 24 ? 'sm' : s <= 48 ? 'md' : 'lg');
+            const initials = (name) => name.split(/[-\s]/).map((w) => w[0]).join('').slice(0, 2).toUpperCase();
+            function hash(str) {
+                let h = 2166136261;
+                for (const c of str) { h ^= c.codePointAt(0); h = Math.imul(h, 16777619); }
+                h ^= h >>> 15; h = Math.imul(h, 2246822507); h ^= h >>> 13;
+                return h >>> 0;
+            }
+
+            /* Shared face kit: the expression reacts to the state, so the character "acts" it */
+            function face({ x, y, gap, eye = 'dot', mouth = 'smile', state, tier, cheeks = true }) {
+                if (state === 'offline') { eye = 'closed'; mouth = 'flat'; }
+                if (state === 'approval') { eye = 'oval'; mouth = 'o'; }
+                const xs = tier === 'xs';
+                const lift = state === 'queued' || state === 'approval' ? -1 : 0;
+                const sw = xs ? 2.4 : 1.6;
+                let s = '';
+                for (const cx of [x - gap / 2, x + gap / 2]) {
+                    const cy = y + lift;
+                    if (eye === 'dot') s += `<circle cx="${cx}" cy="${cy}" r="${xs ? 2.5 : 1.9}" fill="${INK}"/>`;
+                    else if (eye === 'oval') s += `<ellipse cx="${cx}" cy="${cy}" rx="${xs ? 2.2 : 1.6}" ry="${xs ? 2.8 : 2.3}" fill="${INK}"/>`;
+                    else if (eye === 'happy') s += `<path d="M${cx - 2} ${cy + 0.9}Q${cx} ${cy - 1.9} ${cx + 2} ${cy + 0.9}" stroke="${INK}" stroke-width="${sw}" fill="none" stroke-linecap="round"/>`;
+                    else s += `<path d="M${cx - 2} ${cy + 0.6}H${cx + 2}" stroke="${INK}" stroke-width="${sw}" stroke-linecap="round"/>`;
+                }
+                if (xs) return s;
+                const my = y + 3.7;
+                const st = `stroke="${INK}" stroke-width="1.5" fill="none" stroke-linecap="round"`;
+                if (mouth === 'smile') s += `<path d="M${x - 2} ${my}Q${x} ${my + 2.2} ${x + 2} ${my}" ${st}/>`;
+                else if (mouth === 'w') s += `<path d="M${x - 2.4} ${my}Q${x - 1.2} ${my + 1.9} ${x} ${my}Q${x + 1.2} ${my + 1.9} ${x + 2.4} ${my}" ${st}/>`;
+                else if (mouth === 'o') s += `<ellipse cx="${x}" cy="${my + 0.7}" rx="1.1" ry="1.4" fill="${INK}"/>`;
+                else s += `<path d="M${x - 1.4} ${my + 0.7}H${x + 1.4}" ${st}/>`;
+                if (cheeks && tier !== 'sm' && state !== 'offline') {
+                    s += `<ellipse cx="${x - gap / 2 - 2.3}" cy="${y + 2.8}" rx="1.8" ry="1.1" fill="#FB7185" opacity=".5"/><ellipse cx="${x + gap / 2 + 2.3}" cy="${y + 2.8}" rx="1.8" ry="1.1" fill="#FB7185" opacity=".5"/>`;
+                }
+                return s;
+            }
+
+            /* The Regent's sign: the brand baton at 32°. It shows up only where a human acts. */
+            const BATON = (fill, cls = '') => `<g class="${cls}"><g transform="translate(6 13) rotate(32)"><rect x="-2.1" y="-1" width="4.2" height="4" rx="2" fill="${fill}"/><path d="M-1 -0.6L-0.45 -11.5H0.45L1 -0.6Z" fill="${fill}"/></g></g>`;
+
+            function human(m, size, { baton = false } = {}) {
+                const fs = size < 20 ? Math.max(7, size * 0.5) : size * 0.38;
+                const txt = size < 20 ? m.ini[0] : m.ini;
+                const mark = baton && size >= 16
+                    ? `<svg class="hu-baton" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="7.4" fill="var(--cut)"/><circle cx="8" cy="8" r="6.2" fill="var(--surface-elevated)" stroke="var(--border-strong)" stroke-width=".8"/><g transform="translate(8 8) rotate(32)"><rect x="-1.6" y="1.8" width="3.2" height="3.4" rx="1.6" fill="var(--fg)"/><path d="M-0.8 2.2L-0.35 -5.4H0.35L0.8 2.2Z" fill="var(--fg)"/><circle cy="-5.2" r="1.1" fill="var(--accent)"/></g></svg>`
+                    : '';
+                return `<span class="av hu" style="--s:${size}px;font-size:${fs}px" role="img" aria-label="${m.name} (Member)">${txt}${mark}</span>`;
+            }
+
+            /* =========================================================================
+               1 · NAIPE — o instrumento vem da CLI; cor, rosto e traje vêm da semente
+               ========================================================================= */
+            const FAMILY = {
+                claude: {
+                    n: 'Cordas', inst: 'violino',
+                    body: `<path class="nb" d="M20 8C25.5 8 28 11 27.5 15C27.2 17.5 25 19 25.5 21C26 22.5 30.5 23.5 30.5 29C30.5 34.5 26 38 20 38C14 38 9.5 34.5 9.5 29C9.5 23.5 14 22.5 14.5 21C15 19 12.8 17.5 12.5 15C12 11 14.5 8 20 8Z"/>`,
+                    ink: `<rect class="n-ink" x="18.7" y="0.5" width="2.6" height="9" rx="1.3"/><circle class="n-ink" cx="20" cy="1.6" r="2.1"/>`,
+                    detail: `<path d="M17 34.6H23" stroke="${INK}" stroke-width="1.1" stroke-linecap="round" opacity=".45"/>`,
+                    face: { x: 20, y: 27.5, gap: 6.6 }, tie: [20, 21.2], waves: [33, 10],
+                },
+                codex: {
+                    n: 'Metais', inst: 'trompete',
+                    body: `<path class="nb" d="M3 21.5C10 21.5 15 19.5 20 14C24 9.5 29 6 35.5 6C37 6 37.5 7 37.5 9V33C37.5 35 37 36 35.5 36C29 36 24 32.5 20 28C15 23 10 22.5 3 22.5Z"/><rect class="nb" x="1.5" y="19" width="4" height="6" rx="1.6"/>`,
+                    ink: `<rect class="n-ink" x="13.6" y="11" width="2.6" height="6" rx="1.3"/><rect class="n-ink" x="17.6" y="8.4" width="2.6" height="6" rx="1.3"/><circle class="n-ink" cx="14.9" cy="10.6" r="1.9"/><circle class="n-ink" cx="18.9" cy="8" r="1.9"/>`,
+                    detail: `<path d="M35.4 9.5V32.5" stroke="${INK}" stroke-width="1.1" stroke-linecap="round" opacity=".3"/>`,
+                    face: { x: 27.5, y: 20.5, gap: 6 }, tie: [27.5, 30], waves: [39, 14],
+                },
+                agy: {
+                    n: 'Percussão', inst: 'tambor',
+                    body: `<path class="nb" d="M6.5 15.5H33.5V30.5C33.5 34.6 27.5 37.8 20 37.8C12.5 37.8 6.5 34.6 6.5 30.5Z"/><ellipse class="nb" cx="20" cy="15.5" rx="13.5" ry="5" style="filter:brightness(1.12)"/>`,
+                    ink: `<path class="n-ink" d="M26.4 9.2L33.8 2.4" stroke="var(--ink-soft)" stroke-width="2.4" stroke-linecap="round"/><circle class="n-ink" cx="34.2" cy="2" r="2.2"/>`,
+                    detail: `<ellipse cx="20" cy="15.5" rx="13.5" ry="5" fill="none" stroke="${INK}" stroke-width="1" opacity=".25"/>`,
+                    face: { x: 20, y: 25.5, gap: 7.4 }, tie: [20, 33.2], waves: [36, 12],
+                },
+            };
+            const EYES = ['dot', 'happy', 'oval'];
+            const EYES_PT = { dot: 'pontinhos', happy: 'sorrindo', oval: 'atentos' };
+            const MOUTHS = ['smile', 'w'];
+            const MOUTHS_PT = { smile: 'sorriso', w: 'bigode de gato' };
+
+            function naipeTraits(a) {
+                const seed = app.seeds[a.id] ?? a.id;
+                const h = hash(seed);
+                return { seed, pal: PAL[h % PAL.length], eye: EYES[(h >>> 5) % 3], mouth: MOUTHS[(h >>> 9) % 2], tie: (h >>> 13) % 2 === 1 };
+            }
+
+            function naipeMark(st) {
+                if (st === 'approval') return `<svg class="mk" viewBox="0 0 16 16" aria-hidden="true">${BATON('var(--warn)', 'cue')}</svg>`;
+                if (st === 'queued') return `<svg class="mk" viewBox="0 0 16 16" aria-hidden="true"><circle cx="3" cy="10" r="1.9" fill="var(--fg-muted)"/><circle cx="8" cy="10" r="1.9" fill="var(--fg-muted)" opacity=".7"/><circle cx="13" cy="10" r="1.9" fill="var(--fg-muted)" opacity=".4"/></svg>`;
+                return '';
+            }
+
+            function naipeAvatar(a, size, o = {}) {
+                const st = o.state ?? a.state, t = tierOf(size), tr = naipeTraits(a), fam = FAMILY[a.cli];
+                const xs = t === 'xs';
+                const [wx, wy] = fam.waves;
+                const tie = tr.tie && (t === 'md' || t === 'lg')
+                    ? `<path d="M${fam.tie[0] - 3.4} ${fam.tie[1] - 1.9}L${fam.tie[0]} ${fam.tie[1]}L${fam.tie[0] - 3.4} ${fam.tie[1] + 1.9}ZM${fam.tie[0] + 3.4} ${fam.tie[1] - 1.9}L${fam.tie[0]} ${fam.tie[1]}L${fam.tie[0] + 3.4} ${fam.tie[1] + 1.9}Z" fill="${INK}"/><circle cx="${fam.tie[0]}" cy="${fam.tie[1]}" r="1" fill="${INK}"/>`
+                    : '';
+                const waves = st === 'running'
+                    ? `<g class="n-waves" stroke-width="${xs ? 2.6 : 1.7}"><path d="M${wx - 2} ${wy - 3}Q${wx + 0.6} ${wy} ${wx - 2} ${wy + 3}"/>${xs ? '' : `<path d="M${wx + 1.2} ${wy - 5.5}Q${wx + 5} ${wy} ${wx + 1.2} ${wy + 5.5}"/>`}</g>`
+                    : '';
+                const caseShape = st === 'offline' && !xs ? `<rect class="n-case" x="1" y="-1" width="38" height="41" rx="11" stroke-width="1.2"/>` : '';
+                return `<span class="av naipe st-${st}" style="--s:${size}px;--f:${tr.pal.f};--e:${tr.pal.e}" role="img" aria-label="${a.name}, Agent ${a.cli} (${fam.n}), ${STATES[st].label}">
+                  <svg viewBox="0 0 40 40" width="${size}" height="${size}" aria-hidden="true">
+                    ${caseShape}
+                    <g class="n-play"><g class="nb-g">${fam.ink}${fam.body}</g>${xs ? '' : fam.detail}${face({ ...fam.face, eye: tr.eye, mouth: tr.mouth, state: st, tier: t })}${tie}</g>
+                    ${waves}
+                  </svg>${naipeMark(st)}</span>`;
+            }
+
+            function naipeEditor(a) {
+                const tr = naipeTraits(a), fam = FAMILY[a.cli];
+                return `
+                  <label class="fld">Semente (padrão: id do Agent)
+                    <input class="inp" data-input="seed" value="${tr.seed.replace(/"/g, '&quot;')}" spellcheck="false" autocomplete="off">
+                  </label>
+                  <div class="traits" data-traits>${naipeTraitsHtml(a)}</div>
+                  <div class="row">
+                    <button class="btn" data-action="reroll">Sortear outra semente</button>
+                    <button class="btn" data-action="reseed">Voltar ao id</button>
+                  </div>
+                  <p class="hint">Naipe <b>${fam.n}</b> (${fam.inst}) vem da CLI <code>${a.cli}</code>. Trocar a CLI troca o instrumento; o rosto e a cor ficam.</p>
+                  <div class="legend">
+                    ${Object.entries(FAMILY).map(([cli, f]) => `<div>${naipeAvatar({ ...a, cli, state: 'idle' }, 28)}<span><b>${f.n}</b> · <code>${cli}</code> · ${f.inst}</span></div>`).join('')}
+                  </div>`;
+            }
+            function naipeTraitsHtml(a) {
+                const tr = naipeTraits(a);
+                return `<span>Cor <b>${tr.pal.n}</b></span><span>Olhos <b>${EYES_PT[tr.eye]}</b></span><span>Boca <b>${MOUTHS_PT[tr.mouth]}</b></span><span>Traje <b>${tr.tie ? 'gravata-borboleta' : 'sem gravata'}</b></span>`;
+            }
+
+            /* =========================================================================
+               2 · ESTANTE — o usuário escolhe o rosto; a plataforma põe a estante e a luz
+               ========================================================================= */
+            const EMOJIS = ['🦉', '🦔', '🐙', '🦊', '🐝', '🐢', '🐳', '🦩', '🐸', '🐼', '🦦', '🐧'];
+            const SEAL1 = { claude: 'C', codex: 'X', agy: 'A' };
+            const SEAL2 = { claude: 'cl', codex: 'cx', agy: 'ag' };
+            const QUEUE_POS = { 'codex-review': 2 };
+
+            function estanteAvatar(a, size, o = {}) {
+                const st = o.state ?? a.state, id = app.estante[a.id], pal = PAL[hash(a.id) % PAL.length];
+                const rw = size >= 64 ? 3 : size >= 28 ? 2 : 1.5;
+                const off = size >= 64 ? 6 : size >= 28 ? 4 : 2.5;
+                let inner;
+                if (id.kind === 'upload' && id.upload) inner = `<img src="${id.upload}" alt="">`;
+                else if (id.kind === 'emoji') inner = `<span class="e-emoji" style="font-size:${size * 0.56}px">${id.emoji}</span>`;
+                else inner = `<span class="e-mono" style="font-size:${size * 0.36}px;color:${pal.e}">${initials(a.name)}</span>`;
+                const ss = Math.max(10, Math.round(size * 0.4));
+                const seal = size >= 20 ? `<span class="e-seal" style="--ss:${ss}px" aria-hidden="true">${size >= 40 ? SEAL2[a.cli] : SEAL1[a.cli]}</span>` : '';
+                const bs = Math.max(8, Math.round(size * 0.36));
+                let badge = '';
+                if (st === 'approval') badge = `<span class="e-badge a" style="--bs:${bs}px" aria-hidden="true">${size >= 20 ? `<svg viewBox="0 0 16 16">${BATON('#1a1203')}</svg>` : ''}</span>`;
+                else if (st === 'queued' && size >= 20) badge = `<span class="e-badge q" style="--bs:${bs}px" aria-hidden="true">${QUEUE_POS[a.id] ?? 1}</span>`;
+                else if (st === 'offline' && size >= 20) badge = `<span class="e-badge o" style="--bs:${bs}px" aria-hidden="true">${size >= 48 ? 'off' : '–'}</span>`;
+                return `<span class="av estante st-${st}" style="--s:${size}px;--tile:${pal.f};--rw:${rw}px;--o:${off}px" role="img" aria-label="${a.name}, Agent ${a.cli}, ${STATES[st].label}">
+                    <span class="e-tile">${inner}</span><span class="e-ledge"></span><span class="e-ring"></span>${seal}${badge}</span>`;
+            }
+
+            function estanteEditor(a) {
+                const id = app.estante[a.id];
+                const tab = (k, label) => `<button aria-pressed="${id.kind === k}" data-action="ekind" data-kind="${k}">${label}</button>`;
+                let body = '';
+                if (id.kind === 'upload') {
+                    body = `<label class="drop"><input type="file" accept="image/png,image/jpeg,image/svg+xml,image/webp" data-input="file">⤒ Enviar imagem (PNG, JPG, SVG · até 2 MB)</label>
+                      ${app.estanteErr ? `<p class="err">${app.estanteErr}</p>` : ''}
+                      <p class="hint">A imagem é recortada no quadrado. A estante, a luz de estado e o selo da CLI são sempre da plataforma: o usuário não consegue esconder que é um Agent.</p>`;
+                } else if (id.kind === 'emoji') {
+                    body = `<div class="picks">${EMOJIS.map((e) => `<button class="pick" aria-pressed="${id.emoji === e}" data-action="emoji" data-e="${e}" aria-label="Emoji ${e}">${e}</button>`).join('')}</div>
+                      <p class="hint">Conjunto curado de 12 bichos da orquestra. A cor de fundo vem do id.</p>`;
+                } else {
+                    body = `<p class="hint">Padrão quando ninguém escolhe nada: as iniciais <b>${initials(a.name)}</b> do nome, numa cor gerada do id.</p>`;
+                }
+                return `<div class="seg" style="grid-template-columns:repeat(3,1fr)">${tab('upload', 'Imagem')}${tab('emoji', 'Emoji')}${tab('mono', 'Monograma')}</div>${body}
+                  <div class="legend">
+                    <div>${estanteAvatar({ ...a, state: 'idle' }, 28)}<span><b>Estante</b> embaixo = é um Agent</span></div>
+                    <div><span class="e-seal" style="position:static;--ss:16px;box-shadow:inset 0 0 0 1px var(--border-strong)">${SEAL2[a.cli]}</span><span><b>Selo</b> = CLI (<code>cl</code> claude · <code>cx</code> codex · <code>ag</code> agy)</span></div>
+                  </div>`;
+            }
+
+            /* =========================================================================
+               3 · PARTITURA — cada Agent é uma figura da partitura; só o humano leva a batuta
+               ========================================================================= */
+            const FIGURES = {
+                colcheia: {
+                    n: 'Colcheia',
+                    body: `<path class="pb" d="M26.4 5C27 10 34.5 11.5 33.5 19.5C32.6 15.5 29.5 13.4 26.4 13Z"/><rect class="pb" x="23.4" y="5" width="3" height="23" rx="1.5"/><ellipse class="pb" cx="16" cy="28" rx="10" ry="7.2" transform="rotate(-32 16 28)"/>`,
+                    face: { x: 15.4, y: 28, gap: 6.2 },
+                },
+                bemol: {
+                    n: 'Bemol',
+                    body: `<rect class="pb" x="9" y="3" width="3.6" height="33.5" rx="1.8"/><path class="pb" d="M11 19.5C18 14 31 14.5 30.5 22.5C30 29 21 33.5 11 36.5Z"/>`,
+                    face: { x: 20.5, y: 24, gap: 6 },
+                },
+                sustenido: {
+                    n: 'Sustenido',
+                    body: `<rect class="pb" x="12" y="4" width="4" height="32" rx="2"/><rect class="pb" x="24" y="4" width="4" height="32" rx="2"/><rect class="pb" x="5" y="11.6" width="30" height="4.6" rx="2.3" transform="rotate(-14 20 13.9)"/><rect class="pb" x="5" y="23.8" width="30" height="4.6" rx="2.3" transform="rotate(-14 20 26.1)"/><rect class="pb" x="12.5" y="13" width="15" height="14" rx="4.5"/>`,
+                    face: { x: 20, y: 19.6, gap: 5.6 },
+                },
+                diapasao: {
+                    n: 'Diapasão',
+                    body: `<rect class="pb" x="9.5" y="3" width="4.6" height="18" rx="2.3"/><rect class="pb" x="25.9" y="3" width="4.6" height="18" rx="2.3"/><path class="pb" d="M9.5 15H30.5V20.5A10.5 10.5 0 0 1 9.5 20.5Z"/><rect class="pb" x="17.9" y="28" width="4.2" height="10" rx="2.1"/>`,
+                    face: { x: 20, y: 21, gap: 6.4 },
+                },
+                clave: {
+                    n: 'Clave de fá',
+                    body: `<path class="pb" d="M27.5 18C27.5 27.5 20 33.5 8 37.5C15 33 20.5 28 21.5 22Z"/><circle class="pb" cx="17.5" cy="16.5" r="10.5"/><circle class="pb" cx="33.8" cy="11" r="2.4"/><circle class="pb" cx="33.8" cy="21.5" r="2.4"/>`,
+                    face: { x: 16.5, y: 16.5, gap: 6.2 },
+                },
+            };
+            const SCORE_TERMS = { idle: 'em silêncio', running: 'vivace', queued: 'pausa', approval: 'fermata', offline: 'tacet' };
+
+            function scoreMark(st) {
+                if (st === 'running') return `<svg class="mk" viewBox="0 0 16 16" aria-hidden="true"><g class="p-note" fill="var(--accent)"><ellipse cx="5" cy="12.5" rx="3.3" ry="2.4" transform="rotate(-32 5 12.5)"/><rect x="7.2" y="2" width="1.8" height="10.5" rx=".9"/><path d="M9 2C9.4 4.4 13.2 4.8 12.6 8.4C12 6.4 10.6 5.6 9 5.4Z"/></g><g class="p-note b" fill="var(--accent)" transform="translate(7 -3) scale(.6)"><ellipse cx="5" cy="12.5" rx="3.3" ry="2.4" transform="rotate(-32 5 12.5)"/><rect x="7.2" y="2" width="1.8" height="10.5" rx=".9"/></g></svg>`;
+                if (st === 'queued') return `<svg class="mk" viewBox="0 0 16 16" aria-hidden="true"><path d="M6 1.5L10 5.6L6.8 9L10.4 12.4C8.4 11.6 6.4 12.6 7.4 14.8" stroke="var(--fg-muted)" stroke-width="2" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
+                if (st === 'approval') return `<svg class="mk" viewBox="0 0 16 16" aria-hidden="true"><g class="p-fermata"><path d="M1.6 12.4A6.4 6.4 0 0 1 14.4 12.4" stroke="var(--warn)" stroke-width="2.3" fill="none" stroke-linecap="round"/><circle cx="8" cy="10.6" r="2.1" fill="var(--warn)"/></g></svg>`;
+                return '';
+            }
+
+            function scoreSvg(figKey, pal, size, st) {
+                const fig = FIGURES[figKey], t = tierOf(size);
+                return `<svg class="p-svg" viewBox="0 0 40 40" width="${size}" height="${size}" aria-hidden="true" style="--f:${pal.f};--e:${pal.e}"><g class="pb-g">${fig.body}</g>${face({ ...fig.face, state: st, tier: t, eye: 'dot', mouth: 'smile' })}</svg>`;
+            }
+
+            function scoreAvatar(a, size, o = {}) {
+                const st = o.state ?? a.state, pal = PAL[hash(a.id) % PAL.length], fig = app.score[a.id];
+                return `<span class="av score st-${st}" style="--s:${size}px" role="img" aria-label="${a.name}, Agent ${FIGURES[fig].n}, ${STATES[st].label}">${scoreSvg(fig, pal, size, st)}${scoreMark(st)}</span>`;
+            }
+
+            function scoreEditor(a) {
+                const pal = PAL[hash(a.id) % PAL.length];
+                return `<div class="picks five">${Object.keys(FIGURES).map((k) => `<button class="pick" aria-pressed="${app.score[a.id] === k}" data-action="figure" data-f="${k}" aria-label="${FIGURES[k].n}" title="${FIGURES[k].n}">${scoreSvg(k, pal, 30, 'idle')}</button>`).join('')}</div>
+                  <p class="hint">Figura escolhida num conjunto curado (<b>${FIGURES[app.score[a.id]].n}</b>). A cor vem do id. A CLI não entra no desenho: trocar <code>${a.cli}</code> por outra CLI não muda o rosto.</p>
+                  <div class="legend">
+                    <div>${human(MEMBERS[0], 28, { baton: true })}<span><b>Batuta</b> = Member, quem rege. Agent nunca leva batuta.</span></div>
+                    ${['running', 'queued', 'approval', 'offline'].map((s) => `<div>${scoreAvatar(a, 28, { state: s })}<span><b>${SCORE_TERMS[s]}</b> · ${STATES[s].label}</span></div>`).join('')}
+                  </div>`;
+            }
+
+            /* =========================================================================
+               VARIANT DEFINITIONS
+               ========================================================================= */
+            const DEFS = [
+                {
+                    name: 'Naipe',
+                    tagline: 'Cada Agent é um músico-instrumento. A CLI escolhe o naipe (claude = cordas, codex = metais, agy = percussão); a semente do id escolhe cor, rosto e traje. O estado aparece no corpo: ele toca, conta pausas, espera a deixa do Regent ou vai para o estojo.',
+                    decisions: [
+                        ['Origem', 'Gerado da semente (id). Sem upload. “Sortear” troca a semente.'],
+                        ['Agent × Member', 'Silhueta de instrumento contra o círculo do Member.'],
+                        ['CLI no ícone', 'Sim, pelo instrumento: cordas, metais ou percussão.'],
+                        ['Estados', 'No corpo: balança e emite som, “…”, batuta âmbar da deixa, estojo cinza.'],
+                    ],
+                    avatar: naipeAvatar,
+                    human: (m, s) => human(m, s),
+                    stateDesc: {
+                        idle: 'Afinado e em silêncio, esperando a próxima entrada.',
+                        running: 'Tocando: o instrumento balança no tempo e solta ondas de som. Todos os Agents em execução balançam no mesmo compasso.',
+                        queued: 'Contando pausas: olhos para cima e “…” no canto. O Run espera a vez no Device.',
+                        approval: 'Esperando a deixa: a batuta âmbar faz o gesto de entrada. Um humano precisa decidir a ApprovalRequest.',
+                        offline: 'Guardado no estojo: corpo cinza, olhos fechados, contorno tracejado. O Device está offline.',
+                    },
+                    editor: naipeEditor,
+                },
+                {
+                    name: 'Estante',
+                    tagline: 'O usuário escolhe o rosto do Agent: imagem enviada, emoji do conjunto ou monograma. A plataforma sempre põe o rosto numa estante de partitura, acende a luz da estante conforme o estado e cola o selo da CLI.',
+                    decisions: [
+                        ['Origem', 'Combinação: imagem enviada › emoji curado › monograma (padrão).'],
+                        ['Agent × Member', 'Moldura: quadrado suave sobre a estante. Member é círculo sem estante.'],
+                        ['CLI no ícone', 'Sim, selo no canto: C / X / A; cl / cx / ag a partir de 40px.'],
+                        ['Estados', 'Na luz da estante + badge: anel gira, tracejado com posição, âmbar com batuta, apagado.'],
+                    ],
+                    avatar: estanteAvatar,
+                    human: (m, s) => human(m, s),
+                    stateDesc: {
+                        idle: 'Luz da estante apagada. Só a estante e o selo dizem que é um Agent.',
+                        running: 'A luz gira em volta da estante e a borda acende em ciano.',
+                        queued: 'Anel tracejado e badge com a posição na fila do Device.',
+                        approval: 'Anel e estante âmbar, badge com a batuta: o Regent precisa decidir a ApprovalRequest.',
+                        offline: 'Rosto cinza, estante apagada e badge “off”: o Device está offline.',
+                    },
+                    editor: estanteEditor,
+                },
+                {
+                    name: 'Partitura',
+                    tagline: 'Cada Agent é uma figura da partitura com rosto (colcheia, bemol, sustenido, diapasão, clave de fá), escolhida num conjunto curado. Ele não tem moldura. Quem ganha marca é o humano: só o Member leva a batuta. O estado é uma anotação musical ao lado da figura.',
+                    decisions: [
+                        ['Origem', 'Conjunto curado de figuras; cor gerada do id.'],
+                        ['Agent × Member', 'Inverte a marca: o Member leva a batuta; o Agent é figura livre, sem moldura.'],
+                        ['CLI no ícone', 'Não. A identidade sobrevive à troca de CLI; a CLI fica no texto.'],
+                        ['Estados', 'Notação: ♪ vivace, pausa, fermata âmbar, tacet (cinza).'],
+                    ],
+                    avatar: scoreAvatar,
+                    human: (m, s) => human(m, s, { baton: true }),
+                    stateDesc: {
+                        idle: 'Em silêncio: a figura sem anotação.',
+                        running: 'Vivace: colcheias sobem da figura enquanto o Run toca.',
+                        queued: 'Pausa: o sinal de pausa de semínima marca a espera na fila.',
+                        approval: 'Fermata: segure até o Regent liberar. Um humano precisa decidir a ApprovalRequest.',
+                        offline: 'Tacet: a figura fica cinza e de olhos fechados. O Device está offline.',
+                    },
+                    editor: scoreEditor,
+                },
+            ];
+
+            /* =========================================================================
+               SCENE
+               ========================================================================= */
+            const MARK = `<svg width="22" height="22" viewBox="0 0 32 32" aria-hidden="true"><circle cx="9.7" cy="9.4" r="3.9" style="fill:var(--fg)"/><g transform="translate(10.7 21.1) rotate(32)"><rect x="-2.45" y="1.4" width="4.9" height="4.5" rx="2.25" style="fill:var(--fg)"/><path d="M-1.05 -3.1L-1.5 1.8H1.5L1.05 -3.1H-1.05Z" style="fill:var(--fg)"/><path d="M-0.75 -6.4C-0.75 -6.88 -0.42 -7.2 0 -7.2C0.42 -7.2 0.75 -6.88 0.75 -6.4L1.05 -3.1H-1.05L-0.75 -6.4Z" style="fill:var(--accent)"/></g><path d="M19.0 6.8C23.2 7.3 26.2 10.7 26.2 14.9C26.2 17.6 24.9 19.9 22.7 21.3L25.6 25.5C25.9 25.9 25.6 26.5 25.1 26.5H20.4C20.1 26.5 19.8 26.3 19.6 26.1L16.3 21.2C16.0 20.7 16.3 20.0 16.9 19.9C19.7 19.4 21.5 17.5 21.5 14.9C21.5 12.9 20.2 11.3 18.4 10.8C17.8 10.6 17.5 10.0 17.7 9.4L18.2 7.5C18.3 7.1 18.6 6.8 19.0 6.8Z" style="fill:var(--accent)"/></svg>`;
+
+            const stx = (st) => (st === 'idle' ? '' : `<span class="stx st-${st}">${STATES[st].short}</span>`);
+
+            function runText(a) {
+                return {
+                    idle: `Terminou o último Run há 12 min. 52 testes passaram.`,
+                    running: `Rodando <code>cargo test auth</code> no ${a.device}…`,
+                    queued: `Na fila do ${a.device}. Começa quando o Run anterior terminar.`,
+                    approval: `Pausado: espera uma ApprovalRequest.`,
+                    offline: `O ${a.device} está offline. O Run continua quando o Device voltar.`,
+                }[a.state];
+            }
+
+            function scene(def, enter) {
+                const A = def.avatar, H = def.human;
+                const [claude, codex, agy, infra] = AGENTS;
+                const [rafael, bianca, diego] = MEMBERS;
+                const sel = byId(app.sel);
+                const m = (a) => `<span class="mention">${A(a, 16)}@${a.name}</span>`;
+                const mh = (p) => `<span class="mention h">${H(p, 16)}@${p.short}</span>`;
+                const agentMeta = (a, time) => `<div class="msg-meta"><span class="msg-author">${a.name}</span><span class="cli-chip">${a.cli} · ${a.device}</span><span class="msg-time">${time}</span></div>`;
+                const humanMeta = (p, time) => `<div class="msg-meta"><span class="msg-author">${p.short}</span><span class="msg-time">${time}</span></div>`;
+
+                const claudeBody = claude.state === 'running'
+                    ? `<div class="stream"><div class="tool-line"><span class="dot"></span>cargo test auth · 38/52 testes</div><p class="msg-text">Rodando a suíte de auth no macbook-pro-m4. Até agora, nenhuma falha.</p></div>`
+                    : `<p class="msg-text st-line">${runText(claude)}</p>`;
+
+                const agyBody = agy.state === 'approval'
+                    ? `<div class="hitl"><span class="hitl-k">ApprovalRequest · Supervised</span><span>agy-docs quer executar um comando no macbook-pro-m4:</span><div class="hitl-cmd">git push origin docs/device-pairing</div>
+                        <div class="hitl-actions"><button class="primary" data-action="approve">Aprovar uma vez</button><button data-action="approve">Aprovar até o fim do Run</button><button data-action="reject">Recusar</button></div></div>`
+                    : `<div class="resolved">${app.approval ? `${H(rafael, 16)} ${app.approval}` : runText(agy)} <button class="linkbtn" data-action="ask">Simular nova ApprovalRequest</button></div>`;
+
+                const card = (title, id, who, reporter) => `<div class="card"><div class="card-title">${title}</div>
+                    <div class="card-foot">${who.cli ? A(who, 20) : H(who, 20)}<span class="nav-name">${who.cli ? who.name : who.short}</span>${who.cli ? stx(who.state) : ''}</div>
+                    <div class="card-foot">${H(reporter, 16)}<span>por ${reporter.short}</span><span class="card-id">${id}</span></div></div>`;
+
+                const ladderSizes = [[16, 'mention'], [20, 'sidebar · card'], [24, 'lista'], [32, 'mensagem'], [48, 'popover'], [64, 'cabeçalho'], [96, 'perfil']];
+
+                return `<div class="scene${enter ? ' enter' : ''}">
+                  <header class="v-head">
+                    <div>
+                      <div class="eyebrow">Avatares de Agent · ${DEFS.indexOf(def) + 1} de 3 · o Regent rege, os Agents tocam</div>
+                      <h1 class="v-title">${def.name}</h1>
+                      <p class="v-tag">${def.tagline}</p>
+                    </div>
+                    <button class="theme-btn" data-action="theme" aria-label="Alternar tema">${app.theme === 'dark' ? '☀︎ Light' : '☾ Dark'}</button>
+                  </header>
+                  <div class="decisions">${def.decisions.map(([k, v]) => `<div class="dec"><span class="dec-k">${k}</span><span class="dec-v">${v}</span></div>`).join('')}</div>
+
+                  <div class="app">
+                    <aside class="side">
+                      <div class="ws">${MARK}<span class="wordmark">Regents</span></div>
+                      <div class="grp">Canais</div>
+                      <div class="nav" data-active><span class="nav-name"># core-api</span><span class="unread">3</span></div>
+                      <div class="nav"><span class="nav-name"># docs</span></div>
+                      <div class="nav"><span class="nav-name"># deploy-tailnet</span></div>
+                      <div class="grp">Agentes · a orquestra</div>
+                      ${AGENTS.map((a) => `<button class="nav nav-agent" data-action="sel" data-id="${a.id}" ${a.id === app.sel ? 'data-active' : ''}>${A(a, 20)}<span class="nav-name">${a.name}</span>${stx(a.state)}</button>`).join('')}
+                      <div class="grp">Members · quem rege</div>
+                      ${MEMBERS.map((p) => `<div class="nav">${H(p, 20)}<span class="nav-name">${p.short}</span><span class="presence${p.online ? '' : ' away'}"></span></div>`).join('')}
+                      <div class="devices">
+                        <div class="dev-row"><span class="presence"></span>macbook-pro-m4</div>
+                        <div class="dev-row"><span class="presence"></span>vps-prod-01</div>
+                        <div class="dev-row"><span class="presence${infra.state === 'offline' ? ' away' : ''}"></span>mini-casa</div>
+                      </div>
+                    </aside>
+
+                    <section class="main">
+                      <div class="chan-head"><span class="chan"># core-api</span><span class="pill">3 Members · 4 Agents</span></div>
+                      <div class="chat">
+                        <div class="msg">${H(rafael, 32)}<div class="msg-body">${humanMeta(rafael, '21:48')}
+                          <p class="msg-text">${m(claude)} roda a suíte de auth no meu Mac e me avisa. ${m(agy)} atualiza o guia de pareamento de Device quando ele terminar. ${mh(bianca)} fica com a revisão.</p></div></div>
+                        <div class="msg">${A(claude, 32)}<div class="msg-body">${agentMeta(claude, '21:48')}${claudeBody}</div></div>
+                        <div class="msg">${A(agy, 32)}<div class="msg-body">${agentMeta(agy, '21:49')}${agyBody}</div></div>
+                        <div class="msg">${H(bianca, 32)}<div class="msg-body">${humanMeta(bianca, '21:51')}
+                          <p class="msg-text">Fechado. ${m(codex)} revisa o PR depois do teste. ${m(infra)} rotaciona os AgentSecrets quando o mini-casa voltar.</p></div></div>
+                      </div>
+                      <div class="board">
+                        <div class="board-head"><span class="board-title">Board · Sprint 14</span><span class="pill">4 colunas</span></div>
+                        <div class="cols">
+                          <div class="col"><span class="col-name">Spec</span>${card('Definir Budget diário por Workspace', 'REG-21', bianca, rafael)}</div>
+                          <div class="col"><span class="col-name">Em execução</span>${card('Validar headers Tailscale-User-*', 'REG-18', claude, rafael)}${card('Guia de pareamento de Device', 'REG-19', agy, rafael)}</div>
+                          <div class="col"><span class="col-name">Revisão</span>${card('Adapter stdio do codex app-server', 'REG-16', codex, bianca)}</div>
+                          <div class="col"><span class="col-name">Infra</span>${card('Rotacionar AgentSecrets do staging', 'REG-12', infra, diego)}</div>
+                        </div>
+                      </div>
+                    </section>
+
+                    <aside class="profile">
+                      <div class="pf-top">
+                        <div class="pf-av" data-pf-av>${A(sel, 96)}</div>
+                        <div><h2 class="pf-name">${sel.name}</h2><div class="pf-sub">${sel.cli} · ${sel.device} · ${sel.root}</div></div>
+                        <div class="chips"><span class="pill">AutonomyLevel · ${sel.autonomy}</span>${stx(sel.state) || '<span class="stx st-idle">ocioso</span>'}</div>
+                      </div>
+                      <div class="seg" role="group" aria-label="Estado do Agent">
+                        ${STATE_KEYS.map((k) => `<button data-action="state" data-st="${k}" aria-pressed="${sel.state === k}">${STATES[k].label}</button>`).join('')}
+                      </div>
+                      <p class="st-desc">${def.stateDesc[sel.state]}</p>
+                      <div class="pf-sec"><h3>Identidade</h3>${def.editor(sel)}</div>
+                    </aside>
+                  </div>
+
+                  <section class="sec">
+                    <div class="sec-h"><h2>Escada de tamanhos</h2><p>${sel.name} (em cima) e um Member (embaixo), do mention ao perfil.</p></div>
+                    <div class="ladder">${ladderSizes.map(([s, l]) => `<div class="rung">${A(sel, s)}${H(rafael, s)}<span class="rung-l">${s}px<br>${l}</span></div>`).join('')}</div>
+                  </section>
+
+                  <section class="sec">
+                    <div class="sec-h"><h2>Estados vivos · Dark e Light</h2><p>Mesmo Agent, os 4 estados e o ocioso, lado a lado nos dois temas.</p></div>
+                    <div class="duo">${['dark', 'light'].map((th) => `<div class="panel" data-theme="${th}"><div class="panel-h">${th === 'dark' ? 'Dark' : 'Light'} · Maestro</div>
+                      <table class="mx"><thead><tr><th></th><th>16</th><th>24</th><th>40</th><th>72</th></tr></thead><tbody>
+                        <tr><td><b>Member</b>referência</td>${[16, 24, 40, 72].map((s) => `<td>${H(rafael, s)}</td>`).join('')}</tr>
+                        ${STATE_KEYS.map((k) => `<tr><td><b>${STATES[k].label}</b>${def.name === 'Partitura' ? SCORE_TERMS[k] : STATES[k].short}</td>${[16, 24, 40, 72].map((s) => `<td>${A(sel, s, { state: k })}</td>`).join('')}</tr>`).join('')}
+                      </tbody></table></div>`).join('')}</div>
+                  </section>
+                </div>`;
+            }
+
+            const variants = DEFS.map((def) => () => scene(def, true));
+            const rerender = () => { stage.innerHTML = scene(DEFS[current], false); };
+
+            /* ---------- interactions ---------- */
+            document.getElementById('stage').addEventListener('click', (e) => {
+                const b = e.target.closest('[data-action]');
+                if (!b) return;
+                const sel = byId(app.sel);
+                switch (b.dataset.action) {
+                    case 'theme':
+                        app.theme = app.theme === 'dark' ? 'light' : 'dark';
+                        document.documentElement.dataset.theme = app.theme;
+                        try { localStorage.setItem('regents-avatar-theme', app.theme); } catch (err) {}
+                        break;
+                    case 'sel': app.sel = b.dataset.id; app.estanteErr = ''; break;
+                    case 'state': sel.state = b.dataset.st; break;
+                    case 'approve': byId('agy-docs').state = 'running'; app.approval = 'Rafael aprovou o <code>git push</code>. O Run continuou.'; break;
+                    case 'reject': byId('agy-docs').state = 'idle'; app.approval = 'Rafael recusou o <code>git push</code>: “Abra PR, não faça push direto.”'; break;
+                    case 'ask': byId('agy-docs').state = 'approval'; app.approval = null; break;
+                    case 'reroll': app.seeds[sel.id] = `${sel.id}·${Math.floor(Math.random() * 9000 + 1000)}`; break;
+                    case 'reseed': delete app.seeds[sel.id]; break;
+                    case 'ekind':
+                        app.estante[sel.id].kind = b.dataset.kind; app.estanteErr = '';
+                        break;
+                    case 'emoji': app.estante[sel.id].emoji = b.dataset.e; break;
+                    case 'figure': app.score[sel.id] = b.dataset.f; break;
+                    default: return;
+                }
+                rerender();
+            });
+
+            // Live preview while typing; full re-render only on commit so the input keeps focus.
+            document.getElementById('stage').addEventListener('input', (e) => {
+                if (e.target.dataset.input !== 'seed') return;
+                const sel = byId(app.sel);
+                const v = e.target.value.trim();
+                if (v) app.seeds[sel.id] = v; else delete app.seeds[sel.id];
+                stage.querySelector('[data-pf-av]').innerHTML = DEFS[current].avatar(sel, 96);
+                stage.querySelector('[data-traits]').innerHTML = naipeTraitsHtml(sel);
+            });
+            document.getElementById('stage').addEventListener('change', (e) => {
+                const t = e.target;
+                if (t.dataset.input === 'seed') return rerender();
+                if (t.dataset.input !== 'file' || !t.files[0]) return;
+                const f = t.files[0];
+                if (!f.type.startsWith('image/')) { app.estanteErr = 'Este arquivo não é uma imagem.'; return rerender(); }
+                if (f.size > 2 * 1024 * 1024) { app.estanteErr = 'A imagem tem mais de 2 MB.'; return rerender(); }
+                const r = new FileReader();
+                r.onload = () => { const id = app.estante[app.sel]; id.upload = r.result; id.kind = 'upload'; app.estanteErr = ''; rerender(); };
+                r.onerror = () => { app.estanteErr = 'Não foi possível ler a imagem.'; rerender(); };
+                r.readAsDataURL(f);
+            });
+            document.getElementById('stage').addEventListener('keydown', (e) => {
+                if (e.key === 'Enter' && e.target.dataset.input === 'seed') e.target.blur();
+            });
+
+            /* =========================================================================
+               PICKER WIRING — VERBATIM FROM PICKER.md
+               ========================================================================= */
+            // `variants` is an array of render functions, one per variant, in picker order.
+            const stage = document.getElementById('stage');
+            const picker = document.querySelector('.proto-picker');
+            const highlight = picker.querySelector('.proto-picker-highlight');
+            const items = [...picker.querySelectorAll('.proto-picker-item:not(.proto-picker-replay)')];
+            const replay = picker.querySelector('.proto-picker-replay');
+            let current = 0;
+
+            function moveHighlight() {
+              const el = items[current];
+              highlight.style.width = el.offsetWidth + 'px';
+              highlight.style.transform = `translateX(${el.offsetLeft}px)`;
+            }
+
+            function mount(i) {
+              stage.innerHTML = '';
+              // Clear first, render next frame, so entrance animations re-run.
+              requestAnimationFrame(() => { stage.innerHTML = variants[i](); });
+            }
+
+            function setActive(i) {
+              if (i < 0 || i >= variants.length) return;
+              current = i;
+              items.forEach((el, j) => {
+                el.toggleAttribute('data-active', j === i);
+                if (j === i) el.setAttribute('aria-current', 'true');
+                else el.removeAttribute('aria-current');
+              });
+              moveHighlight();
+              const url = new URL(location);
+              url.searchParams.set('v', i + 1);
+              history.replaceState(null, '', url);
+              mount(i);
+            }
+
+            items.forEach((el, i) => el.addEventListener('click', () => setActive(i)));
+            replay?.addEventListener('click', () => mount(current));
+            window.addEventListener('resize', moveHighlight);
+
+            document.addEventListener('keydown', (e) => {
+              if (/^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName) || e.target.isContentEditable) return;
+              if (e.metaKey || e.ctrlKey || e.altKey) return;
+              const num = parseInt(e.key, 10);
+              if (num >= 1 && num <= variants.length) setActive(num - 1);
+              else if (e.key === 'ArrowRight') setActive((current + 1) % variants.length);
+              else if (e.key === 'ArrowLeft') setActive((current - 1 + variants.length) % variants.length);
+              else if (e.key === 'r' || e.key === 'R') mount(current);
+            });
+
+            const requested = parseInt(new URLSearchParams(location.search).get('v'), 10);
+            setActive(requested >= 1 && requested <= variants.length ? requested - 1 : 0);
+            // Enable the slide only after first paint, so load doesn't animate.
+            requestAnimationFrame(() => requestAnimationFrame(() => picker.setAttribute('data-ready', '')));
+        </script>
+    </body>
+</html>

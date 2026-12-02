@@ -1,0 +1,878 @@
+<!doctype html>
+<html lang="pt-BR" data-theme="dark">
+    <head>
+        <meta charset="UTF-8" />
+        <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+        <title>Regents — Cabeças (Opus)</title>
+        <link rel="preconnect" href="https://fonts.googleapis.com" />
+        <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+        <link
+            href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,700&family=IBM+Plex+Mono:wght@400;500;600&family=Inter:wght@400;500;600;700&display=swap"
+            rel="stylesheet"
+        />
+        <style>
+            *, *::before, *::after { box-sizing: border-box; }
+            html, body { margin: 0; padding: 0; -webkit-font-smoothing: antialiased; -moz-osx-font-smoothing: grayscale; }
+
+            /* =========================================================================
+               PICKER CHROME — VERBATIM FROM PICKER.md (DO NOT RESTYLE)
+               ========================================================================= */
+            .proto-picker {
+              position: fixed;
+              bottom: 24px;
+              left: 50%;
+              transform: translateX(-50%);
+              z-index: 2147483647;
+              display: flex;
+              align-items: center;
+              gap: 2px;
+              padding: 4px;
+              border-radius: 999px;
+              background: rgba(10, 10, 10, 0.82);
+              -webkit-backdrop-filter: blur(12px) saturate(1.4);
+              backdrop-filter: blur(12px) saturate(1.4);
+              box-shadow:
+                0 0 0 1px rgba(255, 255, 255, 0.08) inset,
+                0 8px 24px rgba(0, 0, 0, 0.24),
+                0 2px 6px rgba(0, 0, 0, 0.12);
+              font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+              font-size: 13px;
+              line-height: 1;
+              -webkit-font-smoothing: antialiased;
+              user-select: none;
+              -webkit-user-select: none;
+            }
+
+            .proto-picker-highlight {
+              position: absolute;
+              top: 4px;
+              left: 0;
+              height: 28px;
+              border-radius: 999px;
+              background: rgba(255, 255, 255, 0.12);
+            }
+
+            /* The slide is enabled only after first paint (data-ready), so load doesn't animate. */
+            .proto-picker[data-ready] .proto-picker-highlight {
+              transition:
+                transform 250ms cubic-bezier(0.23, 1, 0.32, 1),
+                width 250ms cubic-bezier(0.23, 1, 0.32, 1);
+            }
+
+            @media (prefers-reduced-motion: reduce) {
+              .proto-picker[data-ready] .proto-picker-highlight { transition: none; }
+            }
+
+            .proto-picker-item {
+              position: relative; /* sits above the highlight */
+              display: flex;
+              align-items: center;
+              height: 28px;
+              padding: 0 12px;
+              border: 0;
+              border-radius: 999px;
+              background: transparent;
+              color: rgba(255, 255, 255, 0.55);
+              font: inherit;
+              cursor: pointer;
+              transition:
+                color 150ms ease-out,
+                transform 160ms cubic-bezier(0.23, 1, 0.32, 1);
+            }
+
+            @media (hover: hover) and (pointer: fine) {
+              .proto-picker-item:hover {
+                color: rgba(255, 255, 255, 0.85);
+              }
+            }
+
+            .proto-picker-item:active {
+              transform: scale(0.97);
+            }
+
+            .proto-picker-item:focus-visible {
+              outline: 2px solid rgba(255, 255, 255, 0.4);
+              outline-offset: 2px;
+            }
+
+            .proto-picker-item[data-active] {
+              color: #fff;
+            }
+
+            .proto-picker-divider {
+              width: 1px;
+              height: 16px;
+              margin: 0 4px;
+              background: rgba(255, 255, 255, 0.12);
+            }
+
+            .proto-picker-replay {
+              padding: 0 10px;
+              font-size: 14px;
+            }
+
+            .proto-picker[data-position="top"] {
+              bottom: auto;
+              top: 24px;
+            }
+
+            /* =========================================================================
+               MAESTRO TOKENS (prototypes/brand-direction, variante Maestro) + cabeças
+               ========================================================================= */
+            [data-theme="dark"] {
+                color-scheme: dark;
+                --bg: #0a0d12; --surface: #0f131a; --surface-subtle: #0c1016; --surface-elevated: #151b24;
+                --surface-hover: #1c2430; --sidebar-bg: #0c0f15;
+                --fg: #edf2f7; --fg-muted: #94a3b8; --fg-subtle: #64748b;
+                --border: #1e2736; --border-strong: #2e3b50;
+                --accent: #22d3ee; --accent-text: #67e8f9; --accent-soft: rgba(34, 211, 238, 0.11); --accent-border: rgba(34, 211, 238, 0.32);
+                --btn-fg: #06131a;
+                --warn-fg: #fbbf24; --warn-bg: rgba(251, 191, 36, 0.07); --warn-border: rgba(251, 191, 36, 0.3); --warn-badge-bg: rgba(251, 191, 36, 0.16);
+                --success: #34d399;
+                --human-bg: #1c2430;
+                /* cabeça */
+                --porcelain: #e7edf4; --head-line: transparent; --visor: #070b11; --eye: #eaf8fd;
+                /* offline: cinza próprio, neutro (sem azul), nunca danger */
+                --off-ring: #5f6369; --off-head: #8c9096; --off-visor: #2c2f34; --off-eye: #7d8187; --off-bg: rgba(140, 144, 150, 0.12);
+                /* identidade do anel (Farol, Casca) */
+                --id0: #f472b6; --id1: #a78bfa; --id2: #818cf8; --id3: #34d399; --id4: #a3e635; --id5: #d946ef;
+            }
+            [data-theme="light"] {
+                color-scheme: light;
+                --bg: #f4f7fa; --surface: #ffffff; --surface-subtle: #f8fafc; --surface-elevated: #ffffff;
+                --surface-hover: #eef3f8; --sidebar-bg: #eff3f8;
+                --fg: #0f172a; --fg-muted: #475569; --fg-subtle: #64748b;
+                --border: #d9e2ec; --border-strong: #bcccdc;
+                --accent: #0284c7; --accent-text: #0369a1; --accent-soft: rgba(2, 132, 199, 0.1); --accent-border: rgba(2, 132, 199, 0.28);
+                --btn-fg: #ffffff;
+                --warn-fg: #b45309; --warn-bg: rgba(217, 119, 6, 0.07); --warn-border: rgba(217, 119, 6, 0.26); --warn-badge-bg: rgba(217, 119, 6, 0.14);
+                --success: #059669;
+                --human-bg: #e2e8f0;
+                --porcelain: #ffffff; --head-line: #64748b; --visor: #0c121c; --eye: #eaf8fd;
+                --off-ring: #a1a1aa; --off-head: #e4e4e7; --off-visor: #57575f; --off-eye: #a1a1aa; --off-bg: rgba(113, 113, 122, 0.1);
+                --id0: #db2777; --id1: #7c3aed; --id2: #4f46e5; --id3: #059669; --id4: #65a30d; --id5: #a21caf;
+            }
+            :root {
+                --font-display: 'Bricolage Grotesque', -apple-system, sans-serif;
+                --font-sans: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+                --font-mono: 'IBM Plex Mono', ui-monospace, monospace;
+                --radius-lg: 12px; --radius-md: 9px; --radius-sm: 7px; --radius-control: 8px;
+                --ease: cubic-bezier(0.23, 1, 0.32, 1);
+                /* cor da cabeça no kit (Aro): pastéis, iguais nos dois temas */
+                --pa0: #f7c4d9; --pa1: #d8ccfa; --pa2: #c4cdfa; --pa3: #b4ebd3; --pa4: #dcf2a2; --pa5: #efc8f7;
+            }
+
+            body { background: var(--bg); color: var(--fg); font-family: var(--font-sans); font-size: 14px; line-height: 1.5; --cut: var(--bg); }
+            code, .mono { font-family: var(--font-mono); }
+            code { font-size: 0.86em; }
+            button, input { font: inherit; color: inherit; }
+            [hidden] { display: none !important; }
+            .sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
+            :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+            /* ---------- scene ---------- */
+            .scene { max-width: 1440px; margin: 0 auto; padding: 28px 24px 120px; }
+            .scene.enter { animation: enter 240ms var(--ease) both; }
+            @keyframes enter { from { opacity: 0; transform: translateY(6px); } }
+            .v-head { display: flex; justify-content: space-between; gap: 24px; align-items: flex-start; }
+            .eyebrow { font-family: var(--font-mono); font-size: 11px; letter-spacing: 0.06em; text-transform: uppercase; color: var(--fg-subtle); }
+            .v-title { font-family: var(--font-display); font-size: 40px; line-height: 1.05; margin: 6px 0 8px; letter-spacing: -0.02em; }
+            .v-tag { margin: 0; max-width: 780px; color: var(--fg-muted); font-size: 15px; }
+            .theme-btn { flex: none; display: inline-flex; align-items: center; gap: 8px; height: 34px; padding: 0 14px; border-radius: 999px; border: 1px solid var(--border-strong); background: var(--surface-elevated); cursor: pointer; transition: transform 160ms var(--ease); }
+            .theme-btn:active, .btn:active, .seg button:active, .nav-agent:active, .kit-opt:active, .upl:active { transform: scale(0.97); }
+            .decisions { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; margin: 20px 0 22px; }
+            .dec { border: 1px solid var(--border); background: var(--surface); border-radius: var(--radius-md); padding: 10px 12px; display: flex; flex-direction: column; gap: 3px; }
+            .dec-k { font-family: var(--font-mono); font-size: 10.5px; text-transform: uppercase; letter-spacing: 0.05em; color: var(--accent-text); }
+            .dec-v { font-size: 13px; }
+
+            /* ---------- avatar ---------- */
+            .av { display: inline-flex; flex: none; width: var(--s); height: var(--s); vertical-align: middle; }
+            .av svg { display: block; overflow: visible; }
+            .blink { transform-box: fill-box; transform-origin: center; animation: blink 5.6s var(--bd, 0s) infinite; }
+            @keyframes blink { 0%, 93%, 100% { transform: scaleY(1); } 95.5% { transform: scaleY(0.12); } }
+            .scan { animation: scan 2.8s ease-in-out infinite; }
+            @keyframes scan { 0%, 100% { transform: translateX(0); } 25% { transform: translateX(1.7px); } 75% { transform: translateX(-1.7px); } }
+            .spin { transform-box: fill-box; transform-origin: center; animation: spin 1.8s linear infinite; }
+            @keyframes spin { to { transform: rotate(360deg); } }
+            .mb .ring { fill: none; stroke: var(--border-strong); stroke-width: var(--lw); vector-effect: non-scaling-stroke; }
+
+            /* ---------- app shell ---------- */
+            .app { display: grid; grid-template-columns: 232px minmax(0, 1fr) 330px; border: 1px solid var(--border); border-radius: 14px; overflow: hidden; background: var(--surface); --cut: var(--surface); }
+            .side { background: var(--sidebar-bg); border-right: 1px solid var(--border); padding: 14px 10px; display: flex; flex-direction: column; gap: 2px; --cut: var(--sidebar-bg); }
+            .ws { display: flex; align-items: center; gap: 8px; padding: 2px 8px 12px; }
+            .ws-mark { width: 22px; height: 22px; border-radius: 6px; background: var(--accent); color: var(--btn-fg); display: grid; place-items: center; font-family: var(--font-display); font-weight: 700; font-size: 13px; }
+            .wordmark { font-family: var(--font-display); font-weight: 700; font-size: 17px; }
+            .grp { font-family: var(--font-mono); font-size: 10.5px; text-transform: uppercase; letter-spacing: 0.06em; color: var(--fg-subtle); padding: 12px 8px 4px; }
+            .nav { display: flex; align-items: center; gap: 9px; padding: 0 8px; height: 32px; border-radius: var(--radius-sm); color: var(--fg-muted); font-size: 13.5px; border: 0; background: transparent; width: 100%; text-align: left; }
+            .nav[data-active] { background: var(--accent-soft); color: var(--fg); --cut: color-mix(in srgb, var(--sidebar-bg), var(--accent) 11%); }
+            .nav-agent { cursor: pointer; transition: background-color 150ms ease-out, transform 160ms var(--ease); }
+            @media (hover: hover) and (pointer: fine) { .nav-agent:hover:not([data-active]) { background: var(--surface-hover); } }
+            .nav-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+            .nav-cli { font-family: var(--font-mono); font-size: 10.5px; color: var(--fg-subtle); }
+            .hash { color: var(--fg-subtle); font-family: var(--font-mono); width: 24px; text-align: center; }
+            .unread { font-family: var(--font-mono); font-size: 10.5px; background: var(--accent); color: var(--btn-fg); border-radius: 999px; padding: 0 6px; }
+            .presence { width: 7px; height: 7px; border-radius: 999px; background: var(--success); flex: none; }
+            .presence.away { background: transparent; box-shadow: inset 0 0 0 1.5px var(--fg-subtle); }
+
+            .main { display: flex; flex-direction: column; min-width: 0; border-right: 1px solid var(--border); }
+            .chan-head { display: flex; align-items: center; gap: 10px; padding: 11px 18px; border-bottom: 1px solid var(--border); }
+            .chan { font-family: var(--font-display); font-weight: 700; font-size: 16px; }
+            .pill { font-family: var(--font-mono); font-size: 11px; color: var(--fg-muted); border: 1px solid var(--border); border-radius: 999px; padding: 1px 8px; }
+            .chat { padding: 16px 18px; display: flex; flex-direction: column; gap: 16px; }
+            .msg { display: flex; gap: 11px; align-items: flex-start; }
+            .msg-body { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 3px; }
+            .msg-meta { display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap; }
+            .who { font-weight: 600; }
+            .when { font-family: var(--font-mono); font-size: 11px; color: var(--fg-subtle); }
+            .cli { font-family: var(--font-mono); font-size: 11px; color: var(--fg-subtle); }
+            .msg p { margin: 0; color: var(--fg); }
+            .mention { display: inline-flex; align-items: center; gap: 4px; padding: 0 6px 0 3px; border-radius: 6px; background: var(--accent-soft); color: var(--accent-text); font-weight: 500; vertical-align: baseline; line-height: 22px; --cut: var(--surface); }
+            .mention .av { position: relative; top: -1px; }
+            .approval { border: 1px solid var(--warn-border); background: var(--warn-bg); border-radius: var(--radius-md); padding: 10px 12px; display: flex; flex-direction: column; gap: 8px; margin-top: 6px; }
+            .approval:focus-visible { outline-offset: 3px; }
+            .approval-h { display: flex; gap: 8px; align-items: center; font-family: var(--font-mono); font-size: 11px; text-transform: uppercase; letter-spacing: 0.05em; color: var(--warn-fg); }
+            .approval code { background: var(--surface-elevated); border: 1px solid var(--border); padding: 1px 6px; border-radius: 5px; }
+            .approval-actions { display: flex; gap: 8px; }
+            .approval-done { color: var(--fg-muted); font-size: 13px; }
+            .btn { display: inline-flex; align-items: center; gap: 6px; height: 30px; padding: 0 12px; border-radius: var(--radius-control); border: 1px solid var(--border-strong); background: var(--surface-elevated); cursor: pointer; font-size: 13px; transition: transform 160ms var(--ease), background-color 150ms ease-out; }
+            .btn.primary { background: var(--accent); border-color: transparent; color: var(--btn-fg); font-weight: 600; }
+            .btn.warn { background: var(--warn-fg); border-color: transparent; color: var(--bg); font-weight: 600; }
+            [data-theme="light"] .btn.warn { color: #fff; }
+
+            .board { border-top: 1px solid var(--border); padding: 14px 18px 18px; display: flex; flex-direction: column; gap: 10px; background: var(--surface-subtle); --cut: var(--surface); }
+            .board-h { display: flex; align-items: center; gap: 8px; font-family: var(--font-display); font-weight: 700; }
+            .cols { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; }
+            .col { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+            .col-h { display: flex; align-items: center; gap: 6px; font-size: 12px; color: var(--fg-muted); min-height: 24px; }
+            .col-h b { color: var(--fg); font-weight: 600; }
+            .task { border: 1px solid var(--border); background: var(--surface); border-radius: var(--radius-md); padding: 10px; display: flex; flex-direction: column; gap: 8px; }
+            .task-t { font-size: 13px; font-weight: 500; line-height: 1.35; }
+            .task-f { display: flex; align-items: center; gap: 6px; font-size: 12px; color: var(--fg-muted); min-width: 0; }
+            .task-f .nm { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+            .tid { font-family: var(--font-mono); font-size: 11px; color: var(--fg-subtle); }
+
+            .chip { display: inline-flex; align-items: center; height: 20px; padding: 0 7px; border-radius: 999px; font-family: var(--font-mono); font-size: 10.5px; white-space: nowrap; border: 1px solid var(--border); color: var(--fg-muted); }
+            .chip.st-running { background: var(--accent-soft); border-color: var(--accent-border); color: var(--accent-text); }
+            .chip.st-queued { border-style: dashed; border-color: var(--fg-subtle); color: var(--fg-subtle); }
+            .chip.st-approval { background: var(--warn-badge-bg); border-color: var(--warn-border); color: var(--warn-fg); }
+            .chip.st-offline { background: var(--off-bg); border-color: transparent; color: var(--off-ring); }
+            .task-f .chip { margin-left: auto; }
+
+            /* ---------- profile ---------- */
+            .prof { padding: 18px; display: flex; flex-direction: column; gap: 16px; background: var(--surface); }
+            .prof-card { display: flex; flex-direction: column; align-items: center; gap: 8px; text-align: center; padding: 6px 0 2px; }
+            .prof-name { font-family: var(--font-display); font-weight: 700; font-size: 22px; line-height: 1.1; }
+            .prof-meta { font-family: var(--font-mono); font-size: 11.5px; color: var(--fg-muted); }
+            .ctl { display: flex; flex-direction: column; gap: 8px; border-top: 1px solid var(--border); padding-top: 14px; }
+            .ctl-h { font-family: var(--font-mono); font-size: 10.5px; text-transform: uppercase; letter-spacing: 0.06em; color: var(--fg-subtle); display: flex; justify-content: space-between; gap: 8px; }
+            .seg { display: flex; flex-wrap: wrap; gap: 4px; }
+            .seg button { height: 28px; padding: 0 9px; border-radius: 999px; border: 1px solid var(--border); background: transparent; color: var(--fg-muted); cursor: pointer; font-size: 12px; transition: transform 160ms var(--ease), background-color 150ms ease-out, color 150ms ease-out; }
+            .seg button[aria-pressed="true"] { background: var(--accent-soft); border-color: var(--accent-border); color: var(--fg); }
+            .hint { margin: 0; font-size: 12px; color: var(--fg-muted); min-height: 18px; }
+            .hint.err { color: var(--warn-fg); }
+            .recipe { font-size: 12.5px; color: var(--fg-muted); display: grid; grid-template-columns: auto 1fr; gap: 2px 10px; }
+            .recipe b { color: var(--fg); font-weight: 600; }
+            .recipe .k { font-family: var(--font-mono); font-size: 11px; color: var(--fg-subtle); }
+            .fld { display: flex; flex-direction: column; gap: 4px; font-size: 12px; color: var(--fg-muted); }
+            .fld input { height: 32px; padding: 0 10px; border-radius: var(--radius-control); border: 1px solid var(--border-strong); background: var(--surface-subtle); font-family: var(--font-mono); font-size: 12.5px; }
+            .preview { display: flex; align-items: center; gap: 12px; }
+            .kit-row { display: flex; flex-direction: column; gap: 4px; }
+            .kit-row > span { font-size: 12px; color: var(--fg-muted); }
+            .kit-opts { display: flex; flex-wrap: wrap; gap: 4px; }
+            .kit-opt { width: 36px; height: 36px; display: grid; place-items: center; border-radius: var(--radius-sm); border: 1px solid var(--border); background: var(--surface-subtle); cursor: pointer; transition: transform 160ms var(--ease), border-color 150ms ease-out; }
+            .kit-opt[aria-pressed="true"] { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent) inset; }
+            .upl { display: inline-flex; align-items: center; justify-content: center; height: 32px; padding: 0 12px; border-radius: var(--radius-control); background: var(--accent); color: var(--btn-fg); font-weight: 600; font-size: 13px; cursor: pointer; transition: transform 160ms var(--ease); }
+            .upl:focus-within { outline: 2px solid var(--accent); outline-offset: 2px; }
+            .upl-row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+
+            /* ---------- bench ---------- */
+            .bench { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); gap: 14px; margin-top: 14px; }
+            .card { border: 1px solid var(--border); background: var(--surface); border-radius: var(--radius-lg); padding: 16px; display: flex; flex-direction: column; gap: 12px; --cut: var(--surface); }
+            .card.wide { grid-column: 1 / -1; }
+            .card-h { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; }
+            .card-h h2 { margin: 0; font-family: var(--font-display); font-size: 17px; }
+            .card-h span { font-size: 12px; color: var(--fg-muted); }
+            .states { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 10px; }
+            .stc { border: 1px solid var(--border); border-radius: var(--radius-md); padding: 12px 10px; display: flex; flex-direction: column; align-items: center; gap: 8px; text-align: center; }
+            .stc-sizes { display: flex; align-items: flex-end; gap: 10px; min-height: 48px; }
+            .stc small { font-size: 11.5px; color: var(--fg-muted); line-height: 1.35; }
+            .ladder { display: grid; grid-template-columns: 70px repeat(5, auto); align-items: end; justify-content: start; gap: 14px 22px; }
+            .ladder .lab { font-size: 12px; color: var(--fg-muted); align-self: center; }
+            .ladder .px { font-family: var(--font-mono); font-size: 10.5px; color: var(--fg-subtle); text-align: center; }
+            .lineup { display: flex; flex-direction: column; gap: 10px; }
+            .lineup-row { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; }
+            .lineup-row .px { font-family: var(--font-mono); font-size: 10.5px; color: var(--fg-subtle); width: 38px; }
+            .lineup-row .sep { width: 1px; height: 20px; background: var(--border-strong); }
+            .lineup-item { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; color: var(--fg-muted); }
+
+            @media (max-width: 1180px) {
+                .app { grid-template-columns: 220px minmax(0, 1fr); }
+                .prof { grid-column: 1 / -1; border-top: 1px solid var(--border); }
+                .bench { grid-template-columns: 1fr; }
+            }
+            @media (max-width: 760px) {
+                .app { grid-template-columns: 1fr; }
+                .side, .main { border-right: 0; }
+                .decisions, .cols, .states { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+                .v-head { flex-direction: column; }
+            }
+            @media (prefers-reduced-motion: reduce) {
+                .scene.enter, .blink, .scan, .spin { animation: none !important; }
+            }
+        </style>
+    </head>
+    <body>
+        <main id="stage"></main>
+
+        <nav class="proto-picker" aria-label="Prototype variants">
+          <span class="proto-picker-highlight" aria-hidden="true"></span>
+          <button class="proto-picker-item" data-active aria-current="true">Farol</button>
+          <button class="proto-picker-item">Aro</button>
+          <button class="proto-picker-item">Casca</button>
+          <span class="proto-picker-divider" aria-hidden="true"></span>
+          <button class="proto-picker-item proto-picker-replay" aria-label="Replay animation (R)">↻</button>
+        </nav>
+
+        <script>
+            /* =========================================================================
+               DOMAIN — um Workspace com 5 Agents e 3 Members
+               ========================================================================= */
+            const AGENTS = [
+                { id: 'claude-backend', name: 'claude-backend', cli: 'claude', device: 'macbook-pro-m4', root: '~/code/regents', state: 'running' },
+                { id: 'codex-review', name: 'codex-review', cli: 'codex', device: 'vps-prod-01', root: '/srv/regents', state: 'queued' },
+                { id: 'agy-docs', name: 'agy-docs', cli: 'agy', device: 'macbook-pro-m4', root: '~/code/regents/docs', state: 'approval' },
+                { id: 'claude-infra', name: 'claude-infra', cli: 'claude', device: 'mini-casa', root: '~/infra', state: 'offline' },
+                { id: 'codex-front', name: 'codex-front', cli: 'codex', device: 'vps-prod-01', root: '/srv/regents/web', state: 'idle' },
+            ];
+            const MEMBERS = [
+                { name: 'Rafael Oliveira', short: 'Rafael', ini: 'RO', online: true },
+                { name: 'Bianca Torres', short: 'Bianca', ini: 'BT', online: true, portrait: true },
+                { name: 'Diego Lima', short: 'Diego', ini: 'DL', online: false },
+            ];
+            const STATE_KEYS = ['idle', 'running', 'queued', 'approval', 'offline'];
+            const ST = {
+                idle: { l: 'Ocioso', seg: 'Ocioso' },
+                running: { l: 'Em execução (Run)', seg: 'Run' },
+                queued: { l: 'Na fila', seg: 'Fila' },
+                approval: { l: 'ApprovalRequest pendente', seg: 'Approval' },
+                offline: { l: 'Device offline', seg: 'Offline' },
+            };
+            const CLIS = ['claude', 'codex', 'agy'];
+            const HUES = ['rosa', 'lilás', 'índigo', 'menta', 'lima', 'orquídea'];
+            const HUE_DEG = [330, 258, 236, 158, 84, 292];
+            const EYE_KEYS = ['grão', 'feijão', 'pílula', 'lua', 'pixel', 'ciclope'];
+
+            /* ---------- head shapes: never a circle (the circle is the Member's) ---------- */
+            function rpoly(pts, r) {
+                const n = pts.length, f = (p) => p[0].toFixed(2) + ' ' + p[1].toFixed(2);
+                let d = '';
+                for (let i = 0; i < n; i++) {
+                    const p = pts[i], a = pts[(i - 1 + n) % n], b = pts[(i + 1) % n], rr = Array.isArray(r) ? r[i] : r;
+                    const da = Math.hypot(a[0] - p[0], a[1] - p[1]), db = Math.hypot(b[0] - p[0], b[1] - p[1]);
+                    const t1 = Math.min(rr, da / 2) / da, t2 = Math.min(rr, db / 2) / db;
+                    const p1 = [p[0] + (a[0] - p[0]) * t1, p[1] + (a[1] - p[1]) * t1];
+                    const p2 = [p[0] + (b[0] - p[0]) * t2, p[1] + (b[1] - p[1]) * t2];
+                    d += (i ? 'L' : 'M') + f(p1) + 'Q' + f(p) + ' ' + f(p2);
+                }
+                return d + 'Z';
+            }
+            const SHAPES = [
+                { n: 'quadrado', pts: [[4, 4], [44, 4], [44, 44], [4, 44]], r: 13, c: [24, 25] },
+                { n: 'retângulo largo', pts: [[1, 6], [47, 6], [47, 42], [1, 42]], r: 12, c: [24, 24.5] },
+                { n: 'retângulo alto', pts: [[6, 1], [42, 1], [42, 47], [6, 47]], r: 12, c: [24, 27] },
+                { n: 'hexágono', pts: [[13, 4], [35, 4], [46.5, 24], [35, 44], [13, 44], [1.5, 24]], r: 6, c: [24, 24.5] },
+                { n: 'tela', pts: [[2, 5], [46, 5], [40.5, 44], [7.5, 44]], r: 9, c: [24, 24] },
+                { n: 'escudo', pts: [[5, 3.5], [43, 3.5], [43, 28], [24, 46], [5, 28]], r: [11, 11, 9, 7, 9], c: [24, 21.5] },
+                { n: 'losango', pts: [[24, 0.5], [47.5, 24], [24, 47.5], [0.5, 24]], r: 7, c: [24, 24], k: 0.9 },
+            ];
+            SHAPES.forEach((S) => (S.d = rpoly(S.pts, S.r)));
+
+            /* ---------- eyes: the only thing inside the visor ---------- */
+            const EYES = {
+                'grão': () => `<circle cx="-4.3" r="2.6"/><circle cx="4.3" r="2.6"/>`,
+                'feijão': () => `<ellipse cx="-4.4" rx="3.1" ry="2.2"/><ellipse cx="4.4" rx="3.1" ry="2.2"/>`,
+                'pílula': () => `<rect x="-5.7" y="-3.1" width="3.3" height="6.2" rx="1.65"/><rect x="2.4" y="-3.1" width="3.3" height="6.2" rx="1.65"/>`,
+                'lua': (lod) => `<path d="M-6.6 1.4Q-4.4-2.8-2.2 1.4M2.2 1.4Q4.4-2.8 6.6 1.4" fill="none" stroke="currentColor" stroke-width="${lod ? 2.9 : 2.1}" stroke-linecap="round"/>`,
+                'pixel': () => `<rect x="-6.3" y="-1.9" width="3.8" height="3.8" rx="1"/><rect x="2.5" y="-1.9" width="3.8" height="3.8" rx="1"/>`,
+                'ciclope': () => `<rect x="-5.2" y="-2.2" width="10.4" height="4.4" rx="2.2"/>`,
+            };
+            const CLOSED = (kind, lod) => `<path d="${kind === 'ciclope' ? 'M-5 0H5' : 'M-6.4 0H-2.2M2.2 0H6.4'}" fill="none" stroke="currentColor" stroke-width="${lod ? 2.8 : 1.9}" stroke-linecap="round"/>`;
+            // [gaze x, gaze y, scale x, scale y]
+            const MOOD = { idle: [0, 0, 1, 1], scan: [0, 0, 1, 1], sleepy: [0, 1.4, 1, 0.45], up: [0, -1.7, 1.15, 1.15], focus: [0, 0.3, 1.06, 0.58], side: [-2.3, 1.4, 1, 1], off: [0, 0.4, 1, 1] };
+
+            const app = {
+                theme: 'dark',
+                sel: 'claude-backend',
+                preview: 'claude-mobile',
+                kit: {
+                    'claude-backend': { shape: 3, color: 3, eyes: 0 },
+                    'codex-review': { shape: 4, color: 1, eyes: 4 },
+                    'agy-docs': { shape: 5, color: 0, eyes: 1 },
+                    'claude-infra': { shape: 2, color: 2, eyes: 2 },
+                    'codex-front': { shape: 1, color: 4, eyes: 5 },
+                },
+                shell: {},
+                msg: { kit: '', shell: '', shellErr: false },
+            };
+            try { app.theme = localStorage.getItem('regents-cabecas-theme') || (matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark'); } catch (e) {}
+            document.documentElement.dataset.theme = app.theme;
+
+            const byId = (id) => AGENTS.find((a) => a.id === id);
+            const sel = () => byId(app.sel);
+            const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
+            let UID = 0;
+            function hash(str) {
+                let h = 2166136261;
+                for (const c of str) { h ^= c.codePointAt(0); h = Math.imul(h, 16777619); }
+                h ^= h >>> 15; h = Math.imul(h, 2246822507); h ^= h >>> 13;
+                return h >>> 0;
+            }
+
+            /* Seed allocation: hash(id) proposes shape × hue × eyes; collisions with Agents
+               created earlier are walked to the next free value, so 5 Agents never share
+               a shape or a ring colour. shortcut: past 7 Agents a shape repeats (past 6, a hue);
+               the pair stays rare but not unique; production stores the result at Agent creation. */
+            function allocate(ids) {
+                const N = { shape: SHAPES.length, hue: HUES.length, eyes: EYE_KEYS.length, pat: 3 }, used = { shape: new Set(), hue: new Set(), eyes: new Set(), pat: new Set() }, out = {};
+                for (const id of ids) {
+                    const h = hash(id), g = { h, shape: h % N.shape, hue: (h >>> 8) % N.hue, eyes: (h >>> 16) % N.eyes, pat: (h >>> 24) % 3, bd: -((h >>> 4) % 56) / 10, moved: [] };
+                    for (const ax of ['shape', 'hue', 'eyes', 'pat']) {
+                        const first = g[ax];
+                        if (used[ax].size >= N[ax]) used[ax].clear(); // a full axis starts a new cycle
+                        while (used[ax].has(g[ax])) g[ax] = (g[ax] + 1) % N[ax];
+                        if (g[ax] !== first) g.moved.push(ax);
+                        used[ax].add(g[ax]);
+                    }
+                    out[id] = g;
+                }
+                return out;
+            }
+            const GEN = allocate(AGENTS.map((a) => a.id));
+
+            /* =========================================================================
+               CORE — cabeça + anel + visor escuro + olhos (one renderer, three readings)
+               ========================================================================= */
+            function head(p, s) {
+                const lod = s <= 24, anim = s >= 32, S = SHAPES[p.shape], k = S.k || 1, [cx, cy] = S.c, id = ++UID;
+                const O = 15.9 * k, W = (lod ? 6.2 : 4.4) * k, R = O - W / 2, V = O - W, C = 2 * Math.PI * R;
+                const circ = (stroke, extra = '') => `<circle cx="${cx}" cy="${cy}" r="${R.toFixed(2)}" fill="none" style="stroke:${stroke}" stroke-width="${W.toFixed(2)}" ${extra}/>`;
+                let ring;
+                if (p.dash) { const seg = C / (lod ? 8 : 12); ring = circ(p.ring, `stroke-dasharray="${(seg * 0.62).toFixed(2)} ${(seg * 0.38).toFixed(2)}"`); }
+                else if (p.gap && anim) ring = `<g transform="rotate(-90 ${cx} ${cy})">${circ(p.ring, `class="spin" stroke-linecap="round" stroke-dasharray="${(C * (1 - p.gap)).toFixed(2)} ${(C * p.gap).toFixed(2)}"`)}</g>`;
+                else ring = circ(p.ring);
+                const arc = p.arc ? `<g transform="rotate(-90 ${cx} ${cy})">${circ(p.arc.color, `class="${p.arc.spin && anim ? 'spin' : ''}" stroke-linecap="round" stroke-dasharray="${(C * p.arc.frac).toFixed(2)} ${C.toFixed(2)}"`)}</g>` : '';
+                const mood = p.mood || 'idle', [gx, gy, sx, sy] = MOOD[mood], sc = (lod ? 1.18 : 1) * k;
+                const glyph = mood === 'off' ? CLOSED(p.eyeKind, lod) : EYES[p.eyeKind](lod);
+                const blink = anim && mood !== 'off' && mood !== 'sleepy';
+                const eyes = `<g transform="translate(${(cx + gx * k).toFixed(2)} ${(cy + (0.9 + gy) * k).toFixed(2)}) scale(${(sc * sx).toFixed(3)} ${(sc * sy).toFixed(3)})" fill="currentColor" style="color:${p.eye}"><g class="${anim && mood === 'scan' ? 'scan' : ''}"><g class="${blink ? 'blink' : ''}" style="--bd:${p.bd || 0}s">${glyph}</g></g></g>`;
+                return `<svg viewBox="0 0 48 48" width="${s}" height="${s}" aria-hidden="true">`
+                    + `<path d="${S.d}" style="fill:${p.headFill}"/>${p.shell ? p.shell(id, S.d) : ''}`
+                    + `<path d="${S.d}" fill="none" style="stroke:var(--head-line)" stroke-width="1" vector-effect="non-scaling-stroke"/>`
+                    + `${ring}${arc}<circle cx="${cx}" cy="${cy}" r="${(V + 0.3).toFixed(2)}" style="fill:${p.visor}"/>${eyes}</svg>`;
+            }
+
+            function av(a, s, o = {}) {
+                const st = o.st || a.state, p = VARIANTS[current].params(a, st, s, o);
+                const label = `${a.name}, Agent, ${ST[st].l}`;
+                return `<span class="av" style="--s:${s}px" ${o.deco ? 'aria-hidden="true"' : `role="img" aria-label="${esc(label)}"`}>${head(p, s)}</span>`;
+            }
+
+            /* ---------- Member: circle + the Regent's baton at 32° (unchanged from round 2) ---------- */
+            const PORTRAIT = `<rect width="48" height="48" fill="#BFD8EF"/><path d="M11 22C11 12 15.5 7.5 21 7.5C27 7.5 31 12 31 22C31 27 29 30 27 31H15C13 30 11 27 11 22Z" fill="#3B2A20"/><path d="M2 42C4 33 12 29.5 21 29.5C30 29.5 38 33 40 42Z" fill="#2F6E73"/><rect x="18" y="24" width="6" height="7" rx="2" fill="#D9A37F"/><ellipse cx="21" cy="19.5" rx="6.5" ry="7.5" fill="#E8B796"/><path d="M14.3 18C15 12.5 18 10.5 21.5 10.5C25 10.5 27.6 13 27.8 17C25 15.8 21 14 18.5 12.8C17.5 15 16 16.8 14.3 18Z" fill="#3B2A20"/>`;
+            function member(m, s, deco) {
+                const small = s <= 24, one = s <= 16, id = ++UID;
+                const lw = s >= 64 ? 2 : 1.3;
+                const sh = small ? 2.1 : 1.35, tip = small ? 0.9 : 0.55;
+                const ks = `paint-order="stroke" stroke="var(--cut)" stroke-width="3.2" stroke-linejoin="round"`;
+                const inner = m.portrait
+                    ? `<g clip-path="url(#mc${id})">${PORTRAIT}</g>`
+                    : `<text x="21" y="${one ? 28.6 : 26.4}" text-anchor="middle" font-family="Inter, sans-serif" font-weight="600" font-size="${one ? 21 : 15}" fill="var(--fg)">${one ? m.ini[0] : m.ini}</text>`;
+                return `<span class="av mb" style="--s:${s}px;--lw:${lw}px" ${deco ? 'aria-hidden="true"' : `role="img" aria-label="${esc(m.name)}, Member"`}><svg viewBox="0 0 48 48" width="${s}" height="${s}" aria-hidden="true">
+                    <defs><clipPath id="mc${id}"><circle cx="21" cy="21" r="19"/></clipPath></defs>
+                    <circle cx="21" cy="21" r="19" fill="var(--human-bg)"/>${inner}<circle class="ring" cx="21" cy="21" r="19"/>
+                    <g transform="translate(38.5 43.5) rotate(32)">
+                      <path d="M-${sh} -0.6L-${tip} -17.5H${tip}L${sh} -0.6Z" fill="var(--fg)" ${ks}/>
+                      <rect x="-${sh + 1.4}" y="-1.2" width="${(sh + 1.4) * 2}" height="${(sh + 1.4) * 2}" rx="${sh + 1.4}" fill="var(--fg)" ${ks}/>
+                      <circle cy="-17" r="${small ? 2.2 : 1.6}" fill="var(--accent)"/>
+                    </g></svg></span>`;
+            }
+
+            /* ---------- shell upload (Casca) ---------- */
+            function hueDist(a, b) { const d = Math.abs(a - b) % 360; return Math.min(d, 360 - d); }
+            function effHue(id) { const up = app.shell[id]; return up && up.hue != null ? up.hue : GEN[id].hue; }
+            function ingest(src, agentId, label) {
+                const c = document.createElement('canvas'); c.width = c.height = 96;
+                const x = c.getContext('2d'), w = src.naturalWidth || src.width, h = src.naturalHeight || src.height, m = Math.min(w, h);
+                x.drawImage(src, (w - m) / 2, (h - m) / 2, m, m, 0, 0, 96, 96);
+                const px = x.getImageData(0, 0, 96, 96).data;
+                let r = 0, g = 0, b = 0, n = 0, hx = 0, hy = 0;
+                for (let i = 0; i < px.length; i += 16) {
+                    if (px[i + 3] < 128) continue;
+                    const R = px[i] / 255, G = px[i + 1] / 255, B = px[i + 2] / 255, mx = Math.max(R, G, B), mn = Math.min(R, G, B), l = (mx + mn) / 2, dd = mx - mn;
+                    r += px[i]; g += px[i + 1]; b += px[i + 2]; n++;
+                    if (!dd) continue;
+                    const sat = dd / (1 - Math.abs(2 * l - 1));
+                    let hh = mx === R ? ((G - B) / dd) % 6 : mx === G ? (B - R) / dd + 2 : (R - G) / dd + 4;
+                    hh = hh * 60 * Math.PI / 180;
+                    const wgt = sat * (1 - Math.abs(l - 0.5) * 2);
+                    hx += Math.cos(hh) * wgt; hy += Math.sin(hh) * wgt;
+                }
+                if (!n) { app.msg.shell = 'A imagem está vazia ou transparente.'; app.msg.shellErr = true; return refresh(); }
+                const avg = '#' + [r, g, b].map((v) => Math.round(v / n).toString(16).padStart(2, '0')).join('');
+                const strength = Math.hypot(hx, hy) / n;
+                const taken = new Set(AGENTS.filter((a) => a.id !== agentId).map((a) => effHue(a.id)));
+                let hue = null, note = 'imagem sem cor dominante: anel fica com a cor da semente';
+                if (strength > 0.04) {
+                    const deg = ((Math.atan2(hy, hx) * 180) / Math.PI + 360) % 360;
+                    const order = HUE_DEG.map((d, i) => i).sort((i, j) => hueDist(HUE_DEG[i], deg) - hueDist(HUE_DEG[j], deg));
+                    hue = order.find((i) => !taken.has(i));
+                    note = hue === order[0] ? `anel ${HUES[hue]}, a cor mais próxima da imagem` : `${HUES[order[0]]} já é de outro Agent: anel ${HUES[hue]}, a mais próxima livre`;
+                }
+                app.shell[agentId] = { img: c.toDataURL('image/png'), avg, hue, name: label };
+                app.msg.shell = `${label} · ${note}.`; app.msg.shellErr = false;
+                refresh();
+            }
+            function readShell(file, agentId) {
+                if (!file) return;
+                const fail = (t) => { app.msg.shell = t; app.msg.shellErr = true; refresh(); };
+                if (!/^image\/(png|jpeg|webp|gif|svg\+xml)$/.test(file.type)) return fail('Formato não aceito: use PNG, JPG, WebP, GIF ou SVG.');
+                if (file.size > 2 * 1024 * 1024) return fail('Arquivo acima de 2 MB.');
+                const url = URL.createObjectURL(file), img = new Image();
+                img.onload = () => { ingest(img, agentId, file.name); URL.revokeObjectURL(url); };
+                img.onerror = () => { URL.revokeObjectURL(url); fail('Não consegui ler esta imagem.'); };
+                img.src = url;
+            }
+            const PAT = [
+                (c) => `<rect width="2.6" height="6" style="fill:${c}"/>`,
+                (c) => `<circle cx="3" cy="3" r="1.35" style="fill:${c}"/>`,
+                (c) => `<path d="M0 .7H6M.7 0V6" style="stroke:${c}" stroke-width="1.3"/>`,
+            ];
+            const PAT_N = ['listras', 'bolinhas', 'grade'];
+
+            /* =========================================================================
+               VARIANTS
+               ========================================================================= */
+            const VARIANTS = [
+                {
+                    name: 'Farol',
+                    tag: 'A cabeça inteira nasce da semente (hash do id). O anel é a identidade: cada Agent tem uma cor de anel que não se repete no Workspace. Os olhos são luzes: a cor e o gesto deles dizem o estado.',
+                    dec: [['Origem', 'Semente: hash(id) → forma × cor do anel × olhos, sem repetir no Workspace'], ['O anel significa', 'Identidade. Nunca muda com o estado'], ['Os olhos fazem', 'Estado: cor (tokens) + gesto (varrer, semicerrar, olhar para cima, fechar)'], ['Sinal ≤ 24 px', 'Só a cor dos olhos (offline: o visor apaga)']],
+                    note: { idle: 'olhos claros · piscam', running: 'olhos --accent · varrem', queued: 'olhos --fg-subtle · semicerrados', approval: 'olhos --warn-fg · grandes, para cima', offline: 'visor cinza · olhos fechados' },
+                    params(a, st, s, o) {
+                        const g = o.gen || GEN[a.id], lod = s <= 24;
+                        return {
+                            shape: g.shape, headFill: 'var(--porcelain)', ring: `var(--id${g.hue})`,
+                            visor: st === 'offline' ? 'var(--off-visor)' : 'var(--visor)',
+                            eyeKind: EYE_KEYS[g.eyes], bd: g.bd,
+                            eye: { idle: 'var(--eye)', running: 'var(--accent)', queued: 'var(--fg-subtle)', approval: 'var(--warn-fg)', offline: 'var(--off-eye)' }[st],
+                            mood: st === 'offline' ? 'off' : lod ? 'idle' : { idle: 'idle', running: 'scan', queued: 'sleepy', approval: 'up' }[st],
+                        };
+                    },
+                    controls() {
+                        return `<div class="ctl"><div class="ctl-h"><span>Receita da semente</span></div>${slot(recipe, 'div', 'class="recipe"')}
+                            <label class="fld"><span>Prévia: id de um novo Agent</span><input data-input="preview" value="${esc(app.preview)}" spellcheck="false" autocomplete="off" maxlength="40"></label>
+                            ${slot(previewHtml, 'div')}</div>`;
+                    },
+                },
+                {
+                    name: 'Aro',
+                    tag: 'Você monta a cabeça num kit: forma, cor e olhos. A identidade mora na cabeça. O anel é só estado, como um anel de presença: porcelana no ócio, --accent no Run, tracejado na fila, âmbar no ApprovalRequest.',
+                    dec: [['Origem', 'Kit escolhido por Agent (7 formas × 6 cores × 6 olhos); o kit recusa gêmeos'], ['O anel significa', 'Estado vivo. A mesma leitura em qualquer Agent'], ['Os olhos fazem', 'Personalidade: piscam; olham para cima só no ApprovalRequest; fecham offline'], ['Sinal ≤ 24 px', 'Só a cor/traço do anel']],
+                    note: { idle: 'anel porcelana', running: 'anel --accent · gira com uma folga', queued: 'anel --fg-subtle tracejado', approval: 'anel --warn-fg · olhos para cima', offline: 'anel e cabeça cinza · olhos fechados' },
+                    params(a, st, s, o) {
+                        const kit = o.kit || app.kit[a.id], lod = s <= 24, off = st === 'offline';
+                        return {
+                            shape: kit.shape, headFill: off ? 'var(--off-head)' : `var(--pa${kit.color})`,
+                            ring: { idle: 'var(--porcelain)', running: 'var(--accent)', queued: 'var(--fg-subtle)', approval: 'var(--warn-fg)', offline: 'var(--off-ring)' }[st],
+                            dash: st === 'queued', gap: st === 'running' ? 0.22 : 0,
+                            visor: off ? 'var(--off-visor)' : 'var(--visor)', eyeKind: EYE_KEYS[kit.eyes], bd: GEN[a.id] ? GEN[a.id].bd : 0,
+                            eye: off ? 'var(--off-eye)' : 'var(--eye)',
+                            mood: off ? 'off' : st === 'approval' && !lod ? 'up' : 'idle',
+                        };
+                    },
+                    controls() {
+                        const row = (label, axis, n, name) => `<div class="kit-row"><span>${label}</span><div class="kit-opts">${Array.from({ length: n }, (_, i) =>
+                            `<button class="kit-opt" data-act="kit:${axis}=${i}" data-press="${axis}:${i}" aria-label="${label}: ${name(i)}" title="${name(i)}">${slot(() => av(sel(), 24, { deco: true, st: 'idle', kit: { ...app.kit[app.sel], [axis]: i } }))}</button>`).join('')}</div></div>`;
+                        return `<div class="ctl"><div class="ctl-h"><span>Kit de cabeça</span></div>
+                            ${row('Forma', 'shape', SHAPES.length, (i) => SHAPES[i].n)}${row('Cor da cabeça', 'color', HUES.length, (i) => HUES[i])}${row('Olhos', 'eyes', EYE_KEYS.length, (i) => EYE_KEYS[i])}
+                            <p class="hint" aria-live="polite">${slot(() => esc(app.msg.kit))}</p></div>`;
+                    },
+                },
+                {
+                    name: 'Casca',
+                    tag: 'A casca da cabeça vem de um upload (sem upload, de um padrão da semente). O anel é identidade, e o estado ocupa uma parte dele: quanto mais urgente, mais anel o estado toma. Os olhos mudam de forma e de olhar, nunca de cor.',
+                    dec: [['Origem', 'Upload da casca; o anel pega a cor livre mais próxima da imagem. Sem upload: padrão e cor da semente'], ['O anel significa', 'Os dois: identidade em repouso; o estado toma um arco (22% fila, 40% Run, 100% ApprovalRequest)'], ['Os olhos fazem', 'Humor: foco no Run, olhar de lado na fila, para cima no ApprovalRequest'], ['Sinal ≤ 24 px', 'Só o arco no anel; a casca vira a cor média da imagem']],
+                    note: { idle: 'anel = identidade', running: 'arco --accent 40% · gira', queued: 'entalhe --fg-subtle 22% · olhar de lado', approval: 'anel inteiro --warn-fg · olhos para cima', offline: 'anel e casca cinza · olhos fechados' },
+                    params(a, st, s, o) {
+                        const g = o.gen || GEN[a.id], up = o.gen ? null : app.shell[a.id], hue = up && up.hue != null ? up.hue : g.hue;
+                        const lod = s <= 24, detail = s >= 40, off = st === 'offline';
+                        const tint = `color-mix(in srgb, ${up ? up.avg : `var(--id${hue})`} ${up ? 45 : 26}%, var(--porcelain))`; // lighter than the ring, so the ring survives
+                        const patC = off ? 'var(--off-ring)' : `var(--id${hue})`;
+                        return {
+                            shape: g.shape,
+                            headFill: off ? 'var(--off-head)' : detail ? 'var(--porcelain)' : tint,
+                            shell: !detail ? null : up
+                                ? (id, d) => `<clipPath id="k${id}"><path d="${d}"/></clipPath><image href="${up.img}" x="0" y="0" width="48" height="48" preserveAspectRatio="xMidYMid slice" clip-path="url(#k${id})"${off ? ' style="filter:grayscale(1) opacity(.55)"' : ''}/>`
+                                : (id, d) => `<defs><pattern id="k${id}" width="6" height="6" patternUnits="userSpaceOnUse"${g.pat === 0 ? ' patternTransform="rotate(45)"' : ''}>${PAT[g.pat](patC)}</pattern></defs><path d="${d}" fill="url(#k${id})" opacity=".5"/>`,
+                            ring: off ? 'var(--off-ring)' : st === 'approval' ? 'var(--warn-fg)' : `var(--id${hue})`,
+                            arc: st === 'running' ? { color: 'var(--accent)', frac: 0.4, spin: true } : st === 'queued' ? { color: 'var(--fg-subtle)', frac: 0.22 } : null,
+                            visor: 'var(--visor)', eyeKind: 'grão', bd: g.bd,
+                            eye: off ? 'var(--off-eye)' : 'var(--eye)',
+                            mood: off ? 'off' : lod ? 'idle' : { idle: 'idle', running: 'focus', queued: 'side', approval: 'up' }[st],
+                        };
+                    },
+                    controls() {
+                        return `<div class="ctl"><div class="ctl-h"><span>Casca</span></div>
+                            <div class="upl-row"><label class="upl"><input type="file" class="sr-only" data-input="shell" accept="image/png,image/jpeg,image/webp,image/gif,image/svg+xml"><span>Enviar casca…</span></label>
+                            <button class="btn" data-act="shell-remove" data-show="shell">Remover casca</button></div>
+                            <p class="hint" aria-live="polite">${slot(() => app.msg.shell ? `<span class="${app.msg.shellErr ? 'hint err' : ''}">${esc(app.msg.shell)}</span>` : esc(shellStatus()))}</p></div>`;
+                    },
+                },
+            ];
+
+            function shellStatus() {
+                const up = app.shell[app.sel], g = GEN[app.sel];
+                return up ? `Casca: ${up.name}. Anel ${HUES[effHue(app.sel)]}.` : `Sem upload: padrão “${PAT_N[g.pat]}” e anel ${HUES[g.hue]}, da semente. PNG, JPG, WebP, GIF ou SVG, até 2 MB.`;
+            }
+            function recipe() {
+                const g = GEN[app.sel], mv = (ax) => (g.moved.includes(ax) ? ' <span class="k">desviado de colisão</span>' : '');
+                return `<span class="k">hash</span><span class="mono">0x${g.h.toString(16).padStart(8, '0')}</span>
+                    <span class="k">forma</span><span><b>${SHAPES[g.shape].n}</b>${mv('shape')}</span>
+                    <span class="k">anel</span><span><b>${HUES[g.hue]}</b>${mv('hue')}</span>
+                    <span class="k">olhos</span><span><b>${EYE_KEYS[g.eyes]}</b>${mv('eyes')}</span>`;
+            }
+            function previewHtml() {
+                const id = app.preview.trim() || 'novo-agent';
+                const existing = byId(id);
+                const g = existing ? GEN[id] : allocate([...AGENTS.map((a) => a.id), id])[id];
+                const pa = { id, name: id, state: 'idle' };
+                return `<div class="preview">${av(pa, 48, { gen: g })}${av(pa, 24, { gen: g })}${av(pa, 16, { gen: g })}
+                    <span class="hint">${existing ? 'Esse id já existe no Workspace.' : `${SHAPES[g.shape].n} · ${HUES[g.hue]} · ${EYE_KEYS[g.eyes]}${g.moved.length ? ' · desviou de colisão' : ''}`}</span></div>`;
+            }
+
+            /* =========================================================================
+               SLOTS — partial refresh: avatars and texts re-render in place, so changing
+               Agent or state never replays the entrance and never drops focus
+               ========================================================================= */
+            let SLOTS = [];
+            const slot = (fn, tag = 'span', attrs = '') => `<${tag} data-slot="${SLOTS.push(fn) - 1}" ${attrs}>${fn()}</${tag}>`;
+            function refresh() {
+                document.querySelectorAll('[data-slot]').forEach((el) => (el.innerHTML = SLOTS[el.dataset.slot]()));
+                sync();
+            }
+            function sync() {
+                const a = sel(), kit = app.kit[app.sel];
+                document.querySelectorAll('[data-nav]').forEach((el) => {
+                    const on = el.dataset.nav === app.sel;
+                    el.toggleAttribute('data-active', on);
+                    on ? el.setAttribute('aria-current', 'true') : el.removeAttribute('aria-current');
+                });
+                document.querySelectorAll('[data-press]').forEach((el) => {
+                    const [k, v] = el.dataset.press.split(':');
+                    const on = k === 'state' ? a.state === v : k === 'cli' ? a.cli === v : kit[k] === +v;
+                    el.setAttribute('aria-pressed', String(on));
+                });
+                document.querySelectorAll('[data-show]').forEach((el) => {
+                    const k = el.dataset.show, appr = byId('agy-docs').state === 'approval';
+                    el.hidden = !(k === 'approval-open' ? appr : k === 'approval-done' ? !appr : k === 'shell' ? !!app.shell[app.sel] : true);
+                });
+            }
+
+            const stChip = (id) => slot(() => { const st = byId(id).state; return `<span class="chip st-${st}">${ST[st].seg}</span>`; });
+            const cliOf = (id, cls = 'cli') => slot(() => byId(id).cli, 'span', `class="${cls}"`);
+            const avs = (id, s, o) => slot(() => av(byId(id), s, o));
+            const mention = (id) => `<span class="mention">${avs(id, 16, { deco: true })}@${id}</span>`;
+
+            function render() {
+                SLOTS = [];
+                const v = VARIANTS[current], [me, bianca, diego] = MEMBERS;
+                queueMicrotask(sync);
+                return `<div class="scene enter">
+                  <header class="v-head">
+                    <div><div class="eyebrow">Rodada 3 · cabeças · ${current + 1} de 3 · cabeça + anel + visor escuro + olhos</div>
+                      <h1 class="v-title">${v.name}</h1><p class="v-tag">${v.tag}</p></div>
+                    <button class="theme-btn" data-act="theme" aria-label="Alternar tema Dark/Light">${slot(() => (app.theme === 'dark' ? '☾ Dark' : '☀ Light'))}</button>
+                  </header>
+                  <div class="decisions">${v.dec.map(([k, d]) => `<div class="dec"><span class="dec-k">${k}</span><span class="dec-v">${d}</span></div>`).join('')}</div>
+
+                  <div class="app">
+                    <aside class="side" aria-label="Sidebar do Workspace">
+                      <div class="ws"><span class="ws-mark">R</span><span class="wordmark">Regents</span></div>
+                      <div class="grp">Channels</div>
+                      <div class="nav" data-active style="--cut:color-mix(in srgb, var(--sidebar-bg), var(--accent) 11%)"><span class="hash">#</span><span class="nav-name">produto</span><span class="unread">3</span></div>
+                      <div class="nav"><span class="hash">#</span><span class="nav-name">infra</span></div>
+                      <div class="grp">Agents</div>
+                      ${AGENTS.map((a) => `<button class="nav nav-agent" data-act="sel:${a.id}" data-nav="${a.id}">${avs(a.id, 24, { deco: true })}<span class="nav-name">${a.name}</span>${cliOf(a.id, 'nav-cli')}<span class="sr-only">, ${slot(() => ST[byId(a.id).state].l)}</span></button>`).join('')}
+                      <div class="grp">Members</div>
+                      ${MEMBERS.map((m) => `<div class="nav">${member(m, 24, true)}<span class="nav-name">${m.name}${m === me ? ' (você)' : ''}</span><span class="presence${m.online ? '' : ' away'}" role="img" aria-label="${m.online ? 'online' : 'ausente'}"></span></div>`).join('')}
+                    </aside>
+
+                    <section class="main" aria-label="Channel #produto">
+                      <div class="chan-head"><span class="chan"># produto</span><span class="pill">5 Agents · 3 Members</span></div>
+                      <div class="chat">
+                        <div class="msg">${member(me, 32)}<div class="msg-body"><div class="msg-meta"><span class="who">Rafael Oliveira</span><span class="when">10:41</span></div>
+                          <p>${mention('claude-backend')} implementa o endpoint de <code>Budget</code> por Workspace e roda os testes.</p></div></div>
+                        <div class="msg">${avs('claude-backend', 32)}<div class="msg-body"><div class="msg-meta"><span class="who">claude-backend</span>${cliOf('claude-backend')}<span class="when">10:42</span>${stChip('claude-backend')}</div>
+                          <p>14 de 22 testes passaram. Ajusto o hard-stop do <code>Budget</code> e volto com o diff.</p></div></div>
+                        <div class="msg">${avs('agy-docs', 32)}<div class="msg-body"><div class="msg-meta"><span class="who">agy-docs</span>${cliOf('agy-docs')}<span class="when">10:44</span>${stChip('agy-docs')}</div>
+                          <p>Atualizei a definição de <code>Firing</code> no GLOSSARY.</p>
+                          <div class="approval" tabindex="-1" id="approval-card"><div class="approval-h">ApprovalRequest · Device macbook-pro-m4</div>
+                            <div>agy-docs quer executar <code>git push origin docs/firing</code></div>
+                            <div class="approval-actions" data-show="approval-open"><button class="btn warn" data-act="approve">Aprovar uma vez</button><button class="btn" data-act="reject">Rejeitar</button></div>
+                            <div class="approval-done" data-show="approval-done">${slot(() => ({ approve: 'Aprovado uma vez por Rafael Oliveira. O Run segue.', reject: 'Rejeitado por Rafael Oliveira. O Run não executa esta ação.' })[app.decision] || 'Nenhuma ApprovalRequest pendente para agy-docs.')}</div></div></div></div>
+                        <div class="msg">${member(bianca, 32)}<div class="msg-body"><div class="msg-meta"><span class="who">Bianca Torres</span><span class="when">10:46</span></div>
+                          <p>${mention('codex-review')} revisa o PR #41 quando o ${mention('claude-backend')} terminar.</p></div></div>
+                        <div class="msg">${avs('codex-review', 32)}<div class="msg-body"><div class="msg-meta"><span class="who">codex-review</span>${cliOf('codex-review')}<span class="when">10:46</span>${stChip('codex-review')}</div>
+                          <p>Entrei na fila. Começo depois do Run atual do claude-backend.</p></div></div>
+                      </div>
+                      <div class="board" aria-label="Board do #produto">
+                        <div class="board-h">Board <span class="pill">#produto</span></div>
+                        <div class="cols">
+                          ${[
+                              ['A fazer', null, [['#127', 'Rotacionar o AgentSecret do vps-prod', 'claude-infra'], ['#132', 'Tela de Routine com Firings pendentes', 'codex-front']]],
+                              ['Backend', 'claude-backend', [['#128', 'Endpoint de Budget por Workspace', 'claude-backend']]],
+                              ['Docs', 'agy-docs', [['#130', 'Definir Firing no GLOSSARY', 'agy-docs']]],
+                              ['Revisão', 'codex-review', [['#129', 'Revisar o PR #41', 'codex-review']]],
+                          ].map(([col, owner, tasks]) => `<div class="col"><div class="col-h">${owner ? avs(owner, 16, { deco: true }) : ''}<b>${col}</b>${owner ? `<span>· ${owner}</span>` : '<span>· passiva</span>'}</div>
+                              ${tasks.map(([tid, t, ag]) => `<article class="task"><div class="task-t">${t}</div><div class="task-f"><span class="tid">${tid}</span>${avs(ag, 24)}<span class="nm">${ag}</span>${stChip(ag)}</div></article>`).join('')}</div>`).join('')}
+                        </div>
+                      </div>
+                    </section>
+
+                    <aside class="prof" aria-label="Perfil do Agent">
+                      ${slot(() => { const a = sel(); return `<div class="prof-card">${av(a, 96)}<div class="prof-name">${a.name}</div><div class="prof-meta">Agent · ${a.cli} · ${a.device}</div><div class="prof-meta">${a.root}</div><span class="chip st-${a.state}">${ST[a.state].l}</span></div>`; })}
+                      <div class="ctl"><div class="ctl-h"><span>Simular estado</span><span>vale em todas as telas</span></div>
+                        <div class="seg" role="group" aria-label="Estado do Agent">${STATE_KEYS.map((k) => `<button data-act="state:${k}" data-press="state:${k}">${ST[k].seg}</button>`).join('')}</div></div>
+                      <div class="ctl"><div class="ctl-h"><span>CLI</span><span>só texto; o desenho não muda</span></div>
+                        <div class="seg" role="group" aria-label="CLI do Agent">${CLIS.map((c) => `<button data-act="cli:${c}" data-press="cli:${c}" class="mono">${c}</button>`).join('')}</div></div>
+                      ${v.controls()}
+                    </aside>
+                  </div>
+
+                  <section class="bench">
+                    <div class="card wide"><div class="card-h"><h2>Estados de ${slot(() => app.sel)}</h2><span>48 · 24 · 16 px. Em ≤ 24 px há um único sinal de estado, dentro da caixa.</span></div>
+                      <div class="states">${STATE_KEYS.map((k) => `<div class="stc"><div class="stc-sizes">${slot(() => av(sel(), 48, { st: k }))}${slot(() => av(sel(), 24, { st: k }))}${slot(() => av(sel(), 16, { st: k }))}</div>
+                        <span class="chip st-${k}">${ST[k].l}</span><small>${v.note[k]}</small></div>`).join('')}</div></div>
+                    <div class="card"><div class="card-h"><h2>Escala</h2><span>Agent × Member, mesmos tamanhos</span></div>
+                      <div class="ladder"><span></span>${[16, 24, 32, 48, 96].map((s) => `<span class="px">${s}</span>`).join('')}
+                        <span class="lab">${slot(() => app.sel)}</span>${[16, 24, 32, 48, 96].map((s) => slot(() => av(sel(), s))).join('')}
+                        <span class="lab">Rafael</span>${[16, 24, 32, 48, 96].map((s) => member(me, s)).join('')}</div></div>
+                    <div class="card"><div class="card-h"><h2>Sidebar sem gêmeos</h2><span>5 Agents + 1 Member</span></div>
+                      <div class="lineup">${[24, 16].map((s) => `<div class="lineup-row"><span class="px">${s} px</span>${AGENTS.map((a) => avs(a.id, s)).join('')}<span class="sep"></span>${member(me, s)}</div>`).join('')}
+                        ${slot(() => `<div class="lineup-row" style="gap:10px 16px">${AGENTS.map((a) => `<span class="lineup-item">${av(a, 24, { deco: true, st: 'idle' })}${a.name}</span>`).join('')}</div>`)}
+                        <p class="hint">Linha de baixo: todos em repouso, para comparar só a identidade.</p></div></div>
+                  </section>
+                </div>`;
+            }
+        </script>
+        <script>
+            /* ---------- interactions (delegated; the stage is re-mounted by the picker) ---------- */
+            document.addEventListener('click', (e) => {
+                const t = e.target.closest('[data-act]');
+                if (!t) return;
+                const [act, val] = t.dataset.act.split(':');
+                const a = sel();
+                if (act === 'theme') {
+                    app.theme = app.theme === 'dark' ? 'light' : 'dark';
+                    document.documentElement.dataset.theme = app.theme;
+                    try { localStorage.setItem('regents-cabecas-theme', app.theme); } catch (err) {}
+                } else if (act === 'sel') { app.sel = val; app.msg.kit = ''; app.msg.shell = ''; }
+                else if (act === 'state') { a.state = val; if (a.id === 'agy-docs') app.decision = null; }
+                else if (act === 'cli') a.cli = val;
+                else if (act === 'kit') {
+                    const [axis, n] = val.split('='), next = { ...app.kit[app.sel], [axis]: +n };
+                    const twin = AGENTS.find((o) => o.id !== app.sel && app.kit[o.id].shape === next.shape && app.kit[o.id].color === next.color);
+                    if (twin) app.msg.kit = `Gêmeo de ${twin.name}: forma ${SHAPES[next.shape].n} + cor ${HUES[next.color]} já são dele. Troque a forma ou a cor.`;
+                    else { app.kit[app.sel] = next; app.msg.kit = ''; }
+                } else if (act === 'approve' || act === 'reject') {
+                    byId('agy-docs').state = act === 'approve' ? 'running' : 'idle';
+                    app.decision = act;
+                    refresh();
+                    document.getElementById('approval-card')?.focus();
+                    return;
+                } else if (act === 'shell-remove') {
+                    delete app.shell[app.sel]; app.msg.shell = 'Casca removida: voltou ao padrão da semente.'; app.msg.shellErr = false;
+                    refresh();
+                    document.querySelector('[data-input="shell"]')?.focus();
+                    return;
+                }
+                refresh();
+            });
+            document.addEventListener('input', (e) => {
+                if (e.target.dataset.input === 'preview') { app.preview = e.target.value; refresh(); }
+            });
+            document.addEventListener('change', (e) => {
+                if (e.target.dataset.input === 'shell') { const id = app.sel; readShell(e.target.files[0], id); e.target.value = ''; }
+            });
+
+            /* demo: codex-front already has an uploaded shell (drawn here so the file stays self-contained) */
+            (function demoShell() {
+                const c = document.createElement('canvas'); c.width = c.height = 120;
+                const x = c.getContext('2d'), gr = x.createLinearGradient(0, 0, 120, 120);
+                gr.addColorStop(0, '#c7d2fe'); gr.addColorStop(1, '#4338ca');
+                x.fillStyle = gr; x.fillRect(0, 0, 120, 120);
+                x.fillStyle = 'rgba(255,255,255,.55)';
+                for (let i = 0; i < 9; i++) { x.beginPath(); x.ellipse(14 + (i % 3) * 46, 16 + Math.floor(i / 3) * 44, 15, 7, -0.7, 0, Math.PI * 2); x.fill(); }
+                const saved = app.sel;
+                ingest(c, 'codex-front', 'adesivo-time-web.png');
+                app.sel = saved; app.msg.shell = '';
+            })();
+        </script>
+        <script>
+            // `variants` is an array of render functions, one per variant, in picker order.
+            const variants = VARIANTS.map(() => render);
+            const stage = document.getElementById('stage');
+            const picker = document.querySelector('.proto-picker');
+            const highlight = picker.querySelector('.proto-picker-highlight');
+            const items = [...picker.querySelectorAll('.proto-picker-item:not(.proto-picker-replay)')];
+            const replay = picker.querySelector('.proto-picker-replay');
+            let current = 0;
+
+            function moveHighlight() {
+              const el = items[current];
+              highlight.style.width = el.offsetWidth + 'px';
+              highlight.style.transform = `translateX(${el.offsetLeft}px)`;
+            }
+
+            function mount(i) {
+              stage.innerHTML = '';
+              // Clear first, render next frame, so entrance animations re-run.
+              requestAnimationFrame(() => { stage.innerHTML = variants[i](); });
+            }
+
+            function setActive(i) {
+              if (i < 0 || i >= variants.length) return;
+              current = i;
+              items.forEach((el, j) => {
+                el.toggleAttribute('data-active', j === i);
+                if (j === i) el.setAttribute('aria-current', 'true');
+                else el.removeAttribute('aria-current');
+              });
+              moveHighlight();
+              const url = new URL(location);
+              url.searchParams.set('v', i + 1);
+              history.replaceState(null, '', url);
+              mount(i);
+            }
+
+            items.forEach((el, i) => el.addEventListener('click', () => setActive(i)));
+            replay?.addEventListener('click', () => mount(current));
+            window.addEventListener('resize', moveHighlight);
+
+            document.addEventListener('keydown', (e) => {
+              if (/^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName) || e.target.isContentEditable) return;
+              if (e.metaKey || e.ctrlKey || e.altKey) return;
+              const num = parseInt(e.key, 10);
+              if (num >= 1 && num <= variants.length) setActive(num - 1);
+              else if (e.key === 'ArrowRight') setActive((current + 1) % variants.length);
+              else if (e.key === 'ArrowLeft') setActive((current - 1 + variants.length) % variants.length);
+              else if (e.key === 'r' || e.key === 'R') mount(current);
+            });
+
+            const requested = parseInt(new URLSearchParams(location.search).get('v'), 10);
+            setActive(requested >= 1 && requested <= variants.length ? requested - 1 : 0);
+            // Enable the slide only after first paint, so load doesn't animate.
+            requestAnimationFrame(() => requestAnimationFrame(() => picker.setAttribute('data-ready', '')));
+        </script>
+    </body>
+</html>

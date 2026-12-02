@@ -1,0 +1,3667 @@
+<!doctype html>
+<html lang="pt-BR">
+    <head>
+        <meta charset="UTF-8" />
+        <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+        <title>Regents — Rodada 2: Robôs-Músicos da Orquestra</title>
+        <link rel="preconnect" href="https://fonts.googleapis.com" />
+        <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+        <link
+            href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,700&family=IBM+Plex+Mono:wght@400;500;600&family=Inter:wght@400;500;600;700&display=swap"
+            rel="stylesheet"
+        />
+        <style>
+            *,
+            *::before,
+            *::after {
+                box-sizing: border-box;
+            }
+
+            html,
+            body {
+                margin: 0;
+                padding: 0;
+                min-height: 100%;
+                -webkit-font-smoothing: antialiased;
+                -moz-osx-font-smoothing: grayscale;
+            }
+
+            /* =========================================================================
+               PICKER CHROME — VERBATIM FROM PICKER.md (DO NOT RESTYLE)
+               ========================================================================= */
+            .proto-picker {
+              position: fixed;
+              bottom: 24px;
+              left: 50%;
+              transform: translateX(-50%);
+              z-index: 2147483647;
+              display: flex;
+              align-items: center;
+              gap: 2px;
+              padding: 4px;
+              border-radius: 999px;
+              background: rgba(10, 10, 10, 0.82);
+              -webkit-backdrop-filter: blur(12px) saturate(1.4);
+              backdrop-filter: blur(12px) saturate(1.4);
+              box-shadow:
+                0 0 0 1px rgba(255, 255, 255, 0.08) inset,
+                0 8px 24px rgba(0, 0, 0, 0.24),
+                0 2px 6px rgba(0, 0, 0, 0.12);
+              font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+              font-size: 13px;
+              line-height: 1;
+              -webkit-font-smoothing: antialiased;
+              user-select: none;
+              -webkit-user-select: none;
+            }
+
+            .proto-picker-highlight {
+              position: absolute;
+              top: 4px;
+              left: 0;
+              height: 28px;
+              border-radius: 999px;
+              background: rgba(255, 255, 255, 0.12);
+            }
+
+            /* The slide is enabled only after first paint (data-ready), so load doesn't animate. */
+            .proto-picker[data-ready] .proto-picker-highlight {
+              transition:
+                transform 250ms cubic-bezier(0.23, 1, 0.32, 1),
+                width 250ms cubic-bezier(0.23, 1, 0.32, 1);
+            }
+
+            @media (prefers-reduced-motion: reduce) {
+              .proto-picker[data-ready] .proto-picker-highlight { transition: none; }
+            }
+
+            .proto-picker-item {
+              position: relative; /* sits above the highlight */
+              display: flex;
+              align-items: center;
+              height: 28px;
+              padding: 0 12px;
+              border: 0;
+              border-radius: 999px;
+              background: transparent;
+              color: rgba(255, 255, 255, 0.55);
+              font: inherit;
+              cursor: pointer;
+              transition:
+                color 150ms ease-out,
+                transform 160ms cubic-bezier(0.23, 1, 0.32, 1);
+            }
+
+            @media (hover: hover) and (pointer: fine) {
+              .proto-picker-item:hover {
+                color: rgba(255, 255, 255, 0.85);
+              }
+            }
+
+            .proto-picker-item:active {
+              transform: scale(0.97);
+            }
+
+            .proto-picker-item:focus-visible {
+              outline: 2px solid rgba(255, 255, 255, 0.4);
+              outline-offset: 2px;
+            }
+
+            .proto-picker-item[data-active] {
+              color: #fff;
+            }
+
+            .proto-picker-divider {
+              width: 1px;
+              height: 16px;
+              margin: 0 4px;
+              background: rgba(255, 255, 255, 0.12);
+            }
+
+            .proto-picker-replay {
+              padding: 0 10px;
+              font-size: 14px;
+            }
+
+            .proto-picker[data-position="top"] {
+              bottom: auto;
+              top: 24px;
+            }
+
+            /* =========================================================================
+               MAESTRO DESIGN TOKENS (DARK & LIGHT) — SINGLE SOURCE OF TRUTH FOR UI & SVG
+               ========================================================================= */
+            .canvas[data-theme="dark"] {
+                --bg: #0a0d12;
+                --surface: #0f131a;
+                --surface-subtle: #0c1016;
+                --surface-elevated: #151b24;
+                --surface-hover: #1c2430;
+                --sidebar-bg: #0c0f15;
+                --hero-bg:
+                    linear-gradient(to right, rgba(34, 211, 238, 0.038) 1px, transparent 1px) 0 0 / 24px 24px,
+                    linear-gradient(to bottom, rgba(34, 211, 238, 0.038) 1px, transparent 1px) 0 0 / 24px 24px,
+                    #0f131a;
+                --fg: #edf2f7;
+                --fg-muted: #94a3b8;
+                --fg-subtle: #64748b;
+                --border: #1e2736;
+                --border-strong: #2e3b50;
+                --accent: #22d3ee;
+                --accent-text: #67e8f9;
+                --accent-soft: rgba(34, 211, 238, 0.11);
+                --accent-border: rgba(34, 211, 238, 0.32);
+                --nav-active-bg: rgba(34, 211, 238, 0.11);
+                --btn-primary-bg: #22d3ee;
+                --btn-primary-fg: #06131a;
+                --btn-primary-border: #67e8f9;
+                --success: #34d399;
+                --success-bg: rgba(52, 211, 153, 0.09);
+                --success-border: rgba(52, 211, 153, 0.3);
+                --success-badge-bg: rgba(52, 211, 153, 0.16);
+                --warn-fg: #fbbf24;
+                --warn-on: #0a0d12;
+                --warn-bg: rgba(251, 191, 36, 0.08);
+                --warn-border: rgba(251, 191, 36, 0.36);
+                --warn-badge-bg: rgba(251, 191, 36, 0.16);
+                --danger: #fb7185;
+                --danger-bg: rgba(251, 113, 133, 0.08);
+                --danger-border: rgba(251, 113, 133, 0.3);
+                --danger-badge-bg: rgba(251, 113, 133, 0.16);
+                --queue-fg: #94a3b8;
+                --queue-bg: rgba(100, 116, 139, 0.14);
+                --queue-border: rgba(100, 116, 139, 0.36);
+                --offline-fill: #1b222e;
+                --offline-screen: #11161f;
+                --offline-stroke: #64748b;
+                --offline-ink: #64748b;
+                --offline-bg: rgba(100, 116, 139, 0.1);
+                --offline-border: rgba(100, 116, 139, 0.28);
+                --shadow-xs: 0 1px 2px rgba(0, 0, 0, 0.45);
+                --shadow-mark: 0 0 28px rgba(34, 211, 238, 0.13);
+                --avatar-stage: #0b1018;
+                --badge-cutout: #0f131a;
+                --robot-screen: #080d14;
+                --robot-metal: #94a3b8;
+                --robot-brass: #e2b866;
+
+                /* 6 Orchestra Enamel Palettes (Dark calibrated) */
+                --pal-0-fill: #133b4d;
+                --pal-0-stroke: #22d3ee;
+                --pal-0-ink: #cffafe;
+                --pal-1-fill: #113b32;
+                --pal-1-stroke: #34d399;
+                --pal-1-ink: #d1fae5;
+                --pal-2-fill: #2d214e;
+                --pal-2-stroke: #a78bfa;
+                --pal-2-ink: #ede9fe;
+                --pal-3-fill: #472515;
+                --pal-3-stroke: #fb923c;
+                --pal-3-ink: #ffedd5;
+                --pal-4-fill: #461a2a;
+                --pal-4-stroke: #fb7185;
+                --pal-4-ink: #ffe4e6;
+                --pal-5-fill: #172d54;
+                --pal-5-stroke: #60a5fa;
+                --pal-5-ink: #dbeafe;
+            }
+
+            .canvas[data-theme="light"] {
+                --bg: #f4f7fa;
+                --surface: #ffffff;
+                --surface-subtle: #f8fafc;
+                --surface-elevated: #ffffff;
+                --surface-hover: #eef3f8;
+                --sidebar-bg: #eff3f8;
+                --hero-bg:
+                    linear-gradient(to right, rgba(2, 132, 199, 0.045) 1px, transparent 1px) 0 0 / 24px 24px,
+                    linear-gradient(to bottom, rgba(2, 132, 199, 0.045) 1px, transparent 1px) 0 0 / 24px 24px,
+                    #ffffff;
+                --fg: #0f172a;
+                --fg-muted: #475569;
+                --fg-subtle: #64748b;
+                --border: #d9e2ec;
+                --border-strong: #bcccdc;
+                --accent: #0284c7;
+                --accent-text: #0369a1;
+                --accent-soft: rgba(2, 132, 199, 0.1);
+                --accent-border: rgba(2, 132, 199, 0.28);
+                --nav-active-bg: rgba(2, 132, 199, 0.1);
+                --btn-primary-bg: #0284c7;
+                --btn-primary-fg: #ffffff;
+                --btn-primary-border: #0369a1;
+                --success: #059669;
+                --success-bg: rgba(5, 150, 105, 0.08);
+                --success-border: rgba(5, 150, 105, 0.26);
+                --success-badge-bg: rgba(5, 150, 105, 0.14);
+                --warn-fg: #b45309;
+                --warn-on: #ffffff;
+                --warn-bg: rgba(180, 83, 9, 0.07);
+                --warn-border: rgba(180, 83, 9, 0.34);
+                --warn-badge-bg: rgba(180, 83, 9, 0.14);
+                --danger: #be123c;
+                --danger-bg: rgba(225, 29, 72, 0.07);
+                --danger-border: rgba(190, 18, 60, 0.25);
+                --danger-badge-bg: rgba(225, 29, 72, 0.12);
+                --queue-fg: #475569;
+                --queue-bg: rgba(100, 116, 139, 0.11);
+                --queue-border: rgba(100, 116, 139, 0.32);
+                --offline-fill: #e2e8f0;
+                --offline-screen: #f1f5f9;
+                --offline-stroke: #475569;
+                --offline-ink: #475569;
+                --offline-bg: rgba(71, 85, 105, 0.09);
+                --offline-border: rgba(71, 85, 105, 0.3);
+                --shadow-xs: 0 1px 2px rgba(15, 23, 42, 0.07);
+                --shadow-mark: 0 8px 24px rgba(15, 23, 42, 0.09);
+                --avatar-stage: #f1f5f9;
+                --badge-cutout: #ffffff;
+                --robot-screen: #ffffff;
+                --robot-metal: #475569;
+                --robot-brass: #b45309;
+
+                /* 6 Orchestra Enamel Palettes (Light calibrated, strong contrast) */
+                --pal-0-fill: #e0f2fe;
+                --pal-0-stroke: #0284c7;
+                --pal-0-ink: #0c4a6e;
+                --pal-1-fill: #dcfce7;
+                --pal-1-stroke: #059669;
+                --pal-1-ink: #064e3b;
+                --pal-2-fill: #ede9fe;
+                --pal-2-stroke: #7c3aed;
+                --pal-2-ink: #4c1d95;
+                --pal-3-fill: #ffedd5;
+                --pal-3-stroke: #ea580c;
+                --pal-3-ink: #7c2d12;
+                --pal-4-fill: #ffe4e6;
+                --pal-4-stroke: #e11d48;
+                --pal-4-ink: #881337;
+                --pal-5-fill: #dbeafe;
+                --pal-5-stroke: #2563eb;
+                --pal-5-ink: #1e3a8a;
+            }
+
+            .canvas {
+                --font-display: "Bricolage Grotesque", -apple-system, sans-serif;
+                --font-sans: "Inter", -apple-system, BlinkMacSystemFont, sans-serif;
+                --font-mono: "IBM Plex Mono", ui-monospace, monospace;
+                --radius-lg: 12px;
+                --radius-md: 9px;
+                --radius-sm: 7px;
+                --radius-control: 8px;
+                --radius-pill: 999px;
+                --motion-dur: 200ms;
+                --motion-ease: cubic-bezier(0.23, 1, 0.32, 1);
+
+                min-height: 100vh;
+                background: var(--bg);
+                color: var(--fg);
+                font-family: var(--font-sans);
+                padding: 22px 20px 96px;
+            }
+
+            .shell {
+                max-width: 1180px;
+                margin: 0 auto;
+                display: flex;
+                flex-direction: column;
+                gap: 18px;
+            }
+
+            /* =========================================================================
+               MOTION SYSTEM — DISCIPLINED, ONLY ON ENTRANCE & LARGE ACTIVE STAGE
+               ========================================================================= */
+            @keyframes enterUp {
+                from {
+                    opacity: 0;
+                    transform: translateY(8px);
+                }
+                to {
+                    opacity: 1;
+                    transform: translateY(0);
+                }
+            }
+
+            @keyframes enterPop {
+                from {
+                    opacity: 0;
+                    transform: scale(0.94);
+                }
+                to {
+                    opacity: 1;
+                    transform: scale(1);
+                }
+            }
+
+            @keyframes windKeySpin {
+                0%,
+                100% {
+                    transform: scaleY(1);
+                }
+                50% {
+                    transform: scaleY(0.45);
+                }
+            }
+
+            @keyframes waveSlide {
+                from {
+                    stroke-dashoffset: 0;
+                }
+                to {
+                    stroke-dashoffset: -24;
+                }
+            }
+
+            @keyframes batonBeckon {
+                0%,
+                100% {
+                    transform: rotate(-7deg);
+                }
+                50% {
+                    transform: rotate(7deg);
+                }
+            }
+
+            @keyframes eqBar {
+                0%,
+                100% {
+                    transform: scaleY(0.45);
+                }
+                50% {
+                    transform: scaleY(1);
+                }
+            }
+
+            @keyframes punchGlow {
+                0%,
+                100% {
+                    opacity: 1;
+                }
+                50% {
+                    opacity: 0.35;
+                }
+            }
+
+            @keyframes pulseDot {
+                0%,
+                100% {
+                    opacity: 1;
+                    transform: scale(1);
+                }
+                50% {
+                    opacity: 0.45;
+                    transform: scale(0.84);
+                }
+            }
+
+            @keyframes blinkCaret {
+                0%,
+                49% {
+                    opacity: 1;
+                }
+                50%,
+                100% {
+                    opacity: 0;
+                }
+            }
+
+            .anim-enter {
+                animation: enterUp var(--motion-dur) var(--motion-ease) both;
+            }
+            .anim-d1 {
+                animation-delay: 35ms;
+            }
+            .anim-d2 {
+                animation-delay: 70ms;
+            }
+            .anim-d3 {
+                animation-delay: 105ms;
+            }
+            .anim-pop {
+                animation: enterPop 200ms var(--motion-ease) both;
+            }
+
+            /* Subtle animations ONLY on large hero/state avatars (size >= 48px) */
+            .svg-wave-run {
+                animation: waveSlide 1.4s linear infinite;
+            }
+            .svg-windkey-run {
+                transform-origin: 0px 0px;
+                animation: windKeySpin 1.1s ease-in-out infinite;
+            }
+            .svg-baton-cue {
+                transform-origin: 0px 0px;
+                animation: batonBeckon 1.1s ease-in-out infinite;
+            }
+            .svg-eq-1 {
+                transform-origin: center bottom;
+                transform-box: fill-box;
+                animation: eqBar 0.78s ease-in-out infinite;
+            }
+            .svg-eq-2 {
+                transform-origin: center bottom;
+                transform-box: fill-box;
+                animation: eqBar 0.64s ease-in-out 0.18s infinite;
+            }
+            .svg-eq-3 {
+                transform-origin: center bottom;
+                transform-box: fill-box;
+                animation: eqBar 0.88s ease-in-out 0.32s infinite;
+            }
+            .svg-punch-1 {
+                animation: punchGlow 1.1s ease-in-out 0s infinite;
+            }
+            .svg-punch-2 {
+                animation: punchGlow 1.1s ease-in-out 0.25s infinite;
+            }
+            .svg-punch-3 {
+                animation: punchGlow 1.1s ease-in-out 0.5s infinite;
+            }
+
+            @media (prefers-reduced-motion: reduce) {
+                .anim-enter,
+                .anim-pop,
+                .svg-wave-run,
+                .svg-windkey-run,
+                .svg-baton-cue,
+                .svg-eq-1,
+                .svg-eq-2,
+                .svg-eq-3,
+                .svg-punch-1,
+                .svg-punch-2,
+                .svg-punch-3,
+                .pulse-dot,
+                .stream-caret {
+                    animation: none !important;
+                }
+                * {
+                    transition-duration: 0.01ms !important;
+                }
+            }
+
+            /* =========================================================================
+               TOPBAR & PANELS
+               ========================================================================= */
+            .topbar {
+                display: flex;
+                flex-wrap: wrap;
+                align-items: center;
+                justify-content: space-between;
+                gap: 12px;
+                padding-bottom: 14px;
+                border-bottom: 1px solid var(--border);
+            }
+
+            .topbar-left {
+                display: flex;
+                align-items: center;
+                gap: 12px;
+                flex-wrap: wrap;
+            }
+
+            .brand-lockup {
+                display: inline-flex;
+                align-items: center;
+                gap: 9px;
+            }
+
+            .wordmark {
+                font-family: var(--font-display);
+                font-weight: 700;
+                font-size: 20px;
+                letter-spacing: -0.03em;
+                color: var(--fg);
+                line-height: 1;
+            }
+
+            .axis-pill {
+                display: inline-flex;
+                align-items: center;
+                gap: 6px;
+                padding: 5px 11px;
+                border-radius: var(--radius-pill);
+                border: 1px solid var(--border);
+                background: var(--surface);
+                color: var(--fg-muted);
+                font-size: 12px;
+                font-weight: 500;
+            }
+
+            .axis-pill strong {
+                color: var(--fg);
+                font-weight: 600;
+            }
+
+            .mode-toggle {
+                display: inline-flex;
+                align-items: center;
+                gap: 2px;
+                padding: 3px;
+                border-radius: var(--radius-control);
+                background: var(--surface);
+                border: 1px solid var(--border);
+            }
+
+            .mode-btn {
+                border: 0;
+                background: transparent;
+                color: var(--fg-muted);
+                font-family: var(--font-sans);
+                font-size: 12px;
+                font-weight: 500;
+                padding: 5px 10px;
+                border-radius: calc(var(--radius-control) - 3px);
+                cursor: pointer;
+                display: inline-flex;
+                align-items: center;
+                gap: 5px;
+                transition:
+                    background 150ms ease-out,
+                    color 150ms ease-out,
+                    transform 140ms ease-out;
+            }
+
+            .mode-btn:active {
+                transform: scale(0.97);
+            }
+
+            .mode-btn[data-active="true"] {
+                background: var(--surface-elevated);
+                color: var(--fg);
+                box-shadow: var(--shadow-xs);
+            }
+
+            .kbd-hint {
+                font-family: var(--font-mono);
+                font-size: 10px;
+                padding: 1px 4px;
+                border-radius: 4px;
+                background: var(--bg);
+                color: var(--fg-subtle);
+                border: 1px solid var(--border);
+            }
+
+            .panel {
+                background: var(--surface);
+                border: 1px solid var(--border);
+                border-radius: var(--radius-lg);
+                overflow: hidden;
+            }
+
+            .panel-header {
+                display: flex;
+                align-items: center;
+                justify-content: space-between;
+                gap: 12px;
+                padding: 10px 16px;
+                border-bottom: 1px solid var(--border);
+                background: var(--surface-subtle);
+                flex-wrap: wrap;
+            }
+
+            .panel-kicker {
+                font-family: var(--font-mono);
+                font-size: 11px;
+                font-weight: 600;
+                letter-spacing: 0.06em;
+                text-transform: uppercase;
+                color: var(--fg-subtle);
+            }
+
+            .panel-meta {
+                font-size: 12px;
+                color: var(--fg-muted);
+            }
+
+            /* =========================================================================
+               ROW 1: AGENT PROFILE LAB + MEMBER CONTRAST & OPTICAL SCALE
+               ========================================================================= */
+            .lab-grid {
+                display: grid;
+                grid-template-columns: minmax(0, 1.12fr) minmax(0, 0.88fr);
+                gap: 18px;
+            }
+
+            .profile-lab {
+                padding: 20px;
+                background: var(--hero-bg);
+                display: flex;
+                flex-direction: column;
+                gap: 15px;
+            }
+
+            .profile-head {
+                display: flex;
+                align-items: center;
+                gap: 18px;
+                flex-wrap: wrap;
+            }
+
+            .profile-avatar-stage {
+                width: 96px;
+                height: 96px;
+                border-radius: 20px;
+                background: var(--avatar-stage);
+                border: 1px solid var(--border-strong);
+                box-shadow: var(--shadow-mark);
+                display: flex;
+                align-items: center;
+                justify-content: center;
+                flex-shrink: 0;
+            }
+
+            .profile-info {
+                flex: 1;
+                min-width: 200px;
+                display: flex;
+                flex-direction: column;
+                gap: 6px;
+            }
+
+            .profile-title-row {
+                display: flex;
+                align-items: center;
+                gap: 8px;
+                flex-wrap: wrap;
+            }
+
+            .profile-name {
+                font-family: var(--font-display);
+                font-size: 25px;
+                font-weight: 700;
+                letter-spacing: -0.03em;
+                line-height: 1.05;
+                margin: 0;
+                color: var(--fg);
+            }
+
+            .cli-chip {
+                font-family: var(--font-mono);
+                font-size: 11px;
+                font-weight: 600;
+                padding: 2px 8px;
+                border-radius: var(--radius-pill);
+                border: 1px solid var(--border-strong);
+                background: var(--surface-elevated);
+                color: var(--fg-muted);
+            }
+
+            .profile-sub {
+                font-size: 12.5px;
+                color: var(--fg-muted);
+                line-height: 1.45;
+                margin: 0;
+            }
+
+            .profile-meta-row {
+                display: flex;
+                align-items: center;
+                gap: 8px;
+                flex-wrap: wrap;
+                margin-top: 2px;
+            }
+
+            .meta-tag {
+                font-family: var(--font-mono);
+                font-size: 10.5px;
+                padding: 2px 7px;
+                border-radius: 6px;
+                background: var(--surface);
+                border: 1px solid var(--border);
+                color: var(--fg-muted);
+            }
+
+            .origin-box {
+                background: var(--surface);
+                border: 1px solid var(--border);
+                border-radius: var(--radius-md);
+                padding: 12px 14px;
+                display: flex;
+                flex-direction: column;
+                gap: 10px;
+            }
+
+            .origin-row {
+                display: flex;
+                align-items: center;
+                justify-content: space-between;
+                gap: 8px;
+                flex-wrap: wrap;
+            }
+
+            .origin-label {
+                font-family: var(--font-mono);
+                font-size: 10.5px;
+                font-weight: 600;
+                text-transform: uppercase;
+                letter-spacing: 0.06em;
+                color: var(--accent-text);
+            }
+
+            .origin-desc {
+                font-size: 11.5px;
+                color: var(--fg-muted);
+            }
+
+            .controls-inline {
+                display: flex;
+                align-items: center;
+                gap: 7px;
+                flex-wrap: wrap;
+            }
+
+            .seed-input {
+                flex: 1;
+                min-width: 150px;
+                padding: 7px 10px;
+                border-radius: var(--radius-control);
+                border: 1px solid var(--border-strong);
+                background: var(--bg);
+                color: var(--fg);
+                font-family: var(--font-mono);
+                font-size: 12.5px;
+                outline: none;
+                transition: border-color 150ms ease-out;
+            }
+
+            .seed-input:focus {
+                border-color: var(--accent);
+                box-shadow: 0 0 0 3px var(--accent-soft);
+            }
+
+            .btn-mini {
+                border: 1px solid var(--border-strong);
+                background: var(--surface-elevated);
+                color: var(--fg);
+                font-family: var(--font-sans);
+                font-size: 11.5px;
+                font-weight: 500;
+                padding: 5px 10px;
+                border-radius: var(--radius-control);
+                cursor: pointer;
+                display: inline-flex;
+                align-items: center;
+                gap: 5px;
+                transition:
+                    background 150ms ease-out,
+                    border-color 150ms ease-out,
+                    transform 140ms ease-out;
+            }
+
+            .btn-mini:hover {
+                background: var(--surface-hover);
+            }
+
+            .btn-mini:active {
+                transform: scale(0.97);
+            }
+
+            .btn-mini[data-active="true"] {
+                background: var(--accent-soft);
+                border-color: var(--accent-border);
+                color: var(--accent-text);
+                font-weight: 600;
+            }
+
+            .catalog-grid {
+                display: grid;
+                grid-template-columns: repeat(3, minmax(0, 1fr));
+                gap: 7px;
+            }
+
+            .catalog-grid.cols-4 {
+                grid-template-columns: repeat(4, minmax(0, 1fr));
+            }
+
+            .catalog-grid.cols-5 {
+                grid-template-columns: repeat(5, minmax(0, 1fr));
+            }
+
+            .catalog-btn {
+                border: 1px solid var(--border);
+                background: var(--surface-subtle);
+                color: var(--fg-muted);
+                border-radius: var(--radius-sm);
+                padding: 7px 6px;
+                cursor: pointer;
+                display: flex;
+                flex-direction: column;
+                align-items: center;
+                gap: 4px;
+                font-family: var(--font-sans);
+                font-size: 10.5px;
+                font-weight: 500;
+                transition:
+                    border-color 150ms ease-out,
+                    background 150ms ease-out,
+                    transform 140ms ease-out;
+            }
+
+            .catalog-btn:hover {
+                border-color: var(--border-strong);
+                background: var(--surface-hover);
+                color: var(--fg);
+            }
+
+            .catalog-btn:active {
+                transform: scale(0.97);
+            }
+
+            .catalog-btn[data-active="true"] {
+                border-color: var(--accent);
+                background: var(--accent-soft);
+                color: var(--fg);
+                font-weight: 600;
+            }
+
+            .color-dots {
+                display: flex;
+                align-items: center;
+                gap: 7px;
+                flex-wrap: wrap;
+            }
+
+            .color-swatch {
+                width: 21px;
+                height: 21px;
+                border-radius: 50%;
+                border: 2px solid transparent;
+                cursor: pointer;
+                padding: 0;
+                transition: transform 140ms ease-out;
+            }
+
+            .color-swatch:hover {
+                transform: scale(1.1);
+            }
+
+            .color-swatch[data-active="true"] {
+                border-color: var(--fg);
+                box-shadow: 0 0 0 2px var(--bg) inset;
+            }
+
+            .upload-label {
+                border: 1px dashed var(--accent-border);
+                background: var(--accent-soft);
+                color: var(--accent-text);
+                font-family: var(--font-sans);
+                font-size: 11.5px;
+                font-weight: 600;
+                padding: 5px 10px;
+                border-radius: var(--radius-control);
+                cursor: pointer;
+                display: inline-flex;
+                align-items: center;
+                gap: 6px;
+            }
+
+            .upload-label input {
+                display: none;
+            }
+
+            /* Contrast & Optical Scale Panel */
+            .contrast-stage {
+                padding: 16px 18px;
+                display: flex;
+                flex-direction: column;
+                justify-content: space-between;
+                gap: 14px;
+            }
+
+            .scale-table {
+                display: flex;
+                flex-direction: column;
+                gap: 8px;
+            }
+
+            .scale-head-row {
+                display: grid;
+                grid-template-columns: 78px 1fr 1fr;
+                gap: 8px;
+                align-items: center;
+                padding-bottom: 6px;
+                border-bottom: 1px solid var(--border);
+                font-family: var(--font-mono);
+                font-size: 10px;
+                text-transform: uppercase;
+                letter-spacing: 0.06em;
+                color: var(--fg-subtle);
+            }
+
+            .scale-row {
+                display: grid;
+                grid-template-columns: 78px 1fr 1fr;
+                gap: 8px;
+                align-items: center;
+                padding: 6px 8px;
+                border-radius: var(--radius-sm);
+                background: var(--surface-subtle);
+                border: 1px solid var(--border);
+            }
+
+            .scale-size-tag {
+                font-family: var(--font-mono);
+                font-size: 11px;
+                color: var(--fg-muted);
+                line-height: 1.25;
+            }
+
+            .scale-size-tag small {
+                display: block;
+                font-size: 9.5px;
+                color: var(--fg-subtle);
+            }
+
+            .scale-pair-cell {
+                display: flex;
+                align-items: center;
+                gap: 8px;
+                min-height: 24px;
+            }
+
+            .scale-caption {
+                font-size: 11.5px;
+                color: var(--fg-muted);
+                white-space: nowrap;
+                overflow: hidden;
+                text-overflow: ellipsis;
+            }
+
+            .anatomy-specs {
+                display: grid;
+                grid-template-columns: 1fr 1fr;
+                gap: 8px;
+                padding-top: 10px;
+                border-top: 1px solid var(--border);
+            }
+
+            .spec-chip {
+                padding: 8px 10px;
+                border-radius: var(--radius-sm);
+                background: var(--surface-subtle);
+                border: 1px solid var(--border);
+                display: flex;
+                flex-direction: column;
+                gap: 2px;
+            }
+
+            .spec-chip span:first-child {
+                font-family: var(--font-mono);
+                font-size: 9.5px;
+                text-transform: uppercase;
+                letter-spacing: 0.06em;
+                color: var(--accent-text);
+            }
+
+            .spec-chip span:last-child {
+                font-size: 11.5px;
+                color: var(--fg);
+                line-height: 1.35;
+            }
+
+            /* =========================================================================
+               ROW 2: 4 LIVE STATES STRIP (LARGE 56px + MICRO LOD 24px + 16px)
+               ========================================================================= */
+            .states-grid {
+                display: grid;
+                grid-template-columns: repeat(4, minmax(0, 1fr));
+                gap: 12px;
+                padding: 14px 16px;
+            }
+
+            .state-card {
+                border: 1px solid var(--border);
+                background: var(--surface-subtle);
+                border-radius: var(--radius-md);
+                padding: 12px;
+                display: flex;
+                flex-direction: column;
+                gap: 10px;
+                cursor: pointer;
+                text-align: left;
+                transition:
+                    border-color 150ms ease-out,
+                    background 150ms ease-out,
+                    transform 140ms ease-out;
+            }
+
+            .state-card:hover {
+                border-color: var(--border-strong);
+                background: var(--surface-hover);
+            }
+
+            .state-card:active {
+                transform: scale(0.985);
+            }
+
+            .state-card[data-active="true"] {
+                border-color: var(--accent);
+                background: var(--surface-elevated);
+                box-shadow: 0 0 0 1px var(--accent-border);
+            }
+
+            .state-visuals {
+                display: flex;
+                align-items: flex-end;
+                justify-content: space-between;
+                gap: 8px;
+            }
+
+            .state-sizes {
+                display: flex;
+                align-items: flex-end;
+                gap: 9px;
+            }
+
+            .state-pill {
+                font-family: var(--font-mono);
+                font-size: 10px;
+                font-weight: 600;
+                padding: 2px 7px;
+                border-radius: var(--radius-pill);
+                border: 1px solid transparent;
+            }
+
+            .state-pill[data-state="running"] {
+                background: var(--accent-soft);
+                color: var(--accent-text);
+                border-color: var(--accent-border);
+            }
+
+            .state-pill[data-state="queued"] {
+                background: var(--queue-bg);
+                color: var(--queue-fg);
+                border-color: var(--queue-border);
+            }
+
+            .state-pill[data-state="approval"] {
+                background: var(--warn-badge-bg);
+                color: var(--warn-fg);
+                border-color: var(--warn-border);
+            }
+
+            .state-pill[data-state="offline"] {
+                background: var(--offline-bg);
+                color: var(--offline-ink);
+                border-color: var(--offline-border);
+            }
+
+            .state-title {
+                font-size: 13px;
+                font-weight: 600;
+                color: var(--fg);
+                line-height: 1.25;
+            }
+
+            .state-desc {
+                font-size: 11.5px;
+                color: var(--fg-muted);
+                line-height: 1.4;
+            }
+
+            /* =========================================================================
+               ROW 3: REAL WORKSPACE CONTEXT (SIDEBAR 5 AGENTS + CHAT + BOARD)
+               ========================================================================= */
+            .ws-shell {
+                display: grid;
+                grid-template-columns: 256px minmax(0, 1fr);
+            }
+
+            .ws-sidebar {
+                background: var(--sidebar-bg);
+                border-right: 1px solid var(--border);
+                padding: 12px;
+                display: flex;
+                flex-direction: column;
+                justify-content: space-between;
+                gap: 14px;
+            }
+
+            .ws-brand-row {
+                display: flex;
+                align-items: center;
+                justify-content: space-between;
+                padding: 2px 6px 10px;
+                border-bottom: 1px solid var(--border);
+            }
+
+            .ws-group-title {
+                font-family: var(--font-mono);
+                font-size: 10px;
+                font-weight: 600;
+                letter-spacing: 0.08em;
+                text-transform: uppercase;
+                color: var(--fg-subtle);
+                padding: 10px 6px 5px;
+                display: flex;
+                align-items: center;
+                justify-content: space-between;
+            }
+
+            .ws-nav-item {
+                display: flex;
+                align-items: center;
+                justify-content: space-between;
+                gap: 7px;
+                padding: 5px 7px;
+                border-radius: var(--radius-sm);
+                font-size: 12.5px;
+                color: var(--fg-muted);
+                width: 100%;
+                border: 0;
+                background: transparent;
+                font-family: var(--font-sans);
+                text-align: left;
+            }
+
+            .ws-nav-item.clickable {
+                cursor: pointer;
+                transition: background 140ms ease-out;
+            }
+
+            .ws-nav-item.clickable:hover {
+                background: var(--surface-hover);
+                color: var(--fg);
+            }
+
+            .ws-nav-item[data-active="true"] {
+                background: var(--nav-active-bg);
+                color: var(--fg);
+                font-weight: 600;
+            }
+
+            .ws-person-left {
+                display: flex;
+                align-items: center;
+                gap: 8px;
+                min-width: 0;
+            }
+
+            .ws-person-name {
+                white-space: nowrap;
+                overflow: hidden;
+                text-overflow: ellipsis;
+                font-size: 12px;
+            }
+
+            .ws-status-text {
+                font-family: var(--font-mono);
+                font-size: 9.5px;
+                color: var(--fg-subtle);
+                flex-shrink: 0;
+            }
+
+            .ws-status-text[data-state="running"] {
+                color: var(--accent-text);
+            }
+            .ws-status-text[data-state="approval"] {
+                color: var(--warn-fg);
+                font-weight: 600;
+            }
+            .ws-status-text[data-state="queued"] {
+                color: var(--fg-subtle);
+            }
+
+            .ws-unread {
+                font-family: var(--font-mono);
+                font-size: 10px;
+                padding: 1px 6px;
+                border-radius: 99px;
+                background: var(--accent-soft);
+                color: var(--accent-text);
+                font-weight: 600;
+            }
+
+            .device-card {
+                padding: 9px 10px;
+                border-radius: var(--radius-sm);
+                background: var(--surface-elevated);
+                border: 1px solid var(--border);
+                display: flex;
+                flex-direction: column;
+                gap: 3px;
+            }
+
+            .device-row {
+                display: flex;
+                align-items: center;
+                gap: 6px;
+                font-size: 12px;
+                font-weight: 600;
+                color: var(--fg);
+            }
+
+            .pulse-dot {
+                width: 7px;
+                height: 7px;
+                border-radius: 50%;
+                background: var(--success);
+                animation: pulseDot 1.8s ease-in-out infinite;
+                flex-shrink: 0;
+            }
+
+            .device-sub {
+                font-family: var(--font-mono);
+                font-size: 10px;
+                color: var(--fg-subtle);
+            }
+
+            .ws-main {
+                background: var(--bg);
+                display: flex;
+                flex-direction: column;
+            }
+
+            .ws-header {
+                padding: 10px 16px;
+                border-bottom: 1px solid var(--border);
+                background: var(--surface);
+                display: flex;
+                align-items: center;
+                justify-content: space-between;
+                gap: 10px;
+                flex-wrap: wrap;
+            }
+
+            .ws-chan-title {
+                display: flex;
+                align-items: center;
+                gap: 8px;
+                font-size: 13.5px;
+                font-weight: 600;
+                color: var(--fg);
+            }
+
+            .chat-section {
+                padding: 15px 16px;
+                display: flex;
+                flex-direction: column;
+                gap: 14px;
+                border-bottom: 1px solid var(--border);
+            }
+
+            .msg {
+                display: flex;
+                gap: 11px;
+                align-items: flex-start;
+            }
+
+            .msg-avatar {
+                flex-shrink: 0;
+                margin-top: 1px;
+            }
+
+            .msg-content {
+                flex: 1;
+                min-width: 0;
+                display: flex;
+                flex-direction: column;
+                gap: 5px;
+            }
+
+            .msg-meta {
+                display: flex;
+                align-items: center;
+                gap: 7px;
+                flex-wrap: wrap;
+            }
+
+            .msg-author {
+                font-size: 13px;
+                font-weight: 600;
+                color: var(--fg);
+            }
+
+            .role-badge {
+                font-family: var(--font-mono);
+                font-size: 10px;
+                padding: 1.5px 6px;
+                border-radius: var(--radius-pill);
+                background: var(--surface);
+                color: var(--fg-muted);
+                border: 1px solid var(--border);
+            }
+
+            .agent-badge {
+                font-family: var(--font-mono);
+                font-size: 10px;
+                padding: 1.5px 7px;
+                border-radius: var(--radius-pill);
+                background: var(--accent-soft);
+                color: var(--accent-text);
+                border: 1px solid var(--accent-border);
+            }
+
+            .msg-time {
+                font-family: var(--font-mono);
+                font-size: 10.5px;
+                color: var(--fg-subtle);
+            }
+
+            .msg-text {
+                font-size: 13px;
+                line-height: 1.66;
+                color: var(--fg-muted);
+                margin: 0;
+            }
+
+            .msg-text code {
+                font-family: var(--font-mono);
+                font-size: 11.5px;
+                padding: 1px 5px;
+                border-radius: 4px;
+                background: var(--surface);
+                border: 1px solid var(--border);
+                color: var(--fg);
+            }
+
+            .mention-chip {
+                display: inline-flex;
+                align-items: center;
+                gap: 4px;
+                padding: 1px 7px 1px 3px;
+                border-radius: var(--radius-pill);
+                font-size: 12px;
+                font-weight: 600;
+                vertical-align: -3px;
+                line-height: 1.35;
+                margin: 0 1px;
+            }
+
+            .mention-chip.is-agent {
+                background: var(--accent-soft);
+                color: var(--accent-text);
+                border: 1px solid var(--accent-border);
+                font-family: var(--font-mono);
+                font-size: 11.5px;
+            }
+
+            .mention-chip.is-human {
+                background: var(--surface-elevated);
+                color: var(--fg);
+                border: 1px solid var(--border-strong);
+            }
+
+            .stream-box {
+                background: var(--surface);
+                border: 1px solid var(--border);
+                border-radius: var(--radius-sm);
+                padding: 9px 11px;
+                display: flex;
+                flex-direction: column;
+                gap: 5px;
+            }
+
+            .tool-line {
+                font-family: var(--font-mono);
+                font-size: 11px;
+                color: var(--fg-subtle);
+                display: flex;
+                align-items: center;
+                gap: 7px;
+            }
+
+            .stream-caret {
+                display: inline-block;
+                width: 6px;
+                height: 13px;
+                background: var(--accent);
+                vertical-align: -2px;
+                margin-left: 3px;
+                animation: blinkCaret 0.95s step-end infinite;
+            }
+
+            .hitl-card {
+                background: var(--warn-bg);
+                border: 1px solid var(--warn-border);
+                border-radius: var(--radius-md);
+                padding: 10px 12px;
+                display: flex;
+                flex-direction: column;
+                gap: 8px;
+                transition:
+                    background 180ms ease-out,
+                    border-color 180ms ease-out;
+            }
+
+            .hitl-card[data-state="approved"] {
+                background: var(--success-bg);
+                border-color: var(--success-border);
+            }
+
+            .hitl-card[data-state="rejected"] {
+                background: var(--danger-bg);
+                border-color: var(--danger-border);
+            }
+
+            .hitl-top {
+                display: flex;
+                align-items: center;
+                justify-content: space-between;
+                gap: 8px;
+                flex-wrap: wrap;
+            }
+
+            .hitl-title {
+                font-size: 12px;
+                font-weight: 600;
+                color: var(--fg);
+                display: flex;
+                align-items: center;
+                gap: 7px;
+            }
+
+            .hitl-tag {
+                font-family: var(--font-mono);
+                font-size: 10px;
+                font-weight: 600;
+                text-transform: uppercase;
+                letter-spacing: 0.05em;
+                padding: 2px 7px;
+                border-radius: var(--radius-pill);
+                background: var(--warn-badge-bg);
+                color: var(--warn-fg);
+            }
+
+            .hitl-card[data-state="approved"] .hitl-tag {
+                background: var(--success-badge-bg);
+                color: var(--success);
+            }
+
+            .hitl-card[data-state="rejected"] .hitl-tag {
+                background: var(--danger-badge-bg);
+                color: var(--danger);
+            }
+
+            .hitl-cmd {
+                font-family: var(--font-mono);
+                font-size: 11.5px;
+                color: var(--fg);
+                background: var(--bg);
+                border: 1px solid var(--border);
+                border-radius: var(--radius-sm);
+                padding: 6px 9px;
+                overflow-x: auto;
+            }
+
+            .hitl-actions {
+                display: flex;
+                align-items: center;
+                gap: 8px;
+                flex-wrap: wrap;
+            }
+
+            .btn-approve {
+                border: 0;
+                background: var(--btn-primary-bg);
+                color: var(--btn-primary-fg);
+                font-family: var(--font-sans);
+                font-size: 12px;
+                font-weight: 600;
+                padding: 5px 11px;
+                border-radius: var(--radius-control);
+                cursor: pointer;
+            }
+
+            .btn-reject {
+                border: 1px solid var(--border-strong);
+                background: var(--surface);
+                color: var(--fg-muted);
+                font-family: var(--font-sans);
+                font-size: 12px;
+                font-weight: 500;
+                padding: 5px 10px;
+                border-radius: var(--radius-control);
+                cursor: pointer;
+            }
+
+            /* Board Section */
+            .board-section {
+                padding: 14px 16px 16px;
+                background: var(--surface-subtle);
+                display: flex;
+                flex-direction: column;
+                gap: 11px;
+            }
+
+            .board-bar {
+                display: flex;
+                align-items: center;
+                justify-content: space-between;
+                gap: 10px;
+                flex-wrap: wrap;
+            }
+
+            .kanban-grid {
+                display: grid;
+                grid-template-columns: repeat(3, minmax(0, 1fr));
+                gap: 10px;
+            }
+
+            .kanban-col {
+                background: var(--surface);
+                border: 1px solid var(--border);
+                border-radius: var(--radius-md);
+                padding: 10px;
+                display: flex;
+                flex-direction: column;
+                gap: 8px;
+            }
+
+            .kanban-col-head {
+                display: flex;
+                align-items: center;
+                justify-content: space-between;
+                gap: 6px;
+                padding-bottom: 7px;
+                border-bottom: 1px solid var(--border);
+            }
+
+            .kanban-col-name {
+                font-size: 12px;
+                font-weight: 600;
+                color: var(--fg);
+            }
+
+            .kanban-owner {
+                display: inline-flex;
+                align-items: center;
+                gap: 5px;
+                font-family: var(--font-mono);
+                font-size: 10px;
+                color: var(--fg-muted);
+                background: var(--bg);
+                border: 1px solid var(--border);
+                padding: 2px 7px 2px 3px;
+                border-radius: var(--radius-pill);
+            }
+
+            .kanban-owner.is-agent {
+                color: var(--accent-text);
+                background: var(--accent-soft);
+                border-color: var(--accent-border);
+            }
+
+            .kanban-card {
+                background: var(--surface-elevated);
+                border: 1px solid var(--border);
+                border-radius: var(--radius-sm);
+                padding: 10px;
+                display: flex;
+                flex-direction: column;
+                gap: 8px;
+            }
+
+            .kanban-card-top {
+                display: flex;
+                align-items: center;
+                justify-content: space-between;
+                gap: 6px;
+            }
+
+            .task-id {
+                font-family: var(--font-mono);
+                font-size: 10px;
+                color: var(--fg-subtle);
+            }
+
+            .kanban-card-title {
+                font-size: 12px;
+                font-weight: 600;
+                color: var(--fg);
+                line-height: 1.38;
+            }
+
+            .kanban-card-foot {
+                display: flex;
+                align-items: center;
+                justify-content: space-between;
+                gap: 8px;
+                font-family: var(--font-mono);
+                font-size: 10px;
+                color: var(--fg-subtle);
+            }
+
+            .task-assignee {
+                display: inline-flex;
+                align-items: center;
+                gap: 6px;
+                color: var(--fg-muted);
+                font-family: var(--font-sans);
+                font-size: 11px;
+                font-weight: 500;
+            }
+
+            .kanban-move-btn {
+                border: 1px solid var(--border);
+                background: var(--bg);
+                color: var(--fg-muted);
+                font-family: var(--font-sans);
+                font-size: 11px;
+                font-weight: 500;
+                padding: 4px 8px;
+                border-radius: var(--radius-sm);
+                cursor: pointer;
+                align-self: flex-start;
+            }
+
+            .kanban-move-btn:hover {
+                border-color: var(--accent-border);
+                color: var(--fg);
+            }
+
+            @media (max-width: 960px) {
+                .lab-grid {
+                    grid-template-columns: 1fr;
+                }
+                .states-grid {
+                    grid-template-columns: repeat(2, minmax(0, 1fr));
+                }
+                .ws-shell {
+                    grid-template-columns: 1fr;
+                }
+                .ws-sidebar {
+                    border-right: 0;
+                    border-bottom: 1px solid var(--border);
+                }
+                .kanban-grid {
+                    grid-template-columns: 1fr;
+                }
+            }
+
+            @media (max-width: 560px) {
+                .states-grid {
+                    grid-template-columns: 1fr;
+                }
+                .catalog-grid,
+                .catalog-grid.cols-4,
+                .catalog-grid.cols-5 {
+                    grid-template-columns: repeat(2, minmax(0, 1fr));
+                }
+                .anatomy-specs {
+                    grid-template-columns: 1fr;
+                }
+            }
+        </style>
+    </head>
+    <body>
+        <main id="stage"></main>
+
+        <!-- Picker markup verbatim from PICKER.md -->
+        <nav class="proto-picker" aria-label="Prototype variants">
+            <span class="proto-picker-highlight" aria-hidden="true"></span>
+            <button class="proto-picker-item" data-active aria-current="true">Modulares</button>
+            <button class="proto-picker-item">Autômatos</button>
+            <button class="proto-picker-item">Orquestrão</button>
+            <button class="proto-picker-item">Pianolas</button>
+            <span class="proto-picker-divider" aria-hidden="true"></span>
+            <button class="proto-picker-item proto-picker-replay" aria-label="Replay animation (R)">↻</button>
+        </nav>
+
+        <script>
+            let svgUid = 0;
+            const uid = (prefix) => `${prefix}-${++svgUid}`;
+
+            /* =========================================================================
+               BRAND MARK (MAESTRO 32° BATON — USES CSS TOKENS DIRECTLY)
+               ========================================================================= */
+            function markMaestro(size) {
+                return `
+                    <svg width="${size}" height="${size}" viewBox="0 0 32 32" fill="none" aria-hidden="true">
+                        <circle cx="9.7" cy="9.4" r="3.9" fill="var(--fg)" />
+                        <g transform="translate(10.7 21.1) rotate(32)">
+                            <rect x="-2.45" y="1.4" width="4.9" height="4.5" rx="2.25" fill="var(--fg)" />
+                            <path d="M-1.05 -3.1L-1.5 1.8H1.5L1.05 -3.1H-1.05Z" fill="var(--fg)" />
+                            <path d="M-0.75 -6.4C-0.75 -6.88 -0.42 -7.2 0 -7.2C0.42 -7.2 0.75 -6.88 0.75 -6.4L1.05 -3.1H-1.05L-0.75 -6.4Z" fill="var(--accent)" />
+                        </g>
+                        <path d="M19.0 6.8C23.2 7.3 26.2 10.7 26.2 14.9C26.2 17.6 24.9 19.9 22.7 21.3L25.6 25.5C25.9 25.9 25.6 26.5 25.1 26.5H20.4C20.1 26.5 19.8 26.3 19.6 26.1L16.3 21.2C16.0 20.7 16.3 20.0 16.9 19.9C19.7 19.4 21.5 17.5 21.5 14.9C21.5 12.9 20.2 11.3 18.4 10.8C17.8 10.6 17.5 10.0 17.7 9.4L18.2 7.5C18.3 7.1 18.6 6.8 19.0 6.8Z" fill="var(--accent)" />
+                    </svg>
+                `;
+            }
+
+            /* =========================================================================
+               REGENT'S 32° BATON BADGE — NESTED <g> SO CSS MOTION NEVER BREAKS POSITION
+               ========================================================================= */
+            function renderApprovalBatonBadge(cx, cy, r, animated) {
+                const scale = (r / 9.2).toFixed(2);
+                const innerClass = animated ? ' class="svg-baton-cue"' : "";
+                return `
+                    <g transform="translate(${cx} ${cy})">
+                        <circle cx="0" cy="0" r="${r}" fill="var(--warn-fg)" stroke="var(--badge-cutout)" stroke-width="2.6" />
+                        <g transform="rotate(32) scale(${scale})">
+                            <g${innerClass}>
+                                <rect x="-1.9" y="1.4" width="3.8" height="3.7" rx="1.85" fill="var(--warn-on)" />
+                                <path d="M-0.9 -5.4C-0.9 -5.95 -0.48 -6.35 0 -6.35C0.48 -6.35 0.9 -5.95 0.9 -5.4L1.35 1.85H-1.35L-0.9 -5.4Z" fill="var(--warn-on)" />
+                            </g>
+                        </g>
+                    </g>
+                `;
+            }
+
+            /* =========================================================================
+               PER-AGENT DOMAIN DATA (SEED, KIT & UPLOAD ARE STRICTLY PER-AGENT!)
+               ========================================================================= */
+            const STATE_META = {
+                running: {
+                    label: "Em execução",
+                    short: "run · 18s",
+                    desc: "Run ativo em streaming — sinal em --accent",
+                },
+                queued: {
+                    label: "Na fila",
+                    short: "fila #2",
+                    desc: "Compasso de espera na Session — sinal em --fg-subtle",
+                },
+                approval: {
+                    label: "ApprovalRequest",
+                    short: "deixa!",
+                    desc: "Pausado pedindo a batuta 32° do Regent — sinal em --warn-fg",
+                },
+                offline: {
+                    label: "Device offline",
+                    short: "offline",
+                    desc: "Device desconectado — cinza de alto contraste nos dois temas",
+                },
+            };
+
+            const PAL_NAMES = ["Ciano", "Menta", "Lavanda", "Pêssego", "Coral", "Cobalto"];
+
+            const KIT_BODIES = [
+                { id: "octo", name: "Octógono" },
+                { id: "bell", name: "Cúpula" },
+                { id: "box", name: "Caixa" },
+                { id: "chest", name: "Baú" },
+            ];
+
+            const KIT_TOPS = [
+                { id: "horn", name: "Corneta" },
+                { id: "fork", name: "Diapasão" },
+                { id: "pipes", name: "Tubos" },
+                { id: "keys", name: "Teclas" },
+            ];
+
+            const ORQ_CATALOG = [
+                { id: "trumpet", name: "Trompetista", role: "Backend" },
+                { id: "fork", name: "Afinador", role: "Review / QA" },
+                { id: "keys", name: "Tecladista", role: "Frontend" },
+                { id: "timpani", name: "Percussão", role: "CI / Deploy" },
+                { id: "gramo", name: "Gramofone", role: "Ops / Logs" },
+                { id: "strings", name: "Violinista", role: "Wiki / Docs" },
+            ];
+
+            const MEMBERS = {
+                rafael: { id: "rafael", name: "Rafael", fullName: "Rafael Oliveira", role: "Owner", initials: "RO", style: "photo-rafael", online: true },
+                clara: { id: "clara", name: "Clara", fullName: "Clara Mendes", role: "Admin", initials: "CM", style: "photo-clara", online: true },
+                lucas: { id: "lucas", name: "Lucas", fullName: "Lucas Ferreira", role: "Member", initials: "LF", style: "initials-warm", online: false },
+            };
+
+            const initialTheme =
+                typeof window !== "undefined" && window.matchMedia && window.matchMedia("(prefers-color-scheme: light)").matches
+                    ? "light"
+                    : "dark";
+
+            const appState = {
+                theme: initialTheme,
+                selectedAgentId: "claude-backend",
+                hitlStatus: "pending", // controls @agy-ui live
+                taskMoved: false,
+                agents: [
+                    {
+                        id: "claude-backend",
+                        name: "claude-backend",
+                        seed: "claude-backend",
+                        cli: "claude",
+                        state: "running",
+                        device: "macbook-pro-m4",
+                        root: "~/code/regents",
+                        autonomy: "Edits allowed",
+                        kitBody: "octo",
+                        kitTop: "horn",
+                        colorIdx: 0,
+                        naipe: "trumpet",
+                        pianolaMode: "seed",
+                        uploadSample: "sample-tape",
+                        uploadDataUrl: null,
+                    },
+                    {
+                        id: "codex-review",
+                        name: "codex-review",
+                        seed: "codex-review",
+                        cli: "codex",
+                        state: "queued",
+                        device: "macbook-pro-m4",
+                        root: "~/code/regents",
+                        autonomy: "Autonomous",
+                        kitBody: "bell",
+                        kitTop: "fork",
+                        colorIdx: 1,
+                        naipe: "fork",
+                        pianolaMode: "seed",
+                        uploadSample: "sample-vinyl",
+                        uploadDataUrl: null,
+                    },
+                    {
+                        id: "agy-ui",
+                        name: "agy-ui",
+                        seed: "agy-ui",
+                        cli: "agy",
+                        state: "approval",
+                        device: "studio-mini-m2",
+                        root: "~/apps/regents-ui",
+                        autonomy: "Supervised",
+                        kitBody: "box",
+                        kitTop: "keys",
+                        colorIdx: 2,
+                        naipe: "keys",
+                        pianolaMode: "upload",
+                        uploadSample: "sample-tape",
+                        uploadDataUrl: null,
+                    },
+                    {
+                        id: "claude-ops",
+                        name: "claude-ops",
+                        seed: "claude-ops",
+                        cli: "claude",
+                        state: "offline",
+                        device: "vps-prod-01",
+                        root: "/srv/regents",
+                        autonomy: "Supervised",
+                        kitBody: "chest",
+                        kitTop: "pipes",
+                        colorIdx: 3,
+                        naipe: "timpani",
+                        pianolaMode: "seed",
+                        uploadSample: "sample-vinyl",
+                        uploadDataUrl: null,
+                    },
+                    {
+                        id: "codex-docs",
+                        name: "codex-docs",
+                        seed: "codex-docs",
+                        cli: "codex",
+                        state: "running",
+                        device: "macbook-pro-m4",
+                        root: "~/code/regents/docs",
+                        autonomy: "Edits allowed",
+                        kitBody: "octo",
+                        kitTop: "pipes",
+                        colorIdx: 4,
+                        naipe: "strings",
+                        pianolaMode: "grid",
+                        uploadSample: "sample-vinyl",
+                        uploadDataUrl: null,
+                    },
+                ],
+            };
+
+            function getAgentById(id) {
+                return appState.agents.find((a) => a.id === id) || appState.agents[0];
+            }
+
+            function getEffectiveState(agent) {
+                if (agent.id === "agy-ui") {
+                    if (appState.hitlStatus === "approved") return "running";
+                    if (appState.hitlStatus === "rejected") return "queued";
+                }
+                return agent.state;
+            }
+
+            /* =========================================================================
+               DETERMINISTIC SEED HASHING (INDEPENDENT OF CLI!)
+               ========================================================================= */
+            function hashSeed(str) {
+                let h = 2166136261;
+                const s = String(str || "regents").toLowerCase().trim() || "regents";
+                for (let i = 0; i < s.length; i++) {
+                    h ^= s.charCodeAt(i);
+                    h = Math.imul(h, 16777619);
+                }
+                return h >>> 0;
+            }
+
+            function seedAttrs(seedStr) {
+                const h = hashSeed(seedStr);
+                return {
+                    palIdx: h % 6,
+                    topMod: (h >>> 3) % 4,
+                    knobStyle: (h >>> 6) % 3,
+                    waveKind: (h >>> 9) % 4,
+                    pipeOrder: (h >>> 12) % 4,
+                };
+            }
+
+            function palVars(idx) {
+                const i = ((idx % 6) + 6) % 6;
+                return {
+                    fill: `var(--pal-${i}-fill)`,
+                    stroke: `var(--pal-${i}-stroke)`,
+                    ink: `var(--pal-${i}-ink)`,
+                };
+            }
+
+            function stateToken(state) {
+                if (state === "running") return "var(--accent)";
+                if (state === "queued") return "var(--fg-subtle)";
+                if (state === "approval") return "var(--warn-fg)";
+                return "var(--offline-stroke)";
+            }
+
+            /* =========================================================================
+               HUMAN MEMBER (THE REGENT) — CIRCLE + 32° BATON INSIGNIA
+               ========================================================================= */
+            function renderHumanAvatar(member, size) {
+                const clipId = uid("hum");
+                const isMicro = size <= 24;
+                let inner = "";
+                if (member.style === "photo-rafael") {
+                    inner = `
+                        <rect width="64" height="64" fill="#2B3A4E" />
+                        <circle cx="30" cy="25" r="11" fill="#E8B896" />
+                        <path d="M19 23C19.5 15 24.5 11.5 30.8 11.5C37.2 11.5 41 15.5 41.2 22.5C38.4 19.5 35 18.5 30 18.5C25.5 18.5 22 20.2 19 23Z" fill="#231B17" />
+                        <path d="M11 62C12.8 47.5 20.4 42 30 42C39.6 42 47.2 47.5 49 62Z" fill="#3B526E" />
+                    `;
+                } else if (member.style === "photo-clara") {
+                    inner = `
+                        <rect width="64" height="64" fill="#44293D" />
+                        <path d="M15 31C15 17.5 21.2 11 30 11C38.8 11 45 17.5 45 31V44H15V31Z" fill="#4A271B" />
+                        <circle cx="30" cy="26.5" r="10.8" fill="#F2C8A9" />
+                        <path d="M19.5 23.5C22 18 27 15.8 33 16.5C37.5 17 40 19.8 40.8 23.5C37.5 21.5 34 20.2 29.8 20.2C26 20.2 22.5 21.5 19.5 23.5Z" fill="#4A271B" />
+                        <path d="M12 62C14 48 21 42.5 30 42.5C39 42.5 46 48 48 62Z" fill="#9D4E6E" />
+                    `;
+                } else {
+                    inner = `
+                        <rect width="64" height="64" fill="#473326" />
+                        <text x="30" y="38.5" text-anchor="middle" font-family="Inter, sans-serif" font-weight="700" font-size="21" fill="#FDE1C8">${member.initials}</text>
+                    `;
+                }
+
+                // Regent's 32° baton crest on bottom-right of the circle
+                const batonCrest = isMicro
+                    ? `
+                        <g transform="translate(50 50)">
+                            <circle cx="0" cy="0" r="11" fill="var(--surface)" stroke="var(--accent)" stroke-width="2.6" />
+                            <g transform="rotate(32)">
+                                <rect x="-2.1" y="1.5" width="4.2" height="4.2" rx="2.1" fill="var(--fg)" />
+                                <path d="M-1.1 -6.2L1.1 -6.2L1.6 2H-1.6Z" fill="var(--accent)" />
+                            </g>
+                        </g>
+                    `
+                    : `
+                        <g transform="translate(50 50)">
+                            <circle cx="0" cy="0" r="10.2" fill="var(--surface)" stroke="var(--accent)" stroke-width="2.2" />
+                            <g transform="rotate(32)">
+                                <rect x="-1.9" y="1.3" width="3.8" height="3.9" rx="1.9" fill="var(--fg)" />
+                                <path d="M-0.9 -5.5C-0.9 -6.0 -0.45 -6.3 0 -6.3C0.45 -6.3 0.9 -6.0 0.9 -5.5L1.35 1.8H-1.35L-0.9 -5.5Z" fill="var(--accent)" />
+                            </g>
+                        </g>
+                    `;
+
+                return `
+                    <svg width="${size}" height="${size}" viewBox="0 0 64 64" fill="none" style="display:block;flex-shrink:0;" aria-label="Member Regent ${member.fullName}">
+                        <defs><clipPath id="${clipId}"><circle cx="30" cy="32" r="27" /></clipPath></defs>
+                        <g clip-path="url(#${clipId})">${inner}</g>
+                        <circle cx="30" cy="32" r="27" stroke="var(--border-strong)" stroke-width="2.2" />
+                        ${batonCrest}
+                    </svg>
+                `;
+            }
+
+            /* =========================================================================
+               VARIANT 1: MODULARES — POCKET SYNTH ROBOTS BUILT FROM SEED
+               Anatomical face: 2 rotary knobs (pointers show expression) + oscilloscope mouth
+               ========================================================================= */
+            function renderModularMicro(agent, size, state) {
+                const attrs = seedAttrs(agent.seed);
+                const pal = palVars(attrs.palIdx);
+                const isOff = state === "offline";
+                const fill = isOff ? "var(--offline-fill)" : pal.fill;
+                const stroke = isOff ? "var(--offline-stroke)" : state === "approval" ? "var(--warn-fg)" : pal.stroke;
+                const stColor = stateToken(state);
+
+                // Distinct top silhouette per seed so 5 agents in 24px sidebar never look alike!
+                let topSilhouette = "";
+                if (attrs.topMod === 0) {
+                    // Twin patch jacks
+                    topSilhouette = `
+                        <rect x="7" y="2.5" width="4.5" height="6" rx="1.5" fill="${stroke}" />
+                        <rect x="20.5" y="2.5" width="4.5" height="6" rx="1.5" fill="${stroke}" />
+                    `;
+                } else if (attrs.topMod === 1) {
+                    // Carry handle arch
+                    topSilhouette = `<path d="M9 8V4.5C9 3.4 9.9 2.5 11 2.5H21C22.1 2.5 23 3.4 23 4.5V8" stroke="${stroke}" stroke-width="2.6" stroke-linecap="round" fill="none" />`;
+                } else if (attrs.topMod === 2) {
+                    // Step-sequencer 3 keys on top
+                    topSilhouette = `
+                        <rect x="7" y="3" width="4.5" height="5" rx="1.2" fill="${stroke}" />
+                        <rect x="13.75" y="2" width="4.5" height="6" rx="1.2" fill="${stroke}" />
+                        <rect x="20.5" y="3" width="4.5" height="5" rx="1.2" fill="${stroke}" />
+                    `;
+                } else {
+                    // Left offset vacuum tube dome
+                    topSilhouette = `<path d="M8 8V4.5C8 2.8 10 2 12 2C14 2 16 2.8 16 4.5V8" fill="${stroke}" />`;
+                }
+
+                // Single state cue INSIDE the synth screen (no face, no overflow!)
+                let stateInside = "";
+                if (state === "running") {
+                    stateInside = `<path d="M7.5 18.5C9.5 14 12 14 14 18.5C16 23 18.5 23 20.5 18.5C22 15.5 23.5 15.5 24.5 18.5" stroke="${stColor}" stroke-width="2.8" stroke-linecap="round" fill="none" />`;
+                } else if (state === "queued") {
+                    stateInside = `
+                        <circle cx="10.5" cy="18.5" r="2" fill="var(--fg-subtle)" />
+                        <circle cx="16" cy="18.5" r="2" fill="var(--fg-subtle)" />
+                        <circle cx="21.5" cy="18.5" r="2" fill="var(--fg-subtle)" />
+                    `;
+                } else if (state === "approval") {
+                    // Bold 32° baton bar INSIDE the screen in warn-fg
+                    stateInside = `
+                        <g transform="translate(16 18.5) rotate(32)">
+                            <rect x="-2.2" y="1.4" width="4.4" height="4.2" rx="2.1" fill="var(--warn-fg)" />
+                            <rect x="-1.4" y="-6.2" width="2.8" height="8" rx="1.4" fill="var(--warn-fg)" />
+                        </g>
+                    `;
+                } else {
+                    stateInside = `<line x1="9.5" y1="18.5" x2="22.5" y2="18.5" stroke="var(--offline-stroke)" stroke-width="2.8" stroke-linecap="round" />`;
+                }
+
+                return `
+                    <svg width="${size}" height="${size}" viewBox="0 0 32 32" fill="none" style="display:block;flex-shrink:0;" aria-label="Agent ${agent.name} (${STATE_META[state].label})">
+                        ${topSilhouette}
+                        <rect x="2.5" y="7.5" width="27" height="21" rx="5.5" fill="${fill}" stroke="${stroke}" stroke-width="2.4" ${state === "queued" ? 'stroke-dasharray="4 2.5"' : ""} />
+                        <rect x="6" y="11.5" width="20" height="13.5" rx="3" fill="${isOff ? "var(--offline-screen)" : "var(--robot-screen)"}" />
+                        ${stateInside}
+                    </svg>
+                `;
+            }
+
+            function renderModularAvatar(agent, size) {
+                const state = getEffectiveState(agent);
+                if (size <= 24) return renderModularMicro(agent, size, state);
+
+                const attrs = seedAttrs(agent.seed);
+                const pal = palVars(attrs.palIdx);
+                const isOff = state === "offline";
+                const animate = size >= 48;
+                const fill = isOff ? "var(--offline-fill)" : pal.fill;
+                const stroke = isOff
+                    ? "var(--offline-stroke)"
+                    : state === "approval"
+                      ? "var(--warn-fg)"
+                      : state === "running"
+                        ? "var(--accent)"
+                        : pal.stroke;
+                const ink = isOff ? "var(--offline-ink)" : pal.ink;
+
+                // Top hardware module from seed
+                let topMod = "";
+                if (attrs.topMod === 0) {
+                    // Patch cable arch connecting two jack sockets
+                    topMod = `
+                        <rect x="14" y="10" width="7" height="8" rx="2" fill="${fill}" stroke="${stroke}" stroke-width="2" />
+                        <rect x="43" y="10" width="7" height="8" rx="2" fill="${fill}" stroke="${stroke}" stroke-width="2" />
+                        <path d="M17.5 10C17.5 3.5 46.5 3.5 46.5 10" stroke="${stroke}" stroke-width="2.5" stroke-linecap="round" fill="none" />
+                    `;
+                } else if (attrs.topMod === 1) {
+                    // Rack carry handle
+                    topMod = `<path d="M18 16V9.5C18 7.5 19.6 6 21.6 6H42.4C44.4 6 46 7.5 46 9.5V16" stroke="${stroke}" stroke-width="3.2" stroke-linecap="round" fill="none" />`;
+                } else if (attrs.topMod === 2) {
+                    // 3 mini tactile synth keys on crown
+                    topMod = `
+                        <rect x="16" y="8" width="8" height="9" rx="2.5" fill="${fill}" stroke="${stroke}" stroke-width="2" />
+                        <rect x="28" y="6" width="8" height="11" rx="2.5" fill="${stroke}" />
+                        <rect x="40" y="8" width="8" height="9" rx="2.5" fill="${fill}" stroke="${stroke}" stroke-width="2" />
+                    `;
+                } else {
+                    // Asymmetric glass preamp tube + guard
+                    topMod = `
+                        <path d="M15 16V9C15 6 18 4.5 21 4.5C24 4.5 27 6 27 9V16" fill="${fill}" stroke="${stroke}" stroke-width="2.2" />
+                        <line x1="21" y1="8.5" x2="21" y2="14" stroke="${isOff ? "var(--offline-stroke)" : "var(--accent)"}" stroke-width="2.2" stroke-linecap="round" />
+                        <rect x="38" y="11" width="10" height="5" rx="2" fill="${stroke}" opacity="0.65" />
+                    `;
+                }
+
+                // Anatomical "eyes": 2 rotary synth knobs whose dials turn by state!
+                const dialL = state === "running" ? -35 : state === "queued" ? 90 : state === "approval" ? 18 : 180;
+                const dialR = state === "running" ? 35 : state === "queued" ? 90 : state === "approval" ? -18 : 180;
+                const dialColor = isOff ? "var(--offline-stroke)" : state === "approval" ? "var(--warn-fg)" : state === "running" ? "var(--accent)" : ink;
+                const knobRing = attrs.knobStyle === 1 ? 'stroke-dasharray="4 3"' : "";
+
+                // Anatomical "mouth": oscilloscope screen displaying waveform by state
+                let waveMarkup = "";
+                if (state === "running") {
+                    const wavePath =
+                        attrs.waveKind === 0
+                            ? "M16 45C19 39 22 39 25 45C28 51 31 51 34 45C37 39 40 39 43 45C45 49 47 49 48.5 45"
+                            : attrs.waveKind === 1
+                              ? "M16 47H20V41H26V47H32V41H38V47H44V43H48"
+                              : attrs.waveKind === 2
+                                ? "M16 46L22 40L26 48L32 39L38 48L43 41L48 45"
+                                : "M16 45Q20 39 24 45T32 45T40 45T48 45";
+                    waveMarkup = `<path d="${wavePath}" stroke="var(--accent)" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" fill="none" ${animate ? 'stroke-dasharray="16 8" class="svg-wave-run"' : ""} />`;
+                } else if (state === "queued") {
+                    waveMarkup = `
+                        <line x1="17" y1="45" x2="47" y2="45" stroke="var(--fg-subtle)" stroke-width="2.2" stroke-dasharray="4 4" stroke-linecap="round" />
+                    `;
+                } else if (state === "approval") {
+                    waveMarkup = `
+                        <path d="M16 45H25L28 40L32 49L35 45H48" stroke="var(--warn-fg)" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round" fill="none" />
+                    `;
+                } else {
+                    waveMarkup = `<line x1="20" y1="45" x2="44" y2="45" stroke="var(--offline-stroke)" stroke-width="2" stroke-linecap="round" opacity="0.6" />`;
+                }
+
+                const approvalBadge = state === "approval" ? renderApprovalBatonBadge(53, 13, 9.2, animate) : "";
+
+                return `
+                    <svg width="${size}" height="${size}" viewBox="0 0 64 64" fill="none" style="display:block;flex-shrink:0;" aria-label="Agent ${agent.name} (${STATE_META[state].label})">
+                        ${topMod}
+                        <!-- Rubber studio feet -->
+                        <rect x="13" y="55" width="9" height="4.5" rx="2.2" fill="${stroke}" opacity="0.7" />
+                        <rect x="42" y="55" width="9" height="4.5" rx="2.2" fill="${stroke}" opacity="0.7" />
+                        <!-- Main modular synth chassis (horizontal chamfered box — never circular) -->
+                        <rect x="6" y="15.5" width="52" height="41" rx="11" fill="${fill}" stroke="${stroke}" stroke-width="2.5" ${state === "queued" ? 'stroke-dasharray="6 3.5"' : ""} />
+                        <!-- Side rack ears -->
+                        <rect x="2.5" y="25" width="4" height="15" rx="2" fill="${stroke}" opacity="0.75" />
+                        <rect x="57.5" y="25" width="4" height="15" rx="2" fill="${stroke}" opacity="0.75" />
+                        <!-- Left & Right Rotary Knobs (Anatomical Eyes) -->
+                        <g transform="translate(21 27.5)">
+                            <circle cx="0" cy="0" r="6.8" fill="var(--robot-screen)" stroke="${stroke}" stroke-width="1.9" ${knobRing} />
+                            <g transform="rotate(${dialL})">
+                                <line x1="0" y1="0" x2="0" y2="-4.8" stroke="${dialColor}" stroke-width="2.4" stroke-linecap="round" />
+                                <circle cx="0" cy="0" r="1.6" fill="${dialColor}" />
+                            </g>
+                        </g>
+                        <g transform="translate(43 27.5)">
+                            <circle cx="0" cy="0" r="6.8" fill="var(--robot-screen)" stroke="${stroke}" stroke-width="1.9" ${knobRing} />
+                            <g transform="rotate(${dialR})">
+                                <line x1="0" y1="0" x2="0" y2="-4.8" stroke="${dialColor}" stroke-width="2.4" stroke-linecap="round" />
+                                <circle cx="0" cy="0" r="1.6" fill="${dialColor}" />
+                            </g>
+                        </g>
+                        <!-- Oscilloscope Screen (Anatomical Mouth) -->
+                        <rect x="12.5" y="37.5" width="39" height="14.5" rx="4.5" fill="${isOff ? "var(--offline-screen)" : "var(--robot-screen)"}" stroke="${stroke}" stroke-opacity="0.4" stroke-width="1.4" />
+                        ${waveMarkup}
+                        ${approvalBadge}
+                    </svg>
+                `;
+            }
+
+            /* =========================================================================
+               VARIANT 2: AUTÔMATOS — WIND-UP MUSIC BOX ROBOTS (USER-ASSEMBLED KIT)
+               Anatomical face: twin clockwork gears + pinned brass comb slot + side wind key
+               ========================================================================= */
+            function renderAutomatonMicro(agent, size, state) {
+                const pal = palVars(agent.colorIdx);
+                const isOff = state === "offline";
+                const fill = isOff ? "var(--offline-fill)" : pal.fill;
+                const stroke = isOff ? "var(--offline-stroke)" : state === "approval" ? "var(--warn-fg)" : pal.stroke;
+                const stColor = stateToken(state);
+
+                // Distinct top silhouette from user's chosen kitTop
+                let topShape = "";
+                if (agent.kitTop === "horn") {
+                    topShape = `<path d="M12 8.5L19 2.5L23.5 6.5L17 9.5Z" fill="${stroke}" />`;
+                } else if (agent.kitTop === "fork") {
+                    topShape = `<path d="M12 3V7.5M18 3V7.5M12 7.5H18" stroke="${stroke}" stroke-width="2.4" stroke-linecap="round" />`;
+                } else if (agent.kitTop === "pipes") {
+                    topShape = `<rect x="9.5" y="3.5" width="3" height="5" rx="1" fill="${stroke}" /><rect x="13.5" y="2" width="3" height="6.5" rx="1" fill="${stroke}" /><rect x="17.5" y="4" width="3" height="4.5" rx="1" fill="${stroke}" />`;
+                } else {
+                    topShape = `<rect x="9.5" y="3.5" width="11" height="4.5" rx="1.6" fill="${stroke}" />`;
+                }
+
+                // Distinct chassis shape from user's chosen kitBody
+                let bodyPath = "";
+                if (agent.kitBody === "octo") {
+                    bodyPath = "M9 8.5H21L26 13.5V23.5L21 28.5H9L4 23.5V13.5Z";
+                } else if (agent.kitBody === "bell") {
+                    bodyPath = "M8 14C8 9.8 11 8.5 15 8.5C19 8.5 22 9.8 22 14L25.5 27.5H4.5Z";
+                } else if (agent.kitBody === "chest") {
+                    bodyPath = "M5 12C5 9.5 8 8.5 15 8.5C22 8.5 25 9.5 25 12V27C25 28 24 28.5 22.5 28.5H7.5C6 28.5 5 28 5 27Z";
+                } else {
+                    bodyPath = "M5 9.5H25V27.5H5Z";
+                }
+
+                // Side wind-up butterfly key (iconic silhouette cue!)
+                const key = `<path d="M25.5 18.5H29M28.5 15.5C30.2 15.5 30.2 18.5 28.5 18.5C30.2 18.5 30.2 21.5 28.5 21.5" stroke="${stroke}" stroke-width="2.1" stroke-linecap="round" fill="none" />`;
+
+                // Single state cue INSIDE the body
+                let insideCue = "";
+                if (state === "running") {
+                    insideCue = `<rect x="9.5" y="16" width="11" height="5.5" rx="2.2" fill="${stColor}" />`;
+                } else if (state === "queued") {
+                    insideCue = `<rect x="10.5" y="15.5" width="3" height="6.5" rx="1.2" fill="var(--fg-subtle)" /><rect x="16.5" y="15.5" width="3" height="6.5" rx="1.2" fill="var(--fg-subtle)" />`;
+                } else if (state === "approval") {
+                    insideCue = `
+                        <g transform="translate(15 18.5) rotate(32)">
+                            <rect x="-2" y="1.4" width="4" height="4" rx="2" fill="var(--warn-fg)" />
+                            <rect x="-1.3" y="-5.8" width="2.6" height="7.5" rx="1.3" fill="var(--warn-fg)" />
+                        </g>
+                    `;
+                } else {
+                    insideCue = `<line x1="10" y1="18.5" x2="20" y2="18.5" stroke="var(--offline-stroke)" stroke-width="2.6" stroke-linecap="round" />`;
+                }
+
+                return `
+                    <svg width="${size}" height="${size}" viewBox="0 0 32 32" fill="none" style="display:block;flex-shrink:0;" aria-label="Agent ${agent.name} (${STATE_META[state].label})">
+                        ${topShape}
+                        ${key}
+                        <path d="${bodyPath}" fill="${fill}" stroke="${stroke}" stroke-width="2.3" stroke-linejoin="round" ${state === "queued" ? 'stroke-dasharray="4 2.5"' : ""} />
+                        ${insideCue}
+                    </svg>
+                `;
+            }
+
+            function renderAutomatonAvatar(agent, size) {
+                const state = getEffectiveState(agent);
+                if (size <= 24) return renderAutomatonMicro(agent, size, state);
+
+                const pal = palVars(agent.colorIdx);
+                const isOff = state === "offline";
+                const animate = size >= 48;
+                const fill = isOff ? "var(--offline-fill)" : pal.fill;
+                const stroke = isOff
+                    ? "var(--offline-stroke)"
+                    : state === "approval"
+                      ? "var(--warn-fg)"
+                      : state === "running"
+                        ? "var(--accent)"
+                        : pal.stroke;
+                const ink = isOff ? "var(--offline-ink)" : pal.ink;
+
+                // Top musical piece chosen in kit
+                let topPiece = "";
+                if (agent.kitTop === "horn") {
+                    topPiece = `
+                        <path d="M24 18V12.5C24 9.5 27 8.5 31 8.5L40 4.5V16.5L31 13.5" fill="${fill}" stroke="${stroke}" stroke-width="2.2" stroke-linejoin="round" />
+                    `;
+                } else if (agent.kitTop === "fork") {
+                    topPiece = `
+                        <path d="M22 5.5V13C22 15.5 25 17 29 17C33 17 36 15.5 36 13V5.5" stroke="${stroke}" stroke-width="3.2" stroke-linecap="round" fill="none" />
+                    `;
+                } else if (agent.kitTop === "pipes") {
+                    topPiece = `
+                        <rect x="19" y="8" width="5" height="10" rx="2" fill="${fill}" stroke="${stroke}" stroke-width="2" />
+                        <rect x="26.5" y="4.5" width="5" height="13.5" rx="2" fill="${stroke}" />
+                        <rect x="34" y="9.5" width="5" height="8.5" rx="2" fill="${fill}" stroke="${stroke}" stroke-width="2" />
+                    `;
+                } else {
+                    topPiece = `
+                        <rect x="17" y="8.5" width="24" height="9" rx="3" fill="var(--robot-screen)" stroke="${stroke}" stroke-width="2" />
+                        <rect x="21" y="8.5" width="3.2" height="5.5" rx="1" fill="${stroke}" />
+                        <rect x="27.4" y="8.5" width="3.2" height="5.5" rx="1" fill="${stroke}" />
+                        <rect x="33.8" y="8.5" width="3.2" height="5.5" rx="1" fill="${stroke}" />
+                    `;
+                }
+
+                // Body chassis chosen in kit (all non-circular!)
+                let bodyPath = "";
+                if (agent.kitBody === "octo") {
+                    bodyPath = "M17 17H41L50 26V47L41 56H17L8 47V26Z";
+                } else if (agent.kitBody === "bell") {
+                    bodyPath = "M15 27C15 19.5 21 17 29 17C37 17 43 19.5 43 27L50 53.5C50.5 55.2 49.2 56.5 47.4 56.5H10.6C8.8 56.5 7.5 55.2 8 53.5Z";
+                } else if (agent.kitBody === "chest") {
+                    bodyPath = "M10 25C10 19 16 17 29 17C42 17 48 19 48 25V51C48 54.5 45.5 56.5 42 56.5H16C12.5 56.5 10 54.5 10 51Z";
+                } else {
+                    bodyPath = "M10 21C10 18.5 12 17 14.5 17H43.5C46 17 48 18.5 48 21V52C48 54.5 46 56.5 43.5 56.5H14.5C12 56.5 10 54.5 10 52Z";
+                }
+
+                // Clockwork side wind-up butterfly key (nested <g> for safe animation)
+                const keyClass = state === "running" && animate ? ' class="svg-windkey-run"' : "";
+                const keyOpacity = isOff ? ' opacity="0.45"' : "";
+                const windKey = `
+                    <g transform="translate(50 37)"${keyOpacity}>
+                        <line x1="-2" y1="0" x2="5" y2="0" stroke="${stroke}" stroke-width="2.6" stroke-linecap="round" />
+                        <g transform="translate(6.5 0)">
+                            <g${keyClass}>
+                                <ellipse cx="0" cy="-4.5" rx="3.4" ry="4.2" fill="${fill}" stroke="${stroke}" stroke-width="2.2" />
+                                <ellipse cx="0" cy="4.5" rx="3.4" ry="4.2" fill="${fill}" stroke="${stroke}" stroke-width="2.2" />
+                            </g>
+                        </g>
+                    </g>
+                `;
+
+                // Anatomical eyes: Twin clockwork spool gears (with spokes, NOT emoji dots!)
+                const spokeAngle = state === "running" ? 15 : state === "approval" ? 45 : 0;
+                const gearColor = isOff ? "var(--offline-stroke)" : state === "approval" ? "var(--warn-fg)" : ink;
+                const gears = `
+                    <g transform="translate(21.5 31.5)">
+                        <circle cx="0" cy="0" r="5.6" fill="var(--robot-screen)" stroke="${stroke}" stroke-width="1.8" />
+                        <g transform="rotate(${spokeAngle})">
+                            <line x1="-3.4" y1="0" x2="3.4" y2="0" stroke="${gearColor}" stroke-width="1.8" stroke-linecap="round" />
+                            <line x1="0" y1="-3.4" x2="0" y2="3.4" stroke="${gearColor}" stroke-width="1.8" stroke-linecap="round" />
+                        </g>
+                        <circle cx="0" cy="0" r="1.7" fill="${stroke}" />
+                    </g>
+                    <g transform="translate(36.5 31.5)">
+                        <circle cx="0" cy="0" r="5.6" fill="var(--robot-screen)" stroke="${stroke}" stroke-width="1.8" />
+                        <g transform="rotate(${-spokeAngle})">
+                            <line x1="-3.4" y1="0" x2="3.4" y2="0" stroke="${gearColor}" stroke-width="1.8" stroke-linecap="round" />
+                            <line x1="0" y1="-3.4" x2="0" y2="3.4" stroke="${gearColor}" stroke-width="1.8" stroke-linecap="round" />
+                        </g>
+                        <circle cx="0" cy="0" r="1.7" fill="${stroke}" />
+                    </g>
+                `;
+
+                // Anatomical mouth: Music-box pinned cylinder & comb slot
+                let combPins = "";
+                if (state === "running") {
+                    combPins = `
+                        <rect x="19" y="42.5" width="3" height="6.5" rx="1" fill="var(--accent)" ${animate ? 'class="svg-eq-1"' : ""} />
+                        <rect x="24.5" y="42.5" width="3" height="6.5" rx="1" fill="var(--accent)" ${animate ? 'class="svg-eq-2"' : ""} />
+                        <rect x="30" y="42.5" width="3" height="6.5" rx="1" fill="var(--accent)" ${animate ? 'class="svg-eq-3"' : ""} />
+                        <rect x="35.5" y="42.5" width="3" height="6.5" rx="1" fill="var(--accent)" ${animate ? 'class="svg-eq-1"' : ""} />
+                    `;
+                } else if (state === "queued") {
+                    combPins = `
+                        <line x1="19" y1="45.8" x2="39" y2="45.8" stroke="var(--fg-subtle)" stroke-width="2.4" stroke-dasharray="3 3" stroke-linecap="round" />
+                    `;
+                } else if (state === "approval") {
+                    combPins = `
+                        <rect x="19" y="43.5" width="20" height="4.5" rx="2" fill="var(--warn-fg)" />
+                    `;
+                } else {
+                    combPins = `<line x1="20" y1="45.8" x2="38" y2="45.8" stroke="var(--offline-stroke)" stroke-width="2" stroke-linecap="round" />`;
+                }
+
+                const approvalBadge = state === "approval" ? renderApprovalBatonBadge(52, 13, 9.2, animate) : "";
+
+                return `
+                    <svg width="${size}" height="${size}" viewBox="0 0 64 64" fill="none" style="display:block;flex-shrink:0;" aria-label="Agent ${agent.name} (${STATE_META[state].label})">
+                        ${topPiece}
+                        ${windKey}
+                        <path d="${bodyPath}" fill="${fill}" stroke="${stroke}" stroke-width="2.4" stroke-linejoin="round" ${state === "queued" ? 'stroke-dasharray="6 3.5"' : ""} />
+                        ${gears}
+                        <rect x="16" y="41" width="26" height="9.5" rx="3.2" fill="${isOff ? "var(--offline-screen)" : "var(--robot-screen)"}" stroke="${stroke}" stroke-opacity="0.4" stroke-width="1.3" />
+                        ${combPins}
+                        ${approvalBadge}
+                    </svg>
+                `;
+            }
+
+            /* =========================================================================
+               VARIANT 3: ORQUESTRÃO — INSTRUMENT-HOLDING ROBOTS (CURATED SECTION CATALOG)
+               Anatomical face: f-holes, VU meters, brass valves, speaker grille, tuning lens
+               ========================================================================= */
+            function renderOrquestraoMicro(agent, size, state) {
+                const pal = palVars(agent.colorIdx);
+                const isOff = state === "offline";
+                const fill = isOff ? "var(--offline-fill)" : pal.fill;
+                const stroke = isOff ? "var(--offline-stroke)" : state === "approval" ? "var(--warn-fg)" : pal.stroke;
+                const stColor = stateToken(state);
+
+                // Each of the 6 instruments has an UNMISTAKABLE 32x32 silhouette!
+                let silhouette = "";
+                if (agent.naipe === "trumpet") {
+                    // Robot body + projecting trumpet bell right
+                    silhouette = `
+                        <rect x="3" y="8" width="17" height="17" rx="4.5" fill="${fill}" stroke="${stroke}" stroke-width="2.3" />
+                        <path d="M20 12.5L29 7.5V25.5L20 20.5Z" fill="${stroke}" />
+                    `;
+                } else if (agent.naipe === "fork") {
+                    // Giant U-shaped tuning fork robot
+                    silhouette = `
+                        <path d="M7.5 4V16C7.5 21 11.2 24.5 16 24.5C20.8 24.5 24.5 21 24.5 16V4" stroke="${stroke}" stroke-width="4.4" stroke-linecap="round" fill="none" />
+                        <rect x="13.5" y="23.5" width="5" height="5.5" rx="2" fill="${stroke}" />
+                        <rect x="9" y="12.5" width="14" height="10" rx="3.5" fill="${fill}" stroke="${stroke}" stroke-width="2" />
+                    `;
+                } else if (agent.naipe === "keys") {
+                    // Wide keyboard-chest robot
+                    silhouette = `
+                        <rect x="3" y="6" width="26" height="20.5" rx="4.5" fill="${fill}" stroke="${stroke}" stroke-width="2.3" />
+                        <rect x="6" y="19" width="20" height="5.5" rx="1.5" fill="${stroke}" opacity="0.35" />
+                        <rect x="9" y="19" width="2.8" height="3.8" fill="${stroke}" />
+                        <rect x="14.6" y="19" width="2.8" height="3.8" fill="${stroke}" />
+                        <rect x="20.2" y="19" width="2.8" height="3.8" fill="${stroke}" />
+                    `;
+                } else if (agent.naipe === "timpani") {
+                    // Kettle drum robot with crossed mallets sticking out on top!
+                    silhouette = `
+                        <line x1="6" y1="4.5" x2="26" y2="12" stroke="${stroke}" stroke-width="2.4" stroke-linecap="round" />
+                        <line x1="26" y1="4.5" x2="6" y2="12" stroke="${stroke}" stroke-width="2.4" stroke-linecap="round" />
+                        <path d="M5 12.5H27L24 27.5H8Z" fill="${fill}" stroke="${stroke}" stroke-width="2.3" stroke-linejoin="round" />
+                    `;
+                } else if (agent.naipe === "gramo") {
+                    // Gramophone robot with curved horn top-right
+                    silhouette = `
+                        <path d="M12 13C12 6.5 19 4 28 4V14.5C22 14.5 19 16 18 18" fill="${stroke}" />
+                        <rect x="4" y="13" width="22" height="15" rx="4" fill="${fill}" stroke="${stroke}" stroke-width="2.3" />
+                    `;
+                } else {
+                    // Cello-waisted robot
+                    silhouette = `
+                        <path d="M10.5 4.5H21.5C24.5 4.5 25.5 8.5 23 13.5C26 17.5 26 27.5 20.5 28.5H11.5C6 27.5 6 17.5 9 13.5C6.5 8.5 7.5 4.5 10.5 4.5Z" fill="${fill}" stroke="${stroke}" stroke-width="2.3" />
+                    `;
+                }
+
+                // Single state cue INSIDE the body
+                let cue = "";
+                const cx = agent.naipe === "trumpet" ? 11.5 : 16;
+                const cy = agent.naipe === "keys" ? 12.5 : agent.naipe === "gramo" ? 20.5 : 17.5;
+                if (state === "running") {
+                    cue = `<rect x="${cx - 4.5}" y="${cy - 2.2}" width="9" height="4.4" rx="2.2" fill="${stColor}" />`;
+                } else if (state === "queued") {
+                    cue = `<rect x="${cx - 3.5}" y="${cy - 2.5}" width="2.4" height="5" rx="1" fill="var(--fg-subtle)" /><rect x="${cx + 1.1}" y="${cy - 2.5}" width="2.4" height="5" rx="1" fill="var(--fg-subtle)" />`;
+                } else if (state === "approval") {
+                    cue = `
+                        <g transform="translate(${cx} ${cy}) rotate(32)">
+                            <rect x="-1.8" y="1" width="3.6" height="3.4" rx="1.7" fill="var(--warn-fg)" />
+                            <rect x="-1.1" y="-5" width="2.2" height="6.5" rx="1.1" fill="var(--warn-fg)" />
+                        </g>
+                    `;
+                } else {
+                    cue = `<line x1="${cx - 4}" y1="${cy}" x2="${cx + 4}" y2="${cy}" stroke="var(--offline-stroke)" stroke-width="2.5" stroke-linecap="round" />`;
+                }
+
+                return `
+                    <svg width="${size}" height="${size}" viewBox="0 0 32 32" fill="none" style="display:block;flex-shrink:0;" aria-label="Agent ${agent.name} (${STATE_META[state].label})">
+                        ${silhouette}
+                        ${cue}
+                    </svg>
+                `;
+            }
+
+            function renderOrquestraoAvatar(agent, size) {
+                const state = getEffectiveState(agent);
+                if (size <= 24) return renderOrquestraoMicro(agent, size, state);
+
+                const pal = palVars(agent.colorIdx);
+                const isOff = state === "offline";
+                const animate = size >= 48;
+                const fill = isOff ? "var(--offline-fill)" : pal.fill;
+                const stroke = isOff
+                    ? "var(--offline-stroke)"
+                    : state === "approval"
+                      ? "var(--warn-fg)"
+                      : state === "running"
+                        ? "var(--accent)"
+                        : pal.stroke;
+                const ink = isOff ? "var(--offline-ink)" : pal.ink;
+                const activeTone = isOff ? "var(--offline-stroke)" : state === "approval" ? "var(--warn-fg)" : state === "queued" ? "var(--fg-subtle)" : "var(--accent)";
+
+                // Guitar-pick / shield stage silhouette behind (non-circular!) + robot holding instrument
+                let robotBody = "";
+                if (agent.naipe === "trumpet") {
+                    // Trompetista: robot with 3 brass valve pistons on crown + protruding horn bell
+                    robotBody = `
+                        <rect x="13" y="10" width="4.5" height="7" rx="1.8" fill="${stroke}" />
+                        <rect x="20.5" y="8" width="4.5" height="9" rx="1.8" fill="${activeTone}" />
+                        <rect x="28" y="10" width="4.5" height="7" rx="1.8" fill="${stroke}" />
+                        <path d="M40 27L56 17V47L40 37Z" fill="${stroke}" opacity="0.24" />
+                        <path d="M40 28.5L55 19.5V44.5L40 35.5Z" fill="${fill}" stroke="${stroke}" stroke-width="2.4" stroke-linejoin="round" />
+                        <rect x="7" y="17" width="34" height="35" rx="9.5" fill="${fill}" stroke="${stroke}" stroke-width="2.5" ${state === "queued" ? 'stroke-dasharray="6 3"' : ""} />
+                        <!-- Anatomical valves + sound grille -->
+                        <rect x="13" y="24" width="22" height="10" rx="4.5" fill="var(--robot-screen)" stroke="${stroke}" stroke-opacity="0.4" stroke-width="1.3" />
+                        <circle cx="18.5" cy="29" r="2.4" fill="${activeTone}" />
+                        <circle cx="24" cy="29" r="2.4" fill="${ink}" opacity="0.7" />
+                        <circle cx="29.5" cy="29" r="2.4" fill="${activeTone}" />
+                        <line x1="14" y1="41" x2="34" y2="41" stroke="${stroke}" stroke-width="2.2" stroke-linecap="round" />
+                        <line x1="17" y1="45.5" x2="31" y2="45.5" stroke="${stroke}" stroke-width="2.2" stroke-linecap="round" opacity="0.6" />
+                    `;
+                } else if (agent.naipe === "fork") {
+                    // Afinador: U-shaped tuning fork robot with precision pitch meter
+                    robotBody = `
+                        <path d="M18 9V25C18 33 24 38 32 38C40 38 46 33 46 25V9" stroke="${stroke}" stroke-width="6.5" stroke-linecap="round" fill="none" />
+                        <rect x="28" y="38" width="8" height="18" rx="4" fill="${stroke}" />
+                        <rect x="14" y="21" width="36" height="24" rx="8" fill="${fill}" stroke="${stroke}" stroke-width="2.4" ${state === "queued" ? 'stroke-dasharray="6 3"' : ""} />
+                        <!-- Precision tuning meter window (anatomical face) -->
+                        <rect x="19" y="26" width="26" height="14" rx="4.5" fill="var(--robot-screen)" stroke="${stroke}" stroke-opacity="0.4" stroke-width="1.3" />
+                        <path d="M23 36.5C25.5 31 38.5 31 41 36.5" stroke="${ink}" stroke-opacity="0.35" stroke-width="1.6" fill="none" />
+                        <line x1="32" y1="38" x2="${state === "running" ? 36 : state === "approval" ? 26 : 32}" y2="29" stroke="${activeTone}" stroke-width="2.4" stroke-linecap="round" />
+                        <circle cx="32" cy="38" r="2" fill="${activeTone}" />
+                    `;
+                } else if (agent.naipe === "keys") {
+                    // Tecladista: robot holding a curved mini keyboard at chest + twin VU meters!
+                    robotBody = `
+                        <rect x="9" y="13" width="46" height="39" rx="10" fill="${fill}" stroke="${stroke}" stroke-width="2.5" ${state === "queued" ? 'stroke-dasharray="6 3"' : ""} />
+                        <!-- Twin VU Meter windows (anatomical eyes!) -->
+                        <rect x="15" y="19.5" width="14.5" height="11" rx="3.5" fill="var(--robot-screen)" stroke="${stroke}" stroke-opacity="0.45" stroke-width="1.3" />
+                        <rect x="34.5" y="19.5" width="14.5" height="11" rx="3.5" fill="var(--robot-screen)" stroke="${stroke}" stroke-opacity="0.45" stroke-width="1.3" />
+                        <line x1="22.2" y1="29" x2="${state === "running" ? 26 : 22.2}" y2="22.5" stroke="${activeTone}" stroke-width="2.1" stroke-linecap="round" />
+                        <line x1="41.7" y1="29" x2="${state === "running" ? 45.5 : 41.7}" y2="22.5" stroke="${activeTone}" stroke-width="2.1" stroke-linecap="round" />
+                        <!-- Keyboard held across front -->
+                        <rect x="14" y="36" width="36" height="11" rx="3" fill="var(--robot-screen)" stroke="${stroke}" stroke-width="1.8" />
+                        <rect x="19" y="36" width="4" height="6.8" rx="1" fill="${stroke}" />
+                        <rect x="26.5" y="36" width="4" height="6.8" rx="1" fill="${stroke}" />
+                        <rect x="34" y="36" width="4" height="6.8" rx="1" fill="${stroke}" />
+                        <rect x="41.5" y="36" width="4" height="6.8" rx="1" fill="${stroke}" />
+                    `;
+                } else if (agent.naipe === "timpani") {
+                    // Percussionista: kettle-drum robot with mechanical mallets held overhead
+                    robotBody = `
+                        <line x1="12" y1="11" x2="52" y2="25" stroke="${stroke}" stroke-width="3.2" stroke-linecap="round" />
+                        <line x1="52" y1="11" x2="12" y2="25" stroke="${stroke}" stroke-width="3.2" stroke-linecap="round" />
+                        <circle cx="12" cy="11" r="4.2" fill="${activeTone}" />
+                        <circle cx="52" cy="11" r="4.2" fill="${activeTone}" />
+                        <path d="M11 23H53L47.5 52C46.8 55 44.2 57 41 57H23C19.8 57 17.2 55 16.5 52Z" fill="${fill}" stroke="${stroke}" stroke-width="2.5" stroke-linejoin="round" ${state === "queued" ? 'stroke-dasharray="6 3"' : ""} />
+                        <!-- Tension lugs + drumhead bars -->
+                        <rect x="18" y="30" width="28" height="16" rx="5" fill="var(--robot-screen)" stroke="${stroke}" stroke-opacity="0.4" stroke-width="1.3" />
+                        <rect x="23" y="35" width="4" height="8" rx="2" fill="${activeTone}" ${state === "running" && animate ? 'class="svg-eq-1"' : ""} />
+                        <rect x="30" y="33" width="4" height="10" rx="2" fill="${activeTone}" ${state === "running" && animate ? 'class="svg-eq-2"' : ""} />
+                        <rect x="37" y="36" width="4" height="7" rx="2" fill="${activeTone}" ${state === "running" && animate ? 'class="svg-eq-3"' : ""} />
+                    `;
+                } else if (agent.naipe === "gramo") {
+                    // Gramofone: acoustic horn on shoulder + speaker grille + platter
+                    robotBody = `
+                        <path d="M24 24C24 12 34 7 53 6V24C43 24 38 26.5 36 30" fill="${fill}" stroke="${stroke}" stroke-width="2.4" stroke-linejoin="round" />
+                        <ellipse cx="53" cy="15" rx="3.2" ry="9" fill="${activeTone}" opacity="0.85" />
+                        <rect x="8" y="24" width="40" height="31" rx="8.5" fill="${fill}" stroke="${stroke}" stroke-width="2.5" ${state === "queued" ? 'stroke-dasharray="6 3"' : ""} />
+                        <!-- Slatted acoustic speaker grille (anatomical face) -->
+                        <rect x="14" y="30.5" width="28" height="18" rx="5" fill="var(--robot-screen)" stroke="${stroke}" stroke-opacity="0.4" stroke-width="1.3" />
+                        <line x1="19" y1="36" x2="37" y2="36" stroke="${activeTone}" stroke-width="2.4" stroke-linecap="round" />
+                        <line x1="19" y1="40.5" x2="37" y2="40.5" stroke="${ink}" stroke-width="2.2" stroke-linecap="round" opacity="0.65" />
+                        <line x1="19" y1="45" x2="31" y2="45" stroke="${ink}" stroke-width="2.2" stroke-linecap="round" opacity="0.4" />
+                    `;
+                } else {
+                    // Violinista: sculpted cello-waisted robot whose f-holes ARE the eyes!
+                    robotBody = `
+                        <rect x="28.5" y="6" width="7" height="10" rx="3" fill="${stroke}" />
+                        <path d="M20 14H44C49 14 51 21 46.5 29C52 35 51.5 53 41.5 56H22.5C12.5 53 12 35 17.5 29C13 21 15 14 20 14Z" fill="${fill}" stroke="${stroke}" stroke-width="2.5" ${state === "queued" ? 'stroke-dasharray="6 3"' : ""} />
+                        <!-- Anatomical f-holes (efes do violoncelo) as expressive eyes! -->
+                        <path d="M24 26C21.5 26 21.5 31 23 34C24.5 37 22.5 40 20.5 39" stroke="${activeTone}" stroke-width="2.6" stroke-linecap="round" fill="none" />
+                        <path d="M40 26C42.5 26 42.5 31 41 34C39.5 37 41.5 40 43.5 39" stroke="${activeTone}" stroke-width="2.6" stroke-linecap="round" fill="none" />
+                        <!-- Bridge & strings -->
+                        <rect x="26.5" y="42.5" width="11" height="4" rx="1.8" fill="${ink}" opacity="0.7" />
+                        <line x1="30" y1="16" x2="30" y2="52" stroke="${stroke}" stroke-opacity="0.32" stroke-width="1.3" />
+                        <line x1="34" y1="16" x2="34" y2="52" stroke="${stroke}" stroke-opacity="0.32" stroke-width="1.3" />
+                    `;
+                }
+
+                const approvalBadge = state === "approval" ? renderApprovalBatonBadge(52, 51, 9.2, animate) : "";
+
+                return `
+                    <svg width="${size}" height="${size}" viewBox="0 0 64 64" fill="none" style="display:block;flex-shrink:0;" aria-label="Agent ${agent.name} (${STATE_META[state].label})">
+                        ${robotBody}
+                        ${approvalBadge}
+                    </svg>
+                `;
+            }
+
+            /* =========================================================================
+               VARIANT 4: PIANOLAS — PUNCH-CARD ORGAN ROBOTS (HYBRID PER-AGENT UPLOAD / SEED)
+               Anatomical face: optical reader slots + illuminated punch-card tape + pipe crown
+               ========================================================================= */
+            const PIPE_PATTERNS = [
+                [10, 5, 13, 8],
+                [5, 11, 7, 13],
+                [12, 8, 5, 11],
+                [7, 13, 10, 5],
+            ];
+
+            function renderPianolaUploadArt(sample) {
+                if (sample === "sample-tape") {
+                    // Stylized reel-to-reel cassette tape custom art
+                    return `
+                        <rect width="64" height="64" fill="#162235" />
+                        <rect x="11" y="18" width="42" height="28" rx="6" fill="#22D3EE" opacity="0.2" stroke="#22D3EE" stroke-width="2" />
+                        <circle cx="24" cy="32" r="6" fill="#0F172A" stroke="#67E8F9" stroke-width="2" />
+                        <circle cx="40" cy="32" r="6" fill="#0F172A" stroke="#67E8F9" stroke-width="2" />
+                        <line x1="24" y1="26" x2="40" y2="26" stroke="#FBBF24" stroke-width="2" />
+                    `;
+                }
+                // Stylized golden vinyl sleeve custom art
+                return `
+                    <rect width="64" height="64" fill="#2B1D38" />
+                    <circle cx="32" cy="32" r="18" fill="#0F172A" stroke="#A78BFA" stroke-width="2.2" />
+                    <circle cx="32" cy="32" r="12" fill="none" stroke="#A78BFA" stroke-opacity="0.4" stroke-width="1.4" />
+                    <circle cx="32" cy="32" r="5.5" fill="#FB923C" />
+                    <circle cx="32" cy="32" r="1.8" fill="#0F172A" />
+                `;
+            }
+
+            function renderPianolaMicro(agent, size, state) {
+                const attrs = seedAttrs(agent.seed);
+                const pal = palVars(attrs.palIdx);
+                const isOff = state === "offline";
+                const fill = isOff ? "var(--offline-fill)" : pal.fill;
+                const stroke = isOff ? "var(--offline-stroke)" : state === "approval" ? "var(--warn-fg)" : pal.stroke;
+                const stColor = stateToken(state);
+                const heights = PIPE_PATTERNS[attrs.pipeOrder];
+
+                // Organ pipe crown varies by agent seed -> unique silhouette at 16–24px!
+                const pipes = heights
+                    .map((topY, i) => {
+                        const y = Math.max(2, Math.round(topY * 0.55));
+                        const x = 6.5 + i * 5;
+                        return `<rect x="${x}" y="${y}" width="3.8" height="${11 - y}" rx="1.4" fill="${stroke}" />`;
+                    })
+                    .join("");
+
+                let insideCue = "";
+                if (state === "running") {
+                    insideCue = `
+                        <rect x="8.5" y="16" width="3.5" height="3.5" rx="1" fill="${stColor}" />
+                        <rect x="14.2" y="18.5" width="3.5" height="3.5" rx="1" fill="${stColor}" />
+                        <rect x="20" y="15.5" width="3.5" height="3.5" rx="1" fill="${stColor}" />
+                    `;
+                } else if (state === "queued") {
+                    insideCue = `<line x1="9" y1="19" x2="23" y2="19" stroke="var(--fg-subtle)" stroke-width="2.6" stroke-dasharray="3 2.5" stroke-linecap="round" />`;
+                } else if (state === "approval") {
+                    insideCue = `
+                        <g transform="translate(16 19) rotate(32)">
+                            <rect x="-1.9" y="1.2" width="3.8" height="3.8" rx="1.9" fill="var(--warn-fg)" />
+                            <rect x="-1.2" y="-5.6" width="2.4" height="7.2" rx="1.2" fill="var(--warn-fg)" />
+                        </g>
+                    `;
+                } else {
+                    insideCue = `<line x1="10" y1="19" x2="22" y2="19" stroke="var(--offline-stroke)" stroke-width="2.6" stroke-linecap="round" />`;
+                }
+
+                return `
+                    <svg width="${size}" height="${size}" viewBox="0 0 32 32" fill="none" style="display:block;flex-shrink:0;" aria-label="Agent ${agent.name} (${STATE_META[state].label})">
+                        ${pipes}
+                        <rect x="4" y="10" width="24" height="19.5" rx="4.5" fill="${fill}" stroke="${stroke}" stroke-width="2.3" ${state === "queued" ? 'stroke-dasharray="4 2.5"' : ""} />
+                        <rect x="7.2" y="13.2" width="17.6" height="11.5" rx="2.5" fill="${isOff ? "var(--offline-screen)" : "var(--robot-screen)"}" />
+                        ${insideCue}
+                    </svg>
+                `;
+            }
+
+            function renderPianolaAvatar(agent, size) {
+                const state = getEffectiveState(agent);
+                if (size <= 24) return renderPianolaMicro(agent, size, state);
+
+                const attrs = seedAttrs(agent.seed);
+                const pal = palVars(attrs.palIdx);
+                const isOff = state === "offline";
+                const animate = size >= 48;
+                const fill = isOff ? "var(--offline-fill)" : pal.fill;
+                const stroke = isOff
+                    ? "var(--offline-stroke)"
+                    : state === "approval"
+                      ? "var(--warn-fg)"
+                      : state === "running"
+                        ? "var(--accent)"
+                        : pal.stroke;
+                const ink = isOff ? "var(--offline-ink)" : pal.ink;
+                const activeTone = isOff ? "var(--offline-stroke)" : state === "approval" ? "var(--warn-fg)" : state === "queued" ? "var(--fg-subtle)" : "var(--accent)";
+                const heights = PIPE_PATTERNS[attrs.pipeOrder];
+                const clipId = uid("pio");
+
+                // Crown of 4 organ pipes (varying heights per Agent seed!)
+                const pipes = heights
+                    .map((topY, i) => {
+                        const x = 14 + i * 9.5;
+                        const h = 19 - topY;
+                        return `
+                            <rect x="${x}" y="${topY}" width="7.2" height="${h}" rx="2.6" fill="${i === 1 ? stroke : fill}" stroke="${stroke}" stroke-width="2" />
+                            <line x1="${x + 1.8}" y1="${topY + 4}" x2="${x + 5.4}" y2="${topY + 4}" stroke="${i === 1 ? "var(--robot-screen)" : stroke}" stroke-width="1.4" stroke-linecap="round" />
+                        `;
+                    })
+                    .join("");
+
+                // Chest plate content — PER-AGENT mode: seed punch-card, acoustic grid, or custom upload!
+                let plateContent = "";
+                if (agent.pianolaMode === "upload") {
+                    if (agent.uploadDataUrl) {
+                        plateContent = `<image href="${agent.uploadDataUrl}" x="14" y="23" width="36" height="23" preserveAspectRatio="xMidYMid slice" />`;
+                    } else {
+                        plateContent = `<g transform="translate(10 15) scale(0.68)">${renderPianolaUploadArt(agent.uploadSample)}</g>`;
+                    }
+                } else if (agent.pianolaMode === "grid") {
+                    // Acoustic speaker grille + dual slit reader
+                    plateContent = `
+                        <rect x="14" y="23" width="36" height="23" fill="${isOff ? "var(--offline-screen)" : "var(--robot-screen)"}" />
+                        <rect x="19" y="27" width="10" height="5.5" rx="2.2" fill="${stroke}" />
+                        <rect x="35" y="27" width="10" height="5.5" rx="2.2" fill="${stroke}" />
+                        <line x1="19" y1="37" x2="45" y2="37" stroke="${activeTone}" stroke-width="2.2" stroke-linecap="round" />
+                        <line x1="22" y1="41.5" x2="42" y2="41.5" stroke="${ink}" stroke-width="2" stroke-linecap="round" opacity="0.55" />
+                    `;
+                } else {
+                    // Punch-card optical reader face (2 reader slits + musical punch holes!)
+                    const p1 = state === "running" && animate ? ' class="svg-punch-1"' : "";
+                    const p2 = state === "running" && animate ? ' class="svg-punch-2"' : "";
+                    const p3 = state === "running" && animate ? ' class="svg-punch-3"' : "";
+                    plateContent = `
+                        <rect x="14" y="23" width="36" height="23" fill="${isOff ? "var(--offline-screen)" : "var(--robot-screen)"}" />
+                        <!-- Optical reader slits (anatomical eyes) -->
+                        <rect x="19" y="27.5" width="9.5" height="4.2" rx="2.1" fill="${activeTone}" />
+                        <rect x="35.5" y="27.5" width="9.5" height="4.2" rx="2.1" fill="${activeTone}" />
+                        <!-- Illuminated punch holes -->
+                        <rect x="18" y="36" width="5.5" height="3.2" rx="1.4" fill="${activeTone}"${p1} />
+                        <rect x="26" y="39.5" width="6.5" height="3.2" rx="1.4" fill="${activeTone}"${p2} />
+                        <rect x="35" y="36" width="4.5" height="3.2" rx="1.4" fill="${activeTone}"${p3} />
+                        <rect x="41.5" y="39.5" width="4.5" height="3.2" rx="1.4" fill="${activeTone}"${p1} />
+                    `;
+                }
+
+                // Paper tape emerging from bottom slot (architectural signature)
+                const tape = `
+                    <path d="M21 54H43V59.5C43 60.6 42.1 61.5 41 61.5H23C21.9 61.5 21 60.6 21 59.5V54Z" fill="var(--robot-screen)" stroke="${stroke}" stroke-width="1.8" />
+                    <circle cx="26.5" cy="57.7" r="1.4" fill="${activeTone}" />
+                    <circle cx="32" cy="57.7" r="1.4" fill="${activeTone}" />
+                    <circle cx="37.5" cy="57.7" r="1.4" fill="${activeTone}" />
+                `;
+
+                const approvalBadge = state === "approval" ? renderApprovalBatonBadge(53, 14, 9.2, animate) : "";
+
+                return `
+                    <svg width="${size}" height="${size}" viewBox="0 0 64 64" fill="none" style="display:block;flex-shrink:0;" aria-label="Agent ${agent.name} (${STATE_META[state].label})">
+                        <defs><clipPath id="${clipId}"><rect x="14" y="23" width="36" height="23" rx="5" /></clipPath></defs>
+                        ${pipes}
+                        ${tape}
+                        <rect x="9" y="17.5" width="46" height="37" rx="9" fill="${fill}" stroke="${stroke}" stroke-width="2.5" ${state === "queued" ? 'stroke-dasharray="6 3.5"' : ""} />
+                        <g clip-path="url(#${clipId})" style="${isOff ? "filter:grayscale(0.9) opacity(0.62);" : ""}">
+                            ${plateContent}
+                        </g>
+                        <rect x="14" y="23" width="36" height="23" rx="5" stroke="${stroke}" stroke-opacity="0.45" stroke-width="1.5" />
+                        ${approvalBadge}
+                    </svg>
+                `;
+            }
+
+            /* =========================================================================
+               VARIANT DEFINITIONS (4 GENUINELY DISTINCT ROBOT-MUSICIAN ARCHITECTURES)
+               ========================================================================= */
+            const variantDefs = [
+                {
+                    id: "modulares",
+                    name: "Modulares",
+                    axis: "Robô É o Instrumento · Synth Modular por Semente",
+                    tagline: "Cada Agent nasce da sua semente como um mini sintetizador modular: 2 knobs analógicos viram o olhar e o osciloscópio vira a voz.",
+                    specs: [
+                        ["Origem (por Agent)", "Peças combinadas deterministicamente pela semente individual"],
+                        ["Agent × Member", "Chassi horizontal + alças de rack vs. círculo com batuta 32°"],
+                        ["CLI & Identidade", "CLI apenas em texto ao lado do nome — trocar CLI mantém o robô"],
+                        ["LOD ≤ 24px", "Sem detalhes miúdos; topo da semente + sinal de estado dentro"],
+                    ],
+                    renderAgent: (agent, size) => renderModularAvatar(agent, size),
+                    renderOriginControls: (sel) => `
+                        <div class="origin-box">
+                            <div class="origin-row">
+                                <span class="origin-label">Origem por Agent · Semente de @${escapeHtml(sel.name)}</span>
+                                <span class="origin-desc">Altera só este Agent (não os outros da Sidebar)</span>
+                            </div>
+                            <div class="controls-inline">
+                                <input class="seed-input" id="lab-seed-input" type="text" value="${escapeHtml(sel.seed)}" placeholder="semente deste Agent" aria-label="Semente do Agent selecionado" />
+                                <button class="btn-mini" data-action="roll-seed">Sortear peças</button>
+                            </div>
+                            <div class="controls-inline">
+                                <span class="origin-desc" style="font-family:var(--font-mono);font-size:11px;">CLI (só texto):</span>
+                                ${["claude", "codex", "agy"]
+                                    .map(
+                                        (k) => `
+                                    <button class="btn-mini" data-action="set-cli" data-value="${k}" data-active="${sel.cli === k}">${k}</button>
+                                `,
+                                    )
+                                    .join("")}
+                            </div>
+                        </div>
+                        <div class="origin-box">
+                            <div class="origin-row">
+                                <span class="origin-label">Orquestra Ativa · 5 Robôs em 24px (LOD)</span>
+                                <span class="origin-desc">Clique para editar cada Agent isoladamente</span>
+                            </div>
+                            <div class="catalog-grid cols-5">
+                                ${appState.agents
+                                    .map(
+                                        (a) => `
+                                    <button class="catalog-btn" data-action="inspect-agent" data-id="${a.id}" data-active="${appState.selectedAgentId === a.id}">
+                                        ${renderModularAvatar(a, 24)}
+                                        <span style="font-family:var(--font-mono);font-size:9.5px;">${a.name.split("-")[1] || a.name}</span>
+                                    </button>
+                                `,
+                                    )
+                                    .join("")}
+                            </div>
+                        </div>
+                    `,
+                },
+                {
+                    id: "automatos",
+                    name: "Autômatos",
+                    axis: "Robô é Peça Mecânica · Kit Montável de Caixinha de Corda",
+                    tagline: "Autômatos de corda com engrenagens-olho, pente metálico e chave borboleta lateral — o usuário monta corpo, topo e cor por Agent.",
+                    specs: [
+                        ["Origem (por Agent)", "Kit montável: 4 corpos × 4 peças musicais × 6 esmaltes"],
+                        ["Agent × Member", "Silhueta geométrica + chave de corda vs. círculo com batuta"],
+                        ["CLI & Identidade", "CLI apenas em texto — trocar CLI preserva o kit montado"],
+                        ["LOD ≤ 24px", "Chassi + topo + chave lateral e 1 sinal de estado dentro"],
+                    ],
+                    renderAgent: (agent, size) => renderAutomatonAvatar(agent, size),
+                    renderOriginControls: (sel) => `
+                        <div class="origin-box">
+                            <div class="origin-row">
+                                <span class="origin-label">Kit por Agent · Montando @${escapeHtml(sel.name)}</span>
+                                <span class="origin-desc">Corpo + peça musical + esmalte valem só para este Agent</span>
+                            </div>
+                            <div class="controls-inline">
+                                <span class="origin-desc" style="font-family:var(--font-mono);font-size:10.5px;">Corpo:</span>
+                                ${KIT_BODIES.map(
+                                    (b) => `
+                                    <button class="btn-mini" data-action="set-kit-body" data-value="${b.id}" data-active="${sel.kitBody === b.id}">${b.name}</button>
+                                `,
+                                ).join("")}
+                            </div>
+                            <div class="controls-inline">
+                                <span class="origin-desc" style="font-family:var(--font-mono);font-size:10.5px;">Topo:</span>
+                                ${KIT_TOPS.map(
+                                    (t) => `
+                                    <button class="btn-mini" data-action="set-kit-top" data-value="${t.id}" data-active="${sel.kitTop === t.id}">${t.name}</button>
+                                `,
+                                ).join("")}
+                            </div>
+                            <div class="origin-row">
+                                <div class="color-dots">
+                                    ${PAL_NAMES.map(
+                                        (nm, idx) => `
+                                        <button class="color-swatch" data-action="set-color" data-value="${idx}" data-active="${sel.colorIdx === idx}" title="${nm}" style="background:var(--pal-${idx}-stroke);" aria-label="Cor ${nm}"></button>
+                                    `,
+                                    ).join("")}
+                                </div>
+                                <div class="controls-inline">
+                                    <span class="origin-desc" style="font-family:var(--font-mono);font-size:10.5px;">CLI:</span>
+                                    ${["claude", "codex", "agy"]
+                                        .map(
+                                            (k) => `
+                                        <button class="btn-mini" data-action="set-cli" data-value="${k}" data-active="${sel.cli === k}">${k}</button>
+                                    `,
+                                        )
+                                        .join("")}
+                                </div>
+                            </div>
+                        </div>
+                    `,
+                },
+                {
+                    id: "orquestrao",
+                    name: "Orquestrão",
+                    axis: "Robô Segura o Instrumento · Catálogo Curado de Naipes",
+                    tagline: "Seis robôs-instrumentistas cuja face sai do próprio instrumento (efes, medidores VU, pistões, grade sonora, diapasão).",
+                    specs: [
+                        ["Origem (por Agent)", "Catálogo curado de 6 robôs-instrumentistas + 6 cores de naipe"],
+                        ["Agent × Member", "Silhueta do instrumento acoplado vs. círculo com batuta 32°"],
+                        ["CLI & Identidade", "CLI apenas em texto — o robô comunica a função do Agent"],
+                        ["LOD ≤ 24px", "6 silhuetas exageradas e únicas em 16–24px + sinal interno"],
+                    ],
+                    renderAgent: (agent, size) => renderOrquestraoAvatar(agent, size),
+                    renderOriginControls: (sel) => `
+                        <div class="origin-box">
+                            <div class="origin-row">
+                                <span class="origin-label">Catálogo por Agent · Naipe de @${escapeHtml(sel.name)}</span>
+                                <span class="origin-desc">Cada instrumento cria uma silhueta única em 16px–24px</span>
+                            </div>
+                            <div class="catalog-grid">
+                                ${ORQ_CATALOG.map(
+                                    (item) => `
+                                    <button class="catalog-btn" data-action="set-naipe" data-value="${item.id}" data-active="${sel.naipe === item.id}">
+                                        ${renderOrquestraoAvatar({ ...sel, naipe: item.id, state: "running" }, 34)}
+                                        <span>${item.name}</span>
+                                    </button>
+                                `,
+                                ).join("")}
+                            </div>
+                            <div class="origin-row">
+                                <div class="color-dots">
+                                    ${PAL_NAMES.map(
+                                        (nm, idx) => `
+                                        <button class="color-swatch" data-action="set-color" data-value="${idx}" data-active="${sel.colorIdx === idx}" title="${nm}" style="background:var(--pal-${idx}-stroke);" aria-label="Cor ${nm}"></button>
+                                    `,
+                                    ).join("")}
+                                </div>
+                                <div class="controls-inline">
+                                    <span class="origin-desc" style="font-family:var(--font-mono);font-size:10.5px;">CLI:</span>
+                                    ${["claude", "codex", "agy"]
+                                        .map(
+                                            (k) => `
+                                        <button class="btn-mini" data-action="set-cli" data-value="${k}" data-active="${sel.cli === k}">${k}</button>
+                                    `,
+                                        )
+                                        .join("")}
+                                </div>
+                            </div>
+                        </div>
+                    `,
+                },
+                {
+                    id: "pianolas",
+                    name: "Pianolas",
+                    axis: "Híbrido por Agent · Robô de Cartão Perfurado + Placa Custom",
+                    tagline: "Totem-realejo com tubos de órgão escalonados e tira perfurada: aceita upload de imagem individual sem perder a silhueta de robô.",
+                    specs: [
+                        ["Origem (por Agent)", "Cartão perfurado por semente, grade acústica ou upload individual"],
+                        ["Agent × Member", "Coroa de tubos + tira de papel vs. círculo com batuta 32°"],
+                        ["CLI & Identidade", "CLI apenas em texto — placa frontal livre para a identidade"],
+                        ["LOD ≤ 24px", "Ordem dos tubos varia por Agent + 1 sinal de estado na janela"],
+                    ],
+                    renderAgent: (agent, size) => renderPianolaAvatar(agent, size),
+                    renderOriginControls: (sel) => `
+                        <div class="origin-box">
+                            <div class="origin-row">
+                                <span class="origin-label">Placa por Agent · @${escapeHtml(sel.name)}</span>
+                                <div class="controls-inline">
+                                    <button class="btn-mini" data-action="set-pmode" data-value="seed" data-active="${sel.pianolaMode === "seed"}">Cartão Semente</button>
+                                    <button class="btn-mini" data-action="set-pmode" data-value="grid" data-active="${sel.pianolaMode === "grid"}">Grade Acústica</button>
+                                    <button class="btn-mini" data-action="set-pmode" data-value="upload" data-active="${sel.pianolaMode === "upload"}">Upload</button>
+                                </div>
+                            </div>
+                            ${
+                                sel.pianolaMode === "upload"
+                                    ? `
+                                <div class="controls-inline">
+                                    <label class="upload-label">
+                                        Enviar imagem só para @${escapeHtml(sel.name)}...
+                                        <input type="file" accept="image/*" id="pianola-file-input" />
+                                    </label>
+                                    <button class="btn-mini" data-action="set-sample" data-value="sample-tape" data-active="${!sel.uploadDataUrl && sel.uploadSample === "sample-tape"}">Arte Cassete</button>
+                                    <button class="btn-mini" data-action="set-sample" data-value="sample-vinyl" data-active="${!sel.uploadDataUrl && sel.uploadSample === "sample-vinyl"}">Arte Vinil</button>
+                                </div>
+                            `
+                                    : `
+                                <div class="controls-inline">
+                                    <input class="seed-input" id="lab-seed-input" type="text" value="${escapeHtml(sel.seed)}" placeholder="semente dos tubos e furos" aria-label="Semente da Pianola" />
+                                    <button class="btn-mini" data-action="roll-seed">Sortear tubos</button>
+                                </div>
+                            `
+                            }
+                            <div class="controls-inline">
+                                <span class="origin-desc" style="font-family:var(--font-mono);font-size:10.5px;">CLI (só texto):</span>
+                                ${["claude", "codex", "agy"]
+                                    .map(
+                                        (k) => `
+                                    <button class="btn-mini" data-action="set-cli" data-value="${k}" data-active="${sel.cli === k}">${k}</button>
+                                `,
+                                    )
+                                    .join("")}
+                            </div>
+                        </div>
+                        <div class="origin-box">
+                            <div class="origin-row">
+                                <span class="origin-label">Isolamento por Agent · 5 Pianolas em 24px</span>
+                                <span class="origin-desc">Upload ou semente em um Agent não altera os vizinhos</span>
+                            </div>
+                            <div class="catalog-grid cols-5">
+                                ${appState.agents
+                                    .map(
+                                        (a) => `
+                                    <button class="catalog-btn" data-action="inspect-agent" data-id="${a.id}" data-active="${appState.selectedAgentId === a.id}">
+                                        ${renderPianolaAvatar(a, 24)}
+                                        <span style="font-family:var(--font-mono);font-size:9.5px;">${a.name.split("-")[1] || a.name}</span>
+                                    </button>
+                                `,
+                                    )
+                                    .join("")}
+                            </div>
+                        </div>
+                    `,
+                },
+            ];
+
+            function escapeHtml(str) {
+                return String(str).replace(/[&<>"']/g, (m) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[m]);
+            }
+
+            /* =========================================================================
+               FULL STAGE RENDERER (ENTRANCE ANIMATIONS ONLY WHEN animateEntrance=true!)
+               ========================================================================= */
+            function renderVariant(def, animateEntrance = false) {
+                const theme = appState.theme;
+                const sel = getAgentById(appState.selectedAgentId);
+                const selState = getEffectiveState(sel);
+                const agBackend = appState.agents[0];
+                const agReview = appState.agents[1];
+                const agUi = appState.agents[2];
+                const agOps = appState.agents[3];
+                const agUiState = getEffectiveState(agUi);
+
+                const e0 = animateEntrance ? " anim-enter" : "";
+                const e1 = animateEntrance ? " anim-enter anim-d1" : "";
+                const e2 = animateEntrance ? " anim-enter anim-d2" : "";
+                const e3 = animateEntrance ? " anim-enter anim-d3" : "";
+                const ep = animateEntrance ? " anim-pop" : "";
+
+                const hitlBadge =
+                    appState.hitlStatus === "approved"
+                        ? "Aprovado pelo Regent · Tocando"
+                        : appState.hitlStatus === "rejected"
+                          ? "Recusado · Na fila"
+                          : "ApprovalRequest · Aguardando batuta";
+
+                const sizes = [
+                    { px: 16, ctx: "Mention · LOD" },
+                    { px: 24, ctx: "Sidebar · LOD" },
+                    { px: 36, ctx: "Message" },
+                    { px: 72, ctx: "Perfil" },
+                ];
+
+                return `
+                    <div class="canvas" data-theme="${theme}">
+                        <div class="shell">
+
+                            <!-- TOPBAR -->
+                            <header class="topbar${e0}">
+                                <div class="topbar-left">
+                                    <div class="brand-lockup">
+                                        ${markMaestro(28)}
+                                        <span class="wordmark">Regents</span>
+                                    </div>
+                                    <span class="axis-pill">
+                                        <strong>${def.name}</strong> — ${def.axis}
+                                    </span>
+                                </div>
+
+                                <div class="mode-toggle" role="group" aria-label="Tema escuro ou claro">
+                                    <button class="mode-btn" data-action="set-theme" data-value="dark" data-active="${theme === "dark"}">
+                                        Dark <span class="kbd-hint">T</span>
+                                    </button>
+                                    <button class="mode-btn" data-action="set-theme" data-value="light" data-active="${theme === "light"}">
+                                        Light
+                                    </button>
+                                </div>
+                            </header>
+
+                            <!-- ROW 1: LARGE PROFILE LAB + MEMBER CONTRAST & OPTICAL SCALE -->
+                            <section class="lab-grid${e1}">
+                                <div class="panel profile-lab">
+                                    <div class="profile-head">
+                                        <div class="profile-avatar-stage${ep}" data-slot="lab-hero-avatar">
+                                            ${def.renderAgent(sel, 80)}
+                                        </div>
+                                        <div class="profile-info">
+                                            <div class="profile-title-row">
+                                                <h1 class="profile-name">@${escapeHtml(sel.name)}</h1>
+                                                <span class="cli-chip">CLI: ${sel.cli}</span>
+                                                <span class="state-pill" data-state="${selState}">${STATE_META[selState].label}</span>
+                                            </div>
+                                            <p class="profile-sub">${def.tagline}</p>
+                                            <div class="profile-meta-row">
+                                                <span class="meta-tag">Device: ${sel.device}</span>
+                                                <span class="meta-tag">AutonomyLevel: ${sel.autonomy}</span>
+                                                <span class="meta-tag">Root: ${sel.root}</span>
+                                            </div>
+                                        </div>
+                                    </div>
+
+                                    ${def.renderOriginControls(sel)}
+                                </div>
+
+                                <!-- Member (Circle + 32° Baton) vs Agent (Robot) Contrast & Scale -->
+                                <div class="panel contrast-stage">
+                                    <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;">
+                                        <span class="panel-kicker">Regent (Círculo + Batuta 32°) × Robô (Agent)</span>
+                                        <span class="kbd-hint">16px → 72px</span>
+                                    </div>
+
+                                    <div class="scale-table" data-slot="scale-table">
+                                        <div class="scale-head-row">
+                                            <span>Tamanho</span>
+                                            <span>Member (Quem rege)</span>
+                                            <span>Agent (Quem toca)</span>
+                                        </div>
+                                        ${sizes
+                                            .map(
+                                                (s) => `
+                                            <div class="scale-row">
+                                                <div class="scale-size-tag">${s.px}px<small>${s.ctx}</small></div>
+                                                <div class="scale-pair-cell">
+                                                    ${renderHumanAvatar(s.px === 24 ? MEMBERS.lucas : s.px === 36 ? MEMBERS.clara : MEMBERS.rafael, s.px)}
+                                                    <span class="scale-caption">${s.px === 24 ? "Lucas" : s.px === 36 ? "Clara" : "Rafael"}</span>
+                                                </div>
+                                                <div class="scale-pair-cell">
+                                                    ${def.renderAgent(sel, s.px)}
+                                                    <span class="scale-caption" style="font-family:var(--font-mono);font-size:11px;">@${escapeHtml(sel.name)}</span>
+                                                </div>
+                                            </div>
+                                        `,
+                                            )
+                                            .join("")}
+                                    </div>
+
+                                    <div class="anatomy-specs">
+                                        ${def.specs
+                                            .map(
+                                                ([k, v]) => `
+                                            <div class="spec-chip">
+                                                <span>${k}</span>
+                                                <span>${v}</span>
+                                            </div>
+                                        `,
+                                            )
+                                            .join("")}
+                                    </div>
+                                </div>
+                            </section>
+
+                            <!-- ROW 2: ALL 4 LIVE STATES (56px + 24px LOD + 16px LOD) -->
+                            <section class="panel${e2}">
+                                <div class="panel-header">
+                                    <span class="panel-kicker">Os 4 Estados Vivos · Perfil (56px) + Sidebar LOD (24px) + Mention LOD (16px)</span>
+                                    <span class="panel-meta">Tokens Maestro: --accent · --fg-subtle · --warn-fg (batuta 32°) · offline calibrado</span>
+                                </div>
+                                <div class="states-grid" data-slot="states-grid">
+                                    ${["running", "queued", "approval", "offline"]
+                                        .map((st) => {
+                                            const stAgent = { ...sel, id: "__preview__", state: st };
+                                            return `
+                                            <button class="state-card" data-action="set-state" data-value="${st}" data-active="${selState === st}">
+                                                <div class="state-visuals">
+                                                    <div class="state-sizes">
+                                                        ${def.renderAgent(stAgent, 56)}
+                                                        ${def.renderAgent(stAgent, 24)}
+                                                        ${def.renderAgent(stAgent, 16)}
+                                                    </div>
+                                                    <span class="state-pill" data-state="${st}">${STATE_META[st].short}</span>
+                                                </div>
+                                                <div>
+                                                    <div class="state-title">${STATE_META[st].label}</div>
+                                                    <div class="state-desc">${STATE_META[st].desc}</div>
+                                                </div>
+                                            </button>
+                                        `;
+                                        })
+                                        .join("")}
+                                </div>
+                            </section>
+
+                            <!-- ROW 3: REAL WORKSPACE CONTEXT (SIDEBAR WITH 3 MEMBERS + 5 AGENTS + CHAT + BOARD) -->
+                            <section class="panel${e3}">
+                                <div class="panel-header">
+                                    <span class="panel-kicker">Contexto Real · Sidebar (5 Agents em 24px LOD), Mentions (16px), Messages e Board</span>
+                                    <span class="panel-meta">Clique num Agent na Sidebar para editá-lo sem afetar os outros</span>
+                                </div>
+
+                                <div class="ws-shell">
+                                    <!-- SIDEBAR -->
+                                    <aside class="ws-sidebar">
+                                        <div>
+                                            <div class="ws-brand-row">
+                                                <span class="brand-lockup">
+                                                    ${markMaestro(20)}
+                                                    <span class="wordmark" style="font-size:15.5px;">Regents</span>
+                                                </span>
+                                                <span class="kbd-hint">Core</span>
+                                            </div>
+
+                                            <div class="ws-group-title"><span>Channels</span></div>
+                                            <div class="ws-nav-item" data-active="true"><span># core-api</span><span class="ws-unread">2</span></div>
+                                            <div class="ws-nav-item"><span># frontend-ui</span></div>
+                                            <div class="ws-nav-item"><span># release-train</span></div>
+
+                                            <div class="ws-group-title"><span>Members (Regents)</span><span>3</span></div>
+                                            ${[MEMBERS.rafael, MEMBERS.clara, MEMBERS.lucas]
+                                                .map(
+                                                    (m) => `
+                                                <div class="ws-nav-item">
+                                                    <span class="ws-person-left">
+                                                        ${renderHumanAvatar(m, 24)}
+                                                        <span class="ws-person-name">${m.name}</span>
+                                                    </span>
+                                                    <span class="ws-status-text">${m.role}</span>
+                                                </div>
+                                            `,
+                                                )
+                                                .join("")}
+
+                                            <div class="ws-group-title"><span>Agents (Orquestra)</span><span>5</span></div>
+                                            ${appState.agents
+                                                .map((ag) => {
+                                                    const st = getEffectiveState(ag);
+                                                    return `
+                                                    <button class="ws-nav-item clickable" data-action="inspect-agent" data-id="${ag.id}" data-active="${appState.selectedAgentId === ag.id}">
+                                                        <span class="ws-person-left">
+                                                            ${def.renderAgent(ag, 24)}
+                                                            <span class="ws-person-name" style="font-family:var(--font-mono);font-size:11px;">@${ag.name}</span>
+                                                        </span>
+                                                        <span class="ws-status-text" data-state="${st}">${STATE_META[st].short}</span>
+                                                    </button>
+                                                `;
+                                                })
+                                                .join("")}
+                                        </div>
+
+                                        <div class="device-card">
+                                            <div class="device-row"><span class="pulse-dot"></span><span>macbook-pro-m4</span></div>
+                                            <div class="device-sub">3 Agents conectados · 14ms</div>
+                                        </div>
+                                    </aside>
+
+                                    <!-- MAIN: CHAT WITH MENTIONS + BOARD WITH TASKS -->
+                                    <div class="ws-main">
+                                        <div class="ws-header">
+                                            <div class="ws-chan-title">
+                                                <span># core-api</span>
+                                                <span class="axis-pill" style="padding:2px 8px;font-size:11px;">3 Members · 5 Agents</span>
+                                            </div>
+                                            <span class="panel-meta">Channel + Board</span>
+                                        </div>
+
+                                        <div class="chat-section">
+                                            <!-- Human Message with side-by-side 16px Mentions (Member vs Agents) -->
+                                            <div class="msg">
+                                                <div class="msg-avatar">${renderHumanAvatar(MEMBERS.rafael, 36)}</div>
+                                                <div class="msg-content">
+                                                    <div class="msg-meta">
+                                                        <span class="msg-author">Rafael Oliveira</span>
+                                                        <span class="role-badge">Owner · Regent</span>
+                                                        <span class="msg-time">11:28</span>
+                                                    </div>
+                                                    <p class="msg-text">
+                                                        <span class="mention-chip is-agent">${def.renderAgent(agBackend, 16)}@claude-backend</span>
+                                                        aplica o teto de <code>AutonomyLevel</code> no <code>DeviceGrant</code> e passa para
+                                                        <span class="mention-chip is-agent">${def.renderAgent(agReview, 16)}@codex-review</span>.
+                                                        Depois <span class="mention-chip is-human">${renderHumanAvatar(MEMBERS.clara, 16)}@Clara</span> rege a revisão final com
+                                                        <span class="mention-chip is-agent">${def.renderAgent(agUi, 16)}@agy-ui</span>.
+                                                    </p>
+                                                </div>
+                                            </div>
+
+                                            <!-- Running Agent Message (CLI shown strictly as text metadata!) -->
+                                            <div class="msg">
+                                                <div class="msg-avatar">${def.renderAgent(agBackend, 36)}</div>
+                                                <div class="msg-content">
+                                                    <div class="msg-meta">
+                                                        <span class="msg-author">@claude-backend</span>
+                                                        <span class="agent-badge">${agBackend.cli} · macbook-pro-m4 · Em execução</span>
+                                                        <span class="msg-time">11:29</span>
+                                                    </div>
+                                                    <div class="stream-box">
+                                                        <div class="tool-line">
+                                                            <span class="pulse-dot"></span>
+                                                            <span>edit_file src/models/device_grant.rs · Run #422</span>
+                                                        </div>
+                                                        <p class="msg-text" style="color:var(--fg);">
+                                                            Validação de teto do <code>DeviceGrant</code> pronta. Executando testes de feature antes do Handoff para a próxima Column<span class="stream-caret"></span>
+                                                        </p>
+                                                    </div>
+                                                </div>
+                                            </div>
+
+                                            <!-- Agent awaiting ApprovalRequest (interactive!) -->
+                                            <div class="msg">
+                                                <div class="msg-avatar">${def.renderAgent(agUi, 36)}</div>
+                                                <div class="msg-content">
+                                                    <div class="msg-meta">
+                                                        <span class="msg-author">@agy-ui</span>
+                                                        <span class="agent-badge">${agUi.cli} · studio-mini-m2 · ${STATE_META[agUiState].label}</span>
+                                                        <span class="msg-time">11:30</span>
+                                                    </div>
+                                                    <div class="hitl-card" data-state="${appState.hitlStatus}">
+                                                        <div class="hitl-top">
+                                                            <span class="hitl-title">
+                                                                <span class="hitl-tag">${hitlBadge}</span>
+                                                                <span>Ação de CLI no Device</span>
+                                                            </span>
+                                                            <span class="msg-time">AutonomyLevel: Supervised</span>
+                                                        </div>
+                                                        <div class="hitl-cmd">$ npm run build && npx vitest run resources/js/components/AgentAvatar.test.tsx</div>
+                                                        <div class="hitl-actions">
+                                                            ${
+                                                                appState.hitlStatus === "pending"
+                                                                    ? `
+                                                                <button class="btn-approve" data-action="hitl-approve">Aprovar uma vez</button>
+                                                                <button class="btn-reject" data-action="hitl-reject">Recusar</button>
+                                                            `
+                                                                    : `
+                                                                <span class="msg-time" style="color:var(--fg-muted);">
+                                                                    ${
+                                                                        appState.hitlStatus === "approved"
+                                                                            ? "Deixa dada por Rafael · @agy-ui voltou a tocar (avatar atualizado no Chat, Sidebar e Board)."
+                                                                            : "ApprovalRequest recusado · @agy-ui voltou para a fila."
+                                                                    }
+                                                                </span>
+                                                                <button class="btn-reject" data-action="hitl-reset">Resetar</button>
+                                                            `
+                                                            }
+                                                        </div>
+                                                    </div>
+                                                </div>
+                                            </div>
+                                        </div>
+
+                                        <!-- BOARD WITH TASKS IN COLUMNS -->
+                                        <div class="board-section">
+                                            <div class="board-bar">
+                                                <span class="panel-kicker">Board do Channel #core-api · Tasks por Column</span>
+                                                <span class="panel-meta">Avatares em 20px–24px LOD em cabeçalhos de Column e cards de Task</span>
+                                            </div>
+
+                                            <div class="kanban-grid">
+                                                <div class="kanban-col">
+                                                    <div class="kanban-col-head">
+                                                        <span class="kanban-col-name">Revisão Humana</span>
+                                                        <span class="kanban-owner">
+                                                            ${renderHumanAvatar(MEMBERS.clara, 20)}
+                                                            Clara
+                                                        </span>
+                                                    </div>
+                                                    <div class="kanban-card">
+                                                        <div class="kanban-card-top">
+                                                            <span class="task-id">REG-33</span>
+                                                            <span class="state-pill" data-state="${agUiState}">${STATE_META[agUiState].short}</span>
+                                                        </div>
+                                                        <div class="kanban-card-title">Definir sistema de avatares de robôs-músicos dos Agents</div>
+                                                        <div class="kanban-card-foot">
+                                                            <span class="task-assignee">
+                                                                ${renderHumanAvatar(MEMBERS.clara, 24)}
+                                                                ${def.renderAgent(agUi, 24)}
+                                                                Clara + @agy-ui
+                                                            </span>
+                                                            <span>4 msgs</span>
+                                                        </div>
+                                                    </div>
+                                                </div>
+
+                                                <div class="kanban-col">
+                                                    <div class="kanban-col-head">
+                                                        <span class="kanban-col-name">Implementação</span>
+                                                        <span class="kanban-owner is-agent">
+                                                            ${def.renderAgent(agBackend, 20)}
+                                                            @claude-backend
+                                                        </span>
+                                                    </div>
+                                                    ${
+                                                        !appState.taskMoved
+                                                            ? `
+                                                        <div class="kanban-card">
+                                                            <div class="kanban-card-top">
+                                                                <span class="task-id">REG-41</span>
+                                                                <span class="state-pill" data-state="running">run · 18s</span>
+                                                            </div>
+                                                            <div class="kanban-card-title">Aplicar teto de AutonomyLevel no DeviceGrant</div>
+                                                            <div class="kanban-card-foot">
+                                                                <span class="task-assignee">
+                                                                    ${def.renderAgent(agBackend, 24)}
+                                                                    @claude-backend
+                                                                </span>
+                                                                <span>macbook-pro-m4</span>
+                                                            </div>
+                                                            <button class="kanban-move-btn" data-action="move-task">Handoff para Validação →</button>
+                                                        </div>
+                                                    `
+                                                            : `
+                                                        <div class="kanban-card" style="opacity:0.55;border-style:dashed;">
+                                                            <div class="kanban-card-title" style="font-weight:500;">Column livre · aguardando próxima Task</div>
+                                                        </div>
+                                                    `
+                                                    }
+                                                </div>
+
+                                                <div class="kanban-col">
+                                                    <div class="kanban-col-head">
+                                                        <span class="kanban-col-name">Validação &amp; Ops</span>
+                                                        <span class="kanban-owner is-agent">
+                                                            ${def.renderAgent(agReview, 20)}
+                                                            @codex-review
+                                                        </span>
+                                                    </div>
+                                                    ${
+                                                        appState.taskMoved
+                                                            ? `
+                                                        <div class="kanban-card">
+                                                            <div class="kanban-card-top">
+                                                                <span class="task-id">REG-41</span>
+                                                                <span class="state-pill" data-state="queued">fila #2</span>
+                                                            </div>
+                                                            <div class="kanban-card-title">Aplicar teto de AutonomyLevel no DeviceGrant</div>
+                                                            <div class="kanban-card-foot">
+                                                                <span class="task-assignee">
+                                                                    ${def.renderAgent(agReview, 24)}
+                                                                    @codex-review
+                                                                </span>
+                                                                <span>Handoff OK</span>
+                                                            </div>
+                                                            <button class="kanban-move-btn" data-action="move-task">← Retornar para Implementação</button>
+                                                        </div>
+                                                    `
+                                                            : `
+                                                        <div class="kanban-card">
+                                                            <div class="kanban-card-top">
+                                                                <span class="task-id">REG-39</span>
+                                                                <span class="state-pill" data-state="offline">offline</span>
+                                                            </div>
+                                                            <div class="kanban-card-title">Rotacionar AgentSecret de staging no vps-prod-01</div>
+                                                            <div class="kanban-card-foot">
+                                                                <span class="task-assignee">
+                                                                    ${def.renderAgent(agOps, 24)}
+                                                                    @claude-ops
+                                                                </span>
+                                                                <span>Device offline</span>
+                                                            </div>
+                                                        </div>
+                                                    `
+                                                    }
+                                                </div>
+                                            </div>
+                                        </div>
+                                    </div>
+                                </div>
+                            </section>
+
+                        </div>
+                    </div>
+                `;
+            }
+
+            const variants = variantDefs.map((def) => () => renderVariant(def, true));
+
+            /* =========================================================================
+               PICKER WIRING — VERBATIM FROM PICKER.md
+               ========================================================================= */
+            // `variants` is an array of render functions, one per variant, in picker order.
+            const stage = document.getElementById('stage');
+            const picker = document.querySelector('.proto-picker');
+            const highlight = picker.querySelector('.proto-picker-highlight');
+            const items = [...picker.querySelectorAll('.proto-picker-item:not(.proto-picker-replay)')];
+            const replay = picker.querySelector('.proto-picker-replay');
+            let current = 0;
+
+            function moveHighlight() {
+              const el = items[current];
+              highlight.style.width = el.offsetWidth + 'px';
+              highlight.style.transform = `translateX(${el.offsetLeft}px)`;
+            }
+
+            function mount(i) {
+              stage.innerHTML = '';
+              // Clear first, render next frame, so entrance animations re-run.
+              requestAnimationFrame(() => { stage.innerHTML = variants[i](); });
+            }
+
+            function setActive(i) {
+              if (i < 0 || i >= variants.length) return;
+              current = i;
+              items.forEach((el, j) => {
+                el.toggleAttribute('data-active', j === i);
+                if (j === i) el.setAttribute('aria-current', 'true');
+                else el.removeAttribute('aria-current');
+              });
+              moveHighlight();
+              const url = new URL(location);
+              url.searchParams.set('v', i + 1);
+              history.replaceState(null, '', url);
+              mount(i);
+            }
+
+            items.forEach((el, i) => el.addEventListener('click', () => setActive(i)));
+            replay?.addEventListener('click', () => mount(current));
+            window.addEventListener('resize', moveHighlight);
+
+            document.addEventListener('keydown', (e) => {
+              if (/^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName) || e.target.isContentEditable) return;
+              if (e.metaKey || e.ctrlKey || e.altKey) return;
+              const num = parseInt(e.key, 10);
+              if (num >= 1 && num <= variants.length) setActive(num - 1);
+              else if (e.key === 'ArrowRight') setActive((current + 1) % variants.length);
+              else if (e.key === 'ArrowLeft') setActive((current - 1 + variants.length) % variants.length);
+              else if (e.key === 'r' || e.key === 'R') mount(current);
+            });
+
+            const requested = parseInt(new URLSearchParams(location.search).get('v'), 10);
+            setActive(requested >= 1 && requested <= variants.length ? requested - 1 : 0);
+            // Enable the slide only after first paint, so load doesn't animate.
+            requestAnimationFrame(() => requestAnimationFrame(() => picker.setAttribute('data-ready', '')));
+
+            /* =========================================================================
+               PROTOTYPE INTERACTIONS (NO RE-ENTRANCE JUMP ON MICRO-CLICKS!)
+               ========================================================================= */
+            function updateWithoutJump() {
+                stage.innerHTML = renderVariant(variantDefs[current], false);
+            }
+
+            function updateSeedTypingSlots() {
+                const def = variantDefs[current];
+                const sel = getAgentById(appState.selectedAgentId);
+                const hero = stage.querySelector('[data-slot="lab-hero-avatar"]');
+                if (hero) hero.innerHTML = def.renderAgent(sel, 80);
+
+                // Refresh scale table & states & sidebar without touching the focused input
+                const scaleTable = stage.querySelector('[data-slot="scale-table"]');
+                if (scaleTable) {
+                    const sizes = [
+                        { px: 16, ctx: "Mention · LOD" },
+                        { px: 24, ctx: "Sidebar · LOD" },
+                        { px: 36, ctx: "Message" },
+                        { px: 72, ctx: "Perfil" },
+                    ];
+                    scaleTable.innerHTML = `
+                        <div class="scale-head-row">
+                            <span>Tamanho</span>
+                            <span>Member (Quem rege)</span>
+                            <span>Agent (Quem toca)</span>
+                        </div>
+                        ${sizes
+                            .map(
+                                (s) => `
+                            <div class="scale-row">
+                                <div class="scale-size-tag">${s.px}px<small>${s.ctx}</small></div>
+                                <div class="scale-pair-cell">
+                                    ${renderHumanAvatar(s.px === 24 ? MEMBERS.lucas : s.px === 36 ? MEMBERS.clara : MEMBERS.rafael, s.px)}
+                                    <span class="scale-caption">${s.px === 24 ? "Lucas" : s.px === 36 ? "Clara" : "Rafael"}</span>
+                                </div>
+                                <div class="scale-pair-cell">
+                                    ${def.renderAgent(sel, s.px)}
+                                    <span class="scale-caption" style="font-family:var(--font-mono);font-size:11px;">@${escapeHtml(sel.name)}</span>
+                                </div>
+                            </div>
+                        `,
+                            )
+                            .join("")}
+                    `;
+                }
+
+                const statesGrid = stage.querySelector('[data-slot="states-grid"]');
+                if (statesGrid) {
+                    const selState = getEffectiveState(sel);
+                    statesGrid.innerHTML = ["running", "queued", "approval", "offline"]
+                        .map((st) => {
+                            const stAgent = { ...sel, id: "__preview__", state: st };
+                            return `
+                            <button class="state-card" data-action="set-state" data-value="${st}" data-active="${selState === st}">
+                                <div class="state-visuals">
+                                    <div class="state-sizes">
+                                        ${def.renderAgent(stAgent, 56)}
+                                        ${def.renderAgent(stAgent, 24)}
+                                        ${def.renderAgent(stAgent, 16)}
+                                    </div>
+                                    <span class="state-pill" data-state="${st}">${STATE_META[st].short}</span>
+                                </div>
+                                <div>
+                                    <div class="state-title">${STATE_META[st].label}</div>
+                                    <div class="state-desc">${STATE_META[st].desc}</div>
+                                </div>
+                            </button>
+                        `;
+                        })
+                        .join("");
+                }
+
+                // Also update this agent's button in the sidebar and mini strip (only THIS agent changes!)
+                stage.querySelectorAll(`[data-action="inspect-agent"][data-id="${sel.id}"]`).forEach((btn) => {
+                    const svg = btn.querySelector("svg");
+                    if (svg) svg.outerHTML = def.renderAgent(sel, 24);
+                });
+            }
+
+            stage.addEventListener("input", (e) => {
+                if (e.target && e.target.id === "lab-seed-input") {
+                    const sel = getAgentById(appState.selectedAgentId);
+                    sel.seed = e.target.value.trim() || sel.name;
+                    updateSeedTypingSlots();
+                }
+            });
+
+            stage.addEventListener("change", (e) => {
+                if (e.target && e.target.id === "pianola-file-input") {
+                    const file = e.target.files?.[0];
+                    if (!file) return;
+                    const reader = new FileReader();
+                    reader.onload = () => {
+                        const sel = getAgentById(appState.selectedAgentId);
+                        sel.uploadDataUrl = reader.result;
+                        sel.pianolaMode = "upload";
+                        updateWithoutJump();
+                    };
+                    reader.readAsDataURL(file);
+                }
+            });
+
+            stage.addEventListener("click", (e) => {
+                const target = e.target.closest("[data-action]");
+                if (!target) return;
+                const action = target.dataset.action;
+                const sel = getAgentById(appState.selectedAgentId);
+
+                if (action === "set-theme") {
+                    appState.theme = target.dataset.value;
+                    updateWithoutJump();
+                } else if (action === "set-state") {
+                    if (sel.id === "agy-ui") {
+                        appState.hitlStatus = target.dataset.value === "approval" ? "pending" : target.dataset.value === "running" ? "approved" : "rejected";
+                    }
+                    sel.state = target.dataset.value;
+                    updateWithoutJump();
+                } else if (action === "set-cli") {
+                    sel.cli = target.dataset.value;
+                    updateWithoutJump();
+                } else if (action === "roll-seed") {
+                    const words = ["allegro", "staccato", "vivace", "largo", "andante", "presto", "scherzo", "cadence"];
+                    sel.seed = `${words[Math.floor(Math.random() * words.length)]}-${Math.floor(Math.random() * 90 + 10)}`;
+                    updateWithoutJump();
+                } else if (action === "set-kit-body") {
+                    sel.kitBody = target.dataset.value;
+                    updateWithoutJump();
+                } else if (action === "set-kit-top") {
+                    sel.kitTop = target.dataset.value;
+                    updateWithoutJump();
+                } else if (action === "set-color") {
+                    sel.colorIdx = parseInt(target.dataset.value, 10) || 0;
+                    updateWithoutJump();
+                } else if (action === "set-naipe") {
+                    sel.naipe = target.dataset.value;
+                    updateWithoutJump();
+                } else if (action === "set-pmode") {
+                    sel.pianolaMode = target.dataset.value;
+                    updateWithoutJump();
+                } else if (action === "set-sample") {
+                    sel.uploadDataUrl = null;
+                    sel.uploadSample = target.dataset.value;
+                    sel.pianolaMode = "upload";
+                    updateWithoutJump();
+                } else if (action === "inspect-agent") {
+                    appState.selectedAgentId = target.dataset.id;
+                    updateWithoutJump();
+                } else if (action === "hitl-approve") {
+                    appState.hitlStatus = "approved";
+                    updateWithoutJump();
+                } else if (action === "hitl-reject") {
+                    appState.hitlStatus = "rejected";
+                    updateWithoutJump();
+                } else if (action === "hitl-reset") {
+                    appState.hitlStatus = "pending";
+                    getAgentById("agy-ui").state = "approval";
+                    updateWithoutJump();
+                } else if (action === "move-task") {
+                    appState.taskMoved = !appState.taskMoved;
+                    updateWithoutJump();
+                }
+            });
+
+            document.addEventListener("keydown", (e) => {
+                if (/^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName) || e.target.isContentEditable) return;
+                if (e.metaKey || e.ctrlKey || e.altKey) return;
+                if (e.key === "t" || e.key === "T") {
+                    appState.theme = appState.theme === "dark" ? "light" : "dark";
+                    updateWithoutJump();
+                }
+            });
+        </script>
+    </body>
+</html>
