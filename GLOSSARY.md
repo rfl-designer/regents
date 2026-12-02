@@ -129,9 +129,9 @@ The explicit, **Member**- and **Agent**-editable knowledge base of a **Workspace
 _Avoid_: Docs, knowledge base, notebook
 
 **WikiPage**:
-A single document inside a **Workspace**'s **Wiki**, either shared across the whole **Workspace** or scoped to a single **Channel** whose visibility it inherits.
+A single Markdown document inside a **Workspace**'s **Wiki**, with a title unique within its scope and a one-line summary, either shared across the whole **Workspace** or scoped to a single **Channel** whose visibility it inherits; every save by a **Member** or **Agent** keeps a revision that a **Member** can restore.
 _Avoid_: Doc, note, article, page
 
 **AgentMemory**:
-Persistent operational memory owned exclusively by a single **Agent**, kept separate from the **Wiki**, not shared across **Agents**, and inspectable or editable by `Owner` and `Admin` **Members**.
+A single, size-bounded Markdown document of persistent operational memory owned exclusively by one **Agent**, written only by that **Agent** and by `Owner` and `Admin` **Members**, kept separate from the **Wiki** and never shared across **Agents**.
 _Avoid_: Memory, scratchpad, long-term context, agent wiki
