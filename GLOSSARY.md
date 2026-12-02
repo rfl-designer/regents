@@ -119,8 +119,8 @@ A scheduled automation belonging to a **Workspace** that periodically triggers a
 _Avoid_: Cron, schedule, recurring job, workflow
 
 **Budget**:
-A consumption or cost ceiling enforced at the **Workspace** level, the **Agent** level, or both.
-_Avoid_: Quota, limit, spending cap, billing plan
+An optional token ceiling for a daily, weekly, or monthly calendar window, set on an **Agent** by an `Owner` or `Admin`, or on a **DeviceGrant** by the **Device**'s owning **User**; reaching it stops the running **Run** at once and blocks new ones until the window resets or the ceiling is raised.
+_Avoid_: Quota, limit, spending cap, billing plan, cost
 
 ### Knowledge & Memory
 
