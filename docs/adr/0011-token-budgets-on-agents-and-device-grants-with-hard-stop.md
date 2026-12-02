@@ -16,4 +16,4 @@ A **Budget** counts only tokens (uncached input, cache writes, output and reason
 - Each **Run** stores its own token totals; a **Budget**'s consumption is the sum over the **Runs** of its window, with no separate ledger.
 - A **Run** counts toward both its **Agent**'s and its **DeviceGrant**'s **Budget**; the first one reached stops it, overshoot included.
 - A **Routine** has no **Budget** of its own: it uses its target **Agent**'s, and loses a firing when that **Budget** is exhausted.
-- There is no active 80% alert in v1: a usage bar turns amber, and alerts wait for the notifications work.
+- A usage bar turns amber at 80%; the alerts at 80% and 100% are defined in ADR 0013.
