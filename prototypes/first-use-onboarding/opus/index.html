@@ -1,0 +1,1804 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Onboarding de primeiro uso · Regents (Opus)</title>
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,700&family=IBM+Plex+Mono:wght@400;500;600&family=Inter:wght@400;500;600;700&display=swap" />
+<style>
+/* ===== Picker (verbatim, PICKER.md) ===== */
+.proto-picker {
+  position: fixed;
+  bottom: 24px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 2147483647;
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  padding: 4px;
+  border-radius: 999px;
+  background: rgba(10, 10, 10, 0.82);
+  -webkit-backdrop-filter: blur(12px) saturate(1.4);
+  backdrop-filter: blur(12px) saturate(1.4);
+  box-shadow:
+    0 0 0 1px rgba(255, 255, 255, 0.08) inset,
+    0 8px 24px rgba(0, 0, 0, 0.24),
+    0 2px 6px rgba(0, 0, 0, 0.12);
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  font-size: 13px;
+  line-height: 1;
+  -webkit-font-smoothing: antialiased;
+  user-select: none;
+  -webkit-user-select: none;
+}
+.proto-picker-highlight {
+  position: absolute;
+  top: 4px;
+  left: 0;
+  height: 28px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.12);
+}
+.proto-picker[data-ready] .proto-picker-highlight {
+  transition:
+    transform 250ms cubic-bezier(0.23, 1, 0.32, 1),
+    width 250ms cubic-bezier(0.23, 1, 0.32, 1);
+}
+@media (prefers-reduced-motion: reduce) {
+  .proto-picker[data-ready] .proto-picker-highlight { transition: none; }
+}
+.proto-picker-item {
+  position: relative;
+  display: flex;
+  align-items: center;
+  height: 28px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: rgba(255, 255, 255, 0.55);
+  font: inherit;
+  cursor: pointer;
+  transition:
+    color 150ms ease-out,
+    transform 160ms cubic-bezier(0.23, 1, 0.32, 1);
+}
+@media (hover: hover) and (pointer: fine) {
+  .proto-picker-item:hover {
+    color: rgba(255, 255, 255, 0.85);
+  }
+}
+.proto-picker-item:active {
+  transform: scale(0.97);
+}
+.proto-picker-item:focus-visible {
+  outline: 2px solid rgba(255, 255, 255, 0.4);
+  outline-offset: 2px;
+}
+.proto-picker-item[data-active] {
+  color: #fff;
+}
+.proto-picker-divider {
+  width: 1px;
+  height: 16px;
+  margin: 0 4px;
+  background: rgba(255, 255, 255, 0.12);
+}
+.proto-picker-replay {
+  padding: 0 10px;
+  font-size: 14px;
+}
+.proto-picker[data-position="top"] {
+  bottom: auto;
+  top: 24px;
+}
+
+/* ===== Maestro tokens ===== */
+:root {
+  --font-display: 'Bricolage Grotesque', -apple-system, sans-serif;
+  --font-sans: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+  --font-mono: 'IBM Plex Mono', ui-monospace, monospace;
+  --r-lg: 12px; --r-md: 9px; --r-sm: 7px;
+  --ease: cubic-bezier(0.23, 1, 0.32, 1);
+  --pa0: #f7c4d9; --pa1: #d8ccfa; --pa2: #c4cdfa; --pa3: #b4ebd3; --pa4: #dcf2a2; --pa5: #efc8f7;
+}
+[data-theme="dark"] {
+  color-scheme: dark;
+  --bg: #0a0d12; --surface: #0f131a; --surface-subtle: #0c1016; --surface-elevated: #151b24; --surface-hover: #1c2430;
+  --sidebar-bg: #0c0f15; --rail-bg: #080b10;
+  --fg: #edf2f7; --fg-muted: #94a3b8; --fg-subtle: #64748b;
+  --border: #1e2736; --border-strong: #2e3b50;
+  --accent: #22d3ee; --accent-text: #67e8f9; --accent-soft: rgba(34,211,238,.11); --accent-border: rgba(34,211,238,.32); --btn-fg: #06131a;
+  --success: #34d399; --success-bg: rgba(52,211,153,.08); --success-border: rgba(52,211,153,.3);
+  --warn-fg: #fbbf24; --warn-bg: rgba(251,191,36,.07); --warn-border: rgba(251,191,36,.3);
+  --danger: #fb7185; --danger-bg: rgba(251,113,133,.08); --danger-border: rgba(251,113,133,.3);
+  --human-bg: #1c2430; --porcelain: #e7edf4; --head-line: transparent; --visor: #070b11; --eye: #eaf8fd;
+  --off-ring: #5f6369; --off-head: #8c9096; --off-visor: #2c2f34; --off-eye: #7d8187;
+  --shadow-pop: 0 14px 40px rgba(0,0,0,.55); --harness-bg: #07090d;
+}
+[data-theme="light"] {
+  color-scheme: light;
+  --bg: #f4f7fa; --surface: #ffffff; --surface-subtle: #f8fafc; --surface-elevated: #ffffff; --surface-hover: #eef3f8;
+  --sidebar-bg: #eff3f8; --rail-bg: #e5ecf4;
+  --fg: #0f172a; --fg-muted: #475569; --fg-subtle: #64748b;
+  --border: #d9e2ec; --border-strong: #bcccdc;
+  --accent: #0284c7; --accent-text: #0369a1; --accent-soft: rgba(2,132,199,.1); --accent-border: rgba(2,132,199,.28); --btn-fg: #ffffff;
+  --success: #059669; --success-bg: rgba(5,150,105,.08); --success-border: rgba(5,150,105,.26);
+  --warn-fg: #b45309; --warn-bg: rgba(217,119,6,.07); --warn-border: rgba(217,119,6,.26);
+  --danger: #be123c; --danger-bg: rgba(225,29,72,.07); --danger-border: rgba(190,18,60,.25);
+  --human-bg: #e2e8f0; --porcelain: #ffffff; --head-line: #64748b; --visor: #0c121c; --eye: #eaf8fd;
+  --off-ring: #a1a1aa; --off-head: #e4e4e7; --off-visor: #57575f; --off-eye: #a1a1aa;
+  --shadow-pop: 0 14px 36px rgba(15,23,42,.14); --harness-bg: #e6edf5;
+}
+
+/* ===== Base ===== */
+* { box-sizing: border-box; }
+html, body { height: 100%; margin: 0; }
+body { display: flex; flex-direction: column; background: var(--harness-bg); color: var(--fg); font: 13.5px/1.5 var(--font-sans); -webkit-font-smoothing: antialiased; overflow: hidden; }
+button { font: inherit; color: inherit; }
+code, .mono { font-family: var(--font-mono); }
+code { font-size: .92em; background: var(--surface-hover); padding: 1px 5px; border-radius: 5px; }
+h1, h2, h3 { font-family: var(--font-display); margin: 0; letter-spacing: -.01em; }
+p { margin: 0; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+/* ===== Harness bar (fora do protótipo) ===== */
+.hx { flex: none; height: 64px; display: flex; align-items: center; gap: 10px; padding: 0 16px; border-bottom: 1px solid var(--border); font-size: 12.5px; }
+.hx-l, .hx-r { flex: 1; display: flex; align-items: center; gap: 8px; min-width: 0; }
+.hx-r { justify-content: flex-end; }
+.hx-c { flex: none; width: 300px; }
+.hx-t { font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.hx-t span { color: var(--fg-subtle); font-weight: 500; }
+.hx button, .hx summary { height: 30px; padding: 0 10px; border: 1px solid var(--border-strong); border-radius: 8px; background: var(--surface); color: var(--fg); cursor: pointer; display: inline-flex; align-items: center; gap: 6px; font-size: 12.5px; white-space: nowrap; }
+.hx button[aria-pressed="true"] { background: var(--accent-soft); color: var(--accent-text); border-color: var(--accent-border); }
+.hx-seg { display: inline-flex; }
+.hx-seg button:first-child { border-radius: 8px 0 0 8px; }
+.hx-seg button:last-child { border-radius: 0 8px 8px 0; margin-left: -1px; }
+.hx details { position: relative; }
+.hx summary { list-style: none; }
+.hx summary::-webkit-details-marker { display: none; }
+.hx-menu { position: absolute; right: 0; top: 36px; z-index: 50; width: 290px; padding: 6px; border: 1px solid var(--border-strong); border-radius: 10px; background: var(--surface-elevated); box-shadow: var(--shadow-pop); display: grid; gap: 2px; }
+.hx-menu button { width: 100%; justify-content: flex-start; border: 0; height: auto; min-height: 34px; padding: 6px 8px; white-space: normal; text-align: left; background: transparent; }
+.hx-menu button:hover:not(:disabled) { background: var(--surface-hover); }
+.hx-menu button:disabled { opacity: .45; cursor: not-allowed; }
+.hx-menu small { display: block; color: var(--fg-subtle); }
+.hx-menu .sep { height: 1px; background: var(--border); margin: 4px 0; }
+@media (max-width: 760px) {
+  .hx { height: auto; flex-wrap: wrap; padding: 70px 10px 8px; }
+  .hx-c, .hx-t span { display: none; }
+  .hx-l { flex: 1 1 100%; }
+  .hx-r { flex: 1 1 100%; justify-content: flex-start; flex-wrap: wrap; }
+}
+
+/* ===== Stage / app frame ===== */
+#stage { flex: 1; min-height: 0; display: flex; }
+#stage[data-vp="mob"] { justify-content: center; align-items: center; padding: 14px; }
+.app { --cut: var(--bg); flex: 1; min-width: 0; min-height: 0; position: relative; display: flex; flex-direction: column; background: var(--bg); overflow: hidden; container: app / inline-size; }
+#stage[data-vp="mob"] .app { flex: none; width: 390px; max-width: 100%; height: min(844px, 100%); border-radius: 28px; border: 1px solid var(--border-strong); box-shadow: var(--shadow-pop); }
+
+/* ===== Controls ===== */
+.btn { height: 34px; padding: 0 12px; border: 1px solid var(--border-strong); border-radius: var(--r-sm); background: var(--surface); color: var(--fg); font-weight: 500; font-size: 13px; display: inline-flex; align-items: center; justify-content: center; gap: 6px; cursor: pointer; white-space: nowrap; transition: background-color 150ms ease-out, border-color 150ms ease-out, transform 160ms var(--ease); }
+.btn:active:not(:disabled) { transform: scale(.97); }
+.btn:disabled { opacity: .45; cursor: not-allowed; }
+.btn.primary { background: var(--accent); color: var(--btn-fg); border-color: transparent; font-weight: 600; }
+.btn.ghost { background: transparent; border-color: transparent; color: var(--fg-muted); }
+.btn.warn { background: var(--warn-bg); border-color: var(--warn-border); color: var(--warn-fg); }
+.btn.danger { background: var(--danger-bg); border-color: var(--danger-border); color: var(--danger); }
+.btn.sm { height: 28px; padding: 0 9px; font-size: 12px; }
+.btn.lg { height: 40px; padding: 0 16px; font-size: 14px; }
+@media (hover: hover) and (pointer: fine) {
+  .btn:hover:not(:disabled) { background: var(--surface-hover); }
+  .btn.primary:hover:not(:disabled) { background: var(--accent); filter: brightness(1.08); }
+  .btn.ghost:hover:not(:disabled) { color: var(--fg); }
+}
+.field { display: grid; gap: 5px; }
+.lbl { font-size: 12px; font-weight: 600; color: var(--fg-muted); }
+.inp { height: 38px; width: 100%; padding: 0 11px; border: 1px solid var(--border-strong); border-radius: var(--r-sm); background: var(--surface-subtle); color: var(--fg); font: 14px var(--font-sans); }
+.inp.mono { font-family: var(--font-mono); font-size: 13px; }
+.inp:focus { outline: none; border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
+.inp[aria-invalid="true"] { border-color: var(--danger); }
+.hint { font-size: 12px; color: var(--fg-subtle); }
+.err { font-size: 12px; color: var(--danger); }
+.grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.stack { display: grid; gap: 14px; }
+.row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.check { display: flex; align-items: flex-start; gap: 9px; cursor: pointer; font-size: 13px; }
+.check input { width: 16px; height: 16px; margin: 2px 0 0; accent-color: var(--accent); flex: none; }
+.seg { display: inline-flex; flex-wrap: wrap; gap: 2px; padding: 2px; border: 1px solid var(--border-strong); border-radius: var(--r-md); background: var(--surface-subtle); }
+.seg button { height: 30px; padding: 0 11px; border: 0; border-radius: 7px; background: transparent; color: var(--fg-muted); cursor: pointer; font-size: 12.5px; font-weight: 500; transition: background-color 150ms ease-out, color 150ms ease-out; }
+.seg button[aria-pressed="true"] { background: var(--surface-elevated); color: var(--fg); box-shadow: 0 0 0 1px var(--border-strong); }
+.seg button:disabled { opacity: .4; cursor: not-allowed; }
+.chip { display: inline-flex; align-items: center; gap: 4px; height: 20px; padding: 0 7px; border-radius: 999px; background: var(--surface-hover); color: var(--fg-muted); font: 600 10.5px/1 var(--font-mono); white-space: nowrap; }
+.chip.ok { background: var(--success-bg); color: var(--success); box-shadow: inset 0 0 0 1px var(--success-border); }
+.chip.warn { background: var(--warn-bg); color: var(--warn-fg); box-shadow: inset 0 0 0 1px var(--warn-border); }
+.chip.bad { background: var(--danger-bg); color: var(--danger); box-shadow: inset 0 0 0 1px var(--danger-border); }
+.chip.acc { background: var(--accent-soft); color: var(--accent-text); box-shadow: inset 0 0 0 1px var(--accent-border); }
+.dot { width: 7px; height: 7px; border-radius: 50%; background: var(--off-ring); flex: none; display: inline-block; }
+.dot.on { background: var(--success); }
+.dot.wait { background: var(--warn-fg); }
+.box { border: 1px solid var(--border); border-radius: var(--r-lg); background: var(--surface); padding: 14px; }
+.note { display: flex; gap: 10px; padding: 10px 12px; border-radius: var(--r-md); font-size: 12.5px; line-height: 1.5; }
+.note.warn { background: var(--warn-bg); border: 1px solid var(--warn-border); }
+.note.warn b { color: var(--warn-fg); }
+.note.bad { background: var(--danger-bg); border: 1px solid var(--danger-border); }
+.note.bad b { color: var(--danger); }
+.note.ok { background: var(--success-bg); border: 1px solid var(--success-border); }
+.note.ok b { color: var(--success); }
+.note.info { background: var(--surface-hover); }
+.cmd { display: flex; align-items: center; gap: 8px; padding: 6px 6px 6px 12px; border-radius: var(--r-sm); background: var(--surface-hover); border: 1px solid var(--border); font: 12.5px/1.45 var(--font-mono); }
+.cmd code { background: none; padding: 0; flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.kv { display: grid; grid-template-columns: max-content 1fr; gap: 4px 14px; font-size: 12.5px; }
+.kv dt { color: var(--fg-subtle); }
+.kv dd { margin: 0; font-family: var(--font-mono); font-size: 12px; overflow-wrap: anywhere; }
+.spinner { width: 14px; height: 14px; border-radius: 50%; border: 2px solid var(--border-strong); border-top-color: var(--accent); animation: spin 800ms linear infinite; flex: none; }
+.term { border-radius: var(--r-md); background: #0b0f15; color: #d6e2ee; border: 1px dashed #3a4a60; padding: 10px 12px 12px; font: 12px/1.6 var(--font-mono); overflow-x: auto; }
+.term-h { font: 600 10px/1 var(--font-mono); text-transform: uppercase; letter-spacing: .06em; color: #7f93ab; margin-bottom: 8px; }
+.term .p { color: #67e8f9; }
+.term .ok { color: #34d399; }
+.term .no { color: #fb7185; }
+.term .big { font-size: 15px; letter-spacing: .12em; color: #fff; font-weight: 600; }
+.enter { animation: enter 220ms var(--ease) both; }
+@keyframes enter { from { opacity: 0; transform: translateY(6px); } }
+@keyframes spin { to { transform: rotate(360deg); } }
+@keyframes caret { 50% { opacity: 0; } }
+
+/* ===== Aro avatars (ticket #33) ===== */
+.av { display: inline-flex; flex: none; width: var(--s); height: var(--s); vertical-align: middle; }
+.av svg { display: block; overflow: visible; }
+.blink { transform-box: fill-box; transform-origin: center; animation: blink 5.6s var(--bd, 0s) infinite; }
+@keyframes blink { 0%, 93%, 100% { transform: scaleY(1); } 95.5% { transform: scaleY(.12); } }
+.spin { transform-box: fill-box; transform-origin: center; animation: spin 1.8s linear infinite; }
+.mb .ring { fill: none; stroke: var(--border-strong); stroke-width: var(--lw); vector-effect: non-scaling-stroke; }
+.logo-av { width: 32px; height: 32px; border-radius: 9px; background: var(--surface-hover); display: grid; place-items: center; flex: none; }
+
+/* ===== Step bodies ===== */
+.devcard { display: grid; gap: 10px; }
+.devcard-h { display: flex; align-items: center; gap: 10px; }
+.devcard-h strong { font-family: var(--font-mono); font-size: 14px; }
+.inv { display: grid; gap: 6px; }
+.inv-row { display: flex; align-items: center; gap: 10px; padding: 8px 10px; border: 1px solid var(--border); border-radius: var(--r-sm); background: var(--surface-subtle); font-size: 12.5px; }
+.inv-row b { font-family: var(--font-mono); min-width: 52px; }
+.inv-row .ver { color: var(--fg-subtle); font-family: var(--font-mono); font-size: 11.5px; flex: 1; }
+.clis { display: grid; gap: 6px; }
+.cli { display: grid; grid-template-columns: auto 1fr auto; align-items: center; gap: 10px; width: 100%; padding: 10px 12px; border: 1px solid var(--border); border-radius: var(--r-md); background: var(--surface-subtle); text-align: left; cursor: pointer; transition: border-color 150ms ease-out, background-color 150ms ease-out; }
+.cli[aria-pressed="true"] { border-color: var(--accent); background: var(--accent-soft); }
+.cli .radio { width: 14px; height: 14px; border-radius: 50%; border: 2px solid var(--border-strong); }
+.cli[aria-pressed="true"] .radio { border: 4px solid var(--accent); }
+.cli b { font-family: var(--font-mono); font-size: 13px; }
+.cli small { display: block; color: var(--fg-subtle); font-family: var(--font-mono); font-size: 11px; }
+.roots { display: flex; flex-wrap: wrap; gap: 6px; }
+.rootchip { display: inline-flex; align-items: center; gap: 4px; height: 28px; padding: 0 4px 0 10px; border-radius: 999px; background: var(--accent-soft); color: var(--accent-text); font: 12px var(--font-mono); }
+.rootchip button { width: 22px; height: 22px; border-radius: 50%; border: 0; background: transparent; color: inherit; cursor: pointer; }
+.kit { display: grid; gap: 12px; }
+.kit-prev { display: flex; align-items: center; gap: 14px; padding: 12px 14px; border-radius: var(--r-lg); background: var(--surface-subtle); border: 1px solid var(--border); }
+.kit-prev .btn { margin-left: auto; }
+.kit-prev .sizes { display: flex; gap: 8px; align-items: center; }
+.kit-rows { display: grid; gap: 8px; }
+.kit-row { display: flex; align-items: center; gap: 4px; flex-wrap: wrap; }
+.kit-row > span { width: 48px; font-size: 11.5px; color: var(--fg-subtle); }
+.kopt { width: 36px; height: 36px; border-radius: 9px; border: 1px solid transparent; background: transparent; display: grid; place-items: center; cursor: pointer; padding: 0; }
+.kopt[aria-pressed="true"] { border-color: var(--accent); background: var(--accent-soft); }
+.swatch { width: 20px; height: 20px; border-radius: 6px; }
+.secret { display: grid; grid-template-columns: 1fr 1fr auto; gap: 6px; align-items: start; }
+.ap { border: 1px solid var(--warn-border); background: var(--warn-bg); border-radius: var(--r-lg); padding: 12px; display: grid; gap: 8px; max-width: 560px; }
+.ap.done { border-color: var(--border); background: var(--surface-subtle); }
+.ap-h { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.ap pre { margin: 0; padding: 8px 10px; border-radius: 7px; background: var(--surface); border: 1px solid var(--border); font: 12.5px var(--font-mono); white-space: pre-wrap; }
+.ap .meta { font-size: 12px; color: var(--fg-muted); }
+.ap .acts { display: flex; gap: 6px; flex-wrap: wrap; }
+.invite-row { display: grid; gap: 8px; padding: 12px; border: 1px solid var(--border); border-radius: var(--r-md); background: var(--surface-subtle); }
+.invite-row .url { font: 12px var(--font-mono); overflow-wrap: anywhere; }
+.blocked { display: grid; gap: 10px; padding: 14px; border: 1px dashed var(--border-strong); border-radius: var(--r-lg); }
+.summary { display: flex; gap: 10px; align-items: flex-start; padding: 12px; border-radius: var(--r-md); background: var(--success-bg); border: 1px solid var(--success-border); font-size: 13px; }
+.summary .ck { color: var(--success); font-weight: 700; }
+
+/* ===== Wizard (Prelúdio) ===== */
+.wz { flex: 1; min-height: 0; display: flex; flex-direction: column; background: var(--bg); }
+.wz.overlay { position: absolute; inset: 0; z-index: 40; animation: enter 240ms var(--ease) both; }
+.wz-top { height: 56px; flex: none; display: flex; align-items: center; gap: 10px; padding: 0 24px; border-bottom: 1px solid var(--border); }
+.wz-top .brand { font: 700 16px var(--font-display); }
+.wz-top .where { color: var(--fg-subtle); font-size: 12.5px; flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.wz-body { flex: 1; min-height: 0; display: grid; grid-template-columns: 290px 1fr; }
+.wz-steps { list-style: none; margin: 0; padding: 28px 16px; border-right: 1px solid var(--border); overflow: auto; background: var(--surface-subtle); display: grid; align-content: start; gap: 2px; }
+.wz-step { display: grid; grid-template-columns: 28px 1fr; gap: 10px; align-items: start; width: 100%; padding: 9px 10px; border: 0; border-radius: var(--r-md); background: transparent; text-align: left; cursor: pointer; }
+.wz-step:disabled { cursor: default; opacity: .55; }
+.wz-step[aria-current="step"] { background: var(--surface-elevated); box-shadow: 0 0 0 1px var(--border-strong); }
+.wz-num { width: 26px; height: 26px; border-radius: 50%; display: grid; place-items: center; font: 600 11.5px var(--font-mono); border: 1.5px solid var(--border-strong); color: var(--fg-muted); }
+.wz-step[data-s="done"] .wz-num { background: var(--success); border-color: var(--success); color: var(--btn-fg); }
+.wz-step[aria-current="step"] .wz-num { border-color: var(--accent); color: var(--accent-text); }
+.wz-step[data-s="later"] .wz-num { border-style: dashed; }
+.wz-step strong { display: block; font-size: 13px; font-weight: 600; }
+.wz-step small { display: block; font-size: 11.5px; color: var(--fg-subtle); line-height: 1.35; margin-top: 1px; }
+.wz-step[data-s="later"] small { color: var(--warn-fg); }
+.wz-main { overflow: auto; padding: 40px 48px 0; display: flex; justify-content: center; }
+.wz-inner { width: 100%; max-width: 660px; display: flex; flex-direction: column; min-height: 100%; }
+.wz-eyebrow { font: 600 11px var(--font-mono); text-transform: uppercase; letter-spacing: .08em; color: var(--accent-text); }
+.wz-inner h1 { font-size: 28px; margin: 6px 0 8px; outline: none; }
+.wz-lede { color: var(--fg-muted); font-size: 14.5px; max-width: 58ch; margin-bottom: 24px; }
+.wz-foot { position: sticky; bottom: 0; margin-top: auto; display: flex; gap: 8px; align-items: center; padding: 28px 0 24px; background: linear-gradient(to bottom, transparent, var(--bg) 34%); }
+.wz-foot .sp { flex: 1; }
+.wz-prog { display: none; }
+@container app (max-width: 700px) {
+  .wz-top { padding: 0 14px; }
+  .wz-body { grid-template-columns: 1fr; grid-template-rows: auto 1fr; }
+  .wz-steps { display: none; }
+  .wz-prog { display: grid; gap: 6px; padding: 12px 16px 10px; border-bottom: 1px solid var(--border); }
+  .wz-prog .bars { display: grid; grid-template-columns: repeat(7, 1fr); gap: 4px; }
+  .wz-prog .bars i { height: 4px; border-radius: 2px; background: var(--border-strong); }
+  .wz-prog .bars i[data-s="done"] { background: var(--success); }
+  .wz-prog .bars i[data-s="later"] { background: var(--warn-fg); opacity: .6; }
+  .wz-prog .bars i[data-cur] { background: var(--accent); }
+  .wz-prog span { font-size: 12px; color: var(--fg-muted); }
+  .wz-main { padding: 20px 16px 0; }
+  .wz-inner h1 { font-size: 22px; }
+  .wz-lede { font-size: 13.5px; margin-bottom: 16px; }
+  .wz-foot { padding: 16px 0 16px; flex-wrap: wrap; }
+  .wz-foot .btn { flex: 1; }
+  .wz-foot .sp { display: none; }
+}
+
+/* ===== Standalone setup page ===== */
+.setup-page { flex: 1; overflow: auto; display: flex; justify-content: center; align-items: flex-start; padding: 56px 16px; }
+.setup-card { width: 100%; max-width: 480px; display: grid; gap: 18px; }
+.setup-card .brand { display: flex; align-items: center; gap: 10px; font: 700 18px var(--font-display); }
+.setup-card h1 { font-size: 26px; }
+.url { font: 11.5px var(--font-mono); color: var(--fg-subtle); padding: 6px 10px; border-radius: 7px; background: var(--surface-hover); overflow-wrap: anywhere; }
+
+/* ===== Shell Bússola ===== */
+.shell { flex: 1; min-height: 0; display: grid; grid-template-columns: 56px 276px minmax(0, 1fr); position: relative; }
+.shell.has-drawer { grid-template-columns: 56px 276px minmax(0, 1fr) 420px; }
+.rail { background: var(--rail-bg); border-right: 1px solid var(--border); display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 12px 0; }
+.rail-b { width: 40px; height: 40px; border-radius: 10px; border: 0; background: transparent; color: var(--fg-muted); display: grid; place-items: center; cursor: pointer; position: relative; }
+.rail-b[aria-current="true"] { background: var(--accent-soft); color: var(--accent-text); }
+.rail-b .badge { position: absolute; top: 3px; right: 3px; min-width: 16px; height: 16px; padding: 0 4px; border-radius: 8px; background: var(--warn-fg); color: #111; font: 700 10px/16px var(--font-mono); }
+.rail-sep { width: 24px; height: 1px; background: var(--border); margin: 6px 0; }
+.ws-b { width: 36px; height: 36px; border-radius: 10px; display: grid; place-items: center; background: var(--accent); color: var(--btn-fg); font: 700 13px var(--font-display); }
+.rail .me { margin-top: auto; }
+.side { background: var(--sidebar-bg); border-right: 1px solid var(--border); display: flex; flex-direction: column; min-height: 0; }
+.side-h { height: 52px; flex: none; display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 0 14px; border-bottom: 1px solid var(--border); }
+.side-h strong { font: 700 15px var(--font-display); }
+.side-scroll { flex: 1; overflow: auto; padding: 4px 10px 20px; }
+.grp { display: flex; justify-content: space-between; align-items: center; padding: 14px 6px 6px; font: 600 10.5px/1 var(--font-mono); text-transform: uppercase; letter-spacing: .06em; color: var(--fg-subtle); }
+.grp.att { color: var(--warn-fg); }
+.item { display: flex; align-items: center; gap: 9px; width: 100%; min-height: 36px; padding: 5px 8px; border: 0; border-radius: 8px; background: transparent; text-align: left; cursor: pointer; font-size: 13px; color: var(--fg); }
+.item[aria-current="true"] { background: var(--surface-hover); font-weight: 600; }
+.item .sub { display: block; font-size: 11px; color: var(--fg-subtle); font-family: var(--font-mono); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.item .grow { flex: 1; min-width: 0; }
+.empty { padding: 8px 8px 10px; font-size: 12px; color: var(--fg-subtle); display: grid; gap: 8px; justify-items: start; }
+.empty .btn { height: 28px; font-size: 12px; }
+.mini-ap { display: grid; gap: 3px; width: 100%; padding: 8px 10px; border-radius: 9px; border: 1px solid var(--warn-border); background: var(--warn-bg); text-align: left; cursor: pointer; margin-bottom: 4px; }
+.mini-ap .t { display: flex; justify-content: space-between; align-items: center; gap: 6px; font-size: 12px; font-weight: 600; }
+.mini-ap .s { font-size: 11px; color: var(--fg-muted); font-family: var(--font-mono); }
+.main { display: flex; flex-direction: column; min-width: 0; min-height: 0; background: var(--bg); }
+.head { height: 52px; flex: none; display: flex; align-items: center; gap: 10px; padding: 0 18px; border-bottom: 1px solid var(--border); }
+.head .t { font: 700 16px var(--font-display); }
+.head .s { color: var(--fg-subtle); font-size: 12px; }
+.head .sp { flex: 1; }
+.msgs { flex: 1; overflow: auto; padding: 16px 22px 8px; }
+.msgs-inner { max-width: 760px; display: grid; gap: 4px; }
+.msg { display: grid; grid-template-columns: 32px minmax(0, 1fr); gap: 10px; padding: 8px 0; }
+.msg-h { display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap; font-size: 12px; color: var(--fg-subtle); }
+.msg-h strong { color: var(--fg); font-size: 13.5px; }
+.msg-b { display: grid; gap: 6px; font-size: 13.5px; }
+.mention { color: var(--accent-text); background: var(--accent-soft); border-radius: 4px; padding: 0 3px; font-weight: 500; }
+.sysline { display: flex; align-items: center; justify-content: center; gap: 8px; flex-wrap: wrap; padding: 6px 0; font-size: 12px; color: var(--fg-subtle); text-align: center; }
+.think { color: var(--fg-muted); font-style: italic; font-size: 12.5px; border-left: 2px solid var(--border-strong); padding-left: 10px; }
+.tool { display: flex; align-items: center; gap: 8px; font: 12px var(--font-mono); color: var(--fg-muted); padding: 5px 9px; border-radius: 7px; background: var(--surface-subtle); border: 1px solid var(--border); width: fit-content; max-width: 100%; }
+.tool b { color: var(--fg); font-weight: 600; }
+.out { margin: 0; padding: 8px 10px; border-radius: 7px; background: #0b0f15; color: #cfe0ef; font: 12px/1.55 var(--font-mono); white-space: pre-wrap; max-width: 560px; }
+.caret::after { content: '▍'; color: var(--accent); animation: caret 1s steps(1) infinite; margin-left: 1px; }
+.runfoot { font: 11.5px var(--font-mono); color: var(--fg-subtle); }
+.stall { font-size: 12px; color: var(--fg-muted); display: flex; gap: 8px; align-items: center; }
+.composer { flex: none; padding: 8px 22px 16px; position: relative; }
+.composer-box { max-width: 760px; display: grid; grid-template-columns: 1fr auto; gap: 8px; align-items: end; padding: 8px; border: 1px solid var(--border-strong); border-radius: var(--r-lg); background: var(--surface); }
+.composer-box:focus-within { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
+.composer textarea { border: 0; background: transparent; resize: none; color: var(--fg); font: 14px/1.45 var(--font-sans); padding: 6px; min-height: 34px; max-height: 120px; outline: none; }
+.composer .hint-line { max-width: 760px; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; font-size: 12px; color: var(--fg-muted); margin-bottom: 8px; }
+.sugg { position: absolute; bottom: calc(100% - 4px); left: 22px; width: min(340px, calc(100% - 44px)); padding: 4px; border: 1px solid var(--border-strong); border-radius: 10px; background: var(--surface-elevated); box-shadow: var(--shadow-pop); z-index: 10; }
+.sugg button { display: flex; align-items: center; gap: 8px; width: 100%; min-height: 40px; padding: 4px 8px; border: 0; border-radius: 7px; background: transparent; cursor: pointer; text-align: left; }
+.sugg button:first-of-type { background: var(--surface-hover); }
+.sugg .cli-t { font: 11px var(--font-mono); color: var(--fg-subtle); margin-left: auto; }
+.lens { flex: 1; overflow: auto; padding: 22px; }
+.lens-inner { max-width: 760px; display: grid; gap: 14px; }
+.lens h2 { font-size: 18px; }
+.mob-bar { display: none; }
+.drawer { background: var(--surface); border-left: 1px solid var(--border); display: flex; flex-direction: column; min-height: 0; animation: drawerIn 280ms var(--ease) both; }
+@keyframes drawerIn { from { transform: translateX(24px); opacity: 0; } }
+.drawer-h { flex: none; display: flex; align-items: flex-start; gap: 10px; padding: 16px 16px 12px; border-bottom: 1px solid var(--border); }
+.drawer-h h2 { font-size: 17px; outline: none; }
+.drawer-h p { font-size: 12.5px; color: var(--fg-muted); margin-top: 3px; }
+.drawer-b { flex: 1; overflow: auto; padding: 16px; display: grid; gap: 14px; align-content: start; }
+.drawer-f { flex: none; display: flex; gap: 8px; padding: 12px 16px; border-top: 1px solid var(--border); }
+.drawer-f .sp { flex: 1; }
+.x { width: 32px; height: 32px; border-radius: 8px; border: 0; background: transparent; color: var(--fg-muted); cursor: pointer; flex: none; margin-left: auto; font-size: 16px; }
+.mob-only { display: none; }
+@container app (max-width: 700px) {
+  .shell, .shell.has-drawer { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr) auto; }
+  .rail, .shell > .side { display: none; }
+  .mob-only { display: inline-flex; }
+  .desk-only { display: none !important; }
+  .mob-bar { display: grid; grid-template-columns: repeat(4, 1fr); border-top: 1px solid var(--border); background: var(--sidebar-bg); }
+  .mob-bar button { min-height: 56px; border: 0; background: transparent; color: var(--fg-muted); display: grid; justify-items: center; align-content: center; gap: 3px; font-size: 11px; cursor: pointer; position: relative; }
+  .mob-bar button[aria-current="true"] { color: var(--accent-text); }
+  .mob-bar .badge { position: absolute; top: 6px; left: calc(50% + 6px); min-width: 16px; height: 16px; padding: 0 4px; border-radius: 8px; background: var(--warn-fg); color: #111; font: 700 10px/16px var(--font-mono); }
+  .drawer { position: absolute; inset: 0; z-index: 30; border-left: 0; animation: sheetIn 300ms var(--ease) both; }
+  @keyframes sheetIn { from { transform: translateY(32px); opacity: 0; } }
+  .btn, .btn.sm, .seg button, .hx-menu button { min-height: 44px; }
+  .btn.sm { height: 44px; }
+  .kopt { width: 44px; height: 44px; }
+  .item { min-height: 44px; }
+  .msgs { padding: 12px 14px 6px; }
+  .composer { padding: 6px 12px 10px; }
+  .head { padding: 0 12px; }
+  .lens { padding: 16px 14px; }
+  .grid2 { grid-template-columns: 1fr; }
+  .secret { grid-template-columns: 1fr; }
+  .mob-side { padding: 0 4px; }
+}
+
+/* ===== Partitura checklist ===== */
+.ckl { margin: 2px 0 4px; border: 1px solid var(--border-strong); border-radius: var(--r-lg); background: var(--surface); padding: 10px; display: grid; gap: 6px; }
+.ckl-h { display: flex; justify-content: space-between; align-items: baseline; font-weight: 600; font-size: 13px; }
+.ckl-h span { font: 11px var(--font-mono); color: var(--fg-subtle); }
+.ckl-bar { height: 4px; border-radius: 2px; background: var(--border); overflow: hidden; }
+.ckl-bar i { display: block; height: 100%; background: var(--accent); border-radius: 2px; transition: width 300ms var(--ease); }
+.ck-i { display: grid; grid-template-columns: 20px 1fr; gap: 8px; align-items: start; width: 100%; padding: 7px 6px; border: 0; border-radius: 8px; background: transparent; text-align: left; cursor: pointer; }
+.ck-i[aria-current="true"] { background: var(--accent-soft); }
+.ck-i .ic { width: 18px; height: 18px; border-radius: 50%; border: 1.5px solid var(--border-strong); display: grid; place-items: center; font-size: 10px; margin-top: 1px; }
+.ck-i[data-s="done"] .ic { background: var(--success); border-color: var(--success); color: var(--btn-fg); }
+.ck-i[data-s="later"] .ic { border-style: dashed; border-color: var(--warn-fg); }
+.ck-i[data-s="blocked"] { opacity: .7; }
+.ck-i strong { display: block; font-size: 12.5px; font-weight: 600; }
+.ck-i[data-s="done"] strong { color: var(--fg-muted); text-decoration: line-through; text-decoration-color: var(--border-strong); }
+.ck-i small { display: block; font-size: 11px; color: var(--fg-subtle); line-height: 1.35; }
+.ck-i[data-s="later"] small { color: var(--warn-fg); }
+.next-hero { border: 1px solid var(--border-strong); border-radius: 16px; background: var(--surface); padding: 22px; display: grid; gap: 14px; max-width: 560px; margin: 24px auto; }
+.next-hero h2 { font-size: 20px; }
+.path { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; font-size: 12px; }
+.path .chip { height: 24px; font-size: 11px; }
+.path .arr { color: var(--fg-subtle); }
+
+/* ===== Ensaio guide ===== */
+.gmsg { display: grid; grid-template-columns: 32px minmax(0, 1fr); gap: 10px; padding: 10px 0; }
+.gmsg .msg-h .only { font: 600 10px var(--font-mono); text-transform: uppercase; letter-spacing: .05em; color: var(--fg-subtle); border: 1px solid var(--border-strong); padding: 2px 6px; border-radius: 999px; }
+.gcard { margin-top: 8px; border: 1px solid var(--border-strong); border-radius: var(--r-lg); background: var(--surface); padding: 14px; display: grid; gap: 14px; max-width: 620px; }
+.gcard.flash { animation: flash 900ms var(--ease); }
+@keyframes flash { 0% { box-shadow: 0 0 0 4px var(--accent-border); } 100% { box-shadow: 0 0 0 0 transparent; } }
+.receipt { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-top: 6px; padding: 7px 10px; border-radius: 9px; background: var(--surface-subtle); border: 1px solid var(--border); font-size: 12.5px; color: var(--fg-muted); width: fit-content; max-width: 100%; }
+.receipt .ck { color: var(--success); font-weight: 700; }
+.receipt.later { border-style: dashed; border-color: var(--warn-border); }
+.receipt.later .ck { color: var(--warn-fg); }
+.qr { display: flex; gap: 6px; flex-wrap: wrap; }
+.qr .btn { border-radius: 999px; }
+.roadmap { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 6px; }
+.pin { flex: none; display: flex; align-items: center; gap: 10px; padding: 8px 18px; border-bottom: 1px solid var(--border); background: var(--surface-subtle); font-size: 12.5px; }
+.pin .bar { width: 90px; height: 4px; border-radius: 2px; background: var(--border); overflow: hidden; }
+.pin .bar i { display: block; height: 100%; background: var(--accent); }
+.pin .sp { flex: 1; }
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation: none !important; transition: none !important; }
+}
+</style>
+</head>
+<body>
+<div class="hx" id="hx">
+  <div class="hx-l"><span class="hx-t">#26 · Onboarding de primeiro uso <span>· Opus</span></span></div>
+  <div class="hx-c" aria-hidden="true"></div>
+  <div class="hx-r" id="hx-r"></div>
+</div>
+<main id="stage" data-vp="desk"></main>
+
+<nav class="proto-picker" aria-label="Prototype variants" data-position="top">
+  <span class="proto-picker-highlight" aria-hidden="true"></span>
+  <button class="proto-picker-item" data-active aria-current="true">Prelúdio</button>
+  <button class="proto-picker-item">Partitura</button>
+  <button class="proto-picker-item">Ensaio</button>
+  <span class="proto-picker-divider" aria-hidden="true"></span>
+  <button class="proto-picker-item proto-picker-replay" aria-label="Replay animation (R)">↻</button>
+</nav>
+
+<script>
+/* =====================================================================
+   Utilidades
+   ===================================================================== */
+const $ = (s, r = document) => r.querySelector(s);
+const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const HOST = 'regents.tail4c2e1.ts.net';
+const ORIGIN = 'https://' + HOST;
+let UID = 0;
+const nid = () => 'm' + (++UID);
+const clock = () => new Date().toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
+const mmss = (s) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
+const nf = (n) => Number(n).toLocaleString('pt-BR');
+const plural = (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`;
+const fmtText = (s) => esc(s).replace(/`([^`]+)`/g, '<code>$1</code>').replace(/(^|\s)@([a-z0-9][\w-]*)/gi, '$1<span class="mention">@$2</span>');
+function randCode() { const A = 'BCDFGHJKLMNPQRSTVWXZ23456789'; let c = ''; for (let i = 0; i < 8; i++) c += A[Math.floor(Math.random() * A.length)]; return c.slice(0, 4) + '-' + c.slice(4); }
+function randTok(n) { const A = 'abcdefghijkmnpqrstuvwxyz23456789'; let c = ''; for (let i = 0; i < n; i++) c += A[Math.floor(Math.random() * A.length)]; return c; }
+
+/* =====================================================================
+   Avatares Aro (ticket #33) e marca Maestro — portados do shell Bússola
+   ===================================================================== */
+function markMaestro(size = 22) {
+  return `<svg width="${size}" height="${size}" viewBox="0 0 32 32" fill="none" aria-hidden="true">
+    <circle cx="9.7" cy="9.4" r="3.9" fill="var(--fg)" />
+    <g transform="translate(10.7 21.1) rotate(32)">
+      <rect x="-2.45" y="1.4" width="4.9" height="4.5" rx="2.25" fill="var(--fg)" />
+      <path d="M-1.05 -3.1L-1.5 1.8H1.5L1.05 -3.1H-1.05Z" fill="var(--fg)" />
+      <path d="M-0.75 -6.4C-0.75 -6.88 -0.42 -7.2 0 -7.2C0.42 -7.2 0.75 -6.88 0.75 -6.4L1.05 -3.1H-1.05L-0.75 -6.4Z" fill="var(--accent)" />
+    </g>
+    <path d="M19.0 6.8C23.2 7.3 26.2 10.7 26.2 14.9C26.2 17.6 24.9 19.9 22.7 21.3L25.6 25.5C25.9 25.9 25.6 26.5 25.1 26.5H20.4C20.1 26.5 19.8 26.3 19.6 26.1L16.3 21.2C16.0 20.7 16.3 20.0 16.9 19.9C19.7 19.4 21.5 17.5 21.5 14.9C21.5 12.9 20.2 11.3 18.4 10.8C17.8 10.6 17.5 10.0 17.7 9.4L18.2 7.5C18.3 7.1 18.6 6.8 19.0 6.8Z" fill="var(--accent)" />
+  </svg>`;
+}
+function rpoly(pts, r) {
+  const n = pts.length, f = (p) => p[0].toFixed(2) + ' ' + p[1].toFixed(2);
+  let d = '';
+  for (let i = 0; i < n; i++) {
+    const p = pts[i], a = pts[(i - 1 + n) % n], b = pts[(i + 1) % n], rr = Array.isArray(r) ? r[i] : r;
+    const da = Math.hypot(a[0] - p[0], a[1] - p[1]), db = Math.hypot(b[0] - p[0], b[1] - p[1]);
+    const t1 = Math.min(rr, da / 2) / da, t2 = Math.min(rr, db / 2) / db;
+    const p1 = [p[0] + (a[0] - p[0]) * t1, p[1] + (a[1] - p[1]) * t1];
+    const p2 = [p[0] + (b[0] - p[0]) * t2, p[1] + (b[1] - p[1]) * t2];
+    d += (i ? 'L' : 'M') + f(p1) + 'Q' + f(p) + ' ' + f(p2);
+  }
+  return d + 'Z';
+}
+const SHAPES = [
+  { n: 'quadrado', pts: [[4, 4], [44, 4], [44, 44], [4, 44]], r: 13, c: [24, 25] },
+  { n: 'retângulo largo', pts: [[1, 6], [47, 6], [47, 42], [1, 42]], r: 12, c: [24, 24.5] },
+  { n: 'retângulo alto', pts: [[6, 1], [42, 1], [42, 47], [6, 47]], r: 12, c: [24, 27] },
+  { n: 'hexágono', pts: [[13, 4], [35, 4], [46.5, 24], [35, 44], [13, 44], [1.5, 24]], r: 6, c: [24, 24.5] },
+  { n: 'tela', pts: [[2, 5], [46, 5], [40.5, 44], [7.5, 44]], r: 9, c: [24, 24] },
+  { n: 'escudo', pts: [[5, 3.5], [43, 3.5], [43, 28], [24, 46], [5, 28]], r: [11, 11, 9, 7, 9], c: [24, 21.5] },
+  { n: 'losango', pts: [[24, 0.5], [47.5, 24], [24, 47.5], [0.5, 24]], r: 7, c: [24, 24], k: 0.9 },
+];
+SHAPES.forEach((S) => (S.d = rpoly(S.pts, S.r)));
+const EYES = {
+  'grão': () => `<circle cx="-4.3" r="2.6"/><circle cx="4.3" r="2.6"/>`,
+  'feijão': () => `<ellipse cx="-4.4" rx="3.1" ry="2.2"/><ellipse cx="4.4" rx="3.1" ry="2.2"/>`,
+  'pílula': () => `<rect x="-5.7" y="-3.1" width="3.3" height="6.2" rx="1.65"/><rect x="2.4" y="-3.1" width="3.3" height="6.2" rx="1.65"/>`,
+  'lua': (lod) => `<path d="M-6.6 1.4Q-4.4-2.8-2.2 1.4M2.2 1.4Q4.4-2.8 6.6 1.4" fill="none" stroke="currentColor" stroke-width="${lod ? 2.9 : 2.1}" stroke-linecap="round"/>`,
+  'pixel': () => `<rect x="-6.3" y="-1.9" width="3.8" height="3.8" rx="1"/><rect x="2.5" y="-1.9" width="3.8" height="3.8" rx="1"/>`,
+  'ciclope': () => `<rect x="-5.2" y="-2.2" width="10.4" height="4.4" rx="2.2"/>`,
+};
+const EYE_KEYS = Object.keys(EYES);
+const CLOSED = (kind, lod) => `<path d="${kind === 'ciclope' ? 'M-5 0H5' : 'M-6.4 0H-2.2M2.2 0H6.4'}" fill="none" stroke="currentColor" stroke-width="${lod ? 2.8 : 1.9}" stroke-linecap="round"/>`;
+const MOOD = { idle: [0, 0, 1, 1], up: [0, -1.7, 1.15, 1.15], off: [0, 0.4, 1, 1] };
+const ST_LABEL = { idle: 'Ocioso', running: 'Em execução (Run)', queued: 'Na fila', approval: 'ApprovalRequest pendente', offline: 'Device offline' };
+
+function aroAvatar(agent, s = 28, opts = {}) {
+  const st = opts.st || 'idle';
+  const lod = s <= 24, anim = s >= 32, off = st === 'offline';
+  const S = SHAPES[agent.kit.shape], k = S.k || 1, [cx, cy] = S.c;
+  const O = 15.9 * k, W = (lod ? 6.2 : 4.4) * k, R = O - W / 2, V = O - W, C = 2 * Math.PI * R;
+  const ringColor = { idle: 'var(--porcelain)', running: 'var(--accent)', queued: 'var(--fg-subtle)', approval: 'var(--warn-fg)', offline: 'var(--off-ring)' }[st];
+  const circ = (stroke, extra = '', rad = R, sw = W) => `<circle cx="${cx}" cy="${cy}" r="${rad.toFixed(2)}" fill="none" style="stroke:${stroke}" stroke-width="${sw.toFixed(2)}" ${extra}/>`;
+  let ring;
+  if (st === 'queued') { const seg = C / (lod ? 8 : 12); ring = circ(ringColor, `stroke-dasharray="${(seg * 0.62).toFixed(2)} ${(seg * 0.38).toFixed(2)}"`); }
+  else if (st === 'running' && anim) ring = `<g transform="rotate(-90 ${cx} ${cy})">${circ(ringColor, `class="spin" stroke-linecap="round" stroke-dasharray="${(C * 0.78).toFixed(2)} ${(C * 0.22).toFixed(2)}"`)}</g>`;
+  else ring = circ(ringColor);
+  const fillet = st === 'approval' && !lod ? `<circle cx="${cx}" cy="${cy}" r="${(V + 0.1).toFixed(2)}" style="fill:var(--visor)"/>` + circ('var(--warn-fg)', '', V - 1.35, 1.15) : '';
+  const visorR = st === 'approval' && !lod ? V - 2.0 : V + 0.3;
+  const mood = off ? 'off' : (st === 'approval' && !lod ? 'up' : 'idle');
+  const [gx, gy, sx, sy] = MOOD[mood];
+  const sc = (lod ? 1.18 : 1) * k;
+  const eyeKind = EYE_KEYS[agent.kit.eyes];
+  const glyph = mood === 'off' ? CLOSED(eyeKind, lod) : EYES[eyeKind](lod);
+  const blink = anim && mood !== 'off';
+  const headFill = off ? 'var(--off-head)' : `var(--pa${agent.kit.color})`;
+  const eyes = `<g transform="translate(${(cx + gx * k).toFixed(2)} ${(cy + (0.9 + gy) * k).toFixed(2)}) scale(${(sc * sx).toFixed(3)} ${(sc * sy).toFixed(3)})" fill="currentColor" style="color:${off ? 'var(--off-eye)' : 'var(--eye)'}"><g class="${blink ? 'blink' : ''}" style="--bd:${agent.bd || 0}s">${glyph}</g></g>`;
+  const svg = `<svg viewBox="0 0 48 48" width="${s}" height="${s}" aria-hidden="true"><path d="${S.d}" style="fill:${headFill}"/><path d="${S.d}" fill="none" style="stroke:var(--head-line)" stroke-width="1" vector-effect="non-scaling-stroke"/>${ring}${fillet}<circle cx="${cx}" cy="${cy}" r="${visorR.toFixed(2)}" style="fill:${off ? 'var(--off-visor)' : 'var(--visor)'}"/>${eyes}</svg>`;
+  return `<span class="av" style="--s:${s}px" ${opts.deco ? 'aria-hidden="true"' : `role="img" aria-label="${esc(agent.name)}, Agent, ${ST_LABEL[st]}"`}>${svg}</span>`;
+}
+function memberAvatar(m, s = 28, deco = false) {
+  const small = s <= 24, one = s <= 16, lw = s >= 48 ? 2 : 1.3;
+  const sh = small ? 2.1 : 1.35, tip = small ? 0.9 : 0.55;
+  const ks = `paint-order="stroke" stroke="var(--cut)" stroke-width="3.2" stroke-linejoin="round"`;
+  return `<span class="av mb" style="--s:${s}px;--lw:${lw}px" ${deco ? 'aria-hidden="true"' : `role="img" aria-label="${esc(m.name)}, Member"`}><svg viewBox="0 0 48 48" width="${s}" height="${s}" aria-hidden="true">
+    <circle cx="21" cy="21" r="19" fill="var(--human-bg)"/><text x="21" y="${one ? 28.6 : 26.4}" text-anchor="middle" font-family="Inter, sans-serif" font-weight="600" font-size="${one ? 21 : 15}" fill="var(--fg)">${esc(one ? m.ini[0] : m.ini)}</text><circle class="ring" cx="21" cy="21" r="19"/>
+    <g transform="translate(38.5 43.5) rotate(32)"><path d="M-${sh} -0.6L-${tip} -17.5H${tip}L${sh} -0.6Z" fill="var(--fg)" ${ks}/><rect x="-${sh + 1.4}" y="-1.2" width="${(sh + 1.4) * 2}" height="${(sh + 1.4) * 2}" rx="${sh + 1.4}" fill="var(--fg)" ${ks}/><circle cy="-17" r="${small ? 2.2 : 1.6}" fill="var(--accent)"/></g></svg></span>`;
+}
+function kitFor(handle, seed) {
+  let h = 2166136261;
+  for (const c of `${handle}:${seed}`) { h ^= c.charCodeAt(0); h = Math.imul(h, 16777619); }
+  h >>>= 0;
+  return { shape: h % 7, color: (h >>> 4) % 6, eyes: (h >>> 9) % 6 };
+}
+
+const IC = {
+  chat: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 5h16a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H9l-5 4V6a1 1 0 0 1 1-1z"/></svg>',
+  shield: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l7 3v5c0 5-3 8.5-7 10-4-1.5-7-5-7-10V6l7-3z"/><path d="M12 8v4"/><circle cx="12" cy="15.5" r=".7" fill="currentColor"/></svg>',
+  board: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="5" height="16" rx="1.2"/><rect x="10" y="4" width="5" height="11" rx="1.2"/><rect x="17" y="4" width="4" height="14" rx="1.2"/></svg>',
+  gauge: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4.5 16.5a8.5 8.5 0 1 1 15 0"/><path d="M12 13l4-4"/><circle cx="12" cy="14" r="1.5"/></svg>',
+  wiki: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 5.5A2.5 2.5 0 0 1 6.5 3H20v17H6.5A2.5 2.5 0 0 0 4 22V5.5z"/><path d="M8 7h8M8 11h6"/></svg>',
+  send: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg>',
+};
+
+/* =====================================================================
+   Estado do domínio (compartilhado pelas 3 variantes)
+   ===================================================================== */
+const CLI_META = {
+  claude: { fix: { missing: 'npm install -g @anthropic-ai/claude-code', nologin: 'claude   # e digite /login' } },
+  codex: { fix: { missing: 'npm install -g @openai/codex', nologin: 'codex login' } },
+  agy: { fix: { missing: 'instale o Antigravity CLI (agy) nesta máquina', nologin: 'agy   # e entre com a sua conta' } },
+};
+const AUTONOMY = ['Supervised', 'Edits allowed', 'Autonomous'];
+const AUTONOMY_HINT = { Supervised: 'Toda edição e todo comando pedem aprovação.', 'Edits allowed': 'Edições livres; comandos e DeviceMcpServer pedem aprovação.', Autonomous: 'Nenhuma ApprovalRequest.' };
+const RESERVED = ['PATH', 'HOME', 'SHELL', 'NODE_OPTIONS', 'ANTHROPIC_API_KEY', 'CLAUDE_CODE_OAUTH_TOKEN', 'OPENAI_API_KEY', 'CODEX_API_KEY', 'GEMINI_API_KEY', 'GOOGLE_API_KEY'];
+
+function fresh() {
+  return {
+    token: 'valid',
+    user: null, ws: null,
+    f: { name: 'Rafael Oliveira', email: 'rafael@oficina.dev', pass: '', ws: 'Oficina', remember: true, err: {} },
+    dev: {
+      vps: { id: 'vps', name: 'regents-vps', os: 'Linux · arm64 · Ubuntu 24.04', svc: 'usuário regents (não-root) · systemd --user', roots: ['/home/regents/projects'], code: 'R7TN-4KQB', status: 'connecting', approved: false, inv: null, checking: null },
+      mac: { id: 'mac', name: 'macbook-pro-m4', os: 'macOS 15 · arm64', svc: 'usuário rafael · launchd', roots: ['~/code'], code: '', status: 'unpaired', approved: false, inv: null, checking: null },
+    },
+    pair: { phase: 'idle', lines: 0, left: 0, input: '', err: '' },
+    grants: [],
+    g: { dev: null, roots: [], rootIn: '', cap: 'Edits allowed', lock: true, budget: false, win: 'Semanal', tokens: '2000000', err: '' },
+    agents: [],
+    a: { name: 'Atlas', seed: 0, kit: null, grant: 0, root: '', cli: null, auto: null, secrets: [], chan: true, err: '' },
+    invites: [], inv: { role: 'Member' },
+    members: [],
+    skipped: [],
+    msgs: [],
+    run: null,
+    composer: '', mq: null, copied: null,
+    ui: {
+      pre: { step: 'setup', max: 0, done: false, overlay: null, lens: 'canal' },
+      par: { drawer: null, lens: 'canal', dismissed: false },
+      ens: { lens: 'canal' },
+    },
+  };
+}
+let S = fresh();
+const TIMERS = new Set();
+function later(ms, fn) {
+  const st = S;
+  const id = setTimeout(() => { TIMERS.delete(id); if (S !== st) return; fn(); render(); }, ms);
+  TIMERS.add(id);
+}
+
+const STEPS = [
+  { id: 'setup', short: 'Conta e Workspace', title: 'Crie sua conta e o Workspace', lede: 'Este link de uso único cria o primeiro Owner e o primeiro Workspace da instância. Ele vale por 24 h. Não há cadastro público: as próximas pessoas entram por Invitation.' },
+  { id: 'vps', short: 'Aprovar regents-vps', title: 'Aprove esta VPS como Device', lede: 'Você respondeu "sim" a "Usar esta VPS como Device?" no instalador. O daemon regents-device já roda na VPS e iniciou o pareamento. Aprove-o para rodar Agents nela, com os logins de CLI desta máquina.' },
+  { id: 'pair', short: 'Parear outro Device', title: 'Pareie outro Device', lede: 'Pareie o computador onde ficam os seus projetos e os seus logins de CLI. O Device é seu, não do Workspace: você o expõe a cada Workspace com um DeviceGrant.' },
+  { id: 'grant', short: 'Conceder DeviceGrant', title: 'Conceda um DeviceGrant ao Workspace', lede: 'Um Device só serve um Workspace por um DeviceGrant. Você escolhe as pastas, o teto de AutonomyLevel e quem decide as ApprovalRequests.' },
+  { id: 'agent', short: 'Criar o primeiro Agent', title: 'Crie o primeiro Agent', lede: 'O Agent pertence ao Workspace, trabalha numa raiz fixa do DeviceGrant e usa uma CLI do inventário do Device.' },
+  { id: 'invite', short: 'Convidar um Member', title: 'Convide o primeiro Member', lede: 'Sem SMTP: gere o link, copie e envie você mesmo. A pessoa pode aceitar enquanto você faz o primeiro Run.' },
+  { id: 'run', short: 'Primeiro Run', title: 'Mencione o Agent em #geral', lede: 'Uma menção a um Agent num Channel dispara um Run. O streaming aparece na conversa.' },
+];
+const stepIdx = (id) => STEPS.findIndex((s) => s.id === id);
+const stepById = (id) => STEPS[stepIdx(id)];
+const approvedDevs = () => Object.values(S.dev).filter((d) => d.approved);
+const me = () => S.members[0];
+const agentById = (id) => S.agents.find((a) => a.id === id);
+const grantOf = (ag) => S.grants.find((g) => g.dev === ag.dev);
+const firstAgent = () => S.agents[0];
+
+function isDone(id) {
+  switch (id) {
+    case 'setup': return !!S.user;
+    case 'vps': return S.dev.vps.approved;
+    case 'pair': return S.dev.mac.approved;
+    case 'grant': return S.grants.length > 0;
+    case 'agent': return S.agents.length > 0;
+    case 'invite': return S.invites.some((i) => i.state !== 'revoked');
+    case 'run': return S.msgs.some((m) => m.kind === 'agent' && m.run.phase === 'done');
+  }
+}
+function blockedBy(id) {
+  if (id === 'grant' && !approvedDevs().length) return { why: 'Precisa de um Device aprovado.', fix: ['vps', 'pair'] };
+  if (id === 'agent' && !S.grants.length) return { why: 'Precisa de um DeviceGrant.', fix: approvedDevs().length ? ['grant'] : ['vps', 'pair'] };
+  if (id === 'run' && !S.agents.length) return { why: 'Precisa de um Agent em #geral.', fix: [S.grants.length ? 'agent' : approvedDevs().length ? 'grant' : 'vps'] };
+  return null;
+}
+function status(id) {
+  if (isDone(id)) return 'done';
+  if (S.skipped.includes(id)) return 'later';
+  if (blockedBy(id)) return 'blocked';
+  return 'todo';
+}
+function summary(id) {
+  const d = (x) => S.dev[x];
+  switch (id) {
+    case 'setup': return `Conta de ${S.user.name} e Workspace ${S.ws.name} criados. Você é Owner.`;
+    case 'vps': return `regents-vps aprovado como Device · ${d('vps').status === 'online' ? 'Online' : d('vps').status === 'offline' ? 'Offline' : 'conectando'}`;
+    case 'pair': return `macbook-pro-m4 pareado · DeviceRoot ~/code · ${d('mac').status === 'online' ? 'Online' : d('mac').status === 'offline' ? 'Offline' : 'conectando'}`;
+    case 'grant': return S.grants.map((g) => `DeviceGrant de ${d(g.dev).name}: ${g.roots.join(', ')} · teto ${g.cap}${g.lock ? ' · só você aprova' : ''}${g.budget ? ` · Budget ${nf(g.budget.tokens)} tokens por ${{ Diário: 'dia', Semanal: 'semana', Mensal: 'mês' }[g.budget.win]}` : ''}`).join(' · ');
+    case 'agent': { const a = firstAgent(); return `${a.name} (@${a.handle}) · ${a.cli} em ${d(a.dev).name} · ${a.root}${a.chan ? ' · em #geral' : ''}`; }
+    case 'invite': { const i = S.invites.find((x) => x.state !== 'revoked'); return `Invitation de ${i.role} · ${i.state === 'accepted' ? 'aceita por ' + i.by : 'pendente'}`; }
+    case 'run': return 'Primeiro Run concluído em #geral.';
+  }
+}
+function suggestion() {
+  const a = firstAgent();
+  return a ? `@${a.handle} rode os testes em ${a.root} e me diga o estado do projeto` : '';
+}
+function agState(ag) {
+  if (S.dev[ag.dev].status === 'offline') return 'offline';
+  const r = S.run;
+  if (r && r.ag === ag.id) {
+    if (r.phase === 'approval') return 'approval';
+    if (r.phase === 'streaming') return 'running';
+    if (r.phase === 'waiting') return 'queued';
+  }
+  return 'idle';
+}
+function pendingAps() {
+  return S.msgs.filter((m) => m.kind === 'agent' && m.run.ap && m.run.ap.state === 'pending');
+}
+
+/* =====================================================================
+   Simulações (o que acontece fora do navegador)
+   ===================================================================== */
+function bootSims() {
+  later(2200, () => { S.dev.vps.status = 'pending'; });
+}
+function deviceOnline(id) {
+  const d = S.dev[id];
+  d.status = 'connecting';
+  later(900, () => {
+    d.status = 'online';
+    later(1500, () => {
+      d.inv = id === 'vps'
+        ? { claude: { inst: true, ver: '2.1.4', login: false }, codex: { inst: true, ver: '0.98.0', login: false }, agy: { inst: false } }
+        : { claude: { inst: true, ver: '2.1.4', login: true }, codex: { inst: true, ver: '0.98.0', login: false }, agy: { inst: false } };
+    });
+  });
+}
+const TERM_LINES = () => [
+  `<span class="p">$</span> curl -fsSL ${ORIGIN}/device/install.sh | sh`,
+  `<span class="ok">✓</span> regents-device 0.4.2 (darwin-arm64) instalado em ~/.local/bin`,
+  `? Pasta para DeviceRoot: <b>~</b>`,
+  `<span class="no">✗</span> O $HOME inteiro não pode ser um DeviceRoot. Escolha uma pasta dentro dele.`,
+  `? Pasta para DeviceRoot: <b>~/code</b>`,
+  `<span class="ok">✓</span> DeviceRoot: /Users/rafael/code`,
+  `<span class="p">$</span> regents-device pair ${ORIGIN}`,
+  `Abra ${ORIGIN}/device e digite o código:`,
+  `<span class="big">${S.dev.mac.code}</span>`,
+  `Aguardando aprovação no navegador…`,
+];
+function pairStart() {
+  S.dev.mac.code = randCode();
+  Object.assign(S.pair, { phase: 'term', lines: 0, input: '', err: '' });
+  const total = TERM_LINES().length;
+  for (let i = 1; i <= total; i++) later(i * 320, () => {
+    S.pair.lines = i;
+    if (i === total) { S.pair.phase = 'code'; S.pair.left = 600; }
+  });
+}
+function tick() {
+  let dirty = false;
+  if (S.pair.phase === 'code') { S.pair.left--; dirty = true; if (S.pair.left <= 0) { S.pair.phase = 'expired'; } }
+  for (const m of pendingAps()) { m.run.ap.left--; dirty = true; if (m.run.ap.left <= 0) resolveAp(m.run, 'expired'); }
+  for (const d of Object.values(S.dev)) if (d.status === 'offline') { d.offFor++; dirty = true; }
+  if (dirty) render();
+}
+
+/* ---- Run e streaming ---- */
+const FIRST_SCRIPT = (ag) => [
+  { t: 'think', text: 'Vou ler o README e o Cargo.toml para entender o projeto e depois rodar a suíte de testes.' },
+  { t: 'tool', name: 'Read', arg: 'README.md', out: '84 linhas' },
+  { t: 'tool', name: 'Read', arg: 'Cargo.toml', out: 'laravel-rust 0.9 · 31 dependências' },
+  { t: 'cmd', name: 'Bash', arg: 'cargo test -q', why: 'Rodar a suíte de testes para conferir o estado do projeto.' },
+  { t: 'out', lines: ['running 42 tests', '..........................................', 'test result: ok. 42 passed; 0 failed; finished in 3.81s'] },
+  { t: 'text', text: `O projeto em \`${ag.root}\` é um app Laravel for Rust com frontend Inertia + React. Os 42 testes passaram com \`cargo test\`. Para o frontend, o README indica \`npm run types:check\` e \`npm run check\`. Quer que eu rode esses dois também?` },
+];
+const REJECT_TEXT = (ag, reason) => `Certo, não rodei os testes${reason ? ` (motivo: ${reason})` : ''}. Pelo README, o comando é \`cargo test\` na raiz \`${ag.root}\`, e o frontend usa \`npm run types:check\`. Posso só ler o código, se preferir.`;
+const NEXT_SCRIPT = () => [
+  { t: 'think', text: 'Lendo a menção.' },
+  { t: 'text', text: 'Anotado. Neste protótipo, o roteiro de streaming completo cobre só o primeiro Run; esta é uma resposta curta.' },
+];
+
+function startRun(ag) {
+  const m = { id: nid(), kind: 'agent', ag: ag.id, at: clock(), run: { ag: ag.id, phase: 'waiting', i: 0, items: [], tokens: 0, t0: Date.now(), secs: 0, script: S.msgs.some((x) => x.kind === 'agent') ? NEXT_SCRIPT() : FIRST_SCRIPT(ag), ap: null } };
+  S.msgs.push(m);
+  S.run = m.run;
+  if (S.dev[ag.dev].status === 'online') { m.run.phase = 'streaming'; later(500, runTick); }
+}
+function runTick() {
+  const r = S.run;
+  if (!r || r.phase !== 'streaming') return;
+  const ag = agentById(r.ag);
+  if (S.dev[ag.dev].status !== 'online') { r.stalled = true; return later(700, runTick); }
+  r.stalled = false;
+  const step = r.script[r.i];
+  if (!step) {
+    r.phase = 'done'; r.secs = Math.round((Date.now() - r.t0) / 1000);
+    if (S.queue) { const q = S.queue; S.queue = null; later(600, () => startRun(q)); }
+    return;
+  }
+  r.tokens += 380 + Math.floor(Math.random() * 900);
+  if (step.t === 'think') { r.items.push({ t: 'think', text: step.text }); r.i++; return later(900, runTick); }
+  if (step.t === 'tool') {
+    const it = { t: 'tool', name: step.name, arg: step.arg, out: null };
+    r.items.push(it); r.i++;
+    later(450, () => { it.out = step.out; });
+    return later(800, runTick);
+  }
+  if (step.t === 'cmd') {
+    if (ag.auto === 'Autonomous') { r.items.push({ t: 'tool', name: step.name, arg: step.arg, out: 'sem aprovação (Autonomous)' }); r.i++; return later(500, runTick); }
+    r.ap = { cmd: step.arg, why: step.why, left: 1800, state: 'pending', by: null, rejOpen: false, reason: '', at: null };
+    r.items.push({ t: 'ap' });
+    r.phase = 'approval';
+    return;
+  }
+  if (step.t === 'out') {
+    let it = r.items.find((x) => x.t === 'out');
+    if (!it) { it = { t: 'out', lines: [] }; r.items.push(it); }
+    it.lines.push(step.lines[it.lines.length]);
+    if (it.lines.length === step.lines.length) r.i++;
+    return later(420, runTick);
+  }
+  if (step.t === 'text') {
+    let it = r.items.find((x) => x.t === 'text');
+    if (!it) { it = { t: 'text', words: step.text.split(' '), n: 0 }; r.items.push(it); }
+    it.n = Math.min(it.words.length, it.n + 2);
+    if (it.n >= it.words.length) r.i++;
+    return later(55, runTick);
+  }
+}
+function resolveAp(r, how, reason = '') {
+  const ag = agentById(r.ag);
+  r.ap.state = how; r.ap.at = clock(); r.ap.reason = reason;
+  r.ap.by = how === 'expired' ? null : 'você';
+  if (how === 'approved' || how === 'approved-run') {
+    r.items.push({ t: 'tool', name: 'Bash', arg: r.ap.cmd, out: 'aprovado' });
+    r.i++;
+  } else {
+    r.script = r.script.slice(0, r.i).concat([{ t: 'text', text: how === 'expired' ? REJECT_TEXT(ag, 'expirou sem resposta') : REJECT_TEXT(ag, reason) }]);
+    r.i = r.script.length - 1;
+  }
+  r.phase = 'streaming';
+  later(400, runTick);
+}
+
+/* =====================================================================
+   Corpos das etapas (compartilhados; cada variante escolhe o recipiente)
+   ===================================================================== */
+const copyBtn = (text) => `<button class="btn sm ghost" data-act="copy" data-text="${esc(text)}">${S.copied === text ? 'Copiado ✓' : 'Copiar'}</button>`;
+const cmdLine = (text) => `<div class="cmd"><code>${esc(text)}</code>${copyBtn(text)}</div>`;
+const notSandbox = () => `<div class="note warn"><b>⚠</b><div><b>Um DeviceRoot não é sandbox.</b> A CLI ainda pode rodar shell fora da pasta. A contenção além da pasta vem das ApprovalRequests e do teto de AutonomyLevel do DeviceGrant.</div></div>`;
+
+function bodySetup() {
+  if (S.user) return `<div class="summary"><span class="ck">✓</span><div>${esc(summary('setup'))}</div></div>`;
+  if (S.token === 'expired') return `
+    <div class="stack" data-key="tok-exp">
+      <div class="note bad"><b>✗</b><div><b>Este link de setup não vale mais.</b> Ele expira em 24 h e serve uma vez só. Este já expirou ou já foi usado.</div></div>
+      <p>No host da instância, gere um link novo:</p>
+      ${cmdLine('regents setup-link')}
+      <p class="hint">O comando imprime uma URL <span class="mono">${ORIGIN}/setup?token=…</span> válida por 24 h. Só quem controla o host consegue gerá-la.</p>
+      <div class="row"><button class="btn" data-act="token-new">Simular: abrir o link novo</button></div>
+    </div>`;
+  const e = S.f.err;
+  const fld = (id, lbl, type, key, hint, extra = '') => `<label class="field"><span class="lbl">${lbl}</span><input class="inp" id="${id}" type="${type}" data-in="f.${key}" value="${esc(S.f[key])}" ${e[key] ? 'aria-invalid="true"' : ''} ${extra}>${e[key] ? `<span class="err">${e[key]}</span>` : hint ? `<span class="hint">${hint}</span>` : ''}</label>`;
+  return `
+    <form class="stack" data-act-form="setup" onsubmit="return false">
+      <div class="url">${ORIGIN}/setup?token=st_9c1f…e04a · uso único · vale mais 23 h 41 min</div>
+      <div class="grid2">
+        ${fld('f-name', 'Seu nome', 'text', 'name', '', 'autocomplete="name"')}
+        ${fld('f-email', 'E-mail (é o seu login)', 'email', 'email', '', 'autocomplete="email"')}
+      </div>
+      ${fld('f-pass', 'Senha', 'password', 'pass', 'Ao menos 8 caracteres. Sem SMTP, um reset só acontece pelo CLI do host.', 'autocomplete="new-password"')}
+      ${fld('f-ws', 'Nome do Workspace', 'text', 'ws', 'Você será o Owner dele. Dá para criar outros Workspaces depois.')}
+      <label class="check"><input type="checkbox" data-in="f.remember" ${S.f.remember ? 'checked' : ''}><span>Lembrar-me neste navegador</span></label>
+      <div class="row"><button class="btn primary lg" data-act="setup-submit">Criar conta e Workspace</button></div>
+    </form>`;
+}
+
+function invList(d) {
+  if (d.status === 'offline') return `<div class="note info"><span class="dot"></span><div>${d.name} está offline há ${d.offFor} s. O último inventário pode estar velho.</div></div>`;
+  if (!d.inv) return `<div class="row hint"><span class="spinner"></span>Recebendo o inventário de CLIs de ${d.name}…</div>`;
+  return `<div class="inv">${Object.keys(CLI_META).map((k) => {
+    const c = d.inv[k], st = cliSt(d, k);
+    return `<div class="inv-row"><b>${k}</b><span class="ver">${c.inst ? 'v' + c.ver : '—'}</span>${st === 'ready' ? '<span class="chip ok">pronta</span>' : st === 'nologin' ? '<span class="chip warn">sem login</span>' : '<span class="chip">não instalada</span>'}</div>`;
+  }).join('')}</div>`;
+}
+function cliSt(d, k) {
+  if (!d.inv) return 'pending';
+  const c = d.inv[k];
+  if (!c.inst) return 'missing';
+  if (!c.login) return 'nologin';
+  return 'ready';
+}
+function devCard(d, extra = '') {
+  return `<div class="box devcard">
+    <div class="devcard-h"><span class="dot ${d.status === 'online' ? 'on' : d.status === 'offline' ? '' : 'wait'}"></span><strong>${d.name}</strong><span class="chip">${d.approved ? (d.status === 'online' ? 'Online' : d.status === 'offline' ? 'Offline' : 'conectando') : 'aguarda aprovação'}</span></div>
+    <dl class="kv"><dt>Sistema</dt><dd>${d.os}</dd><dt>Daemon</dt><dd>regents-device · ${d.svc}</dd><dt>DeviceRoot</dt><dd>${d.roots.join(', ')}</dd><dt>Dono</dt><dd>${esc(S.user ? S.user.name : 'você')}</dd></dl>
+    ${extra}
+  </div>`;
+}
+function bodyVps() {
+  const d = S.dev.vps;
+  if (d.approved) return `<div class="stack"><div class="summary"><span class="ck">✓</span><div>${esc(summary('vps'))}</div></div>${devCard(d, invList(d))}</div>`;
+  if (d.status === 'connecting') return `<div class="box row"><span class="spinner"></span><div><b>Aguardando o regents-device da VPS se conectar…</b><p class="hint">O instalador iniciou o pair ao responder "sim". O daemon abre uma conexão de saída para ${HOST}.</p></div></div>`;
+  return `<div class="stack">
+    ${devCard(d, `<div class="row"><span class="hint">Código do pair no terminal do instalador:</span><span class="chip acc mono" style="font-size:12px;height:24px">${d.code}</span></div>`)}
+    ${notSandbox()}
+    <div class="row"><button class="btn primary" data-act="vps-approve">Aprovar regents-vps como Device</button></div>
+  </div>`;
+}
+function bodyPair() {
+  const d = S.dev.mac, p = S.pair;
+  if (d.approved) return `<div class="stack"><div class="summary"><span class="ck">✓</span><div>${esc(summary('pair'))}</div></div>${devCard(d, invList(d))}</div>`;
+  const term = (n) => `<div class="term" role="log" aria-label="Simulação do terminal de macbook-pro-m4"><div class="term-h">Simulação · terminal de macbook-pro-m4 (fora do navegador)</div>${TERM_LINES().slice(0, n).map((l) => `<div>${l}</div>`).join('')}</div>`;
+  if (p.phase === 'idle') return `<div class="stack">
+    <p>No outro computador (macOS ou Linux, amd64 ou arm64), rode:</p>
+    ${cmdLine(`curl -fsSL ${ORIGIN}/device/install.sh | sh`)}
+    <p class="hint">O instalador pede ao menos um DeviceRoot e recusa <span class="mono">/</span> e o <span class="mono">$HOME</span> inteiro. Depois ele roda <span class="mono">regents-device pair</span> e mostra um código.</p>
+    <div class="row"><button class="btn primary" data-act="pair-start">Simular no macbook-pro-m4</button></div>
+  </div>`;
+  if (p.phase === 'term') return `<div class="stack">${term(p.lines)}</div>`;
+  if (p.phase === 'expired') return `<div class="stack">
+    <div class="note bad"><b>✗</b><div><b>O código ${d.code} expirou.</b> Um código de pareamento vale 10 min. Rode o pair de novo na máquina:</div></div>
+    ${cmdLine(`regents-device pair ${ORIGIN}`)}
+    <div class="row"><button class="btn" data-act="pair-start">Simular: rodar o pair de novo</button></div>
+  </div>`;
+  if (p.phase === 'confirm') return `<div class="stack">
+    ${devCard(d)}
+    ${notSandbox()}
+    <div class="row"><button class="btn primary" data-act="pair-approve">Aprovar macbook-pro-m4</button><button class="btn ghost" data-act="pair-cancel">Não é o meu</button></div>
+  </div>`;
+  return `<div class="stack">
+    ${term(TERM_LINES().length)}
+    <label class="field"><span class="lbl">Código mostrado no terminal</span>
+      <div class="row" style="flex-wrap:nowrap"><input class="inp mono" id="pair-code" data-in="pair.input" value="${esc(p.input)}" placeholder="XXXX-XXXX" autocomplete="off" spellcheck="false" style="text-transform:uppercase;letter-spacing:.1em;max-width:200px" ${p.err ? 'aria-invalid="true"' : ''}><button class="btn primary" data-act="pair-check">Conferir</button></div>
+      ${p.err ? `<span class="err">${p.err}</span>` : `<span class="hint">Expira em <span class="mono">${mmss(p.left)}</span>. Desvio: "Expirar o código" no menu Desvios.</span>`}
+    </label>
+  </div>`;
+}
+function rootErr(d, p) {
+  p = p.trim().replace(/\/+$/, '');
+  if (!p) return 'Escreva um caminho.';
+  if (p.split('/').includes('..')) return 'Use um caminho sem "..".';
+  if (!d.roots.some((r) => p === r || p.startsWith(r + '/'))) return `Fora dos DeviceRoots de ${d.name} (${d.roots.join(', ')}). O DeviceGrant só libera pastas dentro deles.`;
+  return '';
+}
+function fixButtons(fix) {
+  const label = { vps: 'Aprovar regents-vps', pair: 'Parear outro Device', grant: 'Conceder DeviceGrant', agent: 'Criar o Agent' };
+  return fix.map((f, i) => `<button class="btn ${i ? '' : 'primary'} sm" data-act="resume" data-id="${f}">${label[f]}</button>`).join('');
+}
+function blockedBox(id) {
+  const b = blockedBy(id);
+  return `<div class="blocked"><b>${b.why}</b><p class="hint">${id === 'grant' ? 'Você pulou as etapas de Device. Um DeviceGrant expõe um Device aprovado ao Workspace.' : id === 'agent' ? 'Um Agent fica preso a uma raiz dentro de um DeviceGrant.' : 'Um Run começa quando você menciona um Agent num Channel.'}</p><div class="row">${fixButtons(b.fix)}</div></div>`;
+}
+function bodyGrant() {
+  if (blockedBy('grant')) return blockedBox('grant');
+  const free = approvedDevs().filter((d) => !S.grants.some((g) => g.dev === d.id));
+  const done = S.grants.length ? `<div class="summary"><span class="ck">✓</span><div>${esc(summary('grant'))}</div></div>` : '';
+  if (!free.length) return done;
+  const g = S.g;
+  if (!free.some((d) => d.id === g.dev)) { g.dev = free[free.length - 1].id; g.roots = [g.dev === 'mac' ? '~/code/regents' : '/home/regents/projects/regents']; g.err = ''; }
+  const d = S.dev[g.dev];
+  return `<div class="stack">
+    ${done}
+    ${done ? `<p class="hint">Você também pode conceder ${d.name} a ${esc(S.ws.name)}:</p>` : ''}
+    ${free.length > 1 ? `<div class="field"><span class="lbl">Device</span><div class="seg">${free.map((x) => `<button data-act="g-dev" data-id="${x.id}" aria-pressed="${x.id === g.dev}">${x.name}</button>`).join('')}</div></div>` : `<p class="hint">Device: <b class="mono">${d.name}</b>. Só o dono do Device concede, e o dono é você.</p>`}
+    <div class="field"><span class="lbl">Pastas liberadas para ${esc(S.ws.name)} (dentro de ${d.roots.join(', ')})</span>
+      <div class="roots">${g.roots.map((r, i) => `<span class="rootchip">${esc(r)}<button data-act="g-root-rm" data-id="${i}" aria-label="Remover ${esc(r)}">✕</button></span>`).join('') || '<span class="hint">Nenhuma pasta ainda.</span>'}</div>
+      <div class="row" style="flex-wrap:nowrap"><input class="inp mono" id="g-root" data-in="g.rootIn" value="${esc(g.rootIn)}" placeholder="${d.roots[0]}/outro-projeto" ${g.err ? 'aria-invalid="true"' : ''}><button class="btn" data-act="g-root-add">Adicionar</button></div>
+      ${g.err ? `<span class="err">${esc(g.err)}</span>` : ''}
+    </div>
+    <div class="field"><span class="lbl">Teto de AutonomyLevel dos Agents deste DeviceGrant</span>
+      <div class="seg">${AUTONOMY.map((x) => `<button data-act="g-cap" data-id="${x}" aria-pressed="${x === g.cap}">${x}</button>`).join('')}</div>
+      <span class="hint">${AUTONOMY_HINT[g.cap]}${g.cap === 'Autonomous' ? ' Um Admin poderá dar a um Agent um shell sem supervisão na sua máquina.' : ''}</span>
+    </div>
+    <label class="check"><input type="checkbox" data-in="g.lock" ${g.lock ? 'checked' : ''}><span><b>Só eu decido as ApprovalRequests neste Device</b><br><span class="hint">Ligado por padrão. Desligado, qualquer Member que vê a Message do Run decide.</span></span></label>
+    <label class="check"><input type="checkbox" data-in="g.budget" ${g.budget ? 'checked' : ''}><span><b>Budget de tokens (opcional)</b><br><span class="hint">Ao chegar no teto, o Run para na hora e novos gatilhos são descartados até a janela virar.</span></span></label>
+    ${g.budget ? `<div class="grid2"><div class="field"><span class="lbl">Janela</span><div class="seg">${['Diário', 'Semanal', 'Mensal'].map((w) => `<button data-act="g-win" data-id="${w}" aria-pressed="${w === g.win}">${w}</button>`).join('')}</div></div><label class="field"><span class="lbl">Teto de tokens</span><input class="inp mono" id="g-tokens" data-in="g.tokens" inputmode="numeric" value="${esc(g.tokens)}"></label></div>` : ''}
+    <div class="row"><button class="btn primary" data-act="grant-submit" ${g.roots.length ? '' : 'disabled'}>Conceder DeviceGrant a ${esc(S.ws.name)}</button></div>
+  </div>`;
+}
+function agentDefaults() {
+  const a = S.a;
+  if (!S.grants[a.grant]) a.grant = 0;
+  const g = S.grants[a.grant];
+  if (!g.roots.includes(a.root)) a.root = g.roots[0];
+  const d = S.dev[g.dev];
+  if (!a.cli && d.inv) a.cli = Object.keys(CLI_META).find((k) => cliSt(d, k) === 'ready') || null;
+  if (!a.auto || AUTONOMY.indexOf(a.auto) > AUTONOMY.indexOf(g.cap)) a.auto = g.cap;
+  return { g, d };
+}
+const handleOf = (name) => name.trim().toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+const kitOf = () => S.a.kit || kitFor(handleOf(S.a.name) || 'agent', S.a.seed);
+function secretErr(s) {
+  const n = s.name.trim();
+  if (!n) return 'Dê um nome.';
+  if (!/^[A-Z_][A-Z0-9_]*$/.test(n)) return 'Use MAIÚSCULAS, dígitos e _.';
+  if (RESERVED.includes(n) || n.startsWith('LD_') || n.startsWith('DYLD_') || n.endsWith('_PROXY')) return `${n} é reservado: um AgentSecret não troca PATH, HOME, SHELL, o loader nem o login da CLI no Device.`;
+  if (!s.value) return 'Escreva o valor.';
+  return '';
+}
+function bodyAgent() {
+  if (S.agents.length) {
+    const a = firstAgent();
+    return `<div class="stack"><div class="summary"><span class="ck">✓</span><div>${esc(summary('agent'))}</div></div>
+      <div class="box row">${aroAvatar(a, 48, { st: agState(a) })}<div><b>${esc(a.name)}</b> <span class="mono hint">@${a.handle} · ${a.cli}</span><p class="hint">${S.dev[a.dev].name} · ${a.root} · ${a.auto}</p></div></div></div>`;
+  }
+  if (blockedBy('agent')) return blockedBox('agent');
+  const { g, d } = agentDefaults();
+  const a = S.a, kit = kitOf(), h = handleOf(a.name);
+  const prev = { name: a.name || 'Agent', kit, bd: 0.4 };
+  const twin = S.agents.some((x) => x.kit.shape === kit.shape && x.kit.color === kit.color);
+  const cliRows = !d.inv || d.status === 'offline' ? '' : `<div class="clis">${Object.keys(CLI_META).map((k) => {
+    const st = cliSt(d, k), c = d.inv[k];
+    return `<button class="cli" data-act="a-cli" data-id="${k}" aria-pressed="${a.cli === k}"><span class="radio"></span><span><b>${k}</b><small>${c.inst ? 'v' + c.ver : 'não instalada'}${st === 'nologin' ? ' · sem login' : ''}</small></span>${st === 'ready' ? '<span class="chip ok">pronta</span>' : st === 'nologin' ? '<span class="chip warn">sem login</span>' : '<span class="chip">ausente</span>'}</button>`;
+  }).join('')}</div>`;
+  const cst = a.cli ? cliSt(d, a.cli) : null;
+  const cliBlock = d.status === 'offline'
+    ? `<div class="note bad"><b>✗</b><div><b>${d.name} está offline</b> (sem ping há ${d.offFor} s). Sem o daemon, o inventário não é confiável, então a criação fica bloqueada. Na máquina:<div style="margin-top:6px">${cmdLine(d.id === 'mac' ? 'launchctl kickstart -k gui/$(id -u)/dev.regents.device' : 'systemctl --user restart regents-device')}</div></div></div>`
+    : !d.inv ? `<div class="row hint"><span class="spinner"></span>Recebendo o inventário de CLIs de ${d.name}…</div>`
+    : cst && cst !== 'ready' ? `<div class="note bad"><b>✗</b><div><b>Bloqueado: ${a.cli} ${cst === 'nologin' ? `está instalada em ${d.name}, mas sem login` : `não está instalada em ${d.name}`}.</b> O Agent usa o login local da CLI no Device. Na máquina, rode:<div style="margin-top:6px">${cmdLine(CLI_META[a.cli].fix[cst])}</div><div class="row" style="margin-top:8px"><button class="btn sm" data-act="cli-recheck" data-id="${a.cli}" ${d.checking ? 'disabled' : ''}>${d.checking ? '<span class="spinner"></span> Aguardando o inventário…' : 'Pronto, verificar de novo'}</button></div></div></div>`
+    : !a.cli ? `<p class="hint">Nenhuma CLI pronta em ${d.name}. Escolha uma para ver como resolver.</p>` : '';
+  const canCreate = d.status === 'online' && cst === 'ready' && h && !S.agents.some((x) => x.handle === h);
+  return `<div class="stack">
+    <div class="grid2">
+      <label class="field"><span class="lbl">Nome</span><input class="inp" id="a-name" data-in="a.name" value="${esc(a.name)}"><span class="hint">Menção: <span class="mono">@${h || '…'}</span></span></label>
+      <div class="field"><span class="lbl">Onde trabalha (raiz fixa)</span>
+        ${S.grants.length > 1 ? `<div class="seg">${S.grants.map((x, i) => `<button data-act="a-grant" data-id="${i}" aria-pressed="${i === a.grant}">${S.dev[x.dev].name}</button>`).join('')}</div>` : `<span class="mono" style="font-size:12.5px">${d.name}</span>`}
+        <div class="seg">${g.roots.map((r) => `<button data-act="a-root" data-id="${esc(r)}" aria-pressed="${r === a.root}" class="mono">${esc(r)}</button>`).join('')}</div>
+      </div>
+    </div>
+    <div class="field"><span class="lbl">Kit do avatar (direção Aro)</span>
+      <div class="kit">
+        <div class="kit-prev">${aroAvatar(prev, 64)}<div class="sizes">${aroAvatar(prev, 32, { deco: true })}${aroAvatar(prev, 20, { deco: true })}</div><button class="btn sm ghost" data-act="a-shuffle">Sortear</button></div>
+        <div class="kit-rows">
+          <div class="kit-row"><span>Forma</span>${SHAPES.map((s, i) => `<button class="kopt" data-act="a-kit" data-id="shape:${i}" aria-pressed="${kit.shape === i}" aria-label="Forma ${s.n}">${aroAvatar({ name: s.n, kit: { ...kit, shape: i } }, 26, { deco: true })}</button>`).join('')}</div>
+          <div class="kit-row"><span>Cor</span>${[0, 1, 2, 3, 4, 5].map((c) => `<button class="kopt" data-act="a-kit" data-id="color:${c}" aria-pressed="${kit.color === c}" aria-label="Cor ${c + 1}"><span class="swatch" style="background:var(--pa${c})"></span></button>`).join('')}</div>
+          <div class="kit-row"><span>Olhos</span>${EYE_KEYS.map((e, i) => `<button class="kopt" data-act="a-kit" data-id="eyes:${i}" aria-pressed="${kit.eyes === i}" aria-label="Olhos ${e}">${aroAvatar({ name: e, kit: { ...kit, eyes: i } }, 26, { deco: true })}</button>`).join('')}</div>
+          <span class="hint">${twin ? 'Outro Agent já usa esta forma com esta cor. Escolha outra.' : 'O kit começa pela semente do id. Nenhum outro Agent usa esta forma com esta cor.'}</span>
+        </div>
+      </div>
+    </div>
+    <div class="field"><span class="lbl">CLI (inventário de ${d.name})</span>${cliRows}${cliBlock}</div>
+    <div class="field"><span class="lbl">AutonomyLevel</span>
+      <div class="seg">${AUTONOMY.map((x) => { const over = AUTONOMY.indexOf(x) > AUTONOMY.indexOf(g.cap); return `<button data-act="a-auto" data-id="${x}" aria-pressed="${x === a.auto}" ${over ? `disabled title="Acima do teto do DeviceGrant (${g.cap})"` : ''}>${x}</button>`; }).join('')}</div>
+      <span class="hint">${AUTONOMY_HINT[a.auto]} Teto do DeviceGrant: ${g.cap}.</span>
+    </div>
+    <div class="field"><span class="lbl">AgentSecrets (opcional, só escrita)</span>
+      ${a.secrets.map((s, i) => { const er = s.touched ? secretErr(s) : ''; return `<div class="secret"><input class="inp mono" id="sec-n-${i}" data-in="a.secrets.${i}.name" value="${esc(s.name)}" placeholder="NOME" ${er ? 'aria-invalid="true"' : ''}><input class="inp" id="sec-v-${i}" type="password" data-in="a.secrets.${i}.value" value="${esc(s.value)}" placeholder="valor" autocomplete="off"><button class="btn ghost" data-act="a-sec-rm" data-id="${i}" aria-label="Remover AgentSecret">✕</button>${er ? `<span class="err" style="grid-column:1/-1">${esc(er)}</span>` : ''}</div>`; }).join('')}
+      <div class="row"><button class="btn sm" data-act="a-sec-add">+ AgentSecret</button><span class="hint">Depois de salvo, o valor não aparece de novo.</span></div>
+    </div>
+    <label class="check"><input type="checkbox" data-in="a.chan" ${a.chan ? 'checked' : ''}><span>Convidar para <b>#geral</b><br><span class="hint">Um Agent só pode ser mencionado num Channel para onde foi convidado.</span></span></label>
+    ${a.err ? `<span class="err">${esc(a.err)}</span>` : ''}
+    <div class="row"><button class="btn primary" data-act="agent-submit" ${canCreate ? '' : 'disabled'}>Criar ${esc(a.name || 'Agent')}</button></div>
+  </div>`;
+}
+function bodyInvite() {
+  const role = S.inv.role;
+  return `<div class="stack">
+    <div class="field"><span class="lbl">Papel</span><div class="seg">${['Member', 'Admin'].map((r) => `<button data-act="inv-role" data-id="${r}" aria-pressed="${r === role}">${r}</button>`).join('')}</div><span class="hint">Owner só por promoção, depois do aceite.</span></div>
+    <div class="row"><button class="btn primary" data-act="inv-create">Gerar link de Invitation</button></div>
+    <p class="hint">O link serve uma vez, vale 7 dias, pode ser revogado e não fica preso a um e-mail. Copie e envie você mesmo.</p>
+    ${S.invites.slice().reverse().map((i) => `<div class="invite-row" data-key="inv-${i.id}">
+      <div class="row"><span class="chip ${i.state === 'accepted' ? 'ok' : i.state === 'pending' ? 'acc' : ''}">${i.state === 'accepted' ? 'Aceita' : i.state === 'pending' ? 'Pendente' : i.state === 'revoked' ? 'Revogada' : 'Expirada'}</span><span class="hint">${i.role} · ${i.state === 'accepted' ? `aceita por ${i.by} às ${i.acceptedAt}` : i.state === 'pending' ? 'expira em 7 dias' : 'não vale mais'}</span></div>
+      <div class="url">${i.url}</div>
+      ${i.state === 'pending' ? `<div class="row">${copyBtn(i.url)}<button class="btn sm danger" data-act="inv-revoke" data-id="${i.id}">Revogar</button></div>` : ''}
+    </div>`).join('')}
+  </div>`;
+}
+function bodyRun(cta) {
+  if (!S.agents.length) return blockedBox('run');
+  if (isDone('run')) return `<div class="summary"><span class="ck">✓</span><div>${summary('run')}</div></div>`;
+  const a = firstAgent();
+  if (!a.chan) return `<div class="blocked"><b>${esc(a.name)} não está em #geral.</b><p class="hint">Um Agent só responde a menções num Channel para onde foi convidado.</p><div class="row"><button class="btn primary sm" data-act="chan-invite" data-id="${a.id}">Convidar ${esc(a.name)} para #geral</button></div></div>`;
+  return `<div class="stack"><div class="box row">${aroAvatar(a, 40, { st: agState(a) })}<div style="flex:1;min-width:0"><p class="hint">Sugestão de primeira menção:</p><p class="mono" style="font-size:12.5px">${esc(suggestion())}</p></div></div>${cta || ''}</div>`;
+}
+const BODY = { setup: bodySetup, vps: bodyVps, pair: bodyPair, grant: bodyGrant, agent: bodyAgent, invite: bodyInvite, run: bodyRun };
+
+/* =====================================================================
+   Shell Bússola (estados vazios por variante)
+   ===================================================================== */
+function isMobile() { const app = $('#app'); return app ? app.clientWidth <= 700 : window.innerWidth <= 700; }
+function lensOf(v) { return S.ui[v].lens; }
+
+function sideLists(v) {
+  const aps = pendingAps();
+  const resumeBtn = (id, label) => `<button class="btn sm" data-act="resume" data-id="${id}">${label}</button>`;
+  const emptyAgents = v === 'ens' ? `<div class="empty">Nenhum Agent ainda.<button class="btn sm" data-act="resume" data-id="agent">Continuar o guia em #geral</button></div>`
+    : v === 'par' ? `<div class="empty">Nenhum Agent. ${status('agent') === 'blocked' ? blockedBy('agent').why : ''}${resumeBtn('agent', 'Abrir "Criar o primeiro Agent"')}</div>`
+    : `<div class="empty">Nenhum Agent. Você pulou esta etapa.${resumeBtn('agent', 'Criar o primeiro Agent')}</div>`;
+  const devs = Object.values(S.dev).filter((d) => d.approved);
+  const pendingVps = !S.dev.vps.approved && S.dev.vps.status === 'pending';
+  return `
+    <div class="grp att"><span>Atenção imediata</span><span>${aps.length}</span></div>
+    ${aps.map((m) => { const ag = agentById(m.ag); return `<button class="mini-ap" data-act="goto-ap" data-id="${m.id}" data-key="ap-${m.id}"><span class="t"><span class="row" style="gap:6px">${aroAvatar(ag, 18, { deco: true, st: 'approval' })}${esc(ag.name)}</span><span class="mono" style="color:var(--warn-fg)">⏱ ${mmss(m.run.ap.left)}</span></span><span style="font-size:12px">Comando: ${esc(m.run.ap.cmd)}</span><span class="s">${S.dev[ag.dev].name} · ${ag.root}</span></button>`; }).join('')}
+    ${aps.length ? '' : `<div class="empty" style="padding-top:2px">Sem ApprovalRequests pendentes.</div>`}
+    ${v === 'par' ? checklist() : ''}
+    <div class="grp"><span>Channels</span></div>
+    <button class="item" data-act="lens" data-id="canal" aria-current="${lensOf(v) === 'canal'}"><span class="mono" style="color:var(--fg-subtle)">#</span><span class="grow">geral</span></button>
+    <div class="grp"><span>Agents</span><span>${S.agents.length}</span></div>
+    ${S.agents.length ? S.agents.map((a) => `<div class="item">${aroAvatar(a, 24, { st: agState(a) })}<span class="grow">${esc(a.name)} <span class="mono hint">${a.cli}</span><span class="sub"><span class="dot ${S.dev[a.dev].status === 'online' ? 'on' : ''}" style="width:6px;height:6px"></span> ${S.dev[a.dev].name} · ${a.root}</span></span></div>`).join('') : emptyAgents}
+    <div class="grp"><span>Devices</span><span>${devs.length}</span></div>
+    ${devs.map((d) => `<div class="item"><span class="dot ${d.status === 'online' ? 'on' : d.status === 'offline' ? '' : 'wait'}"></span><span class="grow mono" style="font-size:12.5px">${d.name}<span class="sub">${d.status === 'offline' ? `offline há ${d.offFor} s` : d.os}</span></span></div>`).join('')}
+    ${pendingVps ? `<div class="empty">regents-vps aguarda aprovação.${resumeBtn('vps', 'Aprovar regents-vps')}</div>` : ''}
+    ${devs.length ? (S.dev.mac.approved ? '' : `<div class="empty">${resumeBtn('pair', 'Parear outro Device')}</div>`) : pendingVps ? `<div class="empty">${resumeBtn('pair', 'Parear outro Device')}</div>` : `<div class="empty">Nenhum Device aprovado.${resumeBtn('pair', 'Parear um Device')}</div>`}
+    <div class="grp"><span>Members</span><span>${S.members.length}</span></div>
+    ${S.members.map((m) => `<div class="item">${memberAvatar(m, 24)}<span class="grow">${esc(m.name)}<span class="sub">${m.role}</span></span></div>`).join('')}
+    ${S.invites.filter((i) => i.state === 'pending').map((i) => `<div class="item"><span class="dot wait"></span><span class="grow">Invitation pendente<span class="sub">${i.role} · expira em 7 dias</span></span></div>`).join('')}
+    ${S.invites.some((i) => i.state !== 'revoked') ? '' : `<div class="empty">Só você aqui.${resumeBtn('invite', 'Convidar um Member')}</div>`}`;
+}
+
+function checklist() {
+  const u = S.ui.par;
+  const items = STEPS.filter((s) => s.id !== 'setup');
+  const done = STEPS.filter((s) => isDone(s.id)).length;
+  if (done === STEPS.length && u.dismissed) return '';
+  if (done === STEPS.length) return `<div class="ckl"><div class="ckl-h">Primeiros passos concluídos ✓<span>7/7</span></div><button class="btn sm" data-act="par-dismiss">Ocultar o guia</button></div>`;
+  const sub = (id, st) => st === 'done' ? summary(id) : st === 'later' ? 'Para depois · toque para retomar' : st === 'blocked' ? blockedBy(id).why : ['grant', 'agent', 'run'].includes(id) ? 'Necessário para o primeiro Run' : id === 'invite' ? 'Opcional · não bloqueia o Run' : 'Precisa de um Device: este ou o próximo';
+  return `<div class="ckl">
+    <div class="ckl-h">Primeiros passos<span>${done}/7</span></div>
+    <div class="ckl-bar"><i style="width:${(done / 7) * 100}%"></i></div>
+    ${items.map((s) => { const st = status(s.id); return `<button class="ck-i" data-act="par-open" data-id="${s.id}" data-s="${st}" aria-current="${u.drawer === s.id}"><span class="ic">${st === 'done' ? '✓' : ''}</span><span><strong>${s.short}</strong><small>${esc(sub(s.id, st))}</small></span></button>`; }).join('')}
+  </div>`;
+}
+
+function msgHtml(m) {
+  if (m.kind === 'sys') return `<div class="sysline" data-key="${m.id}">${fmtText(m.text)}${m.act ? `<button class="btn sm" data-act="${m.act.act}" data-id="${m.act.id}">${esc(m.act.label)}</button>` : ''}</div>`;
+  if (m.kind === 'me') { const u = me(); return `<div class="msg enter" data-key="${m.id}">${memberAvatar(u, 32)}<div class="msg-b"><div class="msg-h"><strong>${esc(u.name)}</strong><span>${m.at}</span></div><div>${fmtText(m.text)}</div></div></div>`; }
+  const ag = agentById(m.ag), r = m.run, d = S.dev[ag.dev];
+  const body = r.items.map((it, i) => {
+    if (it.t === 'think') return `<div class="think">${esc(it.text)}</div>`;
+    if (it.t === 'tool') return `<div class="tool"><b>${it.name}</b> ${esc(it.arg)} ${it.out ? `<span>· ${esc(it.out)}</span>` : '<span class="spinner" style="width:11px;height:11px"></span>'}</div>`;
+    if (it.t === 'out') return `<pre class="out">${it.lines.map(esc).join('\n')}</pre>`;
+    if (it.t === 'ap') return apCard(m);
+    if (it.t === 'text') return `<div class="${r.phase === 'streaming' && it.n < it.words.length ? 'caret' : ''}">${fmtText(it.words.slice(0, it.n).join(' '))}</div>`;
+    return '';
+  }).join('');
+  const st = r.phase === 'waiting' ? `<div class="stall"><span class="dot"></span>Aguardando ${d.name} voltar (offline). O Run começa quando o Device se reconectar.</div>`
+    : r.stalled ? `<div class="stall"><span class="spinner"></span>${d.name} caiu. O daemon guarda os eventos e reenvia ao se reconectar.</div>` : '';
+  const foot = r.phase === 'done' ? `<div class="runfoot">Run concluído · ${nf(r.tokens)} tokens · ${r.secs} s</div>` : '';
+  const chip = r.phase === 'streaming' ? '<span class="chip acc">Run</span>' : r.phase === 'approval' ? '<span class="chip warn">ApprovalRequest</span>' : r.phase === 'waiting' ? '<span class="chip">Na fila</span>' : '';
+  return `<div class="msg enter" data-key="${m.id}">${aroAvatar(ag, 32, { st: agState(ag) })}<div class="msg-b"><div class="msg-h"><strong>${esc(ag.name)}</strong><span class="mono">${ag.cli} · ${d.name}</span>${chip}<span>${m.at}</span></div>${body}${st}${foot}</div></div>`;
+}
+function apCard(m) {
+  const r = m.run, a = r.ap, ag = agentById(m.ag), g = grantOf(ag), d = S.dev[ag.dev];
+  if (a.state !== 'pending') {
+    const label = a.state === 'approved' ? `Aprovado por ${a.by} às ${a.at}` : a.state === 'approved-run' ? `Aprovado até o fim do Run por ${a.by} às ${a.at}` : a.state === 'expired' ? 'Expirou sem resposta (conta como rejeitado)' : `Rejeitado por ${a.by} às ${a.at}${a.reason ? ` · "${esc(a.reason)}"` : ''}`;
+    return `<div class="ap done" id="ap-${m.id}"><div class="ap-h"><span class="chip">ApprovalRequest · Comando</span></div><pre>${esc(a.cmd)}</pre><div class="meta">${label}</div></div>`;
+  }
+  return `<div class="ap" id="ap-${m.id}">
+    <div class="ap-h"><span class="chip warn">ApprovalRequest · Comando</span><span class="mono" style="color:var(--warn-fg);font-size:12px">⏱ ${mmss(a.left)}</span></div>
+    <pre>${esc(a.cmd)}</pre>
+    <div class="meta">Motivo da CLI: ${esc(a.why)}</div>
+    <div class="meta mono">${d.name} · ${ag.root} · ${ag.auto}: comandos pedem aprovação</div>
+    ${g.lock ? `<div class="meta">🔒 Trava do DeviceGrant ligada: só você, dono de ${d.name}, decide.</div>` : ''}
+    ${a.rejOpen ? `<div class="row" style="flex-wrap:nowrap"><input class="inp" id="rej-reason" data-in="run.ap.reason" value="${esc(a.reason)}" placeholder="Motivo (opcional)"><button class="btn danger" data-act="ap-reject" data-id="${m.id}">Rejeitar</button></div>` : ''}
+    <div class="acts"><button class="btn primary" data-act="ap-ok" data-id="${m.id}">Aprovar</button><button class="btn" data-act="ap-ok-run" data-id="${m.id}">Aprovar até o fim do Run</button>${a.rejOpen ? '' : `<button class="btn ghost" data-act="ap-rej-open" data-id="${m.id}">Rejeitar…</button>`}</div>
+  </div>`;
+}
+
+function composer(v, hintLine = '') {
+  const chanAgents = S.agents.filter((a) => a.chan);
+  let sugg = '';
+  if (S.mq) {
+    const q = S.mq.q.toLowerCase();
+    const list = chanAgents.filter((a) => a.handle.startsWith(q) || a.name.toLowerCase().startsWith(q));
+    sugg = `<div class="sugg" role="listbox" aria-label="Sugestões de menção">${list.length
+      ? list.map((a) => `<button role="option" data-act="mention-pick" data-id="${a.handle}">${aroAvatar(a, 24, { deco: true, st: agState(a) })}<span><b>${esc(a.name)}</b> <span class="mono hint">@${a.handle}</span></span><span class="cli-t">${a.cli}</span></button>`).join('')
+      : `<div class="empty">Nenhum Agent em #geral.${S.agents.length ? `<button class="btn sm" data-act="chan-invite" data-id="${S.agents[0].id}">Convidar ${esc(S.agents[0].name)}</button>` : `<button class="btn sm" data-act="resume" data-id="agent">Criar o primeiro Agent</button>`}</div>`}</div>`;
+  }
+  return `<div class="composer">${sugg}${hintLine}
+    <div class="composer-box"><textarea id="composer" rows="1" data-in="composer" placeholder="Escreva em #geral (@ menciona)" aria-label="Mensagem para #geral">${esc(S.composer)}</textarea><button class="btn primary" data-act="send" aria-label="Enviar">${IC.send}</button></div>
+  </div>`;
+}
+function runHint(v) {
+  const a = firstAgent();
+  if (!a || isDone('run') || S.run || v === 'ens') return '';
+  if (!a.chan) return `<div class="hint-line">${esc(a.name)} não está em #geral.<button class="btn sm" data-act="chan-invite" data-id="${a.id}">Convidar</button></div>`;
+  return `<div class="hint-line">${aroAvatar(a, 20, { deco: true, st: agState(a) })}<span>Primeiro Run: mencione <span class="mention">@${a.handle}</span>.</span><button class="btn sm" data-act="prefill">Usar a sugestão</button></div>`;
+}
+
+function channelEmpty(v) {
+  if (v === 'pre') {
+    const a = firstAgent();
+    return `<div class="next-hero enter" data-key="empty-pre"><h2>#geral está vazio</h2>${a ? `<p class="hint">Mencione @${a.handle} abaixo para o primeiro Run.</p>` : `<p class="hint">Sem Agent, #geral serve só para conversa entre Members. Você pulou etapas do setup; elas continuam onde fazem falta: na lista de Agents, de Devices e de Members.</p><div class="row"><button class="btn primary" data-act="resume" data-id="agent">Criar o primeiro Agent</button></div>`}</div>`;
+  }
+  // Partitura: o próximo passo do caminho até o Run.
+  const path = ['vps', 'pair', 'grant', 'agent', 'run'];
+  const next = ['grant', 'agent', 'run'].find((id) => !isDone(id));
+  const target = next === 'grant' && blockedBy('grant') ? (S.skipped.includes('vps') && !S.skipped.includes('pair') ? 'pair' : 'vps') : next;
+  if (!next || next === 'run') return '';
+  return `<div class="next-hero enter" data-key="empty-par"><span class="wz-eyebrow">Caminho até o primeiro Run</span><h2>${stepById(target).title}</h2>
+    <div class="path">${path.map((id) => { const st = status(id); return `<span class="chip ${st === 'done' ? 'ok' : id === target ? 'acc' : st === 'later' ? 'warn' : ''}">${st === 'done' ? '✓ ' : ''}${stepById(id).short}</span>`; }).join('<span class="arr">→</span>')}</div>
+    <p class="hint">${stepById(target).lede}</p><div class="row"><button class="btn primary" data-act="par-open" data-id="${target}">Abrir esta etapa</button></div></div>`;
+}
+
+function lensBody(v, lens) {
+  const aps = pendingAps();
+  if (lens === 'triagem') {
+    if (isMobile()) return `<div class="lens"><div class="mob-side">${sideLists(v)}</div></div>`;
+    const hist = S.msgs.filter((m) => m.kind === 'agent' && m.run.ap && m.run.ap.state !== 'pending');
+    return `<div class="lens"><div class="lens-inner"><h2>Triagem de ApprovalRequests</h2>${aps.length ? aps.map(apCard).join('') : '<p class="hint">Nada pede sua decisão agora. Uma ApprovalRequest aparece aqui e no topo da sidebar, com o tempo que falta para expirar.</p>'}${hist.length ? `<h3 class="hint" style="font-family:var(--font-sans);font-size:12px">Histórico</h3>${hist.map(apCard).join('')}` : ''}</div></div>`;
+  }
+  if (lens === 'board') return `<div class="lens"><div class="lens-inner"><h2>Board</h2><p class="hint">#geral não tem Board. O Board é opcional e pertence a um único Channel. Quando existir, ele aparece como faixa de pílulas no topo da conversa.</p></div></div>`;
+  if (lens === 'ops' || lens === 'wiki') {
+    const budgets = S.grants.filter((g) => g.budget);
+    return `<div class="lens"><div class="lens-inner">
+      <div><h2>Routines</h2><p class="hint">${S.agents.length ? 'Nenhuma Routine. Uma Routine dispara um Agent num horário, sempre numa Thread nova.' : 'Nenhuma Routine. Uma Routine precisa de um Agent alvo.'}</p></div>
+      <div><h2>Budget</h2><p class="hint">${budgets.length ? budgets.map((g) => `DeviceGrant de ${S.dev[g.dev].name}: 0 de ${nf(g.budget.tokens)} tokens (${g.budget.win.toLowerCase()}).`).join(' ') : 'Sem Budget. Agents e DeviceGrants rodam sem teto de tokens.'}</p></div>
+      <div><h2>Wiki</h2><p class="hint">Nenhuma WikiPage. A Wiki é a base de conhecimento que Members e Agents editam.</p></div>
+    </div></div>`;
+  }
+  return null;
+}
+
+function shellView(v, opts = {}) {
+  const lens = lensOf(v), aps = pendingAps();
+  const railB = (id, ic, label, badge) => `<button class="rail-b" data-act="lens" data-id="${id}" aria-current="${lens === id}" aria-label="${label}" title="${label}">${ic}${badge ? `<span class="badge">${badge}</span>` : ''}</button>`;
+  const head = `<header class="head"><span class="t">${lens === 'canal' ? '# geral' : lens === 'triagem' ? 'Triagem' : lens === 'board' ? 'Board' : 'Operação'}</span><span class="s desk-only">${lens === 'canal' ? `${plural(S.members.length, 'Member')} · ${plural(S.agents.filter((a) => a.chan).length, 'Agent')}` : esc(S.ws.name)}</span><span class="sp"></span>${opts.headRight || ''}<span class="mob-only">${memberAvatar(me(), 28)}</span></header>`;
+  let main = lensBody(v, lens);
+  if (!main) {
+    const list = opts.messages != null ? opts.messages : (S.msgs.length ? S.msgs.map(msgHtml).join('') : channelEmpty(v));
+    main = `${opts.pin || ''}<div class="msgs"><div class="msgs-inner">${list}</div></div>${composer(v, runHint(v))}`;
+  }
+  return `<div class="shell ${opts.drawer ? 'has-drawer' : ''}">
+    <nav class="rail" aria-label="Lentes">
+      <div class="logo-av" style="background:transparent">${markMaestro(26)}</div>
+      ${railB('canal', IC.chat, 'Conversa')}${railB('triagem', IC.shield, 'Triagem', aps.length)}${railB('board', IC.board, 'Board')}${railB('ops', IC.gauge, 'Routines e Budget')}${railB('wiki', IC.wiki, 'Wiki')}
+      <span class="rail-sep"></span><span class="ws-b" title="${esc(S.ws.name)}">${esc(S.ws.name[0])}</span>
+      <span class="me">${memberAvatar(me(), 30)}</span>
+    </nav>
+    <aside class="side" aria-label="Sidebar de triagem"><div class="side-h"><strong>${esc(S.ws.name)}</strong><span class="chip ${aps.length ? 'warn' : ''}">${aps.length ? aps.length + ' atenção' : 'Owner'}</span></div><div class="side-scroll">${sideLists(v)}</div></aside>
+    <section class="main">${head}${main}</section>
+    ${opts.drawer || ''}
+    <nav class="mob-bar" aria-label="Navegação">
+      <button data-act="lens" data-id="triagem" aria-current="${lens === 'triagem'}">${IC.shield}<span>Triagem</span>${aps.length ? `<span class="badge">${aps.length}</span>` : ''}</button>
+      <button data-act="lens" data-id="canal" aria-current="${lens === 'canal'}">${IC.chat}<span>#geral</span></button>
+      <button data-act="lens" data-id="board" aria-current="${lens === 'board'}">${IC.board}<span>Board</span></button>
+      <button data-act="lens" data-id="ops" aria-current="${lens === 'ops' || lens === 'wiki'}">${IC.gauge}<span>Ops e Wiki</span></button>
+    </nav>
+  </div>`;
+}
+
+/* =====================================================================
+   Variante 1 · Prelúdio — wizard linear em tela cheia, antes do shell
+   ===================================================================== */
+function wizardFrame({ steps, cur, overlay }) {
+  const st = stepById(cur), i = stepIdx(cur), idx = steps.indexOf(cur), s = status(cur);
+  const optional = cur !== 'setup' && cur !== 'run';
+  const u = S.ui.pre;
+  const reach = (id) => overlay ? true : stepIdx(id) <= u.max;
+  const stepSub = (id) => { const x = status(id); return x === 'done' ? 'Feito' : x === 'later' ? 'Para depois' : x === 'blocked' ? blockedBy(id).why : id === cur ? 'Agora' : id === 'invite' ? 'Opcional' : id === 'vps' || id === 'pair' ? 'Opcional se houver outro Device' : id === 'setup' ? 'Obrigatória' : ''; };
+  let right = '';
+  if (cur === 'setup') right = '';
+  else if (cur === 'run') right = overlay ? `<button class="btn primary lg" data-act="wz-close">Voltar ao Workspace</button>` : `<button class="btn primary lg" data-act="wz-enter">${S.agents.length ? 'Entrar em #geral' : 'Entrar no Workspace'}</button>`;
+  else if (s === 'done') right = `<button class="btn primary lg" data-act="wz-next">${overlay && idx === steps.length - 1 ? 'Concluir' : 'Continuar'}</button>`;
+  else if (optional) right = `<button class="btn lg" data-act="wz-skip">Pular por agora</button>`;
+  const back = idx > 0 && steps[idx - 1] !== 'setup' ? `<button class="btn ghost lg" data-act="wz-back">Voltar</button>` : overlay ? `<button class="btn ghost lg" data-act="wz-close">Fechar</button>` : '';
+  return `<div class="wz ${overlay ? 'overlay' : ''}" role="${overlay ? 'dialog' : 'region'}" aria-label="Configuração inicial">
+    <header class="wz-top">${markMaestro(26)}<span class="brand">Regents</span><span class="where">${overlay ? `Retomar o setup de ${esc(S.ws.name)}` : S.ws ? `Configuração inicial · ${esc(S.ws.name)}` : 'Configuração da instância'}</span>${overlay ? '<button class="x" data-act="wz-close" aria-label="Fechar">✕</button>' : `<span class="chip">${i + 1} de ${STEPS.length}</span>`}</header>
+    <div class="wz-body">
+      <ol class="wz-steps">${steps.map((id) => `<li><button class="wz-step" data-act="wz-go" data-id="${id}" data-s="${status(id)}" ${id === cur ? 'aria-current="step"' : ''} ${reach(id) && !(id === 'setup' && S.user) ? '' : 'disabled'}><span class="wz-num">${status(id) === 'done' ? '✓' : stepIdx(id) + 1}</span><span><strong>${stepById(id).short}</strong><small>${esc(stepSub(id))}</small></span></button></li>`).join('')}</ol>
+      <div class="wz-prog"><div class="bars">${steps.map((id) => `<i data-s="${status(id)}" ${id === cur ? 'data-cur' : ''}></i>`).join('')}</div><span>Etapa ${idx + 1} de ${steps.length} · ${st.short}${s === 'later' ? ' · para depois' : ''}</span></div>
+      <div class="wz-main"><div class="wz-inner enter" data-key="wz-${cur}">
+        <span class="wz-eyebrow">Etapa ${i + 1}${optional ? ' · opcional' : ''}</span>
+        <h1 tabindex="-1" id="wz-h">${st.title}</h1>
+        <p class="wz-lede">${st.lede}</p>
+        ${cur === 'run' ? bodyRun() + preRunRecap() : BODY[cur]()}
+        <footer class="wz-foot">${back}<span class="sp"></span>${right}</footer>
+      </div></div>
+    </div>
+  </div>`;
+}
+function preRunRecap() {
+  const later = STEPS.filter((s) => status(s.id) === 'later');
+  if (!later.length) return '';
+  return `<div class="note info" style="margin-top:14px"><b>↺</b><div>Ficaram para depois: ${later.map((s) => `<b>${s.short}</b>`).join(', ')}. No Workspace, cada uma volta como estado vazio no lugar onde faz falta, com um botão que reabre só esta parte do guia.</div></div>`;
+}
+function VIEW_PRE() {
+  const u = S.ui.pre;
+  // Estado compartilhado: o setup pode ter sido feito em outra variante.
+  if (S.user && u.step === 'setup') { u.step = 'vps'; u.max = Math.max(u.max, 1); }
+  if (!S.user || !u.done) return wizardFrame({ steps: STEPS.map((s) => s.id), cur: S.user ? u.step : 'setup' });
+  const ov = u.overlay;
+  return shellView('pre') + (ov ? wizardFrame({ steps: ov.chain, cur: ov.chain[ov.i], overlay: true }) : '');
+}
+
+/* =====================================================================
+   Variante 2 · Partitura — checklist progressiva dentro do shell
+   ===================================================================== */
+function setupPage() {
+  return `<div class="setup-page"><div class="setup-card enter" data-key="setup-page">
+    <div class="brand">${markMaestro(30)}Regents</div>
+    <div><h1>${S.token === 'expired' ? 'Link de setup inválido' : 'Configure esta instância'}</h1><p class="hint" style="font-size:13.5px;margin-top:6px">${STEPS[0].lede}</p></div>
+    ${bodySetup()}
+  </div></div>`;
+}
+function parDrawer() {
+  const id = S.ui.par.drawer;
+  if (!id) return '';
+  const st = stepById(id), s = status(id), optional = id !== 'run';
+  const nextId = STEPS.find((x) => x.id !== 'setup' && x.id !== id && status(x.id) === 'todo')?.id;
+  const foot = s === 'done'
+    ? `<span class="sp"></span>${nextId ? `<button class="btn primary" data-act="par-open" data-id="${nextId}">Próxima: ${stepById(nextId).short} →</button>` : `<button class="btn primary" data-act="par-close">Fechar</button>`}`
+    : `${optional ? `<button class="btn" data-act="par-later" data-id="${id}">Deixar para depois</button>` : ''}<span class="sp"></span><button class="btn ghost" data-act="par-close">Fechar</button>`;
+  const body = id === 'run' ? bodyRun(S.agents.length && firstAgent().chan && !isDone('run') ? `<div class="row"><button class="btn primary" data-act="prefill">Escrever a menção em #geral</button></div>` : '') : BODY[id]();
+  return `<aside class="drawer" data-key="drawer-${id}" role="dialog" aria-labelledby="dr-h">
+    <div class="drawer-h"><div><span class="wz-eyebrow">Primeiros passos · ${stepIdx(id) + 1} de 7${s === 'later' ? ' · para depois' : ''}</span><h2 id="dr-h" tabindex="-1">${st.title}</h2><p>${st.lede}</p></div><button class="x" data-act="par-close" aria-label="Fechar">✕</button></div>
+    <div class="drawer-b">${body}</div>
+    <div class="drawer-f">${foot}</div>
+  </aside>`;
+}
+function VIEW_PAR() {
+  if (!S.user) return setupPage();
+  return shellView('par', { drawer: parDrawer() });
+}
+
+/* =====================================================================
+   Variante 3 · Ensaio — guia conversacional dentro de #geral
+   ===================================================================== */
+const GUIDE = {
+  vps: 'Primeiro, a VPS onde o Regents roda. O instalador já iniciou o pareamento dela. Quer aprovar regents-vps como Device?',
+  pair: 'Seus projetos e os seus logins de CLI ficam no seu computador? Pareie-o também.',
+  grant: 'Agora diga o que este Workspace pode usar do Device: pastas, teto de AutonomyLevel e quem aprova.',
+  agent: 'Hora do primeiro Agent. Ele trabalha numa raiz fixa e usa uma CLI do Device.',
+  invite: 'Quer trazer alguém? O link vale 7 dias e serve uma vez. A pessoa pode aceitar enquanto você faz o primeiro Run.',
+  run: 'Tudo pronto. Mencione o Agent aqui embaixo para o primeiro Run.',
+};
+function ensCurrent() {
+  return STEPS.slice(1).find((s) => { const st = status(s.id); return st === 'todo' || st === 'blocked'; })?.id || null;
+}
+function guideMsg(key, inner, flash) {
+  return `<div class="gmsg enter" data-key="${key}"><span class="logo-av">${markMaestro(22)}</span><div class="msg-b"><div class="msg-h"><strong>Regents</strong><span class="only">guia de setup · só você vê</span></div>${inner}</div></div>`;
+}
+function ensMessages() {
+  const cur = ensCurrent();
+  const out = [guideMsg('g-intro', `<div>Bem-vindo, ${esc(S.user.name.split(' ')[0])}. O Workspace <b>${esc(S.ws.name)}</b> existe e você é Owner. Vou te levar até o primeiro Run: um Device, um DeviceGrant, um Agent e uma menção aqui em #geral. Dá para pular qualquer passo e voltar depois.</div><div class="roadmap">${STEPS.slice(1).map((s) => `<span class="chip ${status(s.id) === 'done' ? 'ok' : s.id === cur ? 'acc' : status(s.id) === 'later' ? 'warn' : ''}">${status(s.id) === 'done' ? '✓ ' : ''}${s.short}</span>`).join('')}</div>`)];
+  for (const s of STEPS.slice(1)) {
+    const st = status(s.id);
+    const shown = st === 'done' || st === 'later' || s.id === cur;
+    if (!shown) continue;
+    const text = s.id === 'run' && S.agents.length ? GUIDE.run.replace('o Agent', `@${firstAgent().handle}`) : GUIDE[s.id];
+    let inner;
+    if (st === 'done') inner = `<div class="receipt"><span class="ck">✓</span>${esc(summary(s.id))}</div>`;
+    else if (st === 'later') inner = `<div class="receipt later"><span class="ck">↺</span>Deixado para depois.<button class="btn sm" data-act="resume" data-id="${s.id}">Retomar</button></div>`;
+    else {
+      const body = s.id === 'run' ? bodyRun(S.agents.length && firstAgent().chan ? `<div class="qr"><button class="btn primary sm" data-act="prefill">Usar a sugestão</button></div>` : '') : BODY[s.id]();
+      inner = `<div class="gcard ${S._flash === s.id ? 'flash' : ''}" id="g-${s.id}">${body}${s.id !== 'run' && st !== 'blocked' ? `<div class="qr"><button class="btn sm ghost" data-act="skip" data-id="${s.id}">Pular, faço depois</button></div>` : ''}</div>`;
+    }
+    out.push(guideMsg('g-' + s.id, `<div>${esc(text)}</div>${inner}`));
+    if (s.id === 'run' && st !== 'done') break;
+  }
+  return out.join('') + S.msgs.map(msgHtml).join('');
+}
+function ensPin() {
+  const done = STEPS.filter((s) => isDone(s.id)).length;
+  const later = STEPS.filter((s) => status(s.id) === 'later');
+  if (done === STEPS.length) return '';
+  return `<div class="pin"><span>Guia de setup</span><span class="bar"><i style="width:${(done / 7) * 100}%"></i></span><span class="mono hint">${done}/7</span><span class="sp"></span>${later.length ? `<span class="hint desk-only">${later.length} para depois</span><button class="btn sm" data-act="resume" data-id="${later[0].id}">Retomar</button>` : ''}</div>`;
+}
+function VIEW_ENS() {
+  if (!S.user) return setupPage();
+  return shellView('ens', { messages: ensMessages(), pin: ensPin() });
+}
+
+const VIEWS = [VIEW_PRE, VIEW_PAR, VIEW_ENS];
+const VKEY = ['pre', 'par', 'ens'];
+
+/* =====================================================================
+   Morph: atualiza só o que mudou (sem re-render total, foco preservado)
+   ===================================================================== */
+function sameKind(a, b) {
+  if (a.nodeType !== b.nodeType) return false;
+  if (a.nodeType !== 1) return true;
+  const c0 = (n) => (n.getAttribute('class') || '').split(' ')[0];
+  return a.tagName === b.tagName && !a.getAttribute('data-key') && (a.id || '') === (b.id || '') && c0(a) === c0(b);
+}
+function morph(from, to) {
+  for (const at of [...from.attributes]) if (!to.hasAttribute(at.name)) from.removeAttribute(at.name);
+  for (const at of [...to.attributes]) if (from.getAttribute(at.name) !== at.value) from.setAttribute(at.name, at.value);
+  const active = document.activeElement === from;
+  if (from.tagName === 'INPUT') {
+    if (from.type === 'checkbox') from.checked = to.hasAttribute('checked');
+    else if (!active) from.value = to.getAttribute('value') ?? '';
+    return;
+  }
+  if (from.tagName === 'TEXTAREA') { if (!active) from.value = to.textContent; return; }
+  morphChildren(from, to);
+}
+function morphChildren(from, to) {
+  let cur = from.firstChild;
+  for (const nb of [...to.childNodes]) {
+    const key = nb.nodeType === 1 ? nb.getAttribute('data-key') : null;
+    let match = null;
+    if (key) { for (let c = cur; c; c = c.nextSibling) if (c.nodeType === 1 && c.getAttribute('data-key') === key) { match = c; break; } }
+    else for (let c = cur; c; c = c.nextSibling) if (sameKind(c, nb)) { match = c; break; }
+    if (match) {
+      // Remove os nós pulados em vez de mover o match: mover um nó com foco tira o foco.
+      while (cur !== match) { const n = cur.nextSibling; cur.remove(); cur = n; }
+      if (nb.nodeType === 1) morph(match, nb);
+      else if (match.nodeValue !== nb.nodeValue) match.nodeValue = nb.nodeValue;
+      cur = match.nextSibling;
+    } else from.insertBefore(nb, cur);
+  }
+  while (cur) { const n = cur.nextSibling; cur.remove(); cur = n; }
+}
+function render() {
+  renderHarness();
+  const app = document.getElementById('app');
+  if (!app) return;
+  const list = app.querySelector('.msgs');
+  const atBottom = !list || list.scrollHeight - list.scrollTop - list.clientHeight < 80;
+  const t = document.createElement('template');
+  t.innerHTML = VIEWS[current]();
+  morphChildren(app, t.content);
+  const l2 = app.querySelector('.msgs');
+  if (l2 && atBottom && !S._scrollTo) l2.scrollTop = l2.scrollHeight;
+  if (S._focus) { const f = app.querySelector(S._focus); S._focus = null; f?.focus({ preventScroll: !!S._scrollTo }); }
+  if (S._scrollTo) { const el = app.querySelector(S._scrollTo); S._scrollTo = null; el?.scrollIntoView({ block: 'center', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' }); }
+}
+
+/* =====================================================================
+   Ações
+   ===================================================================== */
+function setIn(path, v) {
+  const ks = path.split('.');
+  let o = S;
+  if (ks[0] === 'run') { o = S.run; ks.shift(); }
+  for (let i = 0; i < ks.length - 1; i++) o = o[/^\d+$/.test(ks[i]) ? +ks[i] : ks[i]];
+  o[ks[ks.length - 1]] = v;
+}
+function sys(text, act) { S.msgs.push({ id: nid(), kind: 'sys', text, act }); }
+function goLens(v, lens) { S.ui[v].lens = lens; }
+
+function afterSetup() {
+  const v = VKEY[current];
+  if (v === 'pre') { S.ui.pre.step = 'vps'; S.ui.pre.max = 1; S._focus = '#wz-h'; }
+  else { S.ui.par.lens = S.ui.ens.lens = 'canal'; if (v === 'par' && isMobile()) S.ui.par.lens = 'triagem'; }
+}
+function resume(id) {
+  const v = VKEY[current];
+  S.skipped = S.skipped.filter((x) => x !== id);
+  if (v === 'pre') {
+    const chain = [];
+    if (['grant', 'agent', 'run'].includes(id) && !approvedDevs().length) chain.push(S.dev.vps.status === 'pending' ? 'vps' : 'pair');
+    if (['agent', 'run'].includes(id) && !S.grants.length) chain.push('grant');
+    chain.push(id === 'run' ? 'agent' : id);
+    chain.forEach((c) => { S.skipped = S.skipped.filter((x) => x !== c); });
+    if (!S.ui.pre.done) { S.ui.pre.step = chain[0]; S._focus = '#wz-h'; return; }
+    S.ui.pre.overlay = { chain, i: 0 };
+    S._focus = '#wz-h';
+  } else if (v === 'par') {
+    S.ui.par.drawer = id; S._focus = '#dr-h';
+  } else {
+    S.ui.ens.lens = 'canal';
+    const target = ensCurrent() || id;
+    S._flash = target;
+    S._scrollTo = '#g-' + target;
+    later(1000, () => { S._flash = null; });
+  }
+}
+function prefill() {
+  const v = VKEY[current];
+  S.ui[v].lens = 'canal';
+  if (v === 'par' && isMobile()) S.ui.par.drawer = null;
+  S.composer = suggestion() + ' ';
+  S.mq = null;
+  render();
+  const ta = $('#composer');
+  if (ta) { ta.value = S.composer; ta.focus(); ta.setSelectionRange(ta.value.length, ta.value.length); }
+}
+function send() {
+  const text = S.composer.trim();
+  if (!text) return;
+  S.msgs.push({ id: nid(), kind: 'me', text, at: clock() });
+  S.composer = ''; S.mq = null;
+  const ta = $('#composer'); if (ta) ta.value = '';
+  const handles = [...text.matchAll(/(?:^|\s)@([a-z0-9][\w-]*)/gi)].map((m) => m[1].toLowerCase());
+  const ag = S.agents.find((a) => handles.includes(a.handle));
+  if (!ag) { if (handles.length) sys(`Ninguém com @${handles[0]} em #geral.`); return; }
+  if (!ag.chan) { sys(`${ag.name} não está em #geral. Um Agent só responde a menções num Channel para onde foi convidado.`, { label: `Convidar ${ag.name} para #geral`, act: 'chan-invite', id: ag.id }); return; }
+  if (S.run && S.run.phase !== 'done') { S.queue = ag; sys(`${ag.name} já tem um Run em andamento. Esta menção entra na fila e começa quando ele terminar.`); return; }
+  if (S.dev[ag.dev].status !== 'online') sys(`${S.dev[ag.dev].name} está offline. O Run fica na fila até o Device voltar.`);
+  startRun(ag);
+}
+function updateMention(ta) {
+  const before = ta.value.slice(0, ta.selectionStart);
+  const m = before.match(/(^|\s)@([\w-]*)$/);
+  S.mq = m ? { q: m[2], start: before.length - m[2].length - 1, end: ta.selectionStart } : null;
+}
+function pickMention(handle) {
+  const ta = $('#composer');
+  if (!ta || !S.mq) return;
+  const { start, end } = S.mq;
+  const ins = `@${handle} `;
+  ta.value = ta.value.slice(0, start) + ins + ta.value.slice(end);
+  S.composer = ta.value; S.mq = null;
+  const pos = start + ins.length;
+  ta.focus(); ta.setSelectionRange(pos, pos);
+}
+
+function act(a, id, el) {
+  const v = VKEY[current];
+  switch (a) {
+    case 'setup-submit': {
+      const f = S.f, e = {};
+      if (!f.name.trim()) e.name = 'Escreva o seu nome.';
+      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(f.email.trim())) e.email = 'Escreva um e-mail válido.';
+      if (f.pass.length < 8) e.pass = 'A senha precisa de ao menos 8 caracteres.';
+      if (!f.ws.trim()) e.ws = 'Dê um nome ao Workspace.';
+      f.err = e;
+      if (Object.keys(e).length) { S._focus = '#' + { name: 'f-name', email: 'f-email', pass: 'f-pass', ws: 'f-ws' }[Object.keys(e)[0]]; break; }
+      const name = f.name.trim();
+      S.user = { name, email: f.email.trim() };
+      S.ws = { name: f.ws.trim() };
+      S.members = [{ id: 'me', name, ini: name.split(/\s+/).map((p) => p[0]).slice(0, 2).join('').toUpperCase(), role: 'Owner' }];
+      afterSetup();
+      break;
+    }
+    case 'token-new': S.token = 'valid'; break;
+    case 'vps-approve': S.dev.vps.approved = true; deviceOnline('vps'); break;
+    case 'pair-start': pairStart(); break;
+    case 'pair-check': {
+      const p = S.pair, code = p.input.trim().toUpperCase().replace(/[^A-Z0-9]/g, '');
+      if (code !== S.dev.mac.code.replace('-', '')) { p.err = code ? 'Este código não confere com nenhum pareamento pendente.' : 'Digite o código do terminal.'; S._focus = '#pair-code'; break; }
+      p.phase = 'confirm'; p.err = '';
+      break;
+    }
+    case 'pair-approve': S.pair.phase = 'done'; S.dev.mac.approved = true; deviceOnline('mac'); break;
+    case 'pair-cancel': Object.assign(S.pair, { phase: 'idle', input: '', err: '' }); break;
+    case 'g-dev': S.g.dev = id; S.g.roots = [id === 'mac' ? '~/code/regents' : '/home/regents/projects/regents']; S.g.err = ''; break;
+    case 'g-root-add': {
+      const d = S.dev[S.g.dev], p = S.g.rootIn.trim().replace(/\/+$/, '');
+      const er = rootErr(d, p);
+      if (er) { S.g.err = er; S._focus = '#g-root'; break; }
+      if (!S.g.roots.includes(p)) S.g.roots.push(p);
+      S.g.rootIn = ''; S.g.err = ''; S._focus = '#g-root';
+      break;
+    }
+    case 'g-root-rm': S.g.roots.splice(+id, 1); break;
+    case 'g-cap': S.g.cap = id; break;
+    case 'g-win': S.g.win = id; break;
+    case 'grant-submit': {
+      const g = S.g, tokens = parseInt(String(g.tokens).replace(/\D/g, ''), 10);
+      if (g.budget && !(tokens > 0)) { g.err = 'Escreva um teto de tokens maior que zero.'; break; }
+      S.grants.push({ dev: g.dev, roots: g.roots.slice(), cap: g.cap, lock: g.lock, budget: g.budget ? { win: g.win, tokens } : null });
+      S.g = { ...fresh().g };
+      break;
+    }
+    case 'a-kit': { const [k, val] = id.split(':'); S.a.kit = { ...kitOf(), [k]: +val }; break; }
+    case 'a-shuffle': S.a.kit = null; S.a.seed++; break;
+    case 'a-grant': S.a.grant = +id; S.a.root = ''; S.a.cli = null; break;
+    case 'a-root': S.a.root = id; break;
+    case 'a-cli': S.a.cli = id; break;
+    case 'a-auto': S.a.auto = id; break;
+    case 'a-sec-add': S.a.secrets.push({ name: '', value: '', touched: false }); S._focus = `#sec-n-${S.a.secrets.length - 1}`; break;
+    case 'a-sec-rm': S.a.secrets.splice(+id, 1); break;
+    case 'cli-recheck': {
+      const { d } = agentDefaults();
+      d.checking = id;
+      later(1600, () => { const c = d.inv[id]; if (!c.inst) { c.inst = true; c.ver = id === 'agy' ? '1.3.0' : '2.1.4'; c.login = false; } else c.login = true; d.checking = null; });
+      break;
+    }
+    case 'agent-submit': {
+      const { g, d } = agentDefaults(), a = S.a, h = handleOf(a.name);
+      a.secrets.forEach((s) => (s.touched = true));
+      const bad = a.secrets.find((s) => secretErr(s));
+      if (!h) { a.err = 'Dê um nome ao Agent.'; break; }
+      if (bad) { a.err = 'Corrija os AgentSecrets acima.'; break; }
+      if (d.status !== 'online' || cliSt(d, a.cli) !== 'ready') { a.err = 'A CLI precisa estar instalada e com login num Device online.'; break; }
+      const kit = kitOf();
+      S.agents.push({ id: 'ag_' + h, name: a.name.trim(), handle: h, kit, bd: 0.7, dev: g.dev, root: a.root, cli: a.cli, auto: a.auto, secrets: a.secrets.map((s) => s.name), chan: a.chan });
+      if (a.chan) sys(`Você convidou ${a.name.trim()} para #geral.`);
+      a.err = '';
+      break;
+    }
+    case 'chan-invite': { const ag = agentById(id); ag.chan = true; sys(`Você convidou ${ag.name} para #geral.`); break; }
+    case 'inv-role': S.inv.role = id; break;
+    case 'inv-create': {
+      const inv = { id: randTok(6), role: S.inv.role, url: `${ORIGIN}/invite/inv_${randTok(22)}`, state: 'pending', by: null };
+      S.invites.push(inv);
+      later(7000, () => {
+        if (inv.state !== 'pending') return;
+        inv.state = 'accepted'; inv.by = 'Bruna Reis'; inv.acceptedAt = clock();
+        S.members.push({ id: 'bruna', name: 'Bruna Reis', ini: 'BR', role: inv.role });
+        sys(`Bruna Reis aceitou a Invitation e entrou como ${inv.role}.`);
+      });
+      break;
+    }
+    case 'inv-revoke': { const i = S.invites.find((x) => x.id === id); i.state = 'revoked'; break; }
+    case 'copy': {
+      const text = el.dataset.text;
+      try { navigator.clipboard?.writeText(text).catch(() => {}); } catch (_) { /* clipboard bloqueado: o rótulo ainda confirma */ }
+      S.copied = text; later(1400, () => { if (S.copied === text) S.copied = null; });
+      break;
+    }
+    case 'skip': S.skipped.push(id); if (v === 'ens') S._scrollTo = null; break;
+    case 'resume': resume(id); break;
+    case 'wz-next': case 'wz-skip': {
+      const u = S.ui.pre;
+      if (u.overlay) {
+        const ov = u.overlay;
+        if (a === 'wz-skip') S.skipped.push(ov.chain[ov.i]);
+        if (ov.i < ov.chain.length - 1) ov.i++; else u.overlay = null;
+        S._focus = u.overlay ? '#wz-h' : null;
+        break;
+      }
+      if (a === 'wz-skip') S.skipped.push(u.step);
+      const n = STEPS[stepIdx(u.step) + 1].id;
+      u.step = n; u.max = Math.max(u.max, stepIdx(n)); S._focus = '#wz-h';
+      break;
+    }
+    case 'wz-back': {
+      const u = S.ui.pre;
+      if (u.overlay) { u.overlay.i = Math.max(0, u.overlay.i - 1); } else u.step = STEPS[stepIdx(u.step) - 1].id;
+      S._focus = '#wz-h';
+      break;
+    }
+    case 'wz-go': {
+      const u = S.ui.pre;
+      if (u.overlay) u.overlay.i = u.overlay.chain.indexOf(id); else u.step = id;
+      S._focus = '#wz-h';
+      break;
+    }
+    case 'wz-enter': S.ui.pre.done = true; S.ui.pre.lens = 'canal'; if (S.agents.length && firstAgent().chan) { render(); prefill(); return; } break;
+    case 'wz-close': S.ui.pre.overlay = null; break;
+    case 'par-open': S.ui.par.drawer = id; S.skipped = S.skipped.filter((x) => x !== id); S._focus = '#dr-h'; break;
+    case 'par-later': S.skipped.push(id); S.ui.par.drawer = null; S._focus = `[data-act="par-open"][data-id="${id}"]`; break;
+    case 'par-close': { const was = S.ui.par.drawer; S.ui.par.drawer = null; S._focus = `[data-act="par-open"][data-id="${was}"]`; break; }
+    case 'par-dismiss': S.ui.par.dismissed = true; break;
+    case 'lens': goLens(v, id); if (v === 'par' && isMobile()) S.ui.par.drawer = null; break;
+    case 'prefill': prefill(); return;
+    case 'mention-pick': pickMention(id); break;
+    case 'send': send(); S._focus = '#composer'; break;
+    case 'goto-ap': goLens(v, 'canal'); S._scrollTo = '#ap-' + id; break;
+    case 'ap-ok': resolveAp(S.msgs.find((m) => m.id === id).run, 'approved'); break;
+    case 'ap-ok-run': resolveAp(S.msgs.find((m) => m.id === id).run, 'approved-run'); break;
+    case 'ap-rej-open': S.msgs.find((m) => m.id === id).run.ap.rejOpen = true; S._focus = '#rej-reason'; break;
+    case 'ap-reject': { const r = S.msgs.find((m) => m.id === id).run; resolveAp(r, 'rejected', r.ap.reason.trim()); break; }
+  }
+  render();
+}
+
+document.addEventListener('click', (e) => {
+  const hx = e.target.closest('[data-hx]');
+  if (hx) { harnessAct(hx.dataset.hx, hx.dataset.id); return; }
+  const el = e.target.closest('[data-act]');
+  if (!el || el.disabled || !document.getElementById('app')?.contains(el)) return;
+  e.preventDefault();
+  act(el.dataset.act, el.dataset.id, el);
+});
+document.addEventListener('input', (e) => {
+  const el = e.target;
+  if (!el.dataset || !el.dataset.in) return;
+  setIn(el.dataset.in, el.type === 'checkbox' ? el.checked : el.value);
+  if (el.id === 'composer') updateMention(el);
+  render();
+});
+document.addEventListener('keydown', (e) => {
+  const t = e.target;
+  if (t.id === 'composer') {
+    if (e.key === 'Enter' && !e.shiftKey) {
+      e.preventDefault();
+      if (S.mq) { const first = $('.sugg [data-act="mention-pick"]'); if (first) { pickMention(first.dataset.id); render(); return; } }
+      send(); render();
+    } else if (e.key === 'Escape' && S.mq) { S.mq = null; render(); }
+    return;
+  }
+  if (e.key === 'Enter' && t.tagName === 'INPUT') {
+    const map = { 'pair-code': 'pair-check', 'g-root': 'g-root-add', 'rej-reason': null };
+    if (t.id in map) { e.preventDefault(); if (map[t.id]) act(map[t.id]); else { const m = S.msgs.find((x) => x.run && x.run.ap && x.run.ap.rejOpen && x.run.ap.state === 'pending'); if (m) act('ap-reject', m.id); } return; }
+    if (t.closest('[data-act-form="setup"]')) { e.preventDefault(); act('setup-submit'); return; }
+  }
+  if (e.key === 'Escape') {
+    if (S.ui.par.drawer && VKEY[current] === 'par') act('par-close');
+    else if (S.ui.pre.overlay && VKEY[current] === 'pre') act('wz-close');
+  }
+});
+
+/* =====================================================================
+   Harness (tema, viewport, desvios, reiniciar) — fora da variante
+   ===================================================================== */
+let THEME = matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark';
+document.documentElement.dataset.theme = THEME;
+function renderHarness() {
+  const box = $('#hx-r');
+  const vp = $('#stage').dataset.vp;
+  const offBtn = (id) => { const d = S.dev[id]; return `<button data-hx="dev-off" data-id="${id}" ${d.approved && d.status !== 'connecting' ? '' : 'disabled'}>${d.status === 'offline' ? `Religar ${d.name}` : `Derrubar ${d.name}`}<small>${d.approved ? (d.status === 'offline' ? 'O daemon volta a dar ping.' : 'Sem ping por 45 s: o Device fica Offline.') : 'Aprove o Device antes.'}</small></button>`; };
+  const html = `
+    <span class="hx-seg"><button data-hx="theme" data-id="dark" aria-pressed="${THEME === 'dark'}">Dark</button><button data-hx="theme" data-id="light" aria-pressed="${THEME === 'light'}">Light</button></span>
+    <span class="hx-seg"><button data-hx="vp" data-id="desk" aria-pressed="${vp === 'desk'}">Desktop</button><button data-hx="vp" data-id="mob" aria-pressed="${vp === 'mob'}">Celular</button></span>
+    <details id="hx-dev"${$('#hx-dev')?.open ? ' open' : ''}><summary>Desvios ▾</summary><div class="hx-menu">
+      <button data-hx="dev-token">Abrir um link de setup expirado<small>Reinicia a jornada com o token vencido.</small></button>
+      <button data-hx="dev-code" ${S.pair.phase === 'code' ? '' : 'disabled'}>Expirar o código de pareamento<small>${S.pair.phase === 'code' ? 'O código do macbook-pro-m4 vence agora.' : 'Disponível quando o pair mostra o código.'}</small></button>
+      <span class="sep"></span>${offBtn('vps')}${offBtn('mac')}
+      <span class="sep"></span><button data-hx="fast" ${S.user ? 'disabled' : ''}>Preencher a senha de exemplo<small>Atalho para a tela de setup.</small></button>
+    </div></details>
+    <button data-hx="restart">↺ Reiniciar jornada</button>`;
+  const t = document.createElement('template');
+  t.innerHTML = html;
+  morphChildren(box, t.content);
+}
+function harnessAct(a, id) {
+  if (a === 'theme') { THEME = id; document.documentElement.dataset.theme = id; }
+  if (a === 'vp') { $('#stage').dataset.vp = id; requestAnimationFrame(render); }
+  if (a === 'restart' || a === 'dev-token') { restart(a === 'dev-token'); $('#hx-dev')?.removeAttribute('open'); }
+  if (a === 'dev-code' && S.pair.phase === 'code') { S.pair.phase = 'expired'; $('#hx-dev')?.removeAttribute('open'); }
+  if (a === 'fast') { S.f.pass = 'maestro-2026'; S.f.err = {}; }
+  if (a === 'dev-off') {
+    const d = S.dev[id];
+    if (d.status === 'offline') {
+      d.status = 'online';
+      const r = S.run;
+      if (r && r.phase === 'waiting' && agentById(r.ag).dev === id) { r.phase = 'streaming'; later(400, runTick); }
+    } else { d.status = 'offline'; d.offFor = 45; }
+    $('#hx-dev')?.removeAttribute('open');
+  }
+  render();
+}
+function restart(expired) {
+  TIMERS.forEach(clearTimeout); TIMERS.clear();
+  S = fresh();
+  if (expired) S.token = 'expired';
+  bootSims();
+  mount(current);
+}
+setInterval(tick, 1000);
+
+/* =====================================================================
+   Picker (verbatim, PICKER.md). Cada variante monta #app e o morph o preenche.
+   ===================================================================== */
+const variants = VIEWS.map(() => () => { queueMicrotask(render); return '<div id="app" class="app"></div>'; });
+const stage = document.getElementById('stage');
+const picker = document.querySelector('.proto-picker');
+const highlight = picker.querySelector('.proto-picker-highlight');
+const items = [...picker.querySelectorAll('.proto-picker-item:not(.proto-picker-replay)')];
+const replay = picker.querySelector('.proto-picker-replay');
+let current = 0;
+
+function moveHighlight() {
+  const el = items[current];
+  highlight.style.width = el.offsetWidth + 'px';
+  highlight.style.transform = `translateX(${el.offsetLeft}px)`;
+}
+
+function mount(i) {
+  stage.innerHTML = '';
+  // Clear first, render next frame, so entrance animations re-run.
+  requestAnimationFrame(() => { stage.innerHTML = variants[i](); });
+}
+
+function setActive(i) {
+  if (i < 0 || i >= variants.length) return;
+  current = i;
+  items.forEach((el, j) => {
+    el.toggleAttribute('data-active', j === i);
+    if (j === i) el.setAttribute('aria-current', 'true');
+    else el.removeAttribute('aria-current');
+  });
+  moveHighlight();
+  const url = new URL(location);
+  url.searchParams.set('v', i + 1);
+  history.replaceState(null, '', url);
+  mount(i);
+}
+
+items.forEach((el, i) => el.addEventListener('click', () => setActive(i)));
+replay?.addEventListener('click', () => mount(current));
+window.addEventListener('resize', moveHighlight);
+
+document.addEventListener('keydown', (e) => {
+  if (/^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName) || e.target.isContentEditable) return;
+  if (e.metaKey || e.ctrlKey || e.altKey) return;
+  const num = parseInt(e.key, 10);
+  if (num >= 1 && num <= variants.length) setActive(num - 1);
+  else if (e.key === 'ArrowRight') setActive((current + 1) % variants.length);
+  else if (e.key === 'ArrowLeft') setActive((current - 1 + variants.length) % variants.length);
+  else if (e.key === 'r' || e.key === 'R') mount(current);
+});
+
+const requested = parseInt(new URLSearchParams(location.search).get('v'), 10);
+setActive(requested >= 1 && requested <= variants.length ? requested - 1 : 0);
+// Enable the slide only after first paint, so load doesn't animate.
+requestAnimationFrame(() => requestAnimationFrame(() => picker.setAttribute('data-ready', '')));
+bootSims();
+</script>
+</body>
+</html>
