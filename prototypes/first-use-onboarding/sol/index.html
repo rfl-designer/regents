@@ -1,0 +1,1420 @@
+<!doctype html>
+<html lang="pt-BR" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Primeiro uso · Regents</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,600;12..96,700;12..96,800&family=IBM+Plex+Mono:wght@400;500;600&family=Inter:wght@400;500;600;700&display=swap">
+<style>
+.proto-picker {
+  position: fixed;
+  bottom: 24px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 2147483647;
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  padding: 4px;
+  border-radius: 999px;
+  background: rgba(10, 10, 10, 0.82);
+  -webkit-backdrop-filter: blur(12px) saturate(1.4);
+  backdrop-filter: blur(12px) saturate(1.4);
+  box-shadow:
+    0 0 0 1px rgba(255, 255, 255, 0.08) inset,
+    0 8px 24px rgba(0, 0, 0, 0.24),
+    0 2px 6px rgba(0, 0, 0, 0.12);
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  font-size: 13px;
+  line-height: 1;
+  -webkit-font-smoothing: antialiased;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.proto-picker-highlight {
+  position: absolute;
+  top: 4px;
+  left: 0;
+  height: 28px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.12);
+}
+
+/* The slide is enabled only after first paint (data-ready), so load doesn't animate. */
+.proto-picker[data-ready] .proto-picker-highlight {
+  transition:
+    transform 250ms cubic-bezier(0.23, 1, 0.32, 1),
+    width 250ms cubic-bezier(0.23, 1, 0.32, 1);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .proto-picker[data-ready] .proto-picker-highlight { transition: none; }
+}
+
+.proto-picker-item {
+  position: relative; /* sits above the highlight */
+  display: flex;
+  align-items: center;
+  height: 28px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: rgba(255, 255, 255, 0.55);
+  font: inherit;
+  cursor: pointer;
+  transition:
+    color 150ms ease-out,
+    transform 160ms cubic-bezier(0.23, 1, 0.32, 1);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .proto-picker-item:hover {
+    color: rgba(255, 255, 255, 0.85);
+  }
+}
+
+.proto-picker-item:active {
+  transform: scale(0.97);
+}
+
+.proto-picker-item:focus-visible {
+  outline: 2px solid rgba(255, 255, 255, 0.4);
+  outline-offset: 2px;
+}
+
+.proto-picker-item[data-active] {
+  color: #fff;
+}
+
+.proto-picker-divider {
+  width: 1px;
+  height: 16px;
+  margin: 0 4px;
+  background: rgba(255, 255, 255, 0.12);
+}
+
+.proto-picker-replay {
+  padding: 0 10px;
+  font-size: 14px;
+}
+
+.proto-picker[data-position="top"] {
+  bottom: auto;
+  top: 24px;
+}
+/* Maestro */
+:root {
+  color-scheme: dark;
+  --bg:#0a0d12; --surface:#0f131a; --raised:#151b24; --sidebar:#0c0f15; --rail:#080b10;
+  --fg:#edf2f7; --muted:#a0aec0; --fg-subtle:#64748b; --line:#263142; --edge:#36465c;
+  --accent:#22d3ee; --accent-text:#67e8f9; --button-ink:#06131a;
+  --warn-fg:#fbbf24; --danger:#fb7185; --good:#6ee7b7; --off:#777b82;
+  --soft:color-mix(in srgb,var(--accent) 10%,transparent);
+  --display:"Bricolage Grotesque",Inter,sans-serif; --body:Inter,system-ui,sans-serif; --mono:"IBM Plex Mono",monospace;
+  --ease:cubic-bezier(.23,1,.32,1); --control:8px; --radius:12px;
+}
+:root[data-theme="light"] {
+  color-scheme: light;
+  --bg:#f4f7fa; --surface:#fff; --raised:#edf3f8; --sidebar:#eff3f8; --rail:#e5ecf4;
+  --fg:#0f172a; --muted:#475569; --line:#d9e2ec; --edge:#a5b6c8;
+  --accent:#0284c7; --accent-text:#0369a1; --button-fill:#0369a1; --button-ink:#fff;
+  --warn-fg:#854207; --danger:#a4163c; --good:#07644c; --off:#71717a;
+}
+* { box-sizing:border-box }
+[hidden] { display:none !important }
+body { margin:0; background:var(--bg); color:var(--fg); font:14px/1.5 var(--body); height:100dvh; padding-bottom:64px; display:grid; grid-template-rows:auto minmax(0,1fr) }
+.frame,.harness,dialog { overflow-wrap:anywhere }
+h1,h2,h3,p { margin:0 }
+h1,h2,h3 { font-family:var(--display); line-height:1.08; letter-spacing:-.025em }
+h1 { font-size:clamp(32px,4vw,54px); font-weight:750 }
+h2 { font-size:clamp(24px,2.5vw,35px); font-weight:700 }
+h3 { font-size:19px }
+p + p { margin-top:8px }
+button,input,textarea,select { font:inherit; color:inherit }
+button:not(.proto-picker-item),input,textarea,select { min-height:44px }
+button:not(.proto-picker-item) {
+  background:var(--surface); border:1px solid var(--line); border-radius:var(--control);
+  padding:8px 13px; cursor:pointer; text-align:left; font-weight:600;
+}
+button:not(.proto-picker-item):hover:enabled { border-color:var(--accent); }
+button.primary:not(.proto-picker-item) { background:var(--button-fill,var(--accent)); color:var(--button-ink); border-color:var(--button-fill,var(--accent)); }
+button.ghost:not(.proto-picker-item) { background:transparent; border-color:transparent; color:var(--muted) }
+button:disabled { cursor:not-allowed; opacity:.56 }
+:focus-visible { outline:2px solid var(--accent); outline-offset:3px }
+input:not([type="checkbox"]),textarea,select { background:var(--bg); border:1px solid var(--edge); border-radius:var(--control); padding:9px 11px; width:100% }
+input[type=checkbox] { min-height:0; accent-color:var(--accent); margin:0 }
+textarea { resize:vertical; min-height:52px }
+label { display:grid; gap:5px; font-weight:600 }
+.check { display:flex; align-items:center; gap:9px; min-height:44px; font-weight:500 }
+fieldset { margin:0; padding:0; border:0; min-width:0 }
+legend { padding:0; margin-bottom:6px; font-weight:600 }
+summary { min-height:44px; padding-block:11px; cursor:pointer; font-weight:600 }
+code,.mono { font-family:var(--mono) }
+small,.muted { color:var(--muted) }
+small { font-size:12px }
+svg { flex:none; vertical-align:middle }
+.stack { display:grid; gap:15px }
+.tight { display:grid; gap:7px }
+.row { display:flex; flex-wrap:wrap; align-items:center; gap:8px }
+.split { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:10px }
+.pair-fields { display:grid; grid-template-columns:1fr 1fr; gap:12px }
+.kicker { font:500 11px/1.4 var(--mono); color:var(--accent-text); letter-spacing:.095em; text-transform:uppercase }
+.pill { display:inline-flex; align-items:center; gap:6px; padding:3px 8px; border:1px solid var(--line); border-radius:99px; font:500 11px/1.5 var(--mono); color:var(--muted) }
+.good { color:var(--good) }
+.warn { color:var(--warn-fg) }
+.error { color:var(--danger) }
+.notice { padding:12px; border:1px solid var(--line); border-left:2px solid var(--accent); border-radius:var(--control); color:var(--muted); background:var(--raised) }
+.notice.warn { border-left-color:var(--warn-fg); color:var(--fg) }
+.command { background:var(--bg); border:1px solid var(--line); border-radius:var(--control); padding:10px 11px; display:block; user-select:all; color:var(--accent-text) }
+.dot { display:inline-block; width:7px; height:7px; border-radius:50%; background:currentColor; flex:none }
+.brand { display:inline-flex; align-items:center; gap:10px; font:750 21px/1 var(--display); }
+.brand-mark { display:grid; place-items:center; width:34px; height:34px; color:var(--accent-text); background:var(--soft); border:1px solid var(--line); border-radius:9px }
+.frame { max-width:1600px; margin:0 auto; min-height:100%; border-inline:1px solid var(--line) }
+.harness { position:relative; z-index:5; background:var(--surface); border-bottom:1px solid var(--line) }
+.harness-inner { max-width:1600px; margin:auto; min-height:56px; padding:5px 20px; }
+.harness-meta { color:var(--muted); font:500 11px var(--mono); letter-spacing:.08em; text-transform:uppercase }
+.harness button { font-size:12px }
+#stage { overflow:auto; scrollbar-gutter:stable both-edges }
+#stage.mobile .frame { width:min(100%,390px) }
+.preshell { display:grid; grid-template-columns:minmax(270px,.82fr) minmax(0,1fr); }
+.splash { min-width:0; border-right:1px solid var(--line); padding:clamp(25px,5vw,78px); background:radial-gradient(ellipse at 0 80%,var(--soft),transparent 75%),var(--sidebar); position:relative; overflow:hidden; display:flex; flex-direction:column; gap:36px }
+.splash h1 { max-width:10ch }
+.splash p { max-width:32ch; margin-top:12px }
+.splash-copy { position:relative; z-index:1; }
+.trace { width:100%; max-width:480px; height:auto; color:var(--accent); margin-top:auto; opacity:.68 }
+.preshell-main { width:100%; min-width:0; max-width:760px; padding:clamp(22px,6vw,82px); justify-self:center; align-self:center }
+.step-head { display:grid; gap:8px; margin-bottom:22px }
+.step-head p { color:var(--muted); max-width:52ch }
+.route-list { display:grid; margin:0; padding:0; list-style:none; width:min(100%,400px); }
+.route-list li { display:flex; gap:12px; align-items:center; min-height:35px; color:var(--muted); position:relative; }
+.route-list li:not(:last-child)::before { content:""; position:absolute; width:1px; height:100%; left:8px; top:50%; background:var(--line); }
+.route-list i { display:grid; place-items:center; width:17px; height:17px; flex:none; color:var(--muted); z-index:1; background:var(--sidebar); border:1px solid var(--edge); border-radius:50%; font:500 10px var(--mono) }
+.route-list [aria-current=step],.route-list .done i,.route-list [aria-current=step] i { color:var(--accent-text); border-color:var(--accent); }
+.route-list [aria-current=step] { font-weight:700 }
+.shell { display:grid; grid-template-columns:66px 244px minmax(0,1fr); }
+.rail,.sidebar,.shell-main { min-width:0 }
+.rail { background:var(--rail); border-right:1px solid var(--line); padding:15px 8px; display:flex; flex-direction:column; align-items:center; gap:12px }
+.rail .brand-mark { width:40px;height:40px }
+.workspace-badge { width:44px; height:44px; display:grid; place-items:center; font:700 22px var(--display); background:var(--soft); color:var(--accent-text); border:1px solid color-mix(in srgb,var(--accent) 40%,var(--line)); border-radius:11px }
+.sidebar { background:var(--sidebar); border-right:1px solid var(--line); }
+.sidebar-head,.surface-head { min-height:68px; padding:12px 17px; border-bottom:1px solid var(--line) }
+.sidebar-head { display:flex; align-items:center; font:700 21px var(--display) }
+.side-content { display:grid; gap:17px; padding:16px 12px }
+.side-group { display:grid; gap:5px }
+.side-group h3 { font:700 10px/1.4 var(--body); letter-spacing:.085em; text-transform:uppercase; color:var(--muted); }
+.side-group p { font-size:12px; padding:5px 1px; color:var(--muted) }
+.side-group button { width:100% }
+.side-group .attention { padding:9px 10px; background:var(--raised) }
+.side-group .attention.warn { border:1px solid var(--warn-fg) }
+.agent-line { display:flex; gap:8px; align-items:center; padding-block:4px; min-width:0 }
+.agent-line strong,.agent-line small { display:block }
+.surface-head { padding-inline:clamp(15px,3vw,30px); background:var(--surface); }
+.surface-head h2 { font-size:22px; }
+.shell-main { background:var(--bg); }
+.shell-body { max-width:1080px; padding:clamp(16px,3.5vw,40px); margin-inline:auto; }
+.mobile-nav { display:none }
+.board-strip { border-bottom:1px solid var(--line); padding:5px clamp(15px,3vw,30px); color:var(--muted); }
+.board-strip button { font-size:12px }
+.plan-head { display:grid; grid-template-columns:minmax(0,1fr) auto; gap:16px; align-items:center; margin-bottom:24px }
+.plan-head h1 { font-size:clamp(27px,3.6vw,43px); margin:3px 0 5px }
+.plan-head p { color:var(--muted) }
+.meter { min-width:83px; text-align:center; font:600 17px var(--mono); color:var(--accent-text) }
+progress { width:100%; height:5px; display:block; margin-top:6px; accent-color:var(--accent) }
+.plan { display:grid; grid-template-columns:minmax(195px,.72fr) minmax(0,1.35fr); align-items:start; gap:16px }
+.checklist { border:1px solid var(--line); border-radius:var(--radius); display:grid; overflow:hidden; background:var(--surface) }
+.checklist button { display:grid; grid-template-columns:24px 1fr; align-items:center; gap:8px; border-radius:0 !important; border:0 !important; border-bottom:1px solid var(--line) !important; min-height:58px; }
+.checklist button:last-child { border-bottom:0 !important }
+.checklist button[aria-current=step] { background:var(--soft); box-shadow:inset 2px 0 var(--accent) }
+.checklist button:focus-visible { outline-offset:-3px }
+.checklist i { color:var(--accent-text); font:600 13px var(--mono) }
+.checklist small { display:block; font-weight:400 }
+.card { border:1px solid var(--line); border-radius:var(--radius); background:var(--surface); padding:clamp(14px,2.6vw,26px); min-width:0 }
+.card > h2 { font-size:26px }
+.empty { border:1px dashed var(--edge); border-radius:var(--radius); padding:22px; display:grid; justify-items:start; gap:9px; }
+.channel { display:grid; grid-template-rows:1fr auto; gap:20px; min-height:580px; }
+.guide { display:grid; gap:17px; padding-bottom:22px; }
+.guide-message,.message { display:grid; grid-template-columns:34px minmax(0,1fr); gap:11px; align-items:start }
+.guide-caption,.message-caption { margin-bottom:5px; }
+.guide-receipts { display:grid; gap:3px; margin:0; padding:0; list-style:none }
+.guide-receipts li { color:var(--muted) }
+.guide-receipts b { color:var(--accent-text); }
+.guide .card { max-width:630px; border-top-color:var(--accent) }
+.message + .message { margin-top:17px }
+.composer { background:var(--surface); border:1px solid var(--line); border-radius:var(--radius); padding:10px; position:relative; }
+.composer textarea { border-color:transparent; background:transparent; padding:7px; }
+.composer textarea:focus-visible { outline-offset:-2px }
+.composer .row { justify-content:space-between }
+.composer .row > div { display:flex; gap:7px; flex-wrap:wrap }
+#suggestion { position:absolute; bottom:calc(100% + 5px); left:0; z-index:3; box-shadow:0 12px 28px #0004; }
+.inventory-row { border:1px solid var(--line); border-radius:var(--control); padding:8px 10px; min-height:44px }
+.kit { display:grid; grid-template-columns:70px minmax(0,1fr); gap:12px; align-items:center }
+.kit-options { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:7px }
+.agent-icon,.person-icon { display:inline-grid; place-items:center; flex:none; }
+.feedback { margin:8px 0; color:var(--danger); font-size:13px; }
+.approval-card { border-color:var(--warn-fg); }
+.stream-status { font:500 12px var(--mono); color:var(--accent-text); }
+dialog { border:1px solid var(--edge); background:var(--surface); color:var(--fg); border-radius:var(--radius); padding:22px; width:min(460px,calc(100% - 28px)); }
+dialog::backdrop { background:#060b14a0; }
+.arrive { animation:appear 165ms var(--ease) both }
+@keyframes appear { from { opacity:0; transform:translateY(5px) } to { opacity:1; transform:translateY(0) } }
+@media (prefers-reduced-motion:reduce) { .arrive { animation:none } }
+.mobile .preshell { grid-template-columns:1fr }
+.mobile .splash { border-right:0; border-bottom:1px solid var(--line); padding:20px; gap:15px }
+.mobile .splash h1 { font-size:34px }
+.mobile .trace,.mobile .route-list li:not([aria-current=step]),.mobile .splash-copy p { display:none }
+.mobile .route-list li::before { display:none }
+.mobile .preshell-main { padding:22px 16px }
+.mobile .shell { display:block }
+.mobile .rail,.mobile .sidebar { display:none }
+.mobile .mobile-nav { display:flex; justify-content:space-around; gap:4px; padding:7px; border-top:1px solid var(--line); background:var(--surface); position:sticky; bottom:0; z-index:4 }
+.mobile .mobile-nav button[aria-current=page] { color:var(--accent-text); background:var(--soft) }
+.mobile .plan { grid-template-columns:1fr }
+.mobile .channel { min-height:470px }
+.mobile .board-strip:not([data-open]) .board-pills { display:none }
+.mobile .guide-message { grid-template-columns:1fr }
+.mobile .guide-message > .brand-mark { display:none }
+.mobile .kit-options { grid-template-columns:1fr }
+@media (max-width:990px) { .shell { grid-template-columns:57px 202px minmax(0,1fr) } .plan { grid-template-columns:1fr } }
+@media (max-width:700px) {
+  .harness-inner { padding-inline:10px } .harness-meta { display:none }
+  .preshell { grid-template-columns:1fr }
+  .splash { border-right:0; border-bottom:1px solid var(--line); padding:20px; gap:15px }
+  .splash h1 { font-size:34px }
+  .trace,.route-list li:not([aria-current=step]),.splash-copy p { display:none }
+  .route-list li::before { display:none }
+  .preshell-main { padding:22px 16px }
+  .shell { display:block } .rail,.sidebar { display:none }
+  .mobile-nav { display:flex; justify-content:space-around; gap:4px; padding:7px; border-top:1px solid var(--line); background:var(--surface); position:sticky; bottom:0; z-index:4 }
+  .mobile-nav button[aria-current=page] { color:var(--accent-text); background:var(--soft) }
+  .channel { min-height:470px }
+  .board-strip:not([data-open]) .board-pills { display:none }
+  .guide-message { grid-template-columns:1fr } .guide-message > .brand-mark { display:none }
+  .kit-options { grid-template-columns:1fr }
+}
+@media (max-width:410px) {
+  .shell-body { padding-inline:14px } .mobile-nav button:not(.proto-picker-item) { font-size:12px; padding-inline:8px }
+  .pair-fields { grid-template-columns:1fr } .plan-head { gap:8px }
+}
+</style>
+</head>
+<body>
+<header class="harness">
+  <div class="harness-inner split">
+    <span class="harness-meta">Regents / Primeiro uso</span>
+    <div class="row">
+      <button type="button" id="theme" aria-label="Trocar tema">Tema Light</button>
+      <button type="button" id="viewport" aria-pressed="false">Celular</button>
+      <button type="button" id="scenarios">Cenários</button>
+      <button type="button" id="reset">Reiniciar</button>
+    </div>
+  </div>
+</header>
+<div id="stage"></div>
+<dialog id="accept-dialog" aria-label="Aceitar Invitation"></dialog>
+<dialog id="scenarios-dialog" aria-labelledby="scenarios-title">
+  <div class="stack">
+    <div class="split"><h2 id="scenarios-title">Cenários</h2><form method="dialog"><button>Fechar</button></form></div>
+    <p class="muted">Acione um evento externo para testar a recuperação.</p>
+    <button data-action="setup-expired">Expirar token de setup</button>
+    <button data-action="setup-used">Abrir URL de setup usada</button>
+    <button data-action="pair-expire">Expirar código de pareamento</button>
+    <button data-action="device-toggle">Alternar Device Online / Offline</button>
+    <button data-action="cli-toggle">Alternar login do codex</button>
+    <button data-action="invitation-expire">Expirar Invitation</button>
+    <button data-action="login">Abrir login</button>
+    <p id="scenario-note" role="status" class="muted" hidden></p>
+  </div>
+</dialog>
+<nav class="proto-picker" aria-label="Prototype variants">
+  <span class="proto-picker-highlight" aria-hidden="true"></span>
+  <button class="proto-picker-item" data-active aria-current="true">Rota</button>
+  <button class="proto-picker-item">Painel</button>
+  <button class="proto-picker-item">Guia</button>
+  <span class="proto-picker-divider" aria-hidden="true"></span>
+  <button class="proto-picker-item proto-picker-replay" aria-label="Replay animation (R)">↻</button>
+</nav>
+<script>
+const urlBase = 'https://regents-vps.tailnet.ts.net';
+const titles = ['Criar User e Workspace', 'Aprovar esta VPS', 'Parear outro Device', 'Conceder DeviceGrant', 'Criar Agent', 'Convidar Member', 'Iniciar Run'];
+const headings = ['Crie seu Workspace', 'Aprove esta VPS como Device', 'Pareie outro Device', 'Conceda um DeviceGrant', 'Crie seu primeiro Agent', 'Convide seu primeiro Member', 'Inicie seu primeiro Run'];
+const intros = [
+  'Crie o primeiro User e entre como Owner. A URL de setup vale por 24 h e pode ser usada uma vez.',
+  'O instalador iniciou o pareamento de regents-vps. Confira a identidade da VPS antes de aprovar.',
+  'Instale o daemon no Device. Depois, informe aqui o código que o terminal mostrar.',
+  'Escolha quais raízes o Workspace pode usar e qual é o teto de AutonomyLevel.',
+  'Selecione uma CLI com login local. O Agent usa uma raiz fixa do DeviceGrant.',
+  'Copie a Invitation e envie pelo canal de sua escolha. O link vale por 7 dias e pode ser revogado.',
+  'Adicione o Agent ao Channel #geral. Envie uma Message com uma Mention para iniciar o Run.'
+];
+const levels = ['Supervised','Edits allowed','Autonomous'];
+const columns = ['A fazer','Em andamento','Concluído'];
+const cliNames = ['claude','codex','agy'];
+const versions = ['2.1.88','0.116.0','—'];
+const note = (title, content, type = '') => `<div class="notice ${type}"><strong>${title}</strong><div>${content}</div></div>`;
+const html = value => String(value).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+
+const $ = selector => document.querySelector(selector);
+const skip = i => button('Fazer depois','defer', 'ghost', `data-step="${i}"`);
+const button = (label, action, kind = '', attrs = '') => `<button type="button" class="${kind}" data-action="${action}" ${attrs}>${label}</button>`;
+const submit = (label, attrs = '') => `<button class="primary" type="submit" ${attrs}>${label}</button>`;
+const field = (label, name, attrs = '') => `<label>${label}<input name="${name}" ${attrs}></label>`;
+const option = (value, label = value, selected = false) => `<option value="${html(value)}" ${selected ? 'selected' : ''}>${html(label)}</option>`;
+const status = (label, kind = '') => `<span class="pill ${kind}"><i class="dot"></i>${label}</span>`;
+const baton = `<svg viewBox="0 0 32 32" width="26" height="26" aria-hidden="true"><g transform="translate(16 17) rotate(32)"><path d="M-1.3 3 0-12 1.3 3Z" fill="currentColor"/><rect x="-2.2" y="2" width="4.4" height="9" rx="2.2" fill="var(--fg)"/><circle cy="-12" r="1.2" fill="currentColor"/></g></svg>`;
+const brandMark = `<span class="brand-mark">${baton}</span>`;
+const brand = `<div class="brand">${brandMark} Regents</div>`;
+const trace = `<svg class="trace" viewBox="0 0 360 190" fill="none" aria-hidden="true">
+  <defs><pattern id="points" width="18" height="18" patternUnits="userSpaceOnUse"><circle cx="1" cy="1" r="1" fill="currentColor" opacity=".28"/></pattern></defs>
+  <rect width="360" height="190" fill="url(#points)"/><path d="M0 147h56l36-36h54l36-37h54l36-37h88" stroke="currentColor" stroke-width="1.5"/>
+  <path d="M0 165h108l36-36h90l55-55h71" stroke="currentColor" opacity=".30"/>
+  <circle cx="56" cy="147" r="4" fill="currentColor"/><circle cx="182" cy="74" r="4" fill="currentColor"/><circle cx="272" cy="37" r="4" fill="currentColor"/>
+  <circle cx="272" cy="37" r="11" stroke="currentColor" opacity=".45"/><circle cx="272" cy="37" r="19" stroke="currentColor" opacity=".2"/>
+</svg>`;
+const shapes = [
+  ['Tela','M8 4h32a6 6 0 0 1 6 6v28a6 6 0 0 1-6 6H8a6 6 0 0 1-6-6V10a6 6 0 0 1 6-6Z'],
+  ['Hexágono','M15 3h18l13 17v8L33 45H15L2 28v-8Z'],
+  ['Escudo','M8 5h32l5 5v20L30 44H18L3 30V10Z']
+];
+const hues = [['Menta','#b4ebd3'],['Lilás','#d8ccfa'],['Rosa','#f7c4d9']];
+const eyes = [
+  ['Pontos','<circle cx="19" cy="24" r="2.3"/><circle cx="29" cy="24" r="2.3"/>'],
+  ['Traços','<rect x="16" y="22" width="6" height="4" rx="2"/><rect x="26" y="22" width="6" height="4" rx="2"/>'],
+  ['Arcos','<path d="M16 25q3-5 6 0m4 0q3-5 6 0" fill="none" stroke="#eaf8fd" stroke-width="2" stroke-linecap="round"/>']
+];
+let state;
+let mobileFrame = false;
+const timers = new Set();
+function later(fn, delay) {
+  const timer = setTimeout(() => { timers.delete(timer); fn(); }, delay);
+  timers.add(timer);
+}
+function stopTimers() {
+  for (const timer of timers) clearTimeout(timer);
+  timers.clear();
+}
+function fresh(variant) {
+  stopTimers();
+  $('#stage').scrollTop = 0;
+  const id = 'agent-001';
+  const seed = [...id].reduce((hash, c) => Math.imul(hash ^ c.charCodeAt(0), 16777619) >>> 0, 2166136261);
+  state = {
+    variant, view:'setup', step:0, marks:Array(7).fill(''), setup:'valid', owner:null, section:'triage',
+    vpsFound:false, pair:null, pairCount:0, devices:{}, deviceChoice:null, grant:null, agent:null,
+    kit:{shape:seed % 3,hue:(seed >>> 8) % 3,eye:(seed >>> 16) % 3},
+    invite:null, joined:false, draft:'', messages:[], run:null, board:false, column:null, boardOpen:false
+  };
+  updateScenarioButtons();
+  return `<div class="frame preshell" id="product">${preShell()}</div>`;
+}
+function isMobile() { return mobileFrame || matchMedia('(max-width: 700px)').matches; }
+function actor(label) {
+  return `<span class="person-icon" role="img" aria-label="${html(label)}, Member"><svg viewBox="0 0 40 40" width="34" height="34" aria-hidden="true">
+    <circle cx="18" cy="18" r="17" fill="var(--raised)" stroke="var(--edge)"/><text x="18" y="22" fill="var(--fg)" text-anchor="middle" font-size="12" font-family="Inter">${html(label.split(' ').slice(0,2).map(part => part[0]).join(''))}</text>
+    <g transform="translate(31 34) rotate(32)"><path d="M-1.4 0 0-14 1.4 0Z" fill="var(--accent)"/><rect x="-2" y="0" width="4" height="7" rx="2" fill="var(--fg)"/></g>
+  </svg></span>`;
+}
+function agentIcon(size = 34, kit = state.agent?.kit || state.kit, live = 'idle') {
+  const ring = { idle:'#8f98a7', running:'var(--accent)', queued:'var(--fg-subtle)', approval:'var(--warn-fg)', offline:'var(--off)' }[live];
+  return `<span class="agent-icon" aria-hidden="true"><svg viewBox="0 0 48 48" width="${size}" height="${size}">
+    <path d="${shapes[kit.shape][1]}" fill="${live === 'offline' ? '#9499a1' : hues[kit.hue][1]}"/>
+    <circle cx="24" cy="24" r="14" fill="#0c121c" stroke="${ring}" stroke-width="4" ${live === 'queued' ? 'stroke-dasharray="5 3"' : ''}/>
+    ${live === 'approval' ? '<circle cx="24" cy="24" r="17" fill="none" stroke="var(--warn-fg)" stroke-width="1"/>' : ''}
+    <g fill="#eaf8fd">${eyes[kit.eye][1]}</g>
+  </svg></span>`;
+}
+function stepTitle(i) { return `<div class="step-head"><h2 tabindex="-1" data-focus>${headings[i]}</h2><p>${intros[i]}</p></div>`; }
+function routeList() {
+  return `<ol class="route-list" aria-label="Etapas">${titles.map((title,i) => `<li ${state.step === i ? 'aria-current="step"' : ''} class="${state.marks[i]}"><i aria-hidden="true">${state.marks[i] === 'done' ? '✓' : state.marks[i] === 'later' ? '–' : i + 1}</i><span>${title}</span></li>`).join('')}</ol>`;
+}
+function preShell() {
+  const route = state.variant === 0 && state.view !== 'login';
+  const main = state.view === 'login' ? loginForm() : state.view === 'setup' ? setupForm() : stepForm(state.step);
+  const subhead = state.view === 'route' ? `Etapa ${state.step + 1} de 7` : 'Primeiro uso';
+  return `<aside class="splash">${brand}
+    <div class="splash-copy"><span class="kicker">${subhead}</span><h1>${state.view === 'login' ? 'Entre no Regents' : 'Prepare seu Workspace'}</h1>
+    <p class="muted">Do primeiro User ao primeiro Run, com controle sobre onde seu Agent trabalha.</p></div>
+    ${route ? routeList() : trace}
+  </aside><main class="preshell-main ${state.view === 'setup' && state.setup === 'valid' ? 'arrive' : ''}">
+    ${main}
+    ${state.view === 'route' ? `<div class="row" style="margin-top:16px">${button('Abrir Workspace', 'leave-route', 'ghost')}</div>` : ''}
+  </main>`;
+}
+function setupForm() {
+  if (state.setup !== 'valid') return `<div class="stack"><div class="step-head">
+    <span class="kicker">URL de setup · ${state.setup === 'expired' ? 'Expirada' : 'Usada'}</span>
+    <h2 tabindex="-1" data-focus>${state.setup === 'expired' ? 'A URL de setup expirou' : 'Esta URL já foi usada'}</h2>
+    <p>Na VPS, gere uma nova URL de setup. Abra o endereço que o terminal mostrar.</p>
+    </div><code class="command">regents setup-link</code>
+    <div class="row">${button('Simular abertura da nova URL','new-link','primary')}${state.owner ? button('Ir para login','login','ghost') : ''}</div></div>`;
+  return `${stepTitle(0)}<form class="stack" data-form="setup">
+    ${field('Seu nome','owner','autocomplete="name" maxlength="50" required value="Rafael Oliveira"')}
+    ${field('E-mail','email','type="email" autocomplete="email" required value="rafael@regents.dev"')}
+    ${field('Senha','password','type="password" autocomplete="new-password" minlength="8" required value="regents-demo-2026"')}
+    ${field('Nome do Workspace','workspace','maxlength="42" required value="Regents Studio"')}
+    <div class="row">${submit('Criar Workspace')}<span class="pill">Papel: Owner</span></div>
+  </form>`;
+}
+function loginForm() {
+  return `<div class="step-head"><h2 tabindex="-1" data-focus>Entrar</h2><p>Use o e-mail e a senha do seu User.</p></div>
+  <form class="stack" data-form="login">
+    ${field('E-mail','email',`type="email" autocomplete="username" required value="${html(state.owner?.email || '')}"`)}
+    ${field('Senha','password','type="password" autocomplete="current-password" required')}
+    <label class="check"><input type="checkbox" checked> Lembrar-me</label>
+    <p class="feedback" role="status" hidden></p><div class="row">${submit('Entrar')}</div>
+  </form>`;
+}
+function stepForm(i) {
+  return stepTitle(i) + [setupForm, vpsForm, pairForm, grantForm, agentForm, inviteForm, runGuide][i]();
+}
+const rootWarning = () => note('DeviceRoot não é sandbox.', 'A CLI ainda pode executar comandos fora dessa pasta.', 'warn');
+function vpsForm() {
+  if (state.devices.vps) return `<div class="stack">${deviceSummary(state.devices.vps)}
+    ${button('Continuar para outro Device','forward','primary','data-step="2"')}</div>`;
+  return `<div class="stack"><div id="vps-live">${vpsLive()}</div>${rootWarning()}
+    <div class="row">${button('Aprovar regents-vps','approve-vps','primary',state.vpsFound ? '' : 'disabled')}${skip(1)}</div>
+  </div>`;
+}
+function vpsLive() {
+  return state.vpsFound
+    ? `<div class="inventory-row split"><div><strong>regents-vps</strong><br><small>Linux · amd64 · systemd --user</small></div>${status('Aguardando aprovação')}</div><small>DeviceRoot <code>~/code/regents</code></small>`
+    : `<div class="inventory-row" role="status"><strong>Aguardando a VPS</strong><br><small>O daemon está a iniciar o pareamento.</small></div>`;
+}
+function deviceSummary(device) {
+  return `<div class="inventory-row split"><div><strong>${device.name}</strong><br><small><code>${html(device.root)}</code></small></div>${deviceStatus(device)}</div>`;
+}
+function deviceStatus(device) {
+  return status(!device.online ? 'Offline' : device.inventory ? 'Online' : 'Online · recebendo CLIs', device.online ? 'good' : 'warn');
+}
+function pairForm() {
+  if (state.devices.mac) return `<div class="stack">${deviceSummary(state.devices.mac)}${button('Continuar para DeviceGrant','forward','primary','data-step="3"')}</div>`;
+  const pair = state.pair;
+  return `<div class="stack">${rootWarning()}
+    <details ${!pair ? 'open' : ''}><summary>Instalar regents-device</summary>
+      <div class="tight" style="margin-top:8px">
+        <p class="muted">Abra o instalador servido pela instância no Device. Ele aceita macOS e Linux, em amd64 ou arm64. Informe um DeviceRoot quando solicitado.</p>
+        <code class="command">${urlBase}/install/device</code>
+        <p class="muted">O instalador recusa <code>/</code> e <code>\$HOME</code> inteiro.</p>
+      </div>
+    </details>
+    ${pair ? '' : `<form class="stack" data-form="pair-start" data-pair-phase>
+      ${field('DeviceRoot no instalador','root','required maxlength="100" value="~/code/regents"')}
+      <code class="command">regents-device pair ${urlBase}</code>
+      <p class="feedback" role="status" hidden></p><div class="row">${submit('Simular comando no Device')}${skip(2)}</div>
+    </form>`}
+    ${pair?.phase === 'waiting' ? `<div class="notice" role="status" data-pair-phase>Aguardando a URL e o código no terminal…</div><div>${skip(2)}</div>` : ''}
+    ${pair?.phase === 'expired' ? `<div data-pair-phase></div>${note('Código expirado', 'Rode o comando outra vez no Device e use o novo código.', 'warn')}
+      <code class="command">regents-device pair ${urlBase}</code><div class="row">${button('Simular novo código','pair-retry','primary')}${skip(2)}</div>` : ''}
+    ${pair?.phase === 'ready' ? `<div class="card tight"><span class="kicker">Terminal · macbook-pro-m4</span><code>${urlBase}/pair</code>
+      <div class="split"><strong class="mono">${pair.code}</strong>${button('Copiar código','copy', '', `data-copy="${pair.code}"`)}</div></div>
+      <form class="stack" data-form="pair-approve" data-pair-phase>${field('Código de pareamento','code','required maxlength="12" autocomplete="off" placeholder="XXXX-XXXX"')}
+        <p class="feedback" role="status" hidden></p><div class="row">${submit('Aprovar macbook-pro-m4')}${skip(2)}</div>
+      </form>` : ''}
+  </div>`;
+}
+function rootsFor(device) { return [device.root, device.root + '/docs']; }
+function grantForm() {
+  if (state.grant) return `<div class="stack">${note('DeviceGrant ativo', `${state.devices[state.grant.device].name} · ${html(state.grant.roots.join(', '))} · ${state.grant.cap}`)}
+    ${button('Continuar para Agent','forward','primary','data-step="4"')}</div>`;
+  const entries = Object.entries(state.devices);
+  if (!entries.length) return `<div class="empty"><h3>Pareie um Device primeiro</h3><p class="muted">Só o dono do Device pode autorizar raízes para este Workspace.</p><div class="row">${stepButton(1,'Aprovar a VPS','primary')}${stepButton(2,'Parear outro Device')}</div></div>`;
+  const key = state.deviceChoice && state.devices[state.deviceChoice] ? state.deviceChoice : entries.at(-1)[0];
+  return `<form class="stack" data-form="grant">
+    <label>Device<select name="device">${entries.map(([id,device]) => option(id,device.name,id === key)).join('')}</select></label>
+    <fieldset id="grant-roots">${grantRoots(key)}</fieldset>
+    <label>Teto de AutonomyLevel<select name="cap">${levels.map(level => option(level,level,level === 'Edits allowed')).join('')}</select></label>
+    <label class="check"><input type="checkbox" name="owner-only" checked> Só o dono do Device decide ApprovalRequests</label>
+    <details><summary>Adicionar Budget opcional</summary><div class="pair-fields" style="margin-top:9px">
+      ${field('Teto de tokens','tokens','type="number" min="1" max="1000000000" step="1" placeholder="100000"')}
+      <label>Janela (fuso do Workspace)<select name="period">${['Diária','Semanal','Mensal'].map(v => option(v)).join('')}</select></label>
+    </div></details>
+    <p class="feedback" role="status" hidden></p>
+    <div class="row">${submit('Conceder DeviceGrant')}${button('Voltar ao Workspace','leave-route','ghost')}</div>
+  </form>`;
+}
+function grantRoots(key) {
+  const device = state.devices[key];
+  return `<legend>Raízes permitidas</legend><small>DeviceRoot <code>${html(device.root)}</code></small>
+    ${rootsFor(device).map((root,i) => `<label class="check"><input type="checkbox" name="roots" value="${html(root)}" ${i === 0 ? 'checked' : ''}><code>${html(root)}</code></label>`).join('')}`;
+}
+function agentForm() {
+  if (state.agent) return `<div class="stack"><div class="agent-line">${agentIcon(46)}<div><strong>${html(state.agent.name)}</strong><small>${state.agent.cli} · ${html(state.agent.root)}</small></div></div>
+    ${button('Continuar para Member','forward','primary','data-step="5"')}</div>`;
+  if (!state.grant) return `<div class="empty"><h3>Nenhum DeviceGrant para este Workspace</h3><p class="muted">O Agent precisa de uma raiz autorizada.</p>${stepButton(3,'Conceder DeviceGrant','primary')}</div>`;
+  return `<form class="stack" data-form="agent">
+    ${field('Nome do Agent','name','required minlength="2" maxlength="28" pattern="[A-Za-z0-9][A-Za-z0-9_\\-]+" value="Lume"')}
+    <div id="cli-live" class="tight">${cliPanel('claude')}</div>
+    <label>Raiz fixa<select name="root">${state.grant.roots.map(root => option(root)).join('')}</select></label>
+    <label>AutonomyLevel<select name="level">${levels.slice(0,levels.indexOf(state.grant.cap)+1).map(level => option(level, level,level === state.grant.cap)).join('')}</select></label>
+    <fieldset><legend>Aro do Agent</legend><div class="kit"><div id="aro-preview" role="img" aria-label="Prévia do Aro">${agentIcon(64)}</div>
+      <div class="kit-options">
+        ${[['Forma','shape',shapes],['Cor','hue',hues],['Olhos','eye',eyes]].map(([label,key,values]) => `<label>${label}<select name="${key}">${values.map((item,i) => option(i,item[0],state.kit[key] === i)).join('')}</select></label>`).join('')}
+      </div>
+    </div></fieldset>
+    <details><summary>Adicionar AgentSecret opcional</summary><div class="pair-fields" style="margin-top:9px">
+      ${field('Nome','secret-name','maxlength="60" placeholder="APP_API_KEY"')}
+      ${field('Valor (só de escrita)','secret-value','type="password" autocomplete="off" maxlength="200"')}
+    </div></details>
+    <p class="feedback" role="status" hidden></p><div class="row">${submit('Criar Agent','id="create-agent" ' + (cliBlocked('claude') ? 'disabled' : ''))}
+      ${button('Voltar ao Workspace','leave-route','ghost')}</div>
+  </form>`;
+}
+function cliBlocked(cli) {
+  const d = state.devices[state.grant?.device];
+  return !d?.online || !d.inventory || cli === 'agy' || cli === 'codex' && !d.codex;
+}
+function cliPanel(selected) {
+  const d = state.devices[state.grant.device];
+  return `<div id="cli-availability" class="tight">${cliAvailability(d)}</div>
+    <label>CLI<select name="cli" ${d.inventory ? '' : 'disabled'}>${cliNames.map(cli => option(cli,cli,cli === selected)).join('')}</select></label>
+    <div id="cli-recovery" class="tight">${cliRecovery(d,selected)}</div>`;
+}
+function cliAvailability(d) {
+  return `<div class="split"><strong>Inventário · ${d.name}</strong>${deviceStatus(d)}</div>
+    ${d.inventory ? cliNames.map((cli,i) => `<div class="inventory-row split"><code>${cli} <small>${versions[i]}</small></code>
+      <small class="${cli === 'agy' || cli === 'codex' && !d.codex ? 'warn' : 'good'}">${cli === 'agy' ? 'Ausente' : cli === 'codex' && !d.codex ? 'Sem login' : 'Login ativo'}</small></div>`).join('') : ''}`;
+}
+function cliRecovery(d,cli) {
+  if (!d.online) return `${note('Device Offline', 'O Device está há 45 s sem ping. Reconecte o daemon para atualizar o inventário.', 'warn')}${button('Simular reconexão','reconnect')}`;
+  if (!d.inventory) return '<p class="muted" role="status">Aguardando inventário de CLIs…</p>';
+  if (cli === 'agy') return note('agy ausente', 'Instale Antigravity no Device. Depois rode <code>agy</code> no terminal e faça login.', 'warn');
+  if (cli === 'codex' && !d.codex) return `${note('codex sem login', 'No Device, rode <code>codex login</code>. O daemon atualiza o inventário na próxima conexão.', 'warn')}
+    <div>${button('Simular login no Device','cli-sign-in')}</div>`;
+  return '';
+}
+function inviteForm() {
+  const invite = state.invite;
+  if (!invite || ['revoked','expired'].includes(invite.status)) return `<form class="stack" data-form="invite">
+    ${invite ? note('Invitation ' + (invite.status === 'revoked' ? 'revogada' : 'expirada'), 'Crie outra Invitation para enviar um novo link.', 'warn') : ''}
+    <label>Papel no Workspace<select name="role"><option>Member</option><option>Admin</option></select></label>
+    <div class="row">${submit('Criar Invitation')}${skip(5)}</div>
+  </form>`;
+  const pending = invite.status === 'pending';
+  return `<div class="stack" id="invite-card">
+    <div class="split"><strong>Invitation · ${invite.role}</strong>${status(pending ? 'Pendente · 7 dias' : 'Aceita',pending ? '' : 'good')}</div>
+    ${pending ? `<code class="command">${invite.link}</code><p class="muted">Envie este link à pessoa que vai entrar. Qualquer pessoa com o link pode aceitar a Invitation uma vez.</p>
+    <div class="row">${button('Copiar link','copy','','data-copy="' + invite.link + '"')}${button('Simular abertura do link','show-accept')}${button('Revogar Invitation','revoke-invite','ghost')}</div>` :
+    `<div class="agent-line">${actor(invite.name)}<div><strong>${html(invite.name)}</strong><small>${invite.role} · ${invite.linked ? 'Login Tailscale vinculado' : 'Login por senha'}</small></div></div>`}
+    <div class="row">${button('Continuar para Run','forward','primary','data-step="6"')}</div>
+  </div>`;
+}
+function acceptBody() {
+  return `<form class="stack" data-form="accept"><div class="step-head">
+    <span class="kicker">Invitation · ${state.invite.role}</span><h2>Entre em ${html(state.owner.workspace)}</h2>
+    <p>Crie seu User para aceitar esta Invitation de uso único.</p></div>
+    ${field('Seu nome','name','required maxlength="50" value="Ana Nascimento"')}
+    ${field('E-mail','email','type="email" required value="ana@regents.dev"')}
+    ${field('Senha','password','type="password" minlength="8" required value="regents-demo-2026"')}
+    <label class="check"><input type="checkbox" name="tailscale" checked> Vincular meu login Tailscale</label>
+    <small>Login recebido do Tailscale: <code>ana@studio.example</code></small>
+    <div class="row">${submit('Aceitar Invitation')}${button('Voltar','close-accept','ghost')}</div>
+  </form>`;
+}
+function runGuide() {
+  if (!state.agent) return `<div class="empty"><h3>Crie um Agent para iniciar um Run</h3><p class="muted">O Channel já aceita Messages de Members.</p>${stepButton(4,'Criar Agent','primary')}</div>`;
+  if (state.marks[6] === 'done') return `<div class="empty"><h3>Primeiro Run concluído</h3><p class="muted">A resposta de ${html(state.agent.name)} está em #geral.</p>${button('Abrir #geral','section','primary','data-section="channel"')}</div>`;
+  return `<div class="stack"><p class="muted">A Mention de ${html(state.agent.name)} fica disponível depois que ele entra em #geral.</p>
+    ${state.joined ? button('Abrir #geral','section','primary','data-section="channel"') : button('Convidar ' + html(state.agent.name) + ' para #geral','join-agent','primary')}</div>`;
+}
+function stepButton(i, label, style = '') { return button(label,'go-step',style,`data-step="${i}"`); }
+function stepState(i) {
+  if (state.marks[i] === 'done') return 'Concluída';
+  if (state.marks[i] === 'later') return 'Para depois';
+  if (i === 3 && !Object.keys(state.devices).length) return 'Requer um Device';
+  if (i === 4 && !state.grant) return 'Requer DeviceGrant';
+  if (i === 6 && !state.agent) return 'Requer Agent';
+  return i === state.step ? 'Em foco' : 'Pendente';
+}
+function sideGroup(title, content) { return `<section class="side-group"><h3>${title}</h3>${content}</section>`; }
+function sectionButton(name, label, style = '') { return button(label,'section',style,`data-section="${name}" ${state.section === name ? 'aria-current="page"' : ''}`); }
+function activeAgentState() {
+  if (state.run?.status === 'approval') return 'approval';
+  if (state.run?.status === 'running') return 'running';
+  if (state.run?.status === 'queued') return 'queued';
+  return state.agent && !state.devices[state.grant.device].online ? 'offline' : 'idle';
+}
+function agentLine() {
+  return state.agent ? `<div class="agent-line">${agentIcon(29, state.agent.kit, activeAgentState())}<div>
+    <strong>${html(state.agent.name)} <small style="display:inline"><code>${state.agent.cli}</code></small></strong>
+    <small>${state.devices[state.grant.device].name} · ${state.devices[state.grant.device].online ? 'Online' : 'Offline'}</small><small>${html(state.agent.root)}</small>
+    </div></div>` : '<p>Nenhum Agent neste Workspace.</p>';
+}
+function isApproval() { return state.run?.status === 'approval'; }
+function attention() {
+  const d = state.grant && state.devices[state.grant.device];
+  return isApproval() ? button(`<strong>${html(state.agent.name)} · comando</strong><br><small>${d.name} · ${html(state.agent.root)}</small><br><span class="mono countdown">30:00</span>`,'approval-origin','attention warn') :
+    '<p class="attention muted">Nenhum ApprovalRequest pendente.</p>';
+}
+function sidebarContent() {
+  return sideGroup('Atenção imediata', `<div id="side-attention">${attention()}</div>`) +
+    sideGroup('Channels',sectionButton('channel','# geral')) +
+    sideGroup('DirectMessages','<p>Nenhuma DirectMessage.</p>') +
+    sideGroup('Agents',`<div id="side-agent">${agentLine()}</div>`) +
+    sideGroup('Workspace',sectionButton('triage','Triagem')+sectionButton('wiki','Wiki')+sectionButton('ops','Routines e Budget'));
+}
+function shell() {
+  return `<aside class="rail" aria-label="Workspace atual">${brandMark}<div class="workspace-badge" title="${html(state.owner.workspace)}">${html(state.owner.workspace[0])}</div>${actor(state.owner.name)}</aside>
+    <aside class="sidebar"><div class="sidebar-head">${html(state.owner.workspace)}</div><div id="sidebar-content" class="side-content">${sidebarContent()}</div></aside>
+    <main id="shell-main" class="shell-main">${shellMain()}</main>
+    <nav class="mobile-nav" id="mobile-nav" aria-label="Workspace">${mobileNav()}</nav>`;
+}
+function mobileNav() {
+  return sectionButton('triage','Triagem','ghost') + sectionButton('channel','# geral','ghost') +
+    sectionButton('board','Board','ghost')+sectionButton('wiki','Wiki','ghost')+sectionButton('ops','Mais','ghost');
+}
+function shellMain() {
+  const name = {triage:'Triagem',channel:'# geral',board:'Board · #geral',wiki:'Wiki',ops:'Routines e Budget'}[state.section];
+  const subtitle = state.section === 'channel' ? 'Channel público' : html(state.owner.workspace);
+  const board = state.section === 'channel' ? `<div id="board-strip" class="board-strip" ${state.boardOpen ? 'data-open' : ''}>${boardStrip()}</div>` : '';
+  const view = {triage:triage,channel:channel,board:boardLens,wiki:wiki,ops:ops}[state.section]();
+  return `<header class="surface-head split"><div><span class="kicker">${subtitle}</span><h2 tabindex="-1" data-focus>${name}</h2></div>
+    ${state.section === 'channel' ? status(state.joined ? html(state.agent.name) + ' no Channel' : 'Só Members') : actor(state.owner.name)}</header>
+    ${board}<div class="shell-body">${view}</div>`;
+}
+function triage() {
+  const done = state.marks.filter(m => m === 'done').length;
+  let onboarding = '';
+  if (state.variant === 1) {
+    onboarding = `<div class="plan-head"><div><span class="kicker">Primeiro uso</span><h1>Prepare o Workspace</h1><p>Abra uma etapa. Volte à Triagem para retomar.</p></div>
+      <div class="meter">${done}/7<progress value="${done}" max="7" aria-label="Etapas concluídas"></progress></div></div>
+      <div class="plan"><div class="checklist" aria-label="Etapas" id="checklist">${checklist()}</div><section class="card" id="plan-detail">${stepForm(state.step)}</section></div>`;
+  } else {
+    const guide = state.variant === 2;
+    onboarding = `<section class="card stack"><div class="split"><span class="kicker">Primeiro uso</span><span class="pill">${done} de 7 concluídas</span></div>
+      <h2>${guide ? 'Guia em #geral' : 'Sua rota de setup'}</h2><p class="muted">${guide ? 'O Regents publica a próxima ação no topo do Channel.' : 'Retome de onde parou ou abra uma etapa pendente.'}</p>
+      <div class="row">${guide ? sectionButton('channel','Abrir #geral','primary') :
+        state.step === 6 ? sectionButton('channel','Abrir #geral','primary') : stepButton(state.step,'Retomar etapa','primary')}</div>
+      ${guide ? '' : journeyDetails()}</section>`;
+  }
+  return `<div class="stack"><section class="card stack"><h3>Atenção imediata</h3><div id="triage-attention">${attention()}</div></section>
+    ${onboarding}
+    ${state.variant === 1 ? '' : `<section class="side-group"><h3>Agents</h3><div id="triage-agent">${agentLine()}</div></section>`}
+    </div>`;
+}
+function updateStepLabels() {
+  const meter = $('.meter');
+  if (!meter) return;
+  const count = state.marks.filter(mark => mark === 'done').length;
+  meter.firstChild.nodeValue = count + '/7';
+  meter.querySelector('progress').value = count;
+  for (const label of document.querySelectorAll('#checklist small')) {
+    const control = label.closest('button');
+    const i = Number(control.dataset.step);
+    label.textContent = stepState(i);
+    control.querySelector('i').textContent = state.marks[i] === 'done' ? '✓' : String(i+1).padStart(2,'0');
+  }
+}
+function checklist() {
+  return titles.map((title,i) => stepButton(i,
+    `<i aria-hidden="true">${state.marks[i] === 'done' ? '✓' : String(i+1).padStart(2,'0')}</i><span>${title}<small>${stepState(i)}</small></span>`,
+    i === state.step ? 'active-placeholder' : '')).join('').replace('class="active-placeholder"','class="" aria-current="step"');
+}
+function journeyDetails() {
+  return `<details id="journey-details"><summary>Todas as etapas</summary>
+    <div class="tight" style="margin-top:8px">${titles.slice(1).map((title,i) => stepButton(i+1, `${title} · <small>${stepState(i+1)}</small>`)).join('')}</div>
+    </details>`;
+}
+function channelGuide() {
+  if (state.variant !== 2 && state.step !== 6 && state.agent) return '';
+  if (state.variant !== 2) {
+    if (!state.agent) return `<section class="empty" id="channel-setup"><h3>Nenhum Agent em #geral</h3>
+      <p class="muted">Envie uma Message a Members ou retome o primeiro uso para adicionar um Agent.</p>${stepButton(4,'Configurar Agent','primary')}</section>`;
+    if (state.joined) return '';
+    return `<section class="card stack" id="channel-setup">${stepTitle(6)}${runGuide()}</section>`;
+  }
+  const receipts = [['O Workspace está pronto.',0],['A VPS foi aprovada.',1],['O segundo Device foi pareado.',2],
+    ['As raízes foram autorizadas.',3],['O Agent foi criado.',4],['A Invitation foi criada.',5],['O primeiro Run foi concluído.',6]];
+  return `<section class="guide" id="channel-setup" aria-label="Guia de primeiro uso">
+    <div class="guide-message">${brandMark}<div><div class="guide-caption"><strong>Regents</strong> <span class="pill">Guia de setup</span></div>
+    <ul class="guide-receipts">${receipts.filter(([,i]) => state.marks[i] === 'done').map(([text]) => `<li><b aria-hidden="true">✓</b> ${text}</li>`).join('')}</ul></div></div>
+    <div class="guide-message"><div></div><div class="card"><span class="kicker" style="display:block;margin-bottom:10px">Etapa ${state.step + 1} de 7</span>${stepForm(state.step)}
+    <div style="margin-top:13px">${journeyDetails()}</div></div></div></section>`;
+}
+function channel() {
+  const empty = !state.messages.length && state.variant !== 2 && state.joined
+    ? '<div class="empty" id="empty-channel"><h3>Nenhuma Message ainda</h3><p class="muted">Comece com uma Mention no campo abaixo.</p></div>' : '';
+  return `<div class="channel"><div><div id="channel-guide">${channelGuide()}</div>${empty}
+    <div id="messages">${state.messages.map(messageMarkup).join('')}</div>
+    <div id="run-live">${state.run ? runMarkup() : ''}</div></div>
+    <form class="composer tight" data-form="message">
+      <div id="suggestion" hidden></div>
+      <textarea name="message" id="message" aria-label="Message para #geral" placeholder="${state.joined ? 'Digite @ para uma Mention' : 'Message para #geral'}" required maxlength="600">${html(state.draft)}</textarea>
+      <div class="row"><small>${state.joined ? 'Mention disponível' : 'Nenhum Agent no Channel'}</small><div>
+        ${state.joined ? button('Inserir exemplo','sample','ghost') : ''}${submit('Enviar')}</div></div>
+      <p class="feedback" role="status" hidden></p>
+    </form></div>`;
+}
+function boardStrip() {
+  if (!state.board) return `<div class="split"><small>Este Channel ainda não tem Board.</small>${button('Criar Board','create-board','ghost')}</div>`;
+  return `<div class="split"><div class="row">${button('Board','toggle-board','ghost', `aria-expanded="${state.boardOpen}" aria-controls="board-pills"`)}
+    <div class="board-pills row" id="board-pills">${columns.map((name,i) => button(`${name} · 0`,'board-column',state.column === i ? 'primary' : '',`data-column="${i}" aria-expanded="${state.column === i}"`)).join('')}</div></div>
+    ${sectionButton('board','Ver Board','ghost')}</div>
+    ${state.column === null ? '' : `<p style="padding:5px 10px">Nenhuma Task em ${columns[state.column]}.</p>`}`;
+}
+function boardLens() {
+  return state.board ? `<div class="stack"><h3>Columns</h3>${columns.map(name => `<div class="card"><h3>${name}</h3><p class="muted">Nenhuma Task.</p></div>`).join('')}</div>` :
+    `<div class="empty"><h3>Sem Board em #geral</h3><p class="muted">Use um Board quando precisar organizar Tasks neste Channel.</p>${button('Criar Board','create-board','primary')}</div>`;
+}
+function wiki() { return '<section class="empty"><h3>Nenhuma WikiPage</h3><p class="muted">Este Workspace ainda não tem WikiPages.</p></section>'; }
+function ops() {
+  const b = state.grant?.budget;
+  return `<div class="stack"><section class="empty"><h3>Nenhuma Routine</h3><p class="muted">Nenhum Run programado neste Workspace.</p></section>
+    <section class="empty"><h3>Budget</h3><p class="muted">${b ? `${b.tokens.toLocaleString('pt-BR')} tokens · janela ${b.period.toLowerCase()} · DeviceGrant` : 'Nenhum Budget configurado.'}</p></section></div>`;
+}
+function messageMarkup(message) {
+  const isAgent = message.agent;
+  const icon = isAgent ? agentIcon(33,state.agent.kit) : actor(state.owner.name);
+  return `<article class="message">${icon}<div><div class="message-caption"><strong>${html(isAgent ? state.agent.name : state.owner.name)}</strong>
+    ${isAgent ? `<small><code>${state.agent.cli}</code> · Run concluído</small>` : '<small> · agora</small>'}</div><p>${html(message.text)}</p></div></article>`;
+}
+function runStatus() {
+  return {queued:'Aguardando Device',running:'Run em andamento',approval:'Aguardando ApprovalRequest',done:'Run concluído',canceled:'Run cancelado'}[state.run.status];
+}
+function approvalCard() {
+  return `<section class="card stack approval-card">
+    <div class="split"><h3>ApprovalRequest · comando</h3><span class="pill warn countdown">30:00</span></div>
+    <p class="muted">Ler a introdução do README para responder à Mention.</p>
+    <code class="command">sed -n '1,80p' README.md</code>
+    <small>${state.devices[state.grant.device].name} · <code>${html(state.agent.root)}</code>${state.grant.ownerOnly ? ' · Somente o dono do Device' : ''}</small>
+    <div class="row">${button('Aprovar','approve-run','primary')}${button('Aprovar até o fim do Run','approve-run','','data-all="true"')}</div>
+    <form class="row" data-form="reject-run">${field('Motivo opcional','reason','maxlength="140"')}${submit('Rejeitar')}</form>
+  </section>`;
+}
+function runMarkup() {
+  const run = state.run;
+  return `<article class="message" id="run-message" style="margin-top:17px">
+    <div id="run-avatar">${agentIcon(33,state.agent.kit,activeAgentState())}</div>
+    <div class="tight"><div class="message-caption"><strong>${html(state.agent.name)}</strong> <small><code>${state.agent.cli}</code></small></div>
+      <div class="stream-status" id="run-status" role="status">${runStatus()}</div>
+      <div id="run-action">${runAction()}</div>
+      <p id="run-output">${html(run.output)}</p>
+    </div></article>`;
+}
+function runAction() {
+  const run = state.run;
+  if (run.status === 'queued') return `<div class="notice stack"><small>O Run fica na fila enquanto o Device estiver Offline.</small><div class="row">${button('Simular reconexão','reconnect')}${button('Cancelar Run','cancel-run')}</div></div>`;
+  if (run.status === 'approval') return approvalCard();
+  return run.decision ? `<div class="notice">${html(run.decision)}</div>` : '';
+}
+function paint(moveFocus = false, stepOnly = false) {
+  const product = $('#product');
+  const productClass = state.view === 'shell' ? 'shell' : 'preshell';
+  const transition = !product.classList.contains(productClass);
+  if (transition || state.view !== 'shell') {
+    product.className = 'frame ' + productClass;
+    product.innerHTML = state.view === 'shell' ? shell() : preShell();
+  } else if (stepOnly && $('#plan-detail')) {
+    $('#checklist').innerHTML = checklist();
+    updateStepLabels();
+    $('#plan-detail').innerHTML = stepForm(state.step);
+  } else if (stepOnly && $('#channel-guide')) {
+    $('#channel-guide').innerHTML = channelGuide();
+  } else {
+    $('#sidebar-content').innerHTML = sidebarContent();
+    $('#mobile-nav').innerHTML = mobileNav();
+    $('#shell-main').innerHTML = shellMain();
+  }
+  if (moveFocus) {
+    const target = (stepOnly && ($('#plan-detail [data-focus]') || $('#channel-guide [data-focus]'))) || $('#product [data-focus]');
+    target?.focus();
+  }
+  updateScenarioButtons();
+}
+function refreshSection() { paint(true); }
+function openShell(section = 'triage') {
+  state.view = 'shell';
+  state.section = section;
+  paint(true);
+}
+function enterJourney() {
+  if (state.variant === 0 && state.step < 6) {
+    state.view = 'route';
+    paint(true);
+  } else {
+    openShell(state.variant === 2 && !isMobile() || state.variant === 0 && !isMobile() ? 'channel' : 'triage');
+  }
+}
+function goStep(step) {
+  const same = state.view === 'shell' && (state.variant === 1 && state.section === 'triage' || state.variant === 2 && state.section === 'channel');
+  state.step = step;
+  if (step === 0) {
+    state.setup = 'used';
+    state.view = 'setup';
+    paint(true);
+  } else if (state.variant === 0 && step < 6) {
+    state.view = 'route';
+    paint(true);
+  } else if (state.variant === 1 && !same) {
+    openShell('triage');
+  } else if (state.variant === 2 && !same || state.variant === 0) {
+    openShell('channel');
+  } else {
+    paint(true, true);
+  }
+}
+function advance(step) {
+  state.step = step;
+  if (step === 6 && state.variant === 0) {
+    openShell(isMobile() ? 'triage' : 'channel');
+  } else if (state.variant === 0 && state.view === 'shell') {
+    goStep(step);
+  } else {
+    paint(true, state.view === 'shell');
+  }
+}
+function complete(step) {
+  state.marks[step] = 'done';
+  advance(step + 1);
+  refreshSignals();
+}
+function updateScenarioButtons() {
+  $('.harness-inner').dataset.variant = state.variant;
+  const ready = !!state.owner;
+  const availability = {
+    'pair-expire': state.pair && ['waiting','ready'].includes(state.pair.phase),
+    'device-toggle': !!(state.grant || state.deviceChoice),
+    'cli-toggle': !!(state.grant || state.deviceChoice),
+    'invitation-expire': state.invite?.status === 'pending',
+    'login': ready
+  };
+  for (const [action, available] of Object.entries(availability)) {
+    const control = $(`#scenarios-dialog [data-action="${action}"]`);
+    control.disabled = !available;
+  }
+}
+const paintedSignals = new WeakMap();
+function refreshSignals() {
+  const updates = {'side-attention':attention(), 'triage-attention':attention(), 'side-agent':agentLine(), 'triage-agent':agentLine()};
+  for (const [id,markup] of Object.entries(updates)) {
+    const region = $('#' + id);
+    if (!region || paintedSignals.get(region) === markup) continue;
+    focusWhenReplaced(region, '[data-focus]');
+    region.innerHTML = markup;
+    paintedSignals.set(region, markup);
+  }
+  updateScenarioButtons();
+}
+function refreshStepArea(selector) {
+  const el = $(selector);
+  if (!el) return;
+  const inside = el.contains(document.activeElement);
+  const container = $('#plan-detail') || $('#channel-guide') || $('.preshell-main');
+  if (!container) return;
+  if (container.matches('.preshell-main')) {
+    const template = document.createElement('template');
+    template.innerHTML = preShell();
+    container.innerHTML = template.content.querySelector('.preshell-main').innerHTML;
+  } else {
+    container.innerHTML = container.id === 'plan-detail' ? stepForm(state.step) : channelGuide();
+  }
+  if (inside) (container.querySelector('[name="code"]') || container.querySelector('[data-focus]'))?.focus();
+}
+function focusWhenReplaced(container, selector) {
+  if (container?.contains(document.activeElement)) {
+    requestAnimationFrame(() => $(selector)?.focus({preventScroll:true}));
+  }
+}
+function feedback(form,text) {
+  const target = form.querySelector('.feedback');
+  if (!target) return;
+  target.hidden = !text;
+  target.textContent = text;
+}
+function startPair(root) {
+  const codes = ['R7MD-H4QX','K3FT-9NVA','P6DY-G2SW'];
+  const count = state.pairCount++;
+  const pair = { root, phase:'waiting', code:codes[count % codes.length] };
+  state.pair = pair;
+  if (state.step === 2) paint(true,true);
+  later(() => {
+    if (state.pair !== pair || pair.phase !== 'waiting') return;
+    pair.phase = 'ready';
+    if (state.step === 2) {
+      refreshStepArea('[data-pair-phase]');
+      updateScenarioButtons();
+    }
+  }, 900);
+  later(() => {
+    if (state.pair === pair && pair.phase === 'ready' && !state.devices.mac) expirePair();
+  }, 5 * 60_000);
+}
+function expirePair() {
+  state.pair.phase = 'expired';
+  if (state.step === 2) refreshStepArea('[data-pair-phase]');
+  updateScenarioButtons();
+}
+function deviceKey() { return state.grant?.device || state.deviceChoice; }
+function setDevice(key, online, codex = state.devices[key].codex) {
+  const d = state.devices[key];
+  const previousInventory = d.inventory;
+  const request = ++d.request;
+  d.online = online;
+  d.codex = codex;
+  d.inventory = online ? false : previousInventory;
+  refreshCli();
+  refreshSignals();
+  if (online) later(() => {
+    if (d.request !== request) return;
+    d.inventory = true;
+    refreshCli();
+    refreshSignals();
+    if (state.run?.status === 'queued' && deviceKey() === key) launchRun();
+  }, 950);
+}
+function addDevice(key, name, root, codex) {
+  state.devices[key] = { name, root, online:false, inventory:false, codex, request:0 };
+  state.deviceChoice = key;
+  setDevice(key,true);
+}
+function refreshCli() {
+  const cli = $('[name=cli]');
+  if (!cli || !state.grant) return;
+  const d = state.devices[state.grant.device];
+  $('#cli-availability').innerHTML = cliAvailability(d);
+  focusWhenReplaced($('#cli-recovery'), '[name=cli]:enabled, [name=root]');
+  cli.disabled = !d.inventory;
+  $('#cli-recovery').innerHTML = cliRecovery(d,cli.value);
+  $('#create-agent').disabled = cliBlocked(cli.value);
+}
+function refreshBoard() {
+  const strip = $('#board-strip');
+  if (!strip) return;
+  strip.toggleAttribute('data-open',state.boardOpen);
+  const focused = strip.contains(document.activeElement) ? document.activeElement.dataset.action : null;
+  const column = strip.contains(document.activeElement) ? document.activeElement.dataset.column : null;
+  strip.innerHTML = boardStrip();
+  if (focused) {
+    const selector = column != null ? `[data-column="${column}"]` : `[data-action="${focused === 'create-board' ? 'toggle-board' : focused}"]`;
+    strip.querySelector(selector)?.focus({preventScroll:true});
+  }
+}
+function showSuggestion() {
+  const input = $('#message');
+  const suggestion = $('#suggestion');
+  if (!input || !suggestion) return;
+  const before = input.value.slice(0,input.selectionStart);
+  const match = before.match(/(?:^|\s)@([A-Za-z0-9_-]*)$/);
+  suggestion.hidden = !(state.joined && match && state.agent.name.toLowerCase().startsWith(match[1].toLowerCase()));
+  if (!suggestion.hidden && !suggestion.firstElementChild) suggestion.innerHTML = button('@' + html(state.agent.name), 'mention');
+}
+function applyMention() {
+  const input = $('#message');
+  const caret = input.selectionStart;
+  const match = input.value.slice(0,caret).match(/@[A-Za-z0-9_-]*$/);
+  if (!match) return;
+  const tail = input.value.slice(caret).match(/^[A-Za-z0-9_-]*/)[0];
+  const after = caret + tail.length;
+  const insertSpace = /^\s/.test(input.value.slice(after)) ? '' : ' ';
+  input.setRangeText('@' + state.agent.name + insertSpace,caret-match[0].length,after,'end');
+  input.focus();
+  state.draft = input.value;
+  $('#suggestion').hidden = true;
+}
+function refreshRun(mount = false) {
+  const live = $('#run-live');
+  if (live && state.run) {
+    if (mount || !$('#run-status')) {
+      live.innerHTML = runMarkup();
+    } else {
+      const visibleStatus = $('#run-status');
+      const action = $('#run-action');
+      if (visibleStatus.textContent !== runStatus()) {
+        focusWhenReplaced(action, '#message');
+        visibleStatus.textContent = runStatus();
+        action.innerHTML = runAction();
+        $('#run-avatar').innerHTML = agentIcon(33,state.agent.kit,activeAgentState());
+      }
+      $('#run-output').textContent = state.run.output;
+    }
+  }
+  refreshSignals();
+}
+function launchRun() {
+  const r = state.run;
+  r.status = 'running';
+  r.output = 'Vou conferir o README na raiz autorizada.';
+  refreshRun();
+  later(() => {
+    if (state.run !== r || r.status !== 'running') return;
+    if (state.agent.level === 'Autonomous') {
+      streamAnswer(true);
+    } else {
+      r.status = 'approval';
+      r.deadline = Date.now() + 30 * 60_000;
+      refreshRun();
+      updateCountdown();
+    }
+  }, 950);
+}
+function updateCountdown() {
+  if (!isApproval()) return;
+  const secs = Math.max(0,Math.ceil((state.run.deadline - Date.now()) / 1000));
+  if (!secs) {
+    state.run.decision = 'ApprovalRequest expirado sem resposta.';
+    streamAnswer(false);
+    return;
+  }
+  const text = [Math.floor(secs/60),secs%60].map(v => String(v).padStart(2,'0')).join(':');
+  for (const label of document.querySelectorAll('.countdown')) label.textContent = text;
+  later(updateCountdown,1000);
+}
+function streamAnswer(approved) {
+  const r = state.run;
+  r.status = 'running';
+  r.output = '';
+  refreshRun();
+  const lines = approved ?
+    ['Li o README. ', 'O Regents reúne Members e Agents em Workspaces e Channels. ', 'O Device executa a CLI na raiz autorizada pelo DeviceGrant. ', 'Você já pode usar Mentions para continuar em #geral.'] :
+    ['Continuei sem executar o comando. ', 'Você pode enviar outra Mention quando quiser tentar de novo.'];
+  lines.forEach((part,i) => later(() => {
+    if (state.run !== r || r.status !== 'running') return;
+    r.output += part;
+    if (i === lines.length - 1) {
+      r.status = 'done';
+      state.marks[6] = 'done';
+      updateStepLabels();
+      if ($('#channel-guide') && state.variant === 2 && state.step === 6) {
+        focusWhenReplaced($('#channel-guide'), '#message');
+        const expanded = $('#journey-details')?.open;
+        $('#channel-guide').innerHTML = channelGuide();
+        if (expanded && $('#journey-details')) $('#journey-details').open = true;
+      }
+    }
+    refreshRun();
+  },330*(i+1)));
+}
+function storeMessage(form) {
+  const text = form.message.value.trim();
+  if (!text) return feedback(form,'Escreva uma Message.');
+  const mentioned = state.joined && [...text.matchAll(/(?:^|\s)@([A-Za-z0-9_-]+)/g)].some(m => m[1].toLowerCase() === state.agent.name.toLowerCase());
+  if (mentioned && state.run && !['done','canceled'].includes(state.run.status)) return feedback(form,'Há um Run em andamento ou na fila. Aguarde a conclusão.');
+  feedback(form,'');
+  if (mentioned && state.run?.status === 'done') {
+    const reply = {agent:true,text:state.run.output};
+    state.messages.push(reply);
+    $('#messages').insertAdjacentHTML('beforeend',messageMarkup(reply));
+  }
+  const message = {text};
+  state.messages.push(message);
+  $('#empty-channel')?.remove();
+  $('#messages').insertAdjacentHTML('beforeend',messageMarkup(message));
+  form.message.value = '';
+  state.draft = '';
+  $('#suggestion').hidden = true;
+  form.message.focus();
+  if (!mentioned) return;
+  state.run = {status:'queued',output:'',decision:''};
+  if (state.devices[deviceKey()].online) launchRun();
+  else refreshRun(true);
+}
+async function copyText(control) {
+  try {
+    await navigator.clipboard.writeText(control.dataset.copy);
+    const label = control.textContent;
+    control.textContent = 'Copiado';
+    later(() => { control.textContent = label; },1100);
+  } catch {
+    const code = control.closest('#invite-card')?.querySelector('code') || control.parentElement.querySelector('strong');
+    if (!code) return;
+    const range = document.createRange();
+    range.selectNodeContents(code);
+    getSelection().removeAllRanges();
+    getSelection().addRange(range);
+    control.textContent = 'Texto selecionado';
+  }
+}
+function restoreSetup() {
+  if (state.owner) return openShell('triage');
+  state.setup = 'valid';
+  state.view = 'setup';
+  paint(true);
+}
+function scenario(action) {
+  if ($('#scenarios-dialog').open) $('#scenarios-dialog').close();
+  if (action === 'setup-expired' || action === 'setup-used') {
+    state.setup = action === 'setup-expired' ? 'expired' : 'used';
+    state.view = 'setup';
+    paint(true);
+  } else if (action === 'pair-expire') {
+    expirePair();
+  } else if (action === 'device-toggle') {
+    const key = deviceKey();
+    setDevice(key,!state.devices[key].online);
+  } else if (action === 'cli-toggle') {
+    const key = deviceKey();
+    setDevice(key,true,!state.devices[key].codex);
+  } else if (action === 'invitation-expire') {
+    state.invite.status = 'expired';
+    state.marks[5] = 'later';
+    updateStepLabels();
+    refreshStepArea('#invite-card');
+  } else if (action === 'login') {
+    state.view = 'login';
+    paint(true);
+  }
+}
+document.addEventListener('click', event => {
+  const control = event.target.closest('button[data-action]');
+  if (!control) return;
+  const {action, step, section, column} = control.dataset;
+  if (control.closest('#scenarios-dialog')) return scenario(action);
+  switch (action) {
+    case 'new-link': restoreSetup(); break;
+    case 'login': scenario('login'); break;
+    case 'go-step': goStep(Number(step)); break;
+    case 'forward': advance(Number(step)); break;
+    case 'section': openShell(section); break;
+    case 'leave-route': openShell('triage'); break;
+    case 'defer':
+      state.marks[Number(step)] = 'later';
+      advance(Number(step)+1);
+      break;
+    case 'approve-vps':
+      addDevice('vps','regents-vps','~/code/regents',true);
+      complete(1);
+      break;
+    case 'pair-retry': startPair(state.pair.root); break;
+    case 'copy': copyText(control); break;
+    case 'reconnect': setDevice(deviceKey(),true); break;
+    case 'cli-sign-in': setDevice(deviceKey(),true,true); break;
+    case 'show-accept':
+      $('#accept-dialog').innerHTML = acceptBody();
+      $('#accept-dialog').showModal();
+      break;
+    case 'close-accept': $('#accept-dialog').close(); break;
+    case 'revoke-invite':
+      state.invite.status = 'revoked';
+      state.marks[5] = 'later';
+      paint(true,true);
+      break;
+    case 'join-agent':
+      state.joined = true;
+      openShell('channel');
+      $('#message').focus();
+      break;
+    case 'sample':
+      state.draft = '@' + state.agent.name + ' leia o README e resuma o Regents em duas frases.';
+      $('#message').value = state.draft;
+      $('#message').focus();
+      $('#message').setSelectionRange(state.draft.length,state.draft.length);
+      showSuggestion();
+      break;
+    case 'mention': applyMention(); break;
+    case 'create-board':
+      state.board = true;
+      if (state.section === 'board') paint(true);
+      else refreshBoard();
+      break;
+    case 'toggle-board':
+      state.boardOpen = !state.boardOpen;
+      if (!state.boardOpen) state.column = null;
+      refreshBoard();
+      break;
+    case 'board-column':
+      state.column = state.column === Number(column) ? null : Number(column);
+      refreshBoard();
+      break;
+    case 'approval-origin':
+      openShell('channel');
+      $('#run-action [data-action="approve-run"]')?.focus();
+      break;
+    case 'approve-run':
+      state.run.decision = 'Aprovado por ' + state.owner.name + (control.dataset.all ? ' até o fim do Run.' : ' uma vez.');
+      streamAnswer(true);
+      break;
+    case 'cancel-run':
+      state.run.status = 'canceled';
+      refreshRun();
+      break;
+  }
+});
+document.addEventListener('input', event => {
+  if (event.target.id !== 'message') return;
+  state.draft = event.target.value;
+  showSuggestion();
+});
+document.addEventListener('keyup', event => {
+  if (event.target.id === 'message' && /^Arrow|Home|End/.test(event.key)) showSuggestion();
+});
+document.addEventListener('change', event => {
+  const {name,value,form} = event.target;
+  if (form?.dataset.form === 'grant' && name === 'device') {
+    state.deviceChoice = value;
+    $('#grant-roots').innerHTML = grantRoots(value);
+  }
+  if (form?.dataset.form !== 'agent') return;
+  if (name === 'cli') refreshCli();
+  if (['shape','hue','eye'].includes(name)) {
+    state.kit[name] = Number(value);
+    $('#aro-preview').innerHTML = agentIcon(64);
+  }
+});
+document.addEventListener('submit', event => {
+  const form = event.target;
+  const kind = form.dataset.form;
+  if (!kind) return;
+  event.preventDefault();
+  const data = new FormData(form);
+  const value = (key) => data.get(key)?.trim() || '';
+  switch (kind) {
+    case 'setup':
+      if (!value('owner') || !value('workspace')) return;
+      state.owner = {name:value('owner'),email:value('email'),password:data.get('password'),workspace:value('workspace')};
+      state.setup = 'used';
+      state.marks[0] = 'done';
+      state.step = 1;
+      enterJourney();
+      later(() => {
+        state.vpsFound = true;
+        if ($('#vps-live')) {
+          $('#vps-live').innerHTML = vpsLive();
+          $('[data-action=approve-vps]').disabled = false;
+        }
+      },1000);
+      break;
+    case 'login':
+      if (value('email') !== state.owner?.email || data.get('password') !== state.owner?.password) return feedback(form,'Confira o e-mail e a senha.');
+      openShell('triage');
+      break;
+    case 'pair-start': {
+      const root = value('root').replace(/\/+$/,'');
+      if (!/^(?:~\/[^/]+|\/[^/]+\/[^/]+)(?:\/[^/]+)*$/.test(root) || /(^|\/)(?:\.|\.\.)(\/|$)|^\/(?:Users|home)\/[^/]+$/.test(root)) {
+        return feedback(form,'Escolha uma pasta como ~/code/regents. / e $HOME inteiro são recusados.');
+      }
+      startPair(root);
+      break;
+    }
+    case 'pair-approve':
+      if (state.pair?.phase !== 'ready' || value('code').toUpperCase() !== state.pair.code) return feedback(form,'O código não corresponde ao terminal. Confira e tente de novo.');
+      addDevice('mac','macbook-pro-m4',state.pair.root,false);
+      complete(2);
+      break;
+    case 'grant': {
+      const device = value('device');
+      const roots = data.getAll('roots');
+      const cap = value('cap');
+      if (!state.devices[device] || !roots.length || roots.some(root => !rootsFor(state.devices[device]).includes(root)) || !levels.includes(cap)) return feedback(form,'Escolha pelo menos uma raiz permitida.');
+      const budget = value('tokens') ? {tokens:Number(value('tokens')),period:value('period')} : null;
+      state.grant = {device,roots,cap,ownerOnly:data.has('owner-only'),budget};
+      complete(3);
+      break;
+    }
+    case 'agent': {
+      const cli = value('cli');
+      const level = value('level');
+      const root = value('root');
+      const secret = value('secret-name');
+      if (!cliNames.includes(cli) || cliBlocked(cli)) return feedback(form,'Selecione uma CLI instalada e com login ativo.');
+      if (!state.grant.roots.includes(root) || !levels.includes(level) || levels.indexOf(level) > levels.indexOf(state.grant.cap)) return feedback(form,'Confira a raiz e o teto do DeviceGrant.');
+      if (secret && /^(?:PATH$|HOME$|SHELL$|LD_|DYLD_|NODE_OPTIONS$|ANTHROPIC_|CLAUDE_|OPENAI_|CODEX_|AGY_|GEMINI_|GOOGLE_)|_PROXY$/i.test(secret)) return feedback(form,'Nome reservado. Use outro nome para o AgentSecret.');
+      if ((secret && !/^[A-Za-z_][A-Za-z0-9_]*$/.test(secret)) || !!secret !== !!data.get('secret-value')) return feedback(form,'Informe nome válido e valor para o AgentSecret, ou deixe os dois vazios.');
+      state.agent = {name:value('name'),cli,root,level,kit:{...state.kit},secret};
+      complete(4);
+      break;
+    }
+    case 'invite':
+      state.invite = {role:value('role'),status:'pending',link:urlBase + '/invitation/' + crypto.randomUUID().slice(0,8)};
+      state.marks[5] = 'done';
+      paint(true,true);
+      break;
+    case 'accept': {
+      const invite = state.invite;
+      if (invite?.status !== 'pending' || !value('name')) return;
+      invite.name = value('name');
+      invite.linked = data.has('tailscale');
+      const modal = $('#accept-dialog');
+      modal.innerHTML = '<div class="stack" role="status"><h2>Aceitando Invitation…</h2><p class="muted">Aguarde a confirmação do Workspace.</p></div>';
+      later(() => {
+        if (state.invite !== invite || invite.status !== 'pending') return;
+        invite.status = 'accepted';
+        modal.close();
+        refreshStepArea('#invite-card');
+        $('#invite-card [data-action=forward]')?.focus();
+        updateScenarioButtons();
+      },900);
+      break;
+    }
+    case 'message': storeMessage(form); break;
+    case 'reject-run':
+      state.run.decision = 'Rejeitado por ' + state.owner.name + (value('reason') ? ' · ' + value('reason') : '.');
+      streamAnswer(false);
+      break;
+  }
+});
+$('#theme').addEventListener('click', () => {
+  const theme = document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark';
+  document.documentElement.dataset.theme = theme;
+  $('#theme').textContent = theme === 'dark' ? 'Tema Light' : 'Tema Dark';
+});
+$('#viewport').addEventListener('click', () => {
+  mobileFrame = !mobileFrame;
+  $('#stage').classList.toggle('mobile',mobileFrame);
+  $('#viewport').setAttribute('aria-pressed',mobileFrame);
+  $('#viewport').textContent = mobileFrame ? 'Desktop' : 'Celular';
+});
+$('#scenarios').addEventListener('click', () => {
+  updateScenarioButtons();
+  $('#scenarios-dialog').showModal();
+});
+$('#reset').addEventListener('click', () => {
+  mount(current);
+  $('#stage').scrollTop = 0;
+});
+const variants = [() => fresh(0), () => fresh(1), () => fresh(2)];
+// `variants` is an array of render functions, one per variant, in picker order.
+const stage = document.getElementById('stage');
+const picker = document.querySelector('.proto-picker');
+const highlight = picker.querySelector('.proto-picker-highlight');
+const items = [...picker.querySelectorAll('.proto-picker-item:not(.proto-picker-replay)')];
+const replay = picker.querySelector('.proto-picker-replay');
+let current = 0;
+
+function moveHighlight() {
+  const el = items[current];
+  highlight.style.width = el.offsetWidth + 'px';
+  highlight.style.transform = `translateX(${el.offsetLeft}px)`;
+}
+
+function mount(i) {
+  stage.innerHTML = '';
+  // Clear first, render next frame, so entrance animations re-run.
+  requestAnimationFrame(() => { stage.innerHTML = variants[i](); });
+}
+
+function setActive(i) {
+  if (i < 0 || i >= variants.length) return;
+  current = i;
+  items.forEach((el, j) => {
+    el.toggleAttribute('data-active', j === i);
+    if (j === i) el.setAttribute('aria-current', 'true');
+    else el.removeAttribute('aria-current');
+  });
+  moveHighlight();
+  const url = new URL(location);
+  url.searchParams.set('v', i + 1);
+  history.replaceState(null, '', url);
+  mount(i);
+}
+
+items.forEach((el, i) => el.addEventListener('click', () => setActive(i)));
+replay?.addEventListener('click', () => mount(current));
+window.addEventListener('resize', moveHighlight);
+
+document.addEventListener('keydown', (e) => {
+  if (/^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName) || e.target.isContentEditable) return;
+  if (e.metaKey || e.ctrlKey || e.altKey) return;
+  const num = parseInt(e.key, 10);
+  if (num >= 1 && num <= variants.length) setActive(num - 1);
+  else if (e.key === 'ArrowRight') setActive((current + 1) % variants.length);
+  else if (e.key === 'ArrowLeft') setActive((current - 1 + variants.length) % variants.length);
+  else if (e.key === 'r' || e.key === 'R') mount(current);
+});
+
+const requested = parseInt(new URLSearchParams(location.search).get('v'), 10);
+setActive(requested >= 1 && requested <= variants.length ? requested - 1 : 0);
+// Enable the slide only after first paint, so load doesn't animate.
+requestAnimationFrame(() => requestAnimationFrame(() => picker.setAttribute('data-ready', '')));
+</script>
+</body>
+</html>
