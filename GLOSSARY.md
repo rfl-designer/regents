@@ -33,7 +33,7 @@ A directory that a **Device**'s owning **User** allows locally on that **Device*
 _Avoid_: Mount, shared folder, workspace dir
 
 **DeviceGrant**:
-An explicit authorization by a **Device**'s owning **User** exposing that **Device** and an allowlist of root directories inside its **DeviceRoots** to a specific **Workspace**, optionally restricting **ApprovalRequests** on that **Device** to the owning **User**.
+An explicit authorization by a **Device**'s owning **User** exposing that **Device** and an allowlist of root directories inside its **DeviceRoots** to a specific **Workspace**, capping the **AutonomyLevel** of the **Agents** bound through it and optionally restricting **ApprovalRequests** on that **Device** to the owning **User**.
 _Avoid_: Device share, mount, folder binding, device link
 
 **Agent**:
@@ -107,8 +107,12 @@ A single discrete execution of an **Agent** within a **Session**, triggered by a
 _Avoid_: Execution, job, turn, invocation
 
 **ApprovalRequest**:
-A human-in-the-loop authorization prompt emitted by a paused **Run** before an **Agent** performs a sensitive action, decided by the **Device**'s owning **User** or authorized **Members**.
-_Avoid_: Permission prompt, confirmation, gate
+A pause of a **Run** before a single tool action of its **Agent** (a CLI-native action or a gateway call to an **McpServer** tool), approved once, approved until the end of the **Run**, or rejected with an optional reason by the **Device**'s owning **User** or, unless its **DeviceGrant** restricts it, any **Member** who can see the **Run**'s **Message**; it counts as rejected when nobody decides in time, and it is never a channel for open questions to humans.
+_Avoid_: Permission prompt, confirmation, gate, question
+
+**AutonomyLevel**:
+The setting of an **Agent** that decides which of its CLI-native actions need an **ApprovalRequest**: `Supervised` (every edit and command), `Edits allowed` (commands and **DeviceMcpServer** tools only), or `Autonomous` (none); it never exceeds the cap of the **Agent**'s **DeviceGrant**.
+_Avoid_: Permission mode, approval policy, sandbox mode, trust level
 
 **Routine**:
 A scheduled automation belonging to a **Workspace** that periodically triggers a target **Agent** in a configured **Channel** or **DirectMessage**.
