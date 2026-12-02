@@ -103,8 +103,8 @@ A persistent conversational context maintained by an **Agent** for a single scop
 _Avoid_: Conversation state, CLI thread, context window
 
 **Run**:
-A single discrete execution of an **Agent** within a **Session**, triggered by a **Mention**, **DirectMessage**, **Column** entry, or **Routine**, tracking its status and resource usage.
-_Avoid_: Execution, job, turn, invocation
+A single discrete execution of an **Agent** within a **Session**, triggered by a **Mention**, **DirectMessage**, **Column** entry, or **Routine**, tracking its status and resource usage, and ending as `Completed`, `Failed` (the CLI exited with an error), `Interrupted` (its process was lost), or `Stopped` (by a **Member**, by its **Task** leaving the **Column**, or by a **Budget**), even when it never left the queue.
+_Avoid_: Execution, job, turn, invocation, attempt
 
 **ApprovalRequest**:
 A pause of a **Run** before a single tool action of its **Agent** (a CLI-native action or a gateway call to an **McpServer** tool), approved once, approved until the end of the **Run**, or rejected with an optional reason by the **Device**'s owning **User** or, unless its **DeviceGrant** restricts it, any **Member** who can see the **Run**'s **Message**; it counts as rejected when nobody decides in time, and it is never a channel for open questions to humans.
@@ -125,6 +125,10 @@ _Avoid_: Execution, occurrence, tick, invocation
 **Budget**:
 An optional token ceiling for a daily, weekly, or monthly calendar window, set on an **Agent** by an `Owner` or `Admin`, or on a **DeviceGrant** by the **Device**'s owning **User**; reaching it stops the running **Run** at once and blocks new ones until the window resets or the ceiling is raised.
 _Avoid_: Quota, limit, spending cap, billing plan, cost
+
+**AuditEvent**:
+An immutable record of a configuration change in a **Workspace** (to an **Agent**, **Device**, **DeviceGrant**, **Budget**, **McpServer**, **AgentSecret**, **Routine**, **Member** role, or **Invitation**), naming who made it, when, and the previous and new values; `Owner` and `Admin` **Members** see all of them, and a **Device**'s owning **User** sees those about their **Devices** and **DeviceGrants**.
+_Avoid_: Log entry, activity, history, change log
 
 ### Knowledge & Memory
 
