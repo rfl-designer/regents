@@ -78,6 +78,14 @@ _Avoid_: Post, comment, chat item
 The last **Message** a **Member** has seen in a **Channel**, **DirectMessage**, or **Thread**, shared across all of that **Member**'s devices; it only moves forward, unless the **Member** marks the conversation as unread.
 _Avoid_: Read cursor, last read, unread pointer, seen status
 
+**NotificationLevel**:
+A **Member**'s choice, per **Channel**, **DirectMessage**, or **Thread**, of which new **Messages** alert them: `All`, `Mentions`, or `Nothing`; it never silences an **ApprovalRequest** the **Member** is asked to decide.
+_Avoid_: Notification setting, subscription, watch, follow
+
+**DoNotDisturb**:
+A period, set manually for a duration or on a recurring schedule in the **User**'s own timezone, during which no alert reaches any of that **User**'s devices in any **Workspace**; nothing breaks through it.
+_Avoid_: DND, snooze, quiet hours, focus mode
+
 ### Work Management
 
 **Board**:
