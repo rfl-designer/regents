@@ -111,7 +111,7 @@ A persistent conversational context maintained by an **Agent** for a single scop
 _Avoid_: Conversation state, CLI thread, context window
 
 **Run**:
-A single discrete execution of an **Agent** within a **Session**, triggered by a **Mention**, **DirectMessage**, **Column** entry, or **Routine**, tracking its status and resource usage, and ending as `Completed`, `Failed` (the CLI exited with an error), `Interrupted` (its process was lost), or `Stopped` (by a **Member**, by its **Task** leaving the **Column**, or by a **Budget**), even when it never left the queue.
+A single discrete execution of an **Agent** within a **Session**, triggered by a **Mention**, **DirectMessage**, **Column** entry, or **Routine**, tracking its status and resource usage, and ending as `Completed`, `Failed` (its runtime ended with an error), `Interrupted` (its execution was lost), or `Stopped` (by a **Member**, by its **Task** leaving the **Column**, or by a **Budget**), even when it never left the queue.
 _Avoid_: Execution, job, turn, invocation, attempt
 
 **ApprovalRequest**:
