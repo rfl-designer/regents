@@ -1,0 +1,1040 @@
+<!doctype html>
+<html lang="pt-BR" data-theme="dark">
+    <head>
+        <meta charset="UTF-8" />
+        <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+        <title>Regents — Robôs-músicos (Opus)</title>
+        <link rel="preconnect" href="https://fonts.googleapis.com" />
+        <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+        <link
+            href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,700&family=IBM+Plex+Mono:wght@400;500;600&family=Inter:wght@400;500;600;700&display=swap"
+            rel="stylesheet"
+        />
+        <style>
+            *, *::before, *::after { box-sizing: border-box; }
+            html, body { margin: 0; padding: 0; -webkit-font-smoothing: antialiased; -moz-osx-font-smoothing: grayscale; }
+
+            /* =========================================================================
+               PICKER CHROME — VERBATIM FROM PICKER.md (DO NOT RESTYLE)
+               ========================================================================= */
+            .proto-picker {
+              position: fixed;
+              bottom: 24px;
+              left: 50%;
+              transform: translateX(-50%);
+              z-index: 2147483647;
+              display: flex;
+              align-items: center;
+              gap: 2px;
+              padding: 4px;
+              border-radius: 999px;
+              background: rgba(10, 10, 10, 0.82);
+              -webkit-backdrop-filter: blur(12px) saturate(1.4);
+              backdrop-filter: blur(12px) saturate(1.4);
+              box-shadow:
+                0 0 0 1px rgba(255, 255, 255, 0.08) inset,
+                0 8px 24px rgba(0, 0, 0, 0.24),
+                0 2px 6px rgba(0, 0, 0, 0.12);
+              font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+              font-size: 13px;
+              line-height: 1;
+              -webkit-font-smoothing: antialiased;
+              user-select: none;
+              -webkit-user-select: none;
+            }
+
+            .proto-picker-highlight {
+              position: absolute;
+              top: 4px;
+              left: 0;
+              height: 28px;
+              border-radius: 999px;
+              background: rgba(255, 255, 255, 0.12);
+            }
+
+            /* The slide is enabled only after first paint (data-ready), so load doesn't animate. */
+            .proto-picker[data-ready] .proto-picker-highlight {
+              transition:
+                transform 250ms cubic-bezier(0.23, 1, 0.32, 1),
+                width 250ms cubic-bezier(0.23, 1, 0.32, 1);
+            }
+
+            @media (prefers-reduced-motion: reduce) {
+              .proto-picker[data-ready] .proto-picker-highlight { transition: none; }
+            }
+
+            .proto-picker-item {
+              position: relative; /* sits above the highlight */
+              display: flex;
+              align-items: center;
+              height: 28px;
+              padding: 0 12px;
+              border: 0;
+              border-radius: 999px;
+              background: transparent;
+              color: rgba(255, 255, 255, 0.55);
+              font: inherit;
+              cursor: pointer;
+              transition:
+                color 150ms ease-out,
+                transform 160ms cubic-bezier(0.23, 1, 0.32, 1);
+            }
+
+            @media (hover: hover) and (pointer: fine) {
+              .proto-picker-item:hover {
+                color: rgba(255, 255, 255, 0.85);
+              }
+            }
+
+            .proto-picker-item:active {
+              transform: scale(0.97);
+            }
+
+            .proto-picker-item:focus-visible {
+              outline: 2px solid rgba(255, 255, 255, 0.4);
+              outline-offset: 2px;
+            }
+
+            .proto-picker-item[data-active] {
+              color: #fff;
+            }
+
+            .proto-picker-divider {
+              width: 1px;
+              height: 16px;
+              margin: 0 4px;
+              background: rgba(255, 255, 255, 0.12);
+            }
+
+            .proto-picker-replay {
+              padding: 0 10px;
+              font-size: 14px;
+            }
+
+            .proto-picker[data-position="top"] {
+              bottom: auto;
+              top: 24px;
+            }
+
+            /* =========================================================================
+               MAESTRO TOKENS (prototypes/brand-direction, variante Maestro)
+               ========================================================================= */
+            [data-theme="dark"] {
+                color-scheme: dark;
+                --bg: #0a0d12; --surface: #0f131a; --surface-subtle: #0c1016; --surface-elevated: #151b24;
+                --surface-hover: #1c2430; --sidebar-bg: #0c0f15;
+                --fg: #edf2f7; --fg-muted: #94a3b8; --fg-subtle: #64748b;
+                --border: #1e2736; --border-strong: #2e3b50;
+                --accent: #22d3ee; --accent-text: #67e8f9; --accent-soft: rgba(34, 211, 238, 0.11); --accent-border: rgba(34, 211, 238, 0.32);
+                --btn-fg: #06131a;
+                --warn-fg: #fbbf24; --warn-ink: #1a1203; --warn-bg: rgba(251, 191, 36, 0.07); --warn-border: rgba(251, 191, 36, 0.3);
+                --success: #34d399; --danger: #fb7185;
+                --human-bg: #1c2430;
+                --off-1: #3a4557; --off-2: #4b576b; --off-3: #566176; --off-ln: #0b1220; --off-badge: #64748b; --off-badge-ink: #0a0d12;
+            }
+            [data-theme="light"] {
+                color-scheme: light;
+                --bg: #f4f7fa; --surface: #ffffff; --surface-subtle: #f8fafc; --surface-elevated: #ffffff;
+                --surface-hover: #eef3f8; --sidebar-bg: #eff3f8;
+                --fg: #0f172a; --fg-muted: #475569; --fg-subtle: #64748b;
+                --border: #d9e2ec; --border-strong: #bcccdc;
+                --accent: #0284c7; --accent-text: #0369a1; --accent-soft: rgba(2, 132, 199, 0.1); --accent-border: rgba(2, 132, 199, 0.28);
+                --btn-fg: #ffffff;
+                --warn-fg: #b45309; --warn-ink: #ffffff; --warn-bg: rgba(217, 119, 6, 0.07); --warn-border: rgba(217, 119, 6, 0.26);
+                --success: #059669; --danger: #be123c;
+                --human-bg: #e2e8f0;
+                --off-1: #c6cfda; --off-2: #dde3ea; --off-3: #b0bbc8; --off-ln: #475569; --off-badge: #64748b; --off-badge-ink: #ffffff;
+            }
+            :root {
+                --font-display: 'Bricolage Grotesque', -apple-system, sans-serif;
+                --font-sans: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+                --font-mono: 'IBM Plex Mono', ui-monospace, monospace;
+                --radius-md: 9px; --radius-sm: 7px; --radius-control: 8px;
+                --ease: cubic-bezier(0.23, 1, 0.32, 1);
+            }
+
+            body { background: var(--bg); color: var(--fg); font-family: var(--font-sans); font-size: 14px; line-height: 1.5; --cut: var(--bg); }
+            code { font-family: var(--font-mono); font-size: 0.86em; }
+            button, select { font: inherit; color: inherit; }
+
+            /* ---------- scene ---------- */
+            .scene { max-width: 1400px; margin: 0 auto; padding: 28px 24px 120px; }
+            .scene.enter { animation: enter 260ms var(--ease) both; }
+            @keyframes enter { from { opacity: 0; transform: translateY(6px); } }
+            .v-head { display: flex; justify-content: space-between; gap: 24px; align-items: flex-start; }
+            .eyebrow { font-family: var(--font-mono); font-size: 11px; letter-spacing: 0.06em; text-transform: uppercase; color: var(--fg-subtle); }
+            .v-title { font-family: var(--font-display); font-size: 40px; line-height: 1.05; margin: 6px 0 8px; letter-spacing: -0.02em; }
+            .v-tag { margin: 0; max-width: 760px; color: var(--fg-muted); font-size: 15px; }
+            .theme-btn { flex: none; display: inline-flex; align-items: center; gap: 8px; height: 34px; padding: 0 14px; border-radius: 999px; border: 1px solid var(--border-strong); background: var(--surface-elevated); cursor: pointer; transition: transform 160ms var(--ease); }
+            .theme-btn:active, .btn:active, .seg button:active, .sw:active, .hitl-actions button:active, .nav-agent:active, .chip-btn:active { transform: scale(0.97); }
+            .decisions { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; margin: 20px 0 22px; }
+            .dec { border: 1px solid var(--border); background: var(--surface); border-radius: var(--radius-md); padding: 10px 12px; display: flex; flex-direction: column; gap: 3px; }
+            .dec-k { font-family: var(--font-mono); font-size: 10.5px; text-transform: uppercase; letter-spacing: 0.05em; color: var(--accent-text); }
+            .dec-v { font-size: 13px; }
+
+            /* ---------- app shell ---------- */
+            .app { display: grid; grid-template-columns: 240px minmax(0, 1fr) 340px; border: 1px solid var(--border); border-radius: 14px; overflow: hidden; background: var(--surface); --cut: var(--surface); }
+            .side { background: var(--sidebar-bg); border-right: 1px solid var(--border); padding: 14px 10px; display: flex; flex-direction: column; gap: 2px; --cut: var(--sidebar-bg); }
+            .ws { display: flex; align-items: center; gap: 8px; padding: 2px 8px 12px; }
+            .wordmark { font-family: var(--font-display); font-weight: 700; font-size: 17px; }
+            .grp { font-family: var(--font-mono); font-size: 10.5px; text-transform: uppercase; letter-spacing: 0.06em; color: var(--fg-subtle); padding: 12px 8px 4px; }
+            .nav { display: flex; align-items: center; gap: 9px; padding: 0 8px; height: 32px; border-radius: var(--radius-sm); color: var(--fg-muted); font-size: 13.5px; border: 0; background: transparent; width: 100%; text-align: left; }
+            .nav[data-active] { background: var(--accent-soft); color: var(--fg); --cut: color-mix(in srgb, var(--sidebar-bg), var(--accent) 11%); }
+            .nav-agent { cursor: pointer; transition: background-color 150ms ease-out, transform 160ms var(--ease); }
+            @media (hover: hover) and (pointer: fine) { .nav-agent:hover:not([data-active]) { background: var(--surface-hover); } }
+            .nav-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+            .nav-cli { font-family: var(--font-mono); font-size: 10.5px; color: var(--fg-subtle); }
+            .unread { font-family: var(--font-mono); font-size: 10.5px; background: var(--accent); color: var(--btn-fg); border-radius: 999px; padding: 0 6px; }
+            .presence { width: 7px; height: 7px; border-radius: 999px; background: var(--success); flex: none; }
+            .presence.away { background: transparent; box-shadow: inset 0 0 0 1.5px var(--fg-subtle); }
+            .devices { margin-top: auto; border: 1px solid var(--border); border-radius: var(--radius-md); padding: 10px; display: flex; flex-direction: column; gap: 6px; background: var(--surface); }
+            .dev-row { display: flex; align-items: center; gap: 8px; font-family: var(--font-mono); font-size: 11.5px; }
+
+            .main { display: flex; flex-direction: column; min-width: 0; }
+            .chan-head { display: flex; align-items: center; gap: 10px; padding: 11px 18px; border-bottom: 1px solid var(--border); flex-wrap: wrap; }
+            .chan { font-family: var(--font-display); font-weight: 700; font-size: 16px; }
+            .stack { display: flex; align-items: center; gap: 4px; margin-left: auto; }
+            .pill { font-family: var(--font-mono); font-size: 11px; color: var(--fg-muted); border: 1px solid var(--border); border-radius: 999px; padding: 1px 8px; }
+            .chat { padding: 16px 18px; display: flex; flex-direction: column; gap: 16px; }
+            .msg { display: flex; gap: 11px; align-items: flex-start; }
+            .msg-body { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 4px; }
+            .msg-meta { display: flex; align-items: center; gap: 7px; flex-wrap: wrap; }
+            .msg-author { font-weight: 600; font-size: 13.5px; }
+            .cli-chip { font-family: var(--font-mono); font-size: 10.5px; color: var(--fg-muted); border: 1px solid var(--border-strong); border-radius: 999px; padding: 0 7px; }
+            .msg-time { font-family: var(--font-mono); font-size: 10.5px; color: var(--fg-subtle); }
+            .msg-text { margin: 0; }
+            .mention { display: inline-flex; align-items: center; gap: 5px; padding: 1px 7px 1px 3px; margin: 0 1px; border-radius: 999px; background: var(--accent-soft); color: var(--accent-text); font-weight: 500; vertical-align: -3px; line-height: 20px; --cut: color-mix(in srgb, var(--surface), var(--accent) 11%); }
+            .mention.h { background: var(--surface-hover); color: var(--fg); --cut: var(--surface-hover); }
+            .seen { display: flex; align-items: center; gap: 4px; font-size: 11.5px; color: var(--fg-subtle); }
+            .stream { border: 1px solid var(--border); background: var(--surface-subtle); border-radius: var(--radius-md); padding: 9px 11px; display: flex; flex-direction: column; gap: 6px; }
+            .tool-line { display: flex; align-items: center; gap: 8px; font-family: var(--font-mono); font-size: 11.5px; color: var(--fg-muted); }
+            .dot { width: 7px; height: 7px; border-radius: 999px; background: var(--accent); flex: none; }
+            .st-line { font-size: 13px; color: var(--fg-muted); margin: 0; }
+            .hitl { border: 1px solid var(--warn-border); background: var(--warn-bg); border-radius: var(--radius-md); padding: 11px 12px; display: flex; flex-direction: column; gap: 8px; }
+            .hitl-k { font-family: var(--font-mono); font-size: 10.5px; text-transform: uppercase; letter-spacing: 0.05em; color: var(--warn-fg); }
+            .hitl-cmd { font-family: var(--font-mono); font-size: 12px; background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-sm); padding: 6px 8px; }
+            .hitl-actions { display: flex; gap: 6px; flex-wrap: wrap; }
+            .hitl-actions button, .btn { height: 30px; padding: 0 12px; border-radius: var(--radius-control); border: 1px solid var(--border-strong); background: var(--surface-elevated); cursor: pointer; font-size: 12.5px; font-weight: 500; transition: transform 160ms var(--ease); }
+            .hitl-actions .primary, .btn.primary { background: var(--accent); color: var(--btn-fg); border-color: transparent; }
+            .resolved { font-size: 12.5px; color: var(--fg-muted); display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+            .linkbtn { border: 0; background: none; color: var(--accent-text); cursor: pointer; padding: 0; font-size: 12.5px; text-decoration: underline; text-underline-offset: 2px; }
+
+            .board { border-top: 1px solid var(--border); padding: 14px 18px 18px; margin-top: auto; }
+            .board-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 10px; }
+            .board-title { font-family: var(--font-display); font-weight: 700; font-size: 15px; }
+            .cols { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; }
+            .col { background: var(--surface-subtle); border: 1px solid var(--border); border-radius: var(--radius-md); padding: 8px; display: flex; flex-direction: column; gap: 8px; --cut: var(--surface-elevated); }
+            .col-name { font-size: 12px; font-weight: 600; color: var(--fg-muted); padding: 2px 2px 0; }
+            .card { background: var(--surface-elevated); border: 1px solid var(--border); border-radius: var(--radius-sm); padding: 9px; display: flex; flex-direction: column; gap: 8px; }
+            .card-title { font-size: 12.5px; font-weight: 500; line-height: 1.35; }
+            .card-foot { display: flex; align-items: center; gap: 7px; font-size: 11.5px; color: var(--fg-muted); min-width: 0; }
+            .card-id { font-family: var(--font-mono); font-size: 10.5px; color: var(--fg-subtle); margin-left: auto; }
+
+            .profile { border-left: 1px solid var(--border); padding: 20px 18px; display: flex; flex-direction: column; gap: 14px; }
+            .pf-top { display: flex; flex-direction: column; align-items: center; text-align: center; gap: 12px; padding: 10px 0 4px; }
+            .pf-av { display: grid; place-items: center; min-height: 112px; }
+            .pf-name { font-family: var(--font-display); font-size: 22px; font-weight: 700; margin: 0; }
+            .pf-sub { font-family: var(--font-mono); font-size: 11.5px; color: var(--fg-muted); }
+            .chips { display: flex; gap: 6px; flex-wrap: wrap; justify-content: center; align-items: center; }
+            .sel-cli { height: 26px; border-radius: 999px; border: 1px solid var(--border-strong); background: var(--surface-subtle); padding: 0 8px; font-family: var(--font-mono); font-size: 11px; cursor: pointer; }
+            .seg { display: grid; grid-template-columns: repeat(5, 1fr); gap: 2px; padding: 3px; background: var(--surface-subtle); border: 1px solid var(--border); border-radius: var(--radius-control); }
+            .seg.three { grid-template-columns: repeat(3, 1fr); }
+            .seg button { border: 0; background: transparent; border-radius: 6px; padding: 6px 2px; font-size: 11px; cursor: pointer; color: var(--fg-muted); transition: transform 160ms var(--ease); line-height: 1.2; }
+            .seg button[aria-pressed="true"] { background: var(--surface-elevated); color: var(--fg); box-shadow: 0 0 0 1px var(--border-strong); }
+            .st-desc { margin: 0; font-size: 13px; color: var(--fg-muted); min-height: 40px; }
+            .pf-sec { border-top: 1px solid var(--border); padding-top: 12px; display: flex; flex-direction: column; gap: 10px; }
+            .pf-sec h3 { margin: 0; font-size: 12px; font-family: var(--font-mono); text-transform: uppercase; letter-spacing: 0.05em; color: var(--fg-subtle); font-weight: 500; }
+            .fld { display: flex; flex-direction: column; gap: 4px; font-size: 12px; color: var(--fg-muted); }
+            .inp { height: 34px; border-radius: var(--radius-control); border: 1px solid var(--border-strong); background: var(--surface-subtle); color: var(--fg); padding: 0 10px; font-family: var(--font-mono); font-size: 12.5px; }
+            :is(.inp, .btn, .seg button, .sw, .theme-btn, .nav-agent, .sel-cli, .hitl-actions button, .linkbtn, .chip-btn):focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+            .traits { font-size: 12.5px; color: var(--fg-muted); display: flex; flex-wrap: wrap; gap: 4px 12px; }
+            .traits b { color: var(--fg); font-weight: 600; }
+            .row { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
+            .hint { margin: 0; font-size: 12px; color: var(--fg-subtle); }
+            .err { margin: 0; font-size: 12px; color: var(--danger); }
+            .kit { display: flex; flex-direction: column; gap: 5px; }
+            .kit-l { font-size: 12px; color: var(--fg-muted); }
+            .sw { width: 26px; height: 26px; border-radius: 8px; border: 1px solid var(--border-strong); background: var(--sw); cursor: pointer; padding: 0; transition: transform 160ms var(--ease); }
+            .sw[aria-pressed="true"] { box-shadow: 0 0 0 2px var(--surface), 0 0 0 4px var(--accent); }
+            .drop { position: relative; display: flex; align-items: center; justify-content: center; gap: 8px; height: 52px; border: 1.5px dashed var(--border-strong); border-radius: var(--radius-md); color: var(--fg-muted); font-size: 12.5px; cursor: pointer; }
+            .drop:focus-within { outline: 2px solid var(--accent); outline-offset: 2px; }
+            .drop input { position: absolute; inset: 0; opacity: 0; cursor: pointer; }
+            .grid-prev { display: grid; grid-template-columns: repeat(6, 14px); gap: 4px; padding: 8px; background: var(--surface-subtle); border: 1px solid var(--border); border-radius: var(--radius-sm); width: max-content; }
+            .grid-prev i { width: 14px; height: 9px; border-radius: 3px; background: var(--border); }
+            .grid-prev i.on { background: var(--fg); }
+            .legend { display: flex; flex-direction: column; gap: 7px; font-size: 12.5px; color: var(--fg-muted); }
+            .legend div { display: flex; align-items: center; gap: 10px; }
+            .legend b { color: var(--fg); font-weight: 600; }
+            .bdg-box { position: relative; display: inline-block; width: 14px; height: 14px; flex: none; }
+
+            /* ---------- legibility sections ---------- */
+            .sec { margin-top: 28px; }
+            .sec-h { display: flex; align-items: baseline; gap: 12px; flex-wrap: wrap; margin-bottom: 12px; }
+            .sec-h h2 { font-family: var(--font-display); font-size: 20px; margin: 0; }
+            .sec-h p { margin: 0; color: var(--fg-muted); font-size: 13px; }
+            .box { border: 1px solid var(--border); background: var(--surface); border-radius: 14px; padding: 20px 22px; --cut: var(--surface); }
+            .ladder { display: flex; align-items: flex-end; gap: 28px; flex-wrap: wrap; }
+            .rung { display: flex; flex-direction: column; align-items: center; gap: 12px; }
+            .rung-l { font-family: var(--font-mono); font-size: 10.5px; color: var(--fg-subtle); text-align: center; line-height: 1.3; }
+            .glance { display: flex; flex-direction: column; gap: 14px; }
+            .glance-row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+            .glance-l { font-family: var(--font-mono); font-size: 10.5px; color: var(--fg-subtle); width: 44px; }
+            .duo { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+            .panel { background: var(--bg); color: var(--fg); border: 1px solid var(--border); border-radius: 14px; padding: 16px 18px; --cut: var(--bg); }
+            .panel-h { font-family: var(--font-mono); font-size: 11px; text-transform: uppercase; letter-spacing: 0.06em; color: var(--fg-subtle); margin-bottom: 8px; }
+            .mx { width: 100%; border-collapse: collapse; }
+            .mx td { padding: 11px 8px; border-top: 1px solid var(--border); vertical-align: middle; text-align: center; }
+            .mx td:first-child { text-align: left; font-size: 12.5px; color: var(--fg-muted); width: 30%; }
+            .mx td:first-child b { display: block; color: var(--fg); font-weight: 600; }
+            .mx th { font-family: var(--font-mono); font-size: 10.5px; color: var(--fg-subtle); font-weight: 500; padding: 0 8px 6px; }
+
+            @media (max-width: 1180px) {
+                .app { grid-template-columns: 220px minmax(0, 1fr); }
+                .profile { grid-column: 1 / -1; border-left: 0; border-top: 1px solid var(--border); }
+                .decisions { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+            }
+            @media (max-width: 760px) {
+                .scene { padding: 20px 16px 120px; }
+                .app { grid-template-columns: 1fr; }
+                .side { border-right: 0; border-bottom: 1px solid var(--border); }
+                .cols { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+                .duo, .decisions { grid-template-columns: 1fr; }
+                .v-title { font-size: 32px; }
+            }
+
+            /* =========================================================================
+               AVATARS
+               ========================================================================= */
+            .av { position: relative; display: inline-flex; flex: none; width: var(--s); height: var(--s); vertical-align: middle; }
+            .av > svg { display: block; overflow: visible; }
+
+            /* State badge: one signal, inside the box (top-right), grows with the avatar */
+            .bdg { position: absolute; top: 0; right: 0; width: var(--bs); height: var(--bs); border-radius: 30%; display: grid; place-items: center; box-shadow: 0 0 0 max(1.5px, calc(var(--bs) * 0.12)) var(--cut); }
+            .bdg svg { width: 86%; height: 86%; display: block; overflow: visible; }
+            .b-running { background: var(--accent); color: var(--btn-fg); }
+            .b-queued { background: var(--fg-subtle); color: var(--bg); }
+            .b-approval { background: var(--warn-fg); color: var(--warn-ink); }
+            .b-offline { background: var(--off-badge); color: var(--off-badge-ink); }
+            .live.b-running .bar { transform-box: fill-box; transform-origin: 50% 100%; animation: eq 600ms ease-in-out infinite alternate; animation-delay: calc(var(--sync, 0ms) + var(--d, 0ms)); }
+            @keyframes eq { from { transform: scaleY(0.45); } to { transform: scaleY(1); } }
+
+            /* Robots share line + palette plumbing; offline swaps to dedicated grey tokens (no opacity) */
+            .rb { --c1: var(--p1); --c2: var(--p2); --c3: #d7dee8; --ln: #1b2333; --ink: #1b2333; }
+            .rb.st-offline { --c1: var(--off-1); --c2: var(--off-2); --c3: var(--off-3); --ln: var(--off-ln); --ink: var(--off-ln); }
+            .rb .c1 { fill: var(--c1); } .rb .c2 { fill: var(--c2); } .rb .c3 { fill: var(--c3); } .rb .ink { fill: var(--ink); }
+            .rb .ln { stroke: var(--ln); stroke-width: var(--lw); vector-effect: non-scaling-stroke; stroke-linejoin: round; stroke-linecap: round; }
+            .rb .lnf { fill: none; stroke: var(--ink); stroke-linecap: round; }
+            .spin-a { animation: spin 2400ms linear infinite; animation-delay: var(--sync, 0ms); }
+            @keyframes spin { to { transform: rotate(360deg); } }
+
+            /* 1 · Caixinha */
+            .cx-lid { transform-box: view-box; transform-origin: 37px 21px; transform: rotate(28deg); }
+            .st-queued .cx-lid, .st-offline .cx-lid { transform: rotate(0deg); }
+            .st-approval .cx-lid { transform: rotate(40deg); }
+            .st-running .cx-crank { transform-box: view-box; transform-origin: 40.8px 31px; animation: spin 1200ms linear infinite; animation-delay: var(--sync, 0ms); }
+            .st-running .cx-pin { animation: pin 1200ms ease-out infinite; animation-delay: calc(var(--sync, 0ms) + var(--i) * 150ms); }
+            @keyframes pin { 0% { opacity: 1; } 45%, 100% { opacity: 0.25; } }
+
+            /* 2 · Passarinho */
+            .bd-jaw { transform-box: view-box; transform-origin: 12.6px 20.3px; }
+            .st-running .bd-jaw { animation: jaw 300ms ease-in-out infinite alternate; animation-delay: var(--sync, 0ms); }
+            .st-approval .bd-jaw { transform: rotate(-12deg); }
+            @keyframes jaw { from { transform: rotate(0deg); } to { transform: rotate(-24deg); } }
+            .bd-key { transform-box: view-box; transform-origin: 43.5px 27.1px; }
+            .st-running .bd-key { animation: key 600ms ease-in-out infinite alternate; animation-delay: var(--sync, 0ms); }
+            @keyframes key { from { transform: scaleX(1); } to { transform: scaleX(0.2); } }
+            .st-offline .bd-key { display: none; }
+            .bd-eye, .bd-wgear { transform-box: fill-box; transform-origin: center; }
+            .st-running .bd-eye, .st-running .bd-wgear { animation: spin 2400ms linear infinite; animation-delay: var(--sync, 0ms); }
+            .st-approval .bd-eye { transform: scale(1.18); }
+
+            /* 3 · Pianola */
+            .pl-gear { transform-box: fill-box; transform-origin: center; }
+            .st-running .pl-gear { animation: spin 2400ms linear infinite; animation-delay: var(--sync, 0ms); }
+            .st-running .pl-holes { animation: roll 2400ms linear infinite; animation-delay: var(--sync, 0ms); }
+            @keyframes roll { to { transform: translateY(-8.8px); } }
+            .pl-trk { fill: var(--c3); }
+            .st-running .pl-trk { fill: var(--accent); }
+            .st-approval .pl-trk { fill: var(--warn-fg); }
+
+            /* Member: circle + the Regent's baton */
+            .mb .ring { fill: none; stroke: var(--border-strong); stroke-width: var(--lw); vector-effect: non-scaling-stroke; }
+
+            @media (prefers-reduced-motion: reduce) {
+                .scene.enter { animation: none; }
+                .rb *, .bdg * { animation: none !important; }
+            }
+        </style>
+    </head>
+    <body>
+        <main id="stage"></main>
+
+        <nav class="proto-picker" aria-label="Prototype variants">
+          <span class="proto-picker-highlight" aria-hidden="true"></span>
+          <button class="proto-picker-item" data-active aria-current="true">Caixinha</button>
+          <button class="proto-picker-item">Passarinho</button>
+          <button class="proto-picker-item">Pianola</button>
+          <span class="proto-picker-divider" aria-hidden="true"></span>
+          <button class="proto-picker-item proto-picker-replay" aria-label="Replay animation (R)">↻</button>
+        </nav>
+
+        <script>
+            /* =========================================================================
+               DOMAIN — o Regent (Member) rege com a batuta; os Agents são robôs-músicos
+               ========================================================================= */
+            const AGENTS = [
+                { id: 'claude-backend', name: 'claude-backend', cli: 'claude', device: 'macbook-pro-m4', root: '~/code/regents', autonomy: 'Edits allowed', state: 'running' },
+                { id: 'codex-review', name: 'codex-review', cli: 'codex', device: 'vps-prod-01', root: '/srv/regents', autonomy: 'Supervised', state: 'queued' },
+                { id: 'agy-docs', name: 'agy-docs', cli: 'agy', device: 'macbook-pro-m4', root: '~/code/regents/docs', autonomy: 'Supervised', state: 'approval' },
+                { id: 'claude-infra', name: 'claude-infra', cli: 'claude', device: 'mini-casa', root: '~/infra', autonomy: 'Autonomous', state: 'offline' },
+                { id: 'codex-front', name: 'codex-front', cli: 'codex', device: 'vps-prod-01', root: '/srv/regents/web', autonomy: 'Edits allowed', state: 'idle' },
+            ];
+            const MEMBERS = [
+                { name: 'Rafael Oliveira', short: 'Rafael', ini: 'RO', online: true },
+                { name: 'Bianca Torres', short: 'Bianca', ini: 'BT', online: true, portrait: true },
+                { name: 'Diego Lima', short: 'Diego', ini: 'DL', online: false },
+            ];
+            const STATE_KEYS = ['idle', 'running', 'queued', 'approval', 'offline'];
+            const STATES = {
+                idle: { label: 'Ocioso', short: 'ocioso' },
+                running: { label: 'Em execução', short: 'tocando' },
+                queued: { label: 'Na fila', short: 'na fila' },
+                approval: { label: 'Aguardando aprovação', short: 'fermata' },
+                offline: { label: 'Device offline', short: 'offline' },
+            };
+            const PAL = [
+                { n: 'pêssego', c1: '#FDBA74', c2: '#FFEDD5' },
+                { n: 'lilás', c1: '#C4B5FD', c2: '#EDE9FE' },
+                { n: 'menta', c1: '#6EE7B7', c2: '#D1FAE5' },
+                { n: 'rosa', c1: '#F9A8D4', c2: '#FCE7F3' },
+                { n: 'lima', c1: '#BEF264', c2: '#ECFCCB' },
+                { n: 'índigo', c1: '#A5B4FC', c2: '#E0E7FF' },
+                { n: 'coral', c1: '#FCA5A5', c2: '#FEE2E2' },
+            ];
+
+            const app = {
+                theme: 'dark',
+                sel: 'claude-backend',
+                approval: null,
+                box: {}, // seed override per Agent
+                bird: {
+                    'claude-backend': { pal: 2, crest: 'topete', wing: 'placa', tail: 'leque' },
+                    'codex-review': { pal: 1, crest: 'parafuso', wing: 'engrenagem', tail: 'curta' },
+                    'agy-docs': { pal: 0, crest: 'penacho', wing: 'penas', tail: 'longa' },
+                    'claude-infra': { pal: 5, crest: 'topete', wing: 'engrenagem', tail: 'longa' },
+                    'codex-front': { pal: 3, crest: 'penacho', wing: 'placa', tail: 'curta' },
+                },
+                roll: Object.fromEntries(AGENTS.map((a) => [a.id, { seed: null, bits: null, file: null, err: '' }])),
+            };
+            try { app.theme = localStorage.getItem('regents-robo-theme') || 'dark'; } catch (e) {}
+            document.documentElement.dataset.theme = app.theme;
+
+            const byId = (id) => AGENTS.find((a) => a.id === id);
+            const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
+            let UID = 0;
+            function hash(str) {
+                let h = 2166136261;
+                for (const c of str) { h ^= c.codePointAt(0); h = Math.imul(h, 16777619); }
+                h ^= h >>> 15; h = Math.imul(h, 2246822507); h ^= h >>> 13;
+                return h >>> 0;
+            }
+            function gear(cx, cy, r, n = 8) {
+                const ri = r * 0.74, w = (Math.PI / n) * 0.55;
+                let d = '';
+                for (let i = 0; i < n; i++) {
+                    const a = (i / n) * 2 * Math.PI;
+                    for (const [rr, t] of [[ri, a - w * 1.3], [r, a - w * 0.7], [r, a + w * 0.7], [ri, a + w * 1.3]]) {
+                        d += (d ? 'L' : 'M') + (cx + rr * Math.cos(t)).toFixed(2) + ' ' + (cy + rr * Math.sin(t)).toFixed(2);
+                    }
+                }
+                return d + 'Z';
+            }
+
+            /* ---------- shared: state badge + Member ---------- */
+            function badge(st, s) {
+                if (st === 'idle') return '';
+                const bs = s <= 24 ? Math.round(s * 0.42) : Math.max(10, Math.round(s * 0.3));
+                const g = {
+                    running: `<rect class="bar" x="2.6" y="6" width="2.6" height="7.5" rx="1.3" style="--d:0ms"/><rect class="bar" x="6.7" y="2.5" width="2.6" height="11" rx="1.3" style="--d:-200ms"/><rect class="bar" x="10.8" y="7.5" width="2.6" height="6" rx="1.3" style="--d:-400ms"/>`,
+                    queued: `<circle cx="3.6" cy="8" r="1.8"/><circle cx="8" cy="8" r="1.8"/><circle cx="12.4" cy="8" r="1.8"/>`,
+                    approval: `<path d="M2.4 11.8A5.6 5.6 0 0 1 13.6 11.8" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/><circle cx="8" cy="10.2" r="2"/>`,
+                    offline: `<path d="M4 12L12 4" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/>`,
+                }[st];
+                return `<span class="bdg b-${st}${s >= 32 ? ' live' : ''}" style="--bs:${bs}px" aria-hidden="true"><svg viewBox="0 0 16 16" fill="currentColor">${g}</svg></span>`;
+            }
+
+            const PORTRAIT = `<rect width="48" height="48" fill="#BFD8EF"/><path d="M11 22C11 12 15.5 7.5 21 7.5C27 7.5 31 12 31 22C31 27 29 30 27 31H15C13 30 11 27 11 22Z" fill="#3B2A20"/><path d="M2 42C4 33 12 29.5 21 29.5C30 29.5 38 33 40 42Z" fill="#2F6E73"/><rect x="18" y="24" width="6" height="7" rx="2" fill="#D9A37F"/><ellipse cx="21" cy="19.5" rx="6.5" ry="7.5" fill="#E8B796"/><path d="M14.3 18C15 12.5 18 10.5 21.5 10.5C25 10.5 27.6 13 27.8 17C25 15.8 21 14 18.5 12.8C17.5 15 16 16.8 14.3 18Z" fill="#3B2A20"/>`;
+
+            function member(m, s) {
+                const small = s <= 24, one = s <= 16, id = ++UID;
+                const lw = s >= 64 ? 2 : 1.3;
+                const sh = small ? 2.1 : 1.35, tip = small ? 0.9 : 0.55; // thicker baton for the small LOD
+                const ks = `paint-order="stroke" stroke="var(--cut)" stroke-width="3.2" stroke-linejoin="round"`;
+                const inner = m.portrait
+                    ? `<g clip-path="url(#mc${id})">${PORTRAIT}</g>`
+                    : `<text x="21" y="${one ? 28.6 : 26.4}" text-anchor="middle" font-family="Inter, sans-serif" font-weight="600" font-size="${one ? 21 : 15}" fill="var(--fg)">${one ? m.ini[0] : m.ini}</text>`;
+                return `<span class="av mb" style="--s:${s}px;--lw:${lw}px" role="img" aria-label="${m.name}, Member"><svg viewBox="0 0 48 48" width="${s}" height="${s}" aria-hidden="true">
+                    <defs><clipPath id="mc${id}"><circle cx="21" cy="21" r="19"/></clipPath></defs>
+                    <circle cx="21" cy="21" r="19" fill="var(--human-bg)"/>${inner}<circle class="ring" cx="21" cy="21" r="19"/>
+                    <g transform="translate(38.5 43.5) rotate(32)">
+                      <path d="M-${sh} -0.6L-${tip} -17.5H${tip}L${sh} -0.6Z" fill="var(--fg)" ${ks}/>
+                      <rect x="-${sh + 1.4}" y="-1.2" width="${(sh + 1.4) * 2}" height="${(sh + 1.4) * 2}" rx="${sh + 1.4}" fill="var(--fg)" ${ks}/>
+                      <circle cy="-17" r="${small ? 2.2 : 1.6}" fill="var(--accent)"/>
+                    </g></svg></span>`;
+            }
+
+            function robot(a, s, o, art, pal) {
+                const st = o.state ?? a.state, lod = s <= 24;
+                const lw = lod ? 1.25 : s >= 64 ? 2 : s >= 40 ? 1.6 : 1.3;
+                const vb = lod ? 24 : 48;
+                return `<span class="av rb st-${st}" style="--s:${s}px;--lw:${lw}px;--p1:${pal.c1};--p2:${pal.c2}" role="img" aria-label="${a.name}, Agent, ${STATES[st].label}">
+                  <svg viewBox="0 0 ${vb} ${vb}" width="${s}" height="${s}" aria-hidden="true">${art(st, lod)}</svg>${badge(st, s)}</span>`;
+            }
+
+            /* =========================================================================
+               1 · CAIXINHA — o robô É o instrumento; a semente vira a melodia
+               ========================================================================= */
+            const KEYHOLES = ['clássica', 'coração', 'gota'];
+            const FEET = ['pezinhos', 'rodinhas'];
+            const NOTE_NAMES = ['dó', 'ré', 'mi', 'sol', 'lá'];
+            const NOTE_HZ = [523.25, 587.33, 659.25, 783.99, 880.0];
+
+            function boxTraits(a) {
+                const seed = app.box[a.id] ?? a.id;
+                const h = hash(seed), h2 = hash(seed + '♪');
+                return { seed, pal: PAL[h % 7], key: (h >>> 5) % 3, feet: (h >>> 9) % 2, notes: [...Array(8)].map((_, i) => (h2 >>> (i * 3)) % 5) };
+            }
+
+            function keyhole(kind, cx, cy, st) {
+                if (st === 'offline') return `<rect class="ink" x="${cx - 2.3}" y="${cy + 0.2}" width="4.6" height="1.5" rx=".75"/>`;
+                const t = st === 'approval' ? ` transform="translate(${cx} ${cy}) scale(1.2) translate(${-cx} ${-cy})"` : '';
+                if (kind === 0) return `<g class="ink"${t}><circle cx="${cx}" cy="${cy}" r="1.9"/><path d="M${cx - 0.9} ${cy + 0.6}L${cx - 1.6} ${cy + 4.1}H${cx + 1.6}L${cx + 0.9} ${cy + 0.6}Z"/></g>`;
+                if (kind === 1) return `<path class="ink"${t} d="M${cx} ${cy + 3}C${cx - 3.3} ${cy + 0.6} ${cx - 2.7} ${cy - 2.4} ${cx} ${cy - 0.8}C${cx + 2.7} ${cy - 2.4} ${cx + 3.3} ${cy + 0.6} ${cx} ${cy + 3}Z"/>`;
+                return `<path class="ink"${t} d="M${cx} ${cy - 2.5}C${cx + 2.5} ${cy + 0.6} ${cx + 1.9} ${cy + 3.1} ${cx} ${cy + 3.1}C${cx - 1.9} ${cy + 3.1} ${cx - 2.5} ${cy + 0.6} ${cx} ${cy - 2.5}Z"/>`;
+            }
+
+            function boxArt(a) {
+                const t = boxTraits(a);
+                return (st, lod) => {
+                    if (lod) return `
+                      <rect class="c1 ln" x="1.5" y="10" width="17" height="11.5" rx="2.6"/>
+                      <rect class="c2" x="4" y="13.2" width="12" height="5.2" rx="1.6"/>
+                      <g transform="rotate(20 18.5 10.4)"><rect class="c1 ln" x="1.5" y="6.8" width="17" height="3.8" rx="1.6"/><rect class="c2" x="3.5" y="8" width="12.5" height="1.3" rx=".6"/></g>
+                      <path class="ln" d="M18.5 15.6H21.4" style="stroke-width:2px"/>
+                      <rect class="c3 ln" x="20.4" y="14.2" width="2.8" height="7.2" rx="1.4"/>`;
+                    const feet = t.feet
+                        ? `<circle class="c3 ln" cx="13.5" cy="42.6" r="3"/><circle class="c3 ln" cx="28.5" cy="42.6" r="3"/><circle class="ink" cx="13.5" cy="42.6" r=".9"/><circle class="ink" cx="28.5" cy="42.6" r=".9"/>`
+                        : `<rect class="c3 ln" x="10" y="39" width="7" height="6" rx="2.5"/><rect class="c3 ln" x="25" y="39" width="7" height="6" rx="2.5"/>`;
+                    const tines = [1.5, 2.3, 2.8, 2.8, 2.3, 1.5].map((l, i) => `M${17.1 + i * 1.56} 33.6V${33.6 + l}`).join('');
+                    return `${feet}
+                      <g class="cx-crank"><path class="ln" d="M35 31H40.8" style="stroke-width:calc(var(--lw) * 2)"/><rect class="c3 ln" x="39.6" y="30" width="2.4" height="8.6" rx="1.2"/><rect class="c1 ln" x="40.4" y="36.4" width="6.2" height="3" rx="1.5"/></g>
+                      <rect class="c3 ln" x="10" y="16.5" width="22" height="5" rx="2.5"/>
+                      ${t.notes.map((n, i) => `<circle class="ink cx-pin" style="--i:${i}" cx="${12 + i * 2.6}" cy="${17.5 + n * 0.75}" r=".72"/>`).join('')}
+                      <rect class="c1 ln" x="5" y="21" width="32" height="20" rx="5"/>
+                      <g class="cx-lid"><rect class="c1 ln" x="5" y="16.8" width="32" height="4.4" rx="2.2"/><rect class="c2" x="8.5" y="18" width="25" height="1.6" rx=".8"/></g>
+                      <rect class="c2 ln" x="9" y="25" width="24" height="13" rx="3.5"/>
+                      ${keyhole(t.key, 15.6, 28.2, st)}${keyhole(t.key, 26.4, 28.2, st)}
+                      <path class="lnf" d="M16.4 33.6H25.6${tines}" stroke-width="${st === 'offline' ? 0 : 1.05}"/>
+                      ${st === 'offline' ? `<path class="lnf" d="M18 34.6H24" stroke-width="1.1"/>` : ''}`;
+                };
+            }
+            const boxAvatar = (a, s, o = {}) => robot(a, s, o, boxArt(a), boxTraits(a).pal);
+
+            function boxTraitsHtml(a) {
+                const t = boxTraits(a);
+                return `<span>Laca <b>${t.pal.n}</b></span><span>Fechaduras <b>${KEYHOLES[t.key]}</b></span><span>Base <b>${FEET[t.feet]}</b></span><span>Melodia <b>${t.notes.map((n) => NOTE_NAMES[n]).join(' ')}</b></span>`;
+            }
+
+            let audio;
+            function playMelody(a) {
+                try {
+                    audio = audio || new (window.AudioContext || window.webkitAudioContext)();
+                    const t0 = audio.currentTime + 0.05;
+                    boxTraits(a).notes.forEach((n, i) => {
+                        const o = audio.createOscillator(), g = audio.createGain();
+                        o.type = 'triangle'; o.frequency.value = NOTE_HZ[n];
+                        g.gain.setValueAtTime(0.0001, t0 + i * 0.18);
+                        g.gain.exponentialRampToValueAtTime(0.18, t0 + i * 0.18 + 0.01);
+                        g.gain.exponentialRampToValueAtTime(0.0001, t0 + i * 0.18 + 0.4);
+                        o.connect(g).connect(audio.destination);
+                        o.start(t0 + i * 0.18); o.stop(t0 + i * 0.18 + 0.42);
+                    });
+                } catch (e) { /* sem áudio: a melodia continua visível nos pinos */ }
+            }
+
+            function boxEditor(a) {
+                const t = boxTraits(a);
+                return `<label class="fld">Semente de ${a.name}
+                    <input class="inp" data-input="boxseed" value="${esc(t.seed)}" spellcheck="false" autocomplete="off"></label>
+                  <div class="traits" data-traits>${boxTraitsHtml(a)}</div>
+                  <div class="row">
+                    <button class="btn primary" data-action="play">▶ Ouvir a melodia</button>
+                    <button class="btn" data-action="boxroll">Sortear melodia</button>
+                    <button class="btn" data-action="boxreset">Voltar ao id</button>
+                  </div>
+                  <p class="hint">A semente vale só para ${a.name}. Os outros Agents não mudam. Os 8 pinos do cilindro são a melodia deste robô.</p>`;
+            }
+
+            /* =========================================================================
+               2 · PASSARINHO — autômato de corda que canta; kit de montar por Agent
+               ========================================================================= */
+            const CRESTS = { topete: 'Topete', penacho: 'Penacho', parafuso: 'Parafuso' };
+            const WINGS = { placa: 'Placa', penas: 'Penas', engrenagem: 'Engrenagem' };
+            const TAILS = { leque: 'Leque', longa: 'Longa', curta: 'Curta' };
+
+            function birdArt(a) {
+                const k = app.bird[a.id];
+                return (st, lod) => {
+                    if (lod) return `
+                      <rect class="c3 ln" x="4.5" y="20.4" width="13" height="3" rx="1"/>
+                      <path class="c1 ln" d="M15 16.4L21.6 20L14 19.8Z"/>
+                      <rect class="c3 ln" x="16.6" y="13.6" width="3.4" height="1.6" rx=".6"/>
+                      <path class="c3 ln" d="M19.6 14.4C19.6 11 23.2 10.6 23.2 12.6C23.2 13.6 21.4 14 20.6 14.4C21.4 14.8 23.2 15.2 23.2 16.2C23.2 18.2 19.6 17.8 19.6 14.4Z"/>
+                      <path class="c1 ln" d="M6 9C6 6 8 4.5 10 4.5C12.5 4.5 13.5 6.3 13.8 8C16.5 9 18 11.5 18 14.5C18 17.8 15.5 20 12 20C8 20 5.5 17.5 5.5 13.5C5.5 11.5 6 10.5 6 9Z"/>
+                      <path class="c3 ln" d="M6.6 7.6L1.4 9.6L6.4 11.2Z"/>`;
+                    const tail = {
+                        leque: 'M31.5 32L44.5 33L42.4 36L44.6 39.2L31 37.6Z',
+                        longa: 'M31 33Q40.5 35 46.5 42Q37.5 41.6 30.2 37.6Z',
+                        curta: 'M31.5 33.2L39.5 35.6L31.2 37.8Z',
+                    }[k.tail];
+                    const crest = {
+                        topete: `<path class="c1 ln" d="M18 10.5C17 6 20 3.2 23.4 4.4C20.8 5 19.8 7.2 21.4 10Z"/>`,
+                        penacho: `<path class="c1 ln" d="M15.6 10.6L14.2 4.6L17.8 8.6L19 3.4L20.6 8.6L23.8 5L22.2 10.6Z"/>`,
+                        parafuso: `<rect class="c3 ln" x="18" y="6.4" width="3" height="4.4" rx=".6"/><rect class="c3 ln" x="16.5" y="4.8" width="6" height="2.2" rx="1"/>`,
+                    }[k.crest];
+                    const wing = {
+                        placa: `<path class="c2 ln" d="M21 22.5C26.5 20.5 32 23 32.8 28.4C29.4 31.4 24 31.2 21 28Z"/><path class="lnf" d="M23 26.4Q27 24.6 31 27" stroke-width=".9"/>`,
+                        penas: `<path class="c2 ln" d="M21 22.5C27 20.5 32.6 22.5 32.8 28C31 27 29.6 27.6 28.8 29.6C27.6 28 25.8 28.2 24.8 30.2C23.6 28.4 22.2 28.2 21 28.6Z"/>`,
+                        engrenagem: `<g class="bd-wgear"><path class="c2 ln" d="${gear(26.5, 26.4, 5.6, 8)}"/><circle class="ink" cx="26.5" cy="26.4" r="1.4"/></g>`,
+                    }[k.wing];
+                    const eye = st === 'offline'
+                        ? `<path class="lnf" d="M14.8 15.6Q17.5 17.4 20.2 15.6" stroke-width="1.5"/>`
+                        : `<g class="bd-eye"><path class="ink" d="${gear(17.5, 15.2, 3, 7)}"/></g><circle cx="18.4" cy="14.3" r=".95" fill="#fff"/>`;
+                    return `<rect class="c3 ln" x="9" y="40" width="26" height="6" rx="2"/><rect class="c2" x="12" y="42.2" width="20" height="1.6" rx=".8"/>
+                      <path class="ln" d="M19.5 37V40.5M25 37V40.5" fill="none"/>
+                      <path class="c1 ln" d="${tail}"/>
+                      <g class="bd-key"><rect class="c3 ln" x="33" y="26" width="8" height="2.2" rx="1"/><path class="c3 ln" d="M41.4 27.1C41.4 21.6 46.4 21 46.4 24C46.4 25.8 43.8 26.4 42.6 27.1C43.8 27.8 46.4 28.4 46.4 30.2C46.4 33.2 41.4 32.6 41.4 27.1Z"/></g>
+                      ${crest}
+                      <path class="c1 ln" d="M12 17C12 12.5 15.5 9.5 19.5 9.5C24 9.5 26.5 13 27 16.5C32 18 35 22.5 35 28C35 33.5 30.5 37.5 24 37.5C16.5 37.5 11 33 11 26C11 22.5 12.2 20 12 17Z"/>
+                      <path class="c2 ln" d="M12.4 27.6C13.4 32.6 17.5 35.8 23 35.8C19.8 33.2 18 29.5 18.6 25.4C16.4 25.6 14 26.4 12.4 27.6Z"/>
+                      ${wing}
+                      <path class="c3 ln" d="M12.8 15.6L3.6 18.8L12.6 19.8Z"/>
+                      <g class="bd-jaw"><path class="c3 ln" d="M12.6 20.2L5 20.6L12.4 22.8Z"/></g>
+                      ${eye}`;
+                };
+            }
+            const birdAvatar = (a, s, o = {}) => robot(a, s, o, birdArt(a), PAL[app.bird[a.id].pal]);
+
+            function birdEditor(a) {
+                const k = app.bird[a.id];
+                const group = (label, part, opts) => `<div class="kit"><span class="kit-l">${label}</span><div class="seg three">${Object.entries(opts).map(([v, n]) => `<button aria-pressed="${k[part] === v}" data-action="bird" data-part="${part}" data-v="${v}">${n}</button>`).join('')}</div></div>`;
+                return `<div class="kit"><span class="kit-l">Plumagem</span><div class="row">${PAL.map((p, i) => `<button class="sw" style="--sw:${p.c1}" aria-pressed="${k.pal === i}" aria-label="Plumagem ${p.n}" data-action="bird" data-part="pal" data-v="${i}"></button>`).join('')}</div></div>
+                  ${group('Crista', 'crest', CRESTS)}${group('Asa', 'wing', WINGS)}${group('Cauda', 'tail', TAILS)}
+                  <div class="row"><button class="btn" data-action="birdrand">Montar ao acaso</button></div>
+                  <p class="hint">O kit vale só para ${a.name}. A chave de corda nas costas e o bico de metal são fixos: dizem “robô” em todos os tamanhos.</p>`;
+            }
+
+            /* =========================================================================
+               3 · PIANOLA — o robô é uma PEÇA do piano do Regent; a imagem vira furos
+               ========================================================================= */
+            function rollTraits(a) {
+                const r = app.roll[a.id];
+                const seed = r.seed ?? a.id;
+                const h = hash(seed), h2 = hash(seed + '#');
+                const bits = r.bits ?? [...Array(24)].map((_, i) => (i < 16 ? h >>> i : h2 >>> (i - 16)) & 1);
+                return { seed, bits, pal: PAL[hash(a.id) % 7], source: r.bits ? `imagem enviada (${r.file})` : r.seed ? 'semente sorteada' : 'semente do id' };
+            }
+
+            function rollArt(a) {
+                const t = rollTraits(a);
+                return (st, lod) => {
+                    if (lod) {
+                        const holes = t.bits.slice(0, 8).map((b, i) => (b ? `<rect class="ink" x="${6.4 + (i % 4) * 2.9}" y="${13.4 + Math.floor(i / 4) * 2.8}" width="1.9" height="1.3" rx=".4"/>` : '')).join('');
+                        return `<path class="c2 ln" d="M5 10H19V19.5C19 22 17 23.2 15 22.6C16.4 21.8 16.4 20 14.8 20H5Z"/>${holes}
+                          <rect class="c1 ln" x="3" y="7.4" width="18" height="3.6" rx="1.8"/>
+                          <path class="c3 ln" d="${gear(3.2, 9.2, 3.3, 7)}"/><path class="c3 ln" d="${gear(20.8, 9.2, 3.3, 7)}"/>`;
+                    }
+                    const id = ++UID;
+                    const b = st === 'queued' ? 33 : 40;
+                    const holes = (off) => t.bits.map((on, i) => (on ? `<rect x="${12.6 + (i % 6) * 3.4}" y="${33 + Math.floor(i / 6) * 2.2 + off}" width="2.2" height="1.3" rx=".5"/>` : '')).join('');
+                    const eyes = st === 'offline'
+                        ? `<rect class="ink" x="16.2" y="24" width="4" height="1.4" rx=".7"/><rect class="ink" x="23.8" y="24" width="4" height="1.4" rx=".7"/>`
+                        : `<rect class="ink" x="17.1" y="${st === 'approval' ? 21.6 : 22.4}" width="2.2" height="${st === 'approval' ? 5 : 4.2}" rx="1.1"/><rect class="ink" x="24.7" y="${st === 'approval' ? 21.6 : 22.4}" width="2.2" height="${st === 'approval' ? 5 : 4.2}" rx="1.1"/>`;
+                    const mouth = st === 'approval'
+                        ? `<ellipse class="ink" cx="22" cy="30.4" rx="1.3" ry="1.5"/>`
+                        : st === 'offline'
+                          ? `<rect class="ink" x="19.6" y="29.8" width="4.8" height="1.2" rx=".6"/>`
+                          : `<rect class="ink" x="18.2" y="29.4" width="2" height="1.3" rx=".5"/><rect class="ink" x="21" y="30.2" width="2" height="1.3" rx=".5"/><rect class="ink" x="23.8" y="29.4" width="2" height="1.3" rx=".5"/>`;
+                    const body = st === 'queued' ? '' : `<defs><clipPath id="pc${id}"><rect x="11" y="32.4" width="22" height="8.2"/></clipPath></defs>
+                      <g clip-path="url(#pc${id})"><g class="pl-holes ink">${holes(0)}${holes(8.8)}</g></g>
+                      <rect class="pl-trk ln" x="9" y="35.6" width="26" height="2" rx="1"/>`;
+                    return `<path class="c2 ln" d="M11 18.5H33V${b}C33 ${b + 4.5} 29.5 ${b + 6.5} 26 ${b + 5.5}C28.5 ${b + 4} 28.5 ${b + 0.5} 25.5 ${b + 0.5}H11Z"/>
+                      ${body}${eyes}${mouth}
+                      <rect class="c1 ln" x="7" y="12.6" width="30" height="6.3" rx="3.15"/>
+                      <path d="M12 14.5H32" stroke="#fff" stroke-opacity=".5" stroke-width="1.1" stroke-linecap="round"/>
+                      <path class="c3 ln pl-gear" d="${gear(7, 15.75, 5, 8)}"/><circle class="ink" cx="7" cy="15.75" r="1.3"/>
+                      <path class="c3 ln pl-gear" d="${gear(37, 15.75, 5, 8)}"/><circle class="ink" cx="37" cy="15.75" r="1.3"/>`;
+                };
+            }
+            const rollAvatar = (a, s, o = {}) => robot(a, s, o, rollArt(a), rollTraits(a).pal);
+
+            function rollEditor(a) {
+                const r = app.roll[a.id], t = rollTraits(a);
+                return `<label class="drop"><input type="file" accept="image/png,image/jpeg,image/svg+xml,image/webp" data-input="rollfile" aria-label="Enviar imagem para ${a.name}">⤒ Enviar imagem para ${a.name}</label>
+                  ${r.err ? `<p class="err">${r.err}</p>` : ''}
+                  <div class="row"><div class="grid-prev" aria-label="Padrão de furos 6×4">${t.bits.map((b) => `<i class="${b ? 'on' : ''}"></i>`).join('')}</div>
+                    <div class="traits" style="flex-direction:column;gap:2px"><span>Origem</span><b>${t.source}</b></div></div>
+                  <div class="row"><button class="btn" data-action="rollseed">Sortear furos</button><button class="btn" data-action="rollreset">Voltar ao id</button></div>
+                  <p class="hint">A imagem é reduzida a 6×4 e vira furos (escuro = furo). Ela nunca aparece: só o padrão, no traço da marca. Vale só para ${a.name}.</p>`;
+            }
+
+            async function punchFromFile(agentId, file) {
+                const r = app.roll[agentId]; // captured before any await: switching Agent mid-read can't redirect the upload
+                if (!file.type.startsWith('image/')) { r.err = 'Este arquivo não é uma imagem.'; return; }
+                if (file.size > 2 * 1024 * 1024) { r.err = 'A imagem tem mais de 2 MB.'; return; }
+                const url = URL.createObjectURL(file);
+                try {
+                    const img = new Image();
+                    await new Promise((ok, fail) => { img.onload = ok; img.onerror = fail; img.src = url; });
+                    const c = document.createElement('canvas');
+                    c.width = 6; c.height = 4;
+                    const x = c.getContext('2d');
+                    x.fillStyle = '#fff'; x.fillRect(0, 0, 6, 4);
+                    x.drawImage(img, 0, 0, 6, 4);
+                    const d = x.getImageData(0, 0, 6, 4).data;
+                    const lum = [...Array(24)].map((_, i) => 0.299 * d[i * 4] + 0.587 * d[i * 4 + 1] + 0.114 * d[i * 4 + 2]);
+                    const mean = lum.reduce((p, q) => p + q, 0) / 24;
+                    r.bits = lum.map((v) => (v < mean ? 1 : 0));
+                    r.file = file.name; r.err = '';
+                } catch (e) {
+                    r.err = 'Não foi possível ler a imagem.';
+                } finally {
+                    URL.revokeObjectURL(url);
+                }
+            }
+
+            /* =========================================================================
+               VARIANT DEFINITIONS
+               ========================================================================= */
+            const DEFS = [
+                {
+                    name: 'Caixinha',
+                    tagline: 'Cada Agent é uma caixinha de música com manivela: o robô é o próprio instrumento. A semente do id gera a laca, as fechaduras que servem de olhos e a melodia nos pinos do cilindro. Cada Agent tem a sua música, e você pode ouvi-la.',
+                    decisions: [
+                        ['Origem', 'Semente por Agent (padrão: id). “Sortear melodia” muda só este Agent.'],
+                        ['Robô × instrumento', 'O robô é o instrumento: caixa, tampa, manivela, cilindro de pinos.'],
+                        ['Cara (anatomia)', 'Olhos de fechadura e boca de pente de lâminas.'],
+                        ['Estados', 'Manivela gira e pinos acendem; tampa fecha na fila; tampa escancarada com fermata; caixa cinza e trancada.'],
+                    ],
+                    avatar: boxAvatar,
+                    stateDesc: {
+                        idle: 'Tampa aberta e manivela parada: pronto para a próxima entrada.',
+                        running: 'Tocando: a manivela gira e os pinos acendem em sequência. Todos os Agents em execução tocam no mesmo compasso.',
+                        queued: 'Tampa fechada: o Run espera a vez no Device.',
+                        approval: 'Tampa escancarada e fechaduras grandes, com a fermata âmbar: segure até o Regent decidir a ApprovalRequest.',
+                        offline: 'Caixa cinza, tampa fechada e fechaduras trancadas: o Device está offline.',
+                    },
+                    editor: boxEditor,
+                },
+                {
+                    name: 'Passarinho',
+                    tagline: 'Cada Agent é um pássaro autômato de corda, o cantor da orquestra. O usuário monta o seu com um kit: plumagem, crista, asa e cauda. A chave de corda nas costas e o bico de metal dizem “robô” em qualquer tamanho.',
+                    decisions: [
+                        ['Origem', 'Kit de montar por Agent: 7 plumagens × 3 cristas × 3 asas × 3 caudas.'],
+                        ['Robô × instrumento', 'O robô é a voz: canta pelo bico de metal, sobre o pedestal.'],
+                        ['Cara (anatomia)', 'Olho de engrenagem com brilho e bico de duas peças.'],
+                        ['Estados', 'Bico canta e chave gira; parado na fila; bico entreaberto com fermata; sem chave e olho fechado.'],
+                    ],
+                    avatar: birdAvatar,
+                    stateDesc: {
+                        idle: 'Pousado no pedestal, com corda e bico fechado.',
+                        running: 'Cantando: o bico abre e fecha, a chave gira e o olho de engrenagem roda no tempo.',
+                        queued: 'Parado no pedestal: o Run espera a vez no Device.',
+                        approval: 'Bico entreaberto e olho arregalado, com a fermata âmbar: segure até o Regent decidir a ApprovalRequest.',
+                        offline: 'Sem a chave de corda e de olho fechado, em cinza: o Device está offline.',
+                    },
+                    editor: birdEditor,
+                },
+                {
+                    name: 'Pianola',
+                    tagline: 'Cada Agent é um rolo de pianola: uma peça do piano do Regent. A identidade é o padrão de furos no papel. Ele vem da semente do id ou de uma imagem enviada, que vira furos e nunca quebra o traço da marca.',
+                    decisions: [
+                        ['Origem', 'Upload por Agent vira furos (6×4); sem upload, semente do id.'],
+                        ['Robô × instrumento', 'O robô é uma peça do instrumento: rolo com engrenagens.'],
+                        ['Cara (anatomia)', 'Fendas de cartão perfurado: olhos e boca são furos.'],
+                        ['Estados', 'Papel rola sob a barra ciano; papel enrolado na fila; barra âmbar com fermata; papel cinza.'],
+                    ],
+                    avatar: rollAvatar,
+                    stateDesc: {
+                        idle: 'Rolo pronto, papel estendido e barra de leitura parada.',
+                        running: 'Tocando: o papel rola sob a barra de leitura ciano e as engrenagens giram.',
+                        queued: 'Papel enrolado até a boca: o Run espera a vez no Device.',
+                        approval: 'Barra de leitura âmbar, olhos altos e a fermata: segure até o Regent decidir a ApprovalRequest.',
+                        offline: 'Papel e engrenagens em cinza, fendas fechadas: o Device está offline.',
+                    },
+                    editor: rollEditor,
+                },
+            ];
+
+            /* =========================================================================
+               SCENE
+               ========================================================================= */
+            const MARK = `<svg width="22" height="22" viewBox="0 0 32 32" aria-hidden="true"><circle cx="9.7" cy="9.4" r="3.9" style="fill:var(--fg)"/><g transform="translate(10.7 21.1) rotate(32)"><rect x="-2.45" y="1.4" width="4.9" height="4.5" rx="2.25" style="fill:var(--fg)"/><path d="M-1.05 -3.1L-1.5 1.8H1.5L1.05 -3.1H-1.05Z" style="fill:var(--fg)"/><path d="M-0.75 -6.4C-0.75 -6.88 -0.42 -7.2 0 -7.2C0.42 -7.2 0.75 -6.88 0.75 -6.4L1.05 -3.1H-1.05L-0.75 -6.4Z" style="fill:var(--accent)"/></g><path d="M19.0 6.8C23.2 7.3 26.2 10.7 26.2 14.9C26.2 17.6 24.9 19.9 22.7 21.3L25.6 25.5C25.9 25.9 25.6 26.5 25.1 26.5H20.4C20.1 26.5 19.8 26.3 19.6 26.1L16.3 21.2C16.0 20.7 16.3 20.0 16.9 19.9C19.7 19.4 21.5 17.5 21.5 14.9C21.5 12.9 20.2 11.3 18.4 10.8C17.8 10.6 17.5 10.0 17.7 9.4L18.2 7.5C18.3 7.1 18.6 6.8 19.0 6.8Z" style="fill:var(--accent)"/></svg>`;
+
+            function runText(a) {
+                return {
+                    idle: 'Terminou o último Run há 12 min. 52 testes passaram.',
+                    running: `Rodando <code>cargo test auth</code> no ${a.device}…`,
+                    queued: `Na fila do ${a.device}. Começa quando o Run anterior terminar.`,
+                    approval: 'Pausado: espera uma ApprovalRequest.',
+                    offline: `O ${a.device} está offline. O Run continua quando o Device voltar.`,
+                }[a.state];
+            }
+
+            function badgeLegend() {
+                return ['running', 'queued', 'approval', 'offline'].map((k) => `<div><span class="bdg-box">${badge(k, 46).replace('class="bdg', 'style="--cut:transparent" class="bdg')}</span><span><b>${STATES[k].label}</b> · ${{ running: 'accent', queued: '--fg-subtle', approval: 'fermata em --warn-fg', offline: 'cinza próprio' }[k]}</span></div>`).join('');
+            }
+
+            function scene(def, enter) {
+                const A = def.avatar, H = member;
+                const [claude, codex, agy, infra, front] = AGENTS;
+                const [rafael, bianca, diego] = MEMBERS;
+                const sel = byId(app.sel);
+                const m = (a) => `<span class="mention">${A(a, 16)}@${a.name}</span>`;
+                const mh = (p) => `<span class="mention h">${H(p, 16)}@${p.short}</span>`;
+                const agentMeta = (a, time) => `<div class="msg-meta"><span class="msg-author">${a.name}</span><span class="cli-chip">${a.cli} · ${a.device}</span><span class="msg-time">${time}</span></div>`;
+                const humanMeta = (p, time) => `<div class="msg-meta"><span class="msg-author">${p.short}</span><span class="msg-time">${time}</span></div>`;
+                const claudeBody = claude.state === 'running'
+                    ? `<div class="stream"><div class="tool-line"><span class="dot"></span>cargo test auth · 38/52 testes</div><p class="msg-text">Rodando a suíte de auth no macbook-pro-m4. Até agora, nenhuma falha.</p></div>`
+                    : `<p class="st-line">${runText(claude)}</p>`;
+                const agyBody = agy.state === 'approval'
+                    ? `<div class="hitl"><span class="hitl-k">ApprovalRequest · Supervised</span><span>agy-docs quer executar um comando no macbook-pro-m4:</span><div class="hitl-cmd">git push origin docs/device-pairing</div>
+                        <div class="hitl-actions"><button class="primary" data-action="approve" data-v="once">Aprovar uma vez</button><button data-action="approve" data-v="run">Aprovar até o fim do Run</button><button data-action="reject">Recusar</button></div></div>`
+                    : `<div class="resolved">${app.approval ? `${H(rafael, 16)} ${app.approval}` : runText(agy)} <button class="linkbtn" data-action="ask">Simular nova ApprovalRequest</button></div>`;
+                const card = (title, id, who, reporter) => `<div class="card"><div class="card-title">${title}</div>
+                    <div class="card-foot">${who.cli ? A(who, 20) : H(who, 20)}<span class="nav-name">${who.cli ? who.name : who.short}</span></div>
+                    <div class="card-foot">${H(reporter, 16)}<span>por ${reporter.short}</span><span class="card-id">${id}</span></div></div>`;
+                const mixed = (s) => [rafael, claude, bianca, codex, agy, diego, infra, front].map((x) => (x.cli ? A(x, s) : H(x, s))).join('');
+                const sync = -Math.round(performance.now() % 2400);
+
+                return `<div class="scene${enter ? ' enter' : ''}" style="--sync:${sync}ms">
+                  <header class="v-head">
+                    <div>
+                      <div class="eyebrow">Robôs-músicos · ${DEFS.indexOf(def) + 1} de 3 · o Regent rege com a batuta, os Agents tocam</div>
+                      <h1 class="v-title">${def.name}</h1>
+                      <p class="v-tag">${def.tagline}</p>
+                    </div>
+                    <button class="theme-btn" data-action="theme" aria-label="Alternar tema">${app.theme === 'dark' ? '☀︎ Light' : '☾ Dark'}</button>
+                  </header>
+                  <div class="decisions">${def.decisions.map(([k, v]) => `<div class="dec"><span class="dec-k">${k}</span><span class="dec-v">${v}</span></div>`).join('')}</div>
+
+                  <div class="app">
+                    <aside class="side">
+                      <div class="ws">${MARK}<span class="wordmark">Regents</span></div>
+                      <div class="grp">Canais</div>
+                      <div class="nav" data-active><span class="nav-name"># core-api</span><span class="unread">3</span></div>
+                      <div class="nav"><span class="nav-name"># docs</span></div>
+                      <div class="nav"><span class="nav-name"># deploy-tailnet</span></div>
+                      <div class="grp">Agentes · a orquestra</div>
+                      ${AGENTS.map((a) => `<button class="nav nav-agent" data-action="sel" data-id="${a.id}" ${a.id === app.sel ? 'data-active aria-current="true"' : ''}>${A(a, 20)}<span class="nav-name">${a.name}</span><span class="nav-cli">${a.cli}</span></button>`).join('')}
+                      <div class="grp">Members · quem rege</div>
+                      ${MEMBERS.map((p) => `<div class="nav">${H(p, 20)}<span class="nav-name">${p.short}</span><span class="presence${p.online ? '' : ' away'}"></span></div>`).join('')}
+                      <div class="devices">
+                        <div class="dev-row"><span class="presence"></span>macbook-pro-m4</div>
+                        <div class="dev-row"><span class="presence"></span>vps-prod-01</div>
+                        <div class="dev-row"><span class="presence${infra.state === 'offline' ? ' away' : ''}"></span>mini-casa</div>
+                      </div>
+                    </aside>
+
+                    <section class="main">
+                      <div class="chan-head"><span class="chan"># core-api</span><span class="pill">3 Members · 5 Agents</span><span class="stack" aria-label="Participantes">${mixed(24)}</span></div>
+                      <div class="chat">
+                        <div class="msg">${H(rafael, 32)}<div class="msg-body">${humanMeta(rafael, '21:48')}
+                          <p class="msg-text">${m(claude)} roda a suíte de auth no meu Mac e me avisa. ${m(agy)} atualiza o guia de pareamento de Device quando ele terminar. ${mh(bianca)} fica com a revisão.</p></div></div>
+                        <div class="msg">${A(claude, 32)}<div class="msg-body">${agentMeta(claude, '21:48')}${claudeBody}</div></div>
+                        <div class="msg">${A(agy, 32)}<div class="msg-body">${agentMeta(agy, '21:49')}${agyBody}</div></div>
+                        <div class="msg">${H(bianca, 32)}<div class="msg-body">${humanMeta(bianca, '21:51')}
+                          <p class="msg-text">Fechado. ${m(codex)} revisa o PR depois do teste. ${m(infra)} rotaciona os AgentSecrets quando o mini-casa voltar. ${mh(diego)} acompanha.</p>
+                          <div class="seen">Visto por ${mixed(16)}</div></div></div>
+                      </div>
+                      <div class="board">
+                        <div class="board-head"><span class="board-title">Board · Sprint 14</span><span class="pill">4 colunas</span></div>
+                        <div class="cols">
+                          <div class="col"><span class="col-name">Spec</span>${card('Definir Budget diário por Workspace', 'REG-21', bianca, rafael)}</div>
+                          <div class="col"><span class="col-name">Em execução</span>${card('Validar headers Tailscale-User-*', 'REG-18', claude, rafael)}${card('Guia de pareamento de Device', 'REG-19', agy, rafael)}</div>
+                          <div class="col"><span class="col-name">Revisão</span>${card('Adapter stdio do codex app-server', 'REG-16', codex, bianca)}${card('Tokens Light do Board', 'REG-22', front, bianca)}</div>
+                          <div class="col"><span class="col-name">Infra</span>${card('Rotacionar AgentSecrets do staging', 'REG-12', infra, diego)}</div>
+                        </div>
+                      </div>
+                    </section>
+
+                    <aside class="profile">
+                      <div class="pf-top">
+                        <div class="pf-av" data-pf-av>${A(sel, 96)}</div>
+                        <div><h2 class="pf-name">${sel.name}</h2><div class="pf-sub">${sel.device} · ${sel.root}</div></div>
+                        <div class="chips">
+                          <select class="sel-cli" data-input="cli" aria-label="CLI do Agent">${['claude', 'codex', 'agy'].map((c) => `<option ${c === sel.cli ? 'selected' : ''}>${c}</option>`).join('')}</select>
+                          <span class="pill">AutonomyLevel · ${sel.autonomy}</span>
+                        </div>
+                        <p class="hint">Troque a CLI: o robô não muda. A CLI fica só no texto.</p>
+                      </div>
+                      <div class="seg" role="group" aria-label="Estado do Agent">
+                        ${STATE_KEYS.map((k) => `<button data-action="state" data-v="${k}" aria-pressed="${sel.state === k}">${STATES[k].label}</button>`).join('')}
+                      </div>
+                      <p class="st-desc">${def.stateDesc[sel.state]}</p>
+                      <div class="pf-sec"><h3>Identidade de ${sel.name}</h3>${def.editor(sel)}</div>
+                      <div class="pf-sec"><h3>Sinal de estado (um só, dentro da caixa)</h3><div class="legend">${badgeLegend()}
+                        <div>${H(rafael, 24)}<span><b>Batuta</b> = Member. Agent nunca leva batuta; por isso a aprovação usa a fermata.</span></div></div></div>
+                    </aside>
+                  </div>
+
+                  <section class="sec">
+                    <div class="sec-h"><h2>Num relance · 16px e 24px</h2><p>Members e Agents misturados, sem rótulo, como numa pilha de participantes.</p></div>
+                    <div class="box glance">
+                      <div class="glance-row"><span class="glance-l">16px</span>${mixed(16)}</div>
+                      <div class="glance-row"><span class="glance-l">24px</span>${mixed(24)}</div>
+                    </div>
+                  </section>
+
+                  <section class="sec">
+                    <div class="sec-h"><h2>Escada de tamanhos</h2><p>${sel.name} (em cima) e um Member (embaixo). Até 24px a arte é dedicada: sem cara, silhueta reforçada.</p></div>
+                    <div class="box ladder">${[[16, 'mention'], [20, 'sidebar · card'], [24, 'pilha'], [32, 'mensagem'], [48, 'popover'], [64, 'cabeçalho'], [96, 'perfil']].map(([s, l]) => `<div class="rung">${A(sel, s)}${H(bianca, s)}<span class="rung-l">${s}px<br>${l}</span></div>`).join('')}</div>
+                  </section>
+
+                  <section class="sec">
+                    <div class="sec-h"><h2>Estados vivos · Dark e Light</h2><p>Mesmo Agent nos 4 estados e no ocioso, nos dois temas.</p></div>
+                    <div class="duo">${['dark', 'light'].map((th) => `<div class="panel" data-theme="${th}"><div class="panel-h">${th === 'dark' ? 'Dark' : 'Light'} · Maestro</div>
+                      <table class="mx"><thead><tr><th></th><th>16</th><th>24</th><th>40</th><th>72</th></tr></thead><tbody>
+                        <tr><td><b>Member</b>círculo + batuta</td>${[16, 24, 40, 72].map((s) => `<td>${H(rafael, s)}</td>`).join('')}</tr>
+                        ${STATE_KEYS.map((k) => `<tr><td><b>${STATES[k].label}</b>${STATES[k].short}</td>${[16, 24, 40, 72].map((s) => `<td>${A(sel, s, { state: k })}</td>`).join('')}</tr>`).join('')}
+                      </tbody></table></div>`).join('')}</div>
+                  </section>
+                </div>`;
+            }
+
+            const variants = DEFS.map((def) => () => scene(def, true));
+
+            // Keyboard focus survives re-renders: find the same control again by its action key.
+            const keyOf = (el) => el && (el.dataset.input ? 'in:' + el.dataset.input : [el.dataset.action, el.dataset.id, el.dataset.part, el.dataset.v].filter(Boolean).join(':'));
+            function rerender() {
+                const k = keyOf(document.activeElement?.closest?.('[data-action],[data-input]'));
+                stage.innerHTML = scene(DEFS[current], false);
+                if (k) [...stage.querySelectorAll('[data-action],[data-input]')].find((el) => keyOf(el) === k)?.focus({ preventScroll: true });
+            }
+
+            /* ---------- interactions ---------- */
+            document.getElementById('stage').addEventListener('click', (e) => {
+                const b = e.target.closest('[data-action]');
+                if (!b) return;
+                const sel = byId(app.sel);
+                switch (b.dataset.action) {
+                    case 'theme':
+                        app.theme = app.theme === 'dark' ? 'light' : 'dark';
+                        document.documentElement.dataset.theme = app.theme;
+                        try { localStorage.setItem('regents-robo-theme', app.theme); } catch (err) {}
+                        break;
+                    case 'sel': app.sel = b.dataset.id; break;
+                    case 'state': sel.state = b.dataset.v; break;
+                    case 'approve':
+                        byId('agy-docs').state = 'running';
+                        app.approval = b.dataset.v === 'run' ? 'Rafael aprovou o <code>git push</code> até o fim do Run.' : 'Rafael aprovou o <code>git push</code> uma vez. O Run continuou.';
+                        break;
+                    case 'reject': byId('agy-docs').state = 'idle'; app.approval = 'Rafael recusou o <code>git push</code>: “Abra PR, não faça push direto.”'; break;
+                    case 'ask': byId('agy-docs').state = 'approval'; app.approval = null; break;
+                    case 'play': playMelody(sel); return;
+                    case 'boxroll': app.box[sel.id] = `${sel.id}·${Math.floor(Math.random() * 9000 + 1000)}`; break;
+                    case 'boxreset': delete app.box[sel.id]; break;
+                    case 'bird': {
+                        const k = app.bird[sel.id];
+                        k[b.dataset.part] = b.dataset.part === 'pal' ? Number(b.dataset.v) : b.dataset.v;
+                        break;
+                    }
+                    case 'birdrand': {
+                        const pick = (o) => Object.keys(o)[Math.floor(Math.random() * 3)];
+                        app.bird[sel.id] = { pal: Math.floor(Math.random() * PAL.length), crest: pick(CRESTS), wing: pick(WINGS), tail: pick(TAILS) };
+                        break;
+                    }
+                    case 'rollseed': Object.assign(app.roll[sel.id], { seed: `${sel.id}·${Math.floor(Math.random() * 9000 + 1000)}`, bits: null, file: null, err: '' }); break;
+                    case 'rollreset': Object.assign(app.roll[sel.id], { seed: null, bits: null, file: null, err: '' }); break;
+                    default: return;
+                }
+                rerender();
+            });
+
+            document.getElementById('stage').addEventListener('input', (e) => {
+                if (e.target.dataset.input !== 'boxseed') return;
+                const sel = byId(app.sel), v = e.target.value.trim();
+                if (v) app.box[sel.id] = v; else delete app.box[sel.id];
+                // Live preview while typing; the full re-render waits for commit so the caret stays put.
+                stage.querySelector('[data-pf-av]').innerHTML = DEFS[current].avatar(sel, 96);
+                stage.querySelector('[data-traits]').innerHTML = boxTraitsHtml(sel);
+            });
+            document.getElementById('stage').addEventListener('change', async (e) => {
+                const t = e.target;
+                if (t.dataset.input === 'boxseed') return rerender();
+                if (t.dataset.input === 'cli') { byId(app.sel).cli = t.value; return rerender(); }
+                if (t.dataset.input === 'rollfile' && t.files[0]) { await punchFromFile(app.sel, t.files[0]); rerender(); }
+            });
+            document.getElementById('stage').addEventListener('keydown', (e) => {
+                if (e.key === 'Enter' && e.target.dataset.input === 'boxseed') e.target.blur();
+            });
+
+            /* =========================================================================
+               PICKER WIRING — VERBATIM FROM PICKER.md
+               ========================================================================= */
+            // `variants` is an array of render functions, one per variant, in picker order.
+            const stage = document.getElementById('stage');
+            const picker = document.querySelector('.proto-picker');
+            const highlight = picker.querySelector('.proto-picker-highlight');
+            const items = [...picker.querySelectorAll('.proto-picker-item:not(.proto-picker-replay)')];
+            const replay = picker.querySelector('.proto-picker-replay');
+            let current = 0;
+
+            function moveHighlight() {
+              const el = items[current];
+              highlight.style.width = el.offsetWidth + 'px';
+              highlight.style.transform = `translateX(${el.offsetLeft}px)`;
+            }
+
+            function mount(i) {
+              stage.innerHTML = '';
+              // Clear first, render next frame, so entrance animations re-run.
+              requestAnimationFrame(() => { stage.innerHTML = variants[i](); });
+            }
+
+            function setActive(i) {
+              if (i < 0 || i >= variants.length) return;
+              current = i;
+              items.forEach((el, j) => {
+                el.toggleAttribute('data-active', j === i);
+                if (j === i) el.setAttribute('aria-current', 'true');
+                else el.removeAttribute('aria-current');
+              });
+              moveHighlight();
+              const url = new URL(location);
+              url.searchParams.set('v', i + 1);
+              history.replaceState(null, '', url);
+              mount(i);
+            }
+
+            items.forEach((el, i) => el.addEventListener('click', () => setActive(i)));
+            replay?.addEventListener('click', () => mount(current));
+            window.addEventListener('resize', moveHighlight);
+
+            document.addEventListener('keydown', (e) => {
+              if (/^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName) || e.target.isContentEditable) return;
+              if (e.metaKey || e.ctrlKey || e.altKey) return;
+              const num = parseInt(e.key, 10);
+              if (num >= 1 && num <= variants.length) setActive(num - 1);
+              else if (e.key === 'ArrowRight') setActive((current + 1) % variants.length);
+              else if (e.key === 'ArrowLeft') setActive((current - 1 + variants.length) % variants.length);
+              else if (e.key === 'r' || e.key === 'R') mount(current);
+            });
+
+            const requested = parseInt(new URLSearchParams(location.search).get('v'), 10);
+            setActive(requested >= 1 && requested <= variants.length ? requested - 1 : 0);
+            // Enable the slide only after first paint, so load doesn't animate.
+            requestAnimationFrame(() => requestAnimationFrame(() => picker.setAttribute('data-ready', '')));
+        </script>
+    </body>
+</html>
