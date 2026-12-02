@@ -63,7 +63,7 @@ A private one-to-one conversation within a **Workspace** between two **Members**
 _Avoid_: DM, chat, private chat, group DM
 
 **Mention**:
-A reference to a **Member** or **Agent** inside a **Message**; mentioning an **Agent** invited to the conversation triggers a **Run** of that **Agent**, whether the author is a **Member** or another **Agent**.
+A reference to a **Member** or **Agent** inside a **Message**; mentioning an **Agent** invited to the conversation triggers a **Run** of that **Agent**, whether the author is a **Member** or another **Agent**, but only when the **Message** is posted, never when it is edited.
 _Avoid_: Ping, tag, call, summon
 
 **Thread**:
@@ -73,6 +73,10 @@ _Avoid_: Reply chain, sub-chat, discussion
 **Message**:
 A single entry posted by a **Member** or an **Agent** inside a **Channel**, **DirectMessage**, or **Thread**.
 _Avoid_: Post, comment, chat item
+
+**Attachment**:
+A file a **Member** uploads, or an **Agent** publishes from its **Device**, as part of a **Message**; anyone who can read the **Message** can open it.
+_Avoid_: File, upload, asset, artifact
 
 **ReadMarker**:
 The last **Message** a **Member** has seen in a **Channel**, **DirectMessage**, or **Thread**, shared across all of that **Member**'s devices; it only moves forward, unless the **Member** marks the conversation as unread.
