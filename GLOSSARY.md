@@ -115,8 +115,12 @@ The setting of an **Agent** that decides which of its CLI-native actions need an
 _Avoid_: Permission mode, approval policy, sandbox mode, trust level
 
 **Routine**:
-A scheduled automation belonging to a **Workspace** that periodically triggers a target **Agent** in a configured **Channel** or **DirectMessage**.
+A scheduled automation belonging to a **Workspace** that, on a schedule in the **Workspace**'s timezone, triggers a single target **Agent** in a new **Thread** of a configured **Channel** or **DirectMessage**, with at most one firing pending or running at a time.
 _Avoid_: Cron, schedule, recurring job, workflow
+
+**Firing**:
+A single scheduled or manual occurrence of a **Routine**, which either starts a **Run** in a new **Thread** or is recorded as skipped (another **Firing** of that **Routine** was still pending or running) or dropped (the target **Agent** could not accept triggers).
+_Avoid_: Execution, occurrence, tick, invocation
 
 **Budget**:
 An optional token ceiling for a daily, weekly, or monthly calendar window, set on an **Agent** by an `Owner` or `Admin`, or on a **DeviceGrant** by the **Device**'s owning **User**; reaching it stops the running **Run** at once and blocks new ones until the window resets or the ceiling is raised.
