@@ -25,16 +25,24 @@ _Avoid_: Invite link, join request, membership token
 ### Execution Infrastructure
 
 **Device**:
-A paired machine owned by a **User** that runs local CLI runtimes and can be exposed to one or more **Workspaces** through **DeviceGrants**.
+A paired machine owned by a **User** that runs local CLI runtimes, using their local logins, and can be exposed to one or more **Workspaces** through **DeviceGrants**.
 _Avoid_: Host, node, machine, runner, worker
 
+**DeviceRoot**:
+A directory that a **Device**'s owning **User** allows locally on that **Device**; it is the ceiling for every root directory of every **DeviceGrant** on that **Device**.
+_Avoid_: Mount, shared folder, workspace dir
+
 **DeviceGrant**:
-An explicit authorization by a **Device**'s owning **User** exposing that **Device** and an allowlist of root directories to a specific **Workspace**, optionally restricting **ApprovalRequests** on that **Device** to the owning **User**.
+An explicit authorization by a **Device**'s owning **User** exposing that **Device** and an allowlist of root directories inside its **DeviceRoots** to a specific **Workspace**, optionally restricting **ApprovalRequests** on that **Device** to the owning **User**.
 _Avoid_: Device share, mount, folder binding, device link
 
 **Agent**:
 A CLI-backed AI collaborator belonging to a **Workspace**, bound to a fixed root directory within an authorized **DeviceGrant**, that participates in **Channels**, **DirectMessages**, and **Columns**.
 _Avoid_: Bot, assistant, worker, participant, actor
+
+**AgentSecret**:
+A named, write-only value that a **Workspace** injects into the environment of an **Agent**'s **Runs**; it never replaces the local login of the CLI on the **Device**.
+_Avoid_: Env var, credential, variable
 
 ### Collaboration
 
