@@ -66,6 +66,10 @@ _Avoid_: Reply chain, sub-chat, discussion
 A single entry posted by a **Member** or an **Agent** inside a **Channel**, **DirectMessage**, or **Thread**.
 _Avoid_: Post, comment, chat item
 
+**ReadMarker**:
+The last **Message** a **Member** has seen in a **Channel**, **DirectMessage**, or **Thread**, shared across all of that **Member**'s devices; it only moves forward, unless the **Member** marks the conversation as unread.
+_Avoid_: Read cursor, last read, unread pointer, seen status
+
 ### Work Management
 
 **Board**:
