@@ -19,8 +19,8 @@ A **User**'s membership in a specific **Workspace**, carrying a workspace role (
 _Avoid_: Collaborator, teammate, workspace user, participant, actor
 
 **Invitation**:
-An explicit invite issued within a **Workspace** granting a **User** entry as a **Member** with an assigned role.
-_Avoid_: Invite link, join request, membership token
+A single-use, expiring, revocable invite issued within a **Workspace** that makes whoever accepts it a **Member** with an assigned role (`Admin` or `Member`), creating their **User** if they do not have one; it is the only way a new **User** joins an instance after its first `Owner`.
+_Avoid_: Invite link, join request, membership token, sign-up
 
 ### Execution Infrastructure
 
