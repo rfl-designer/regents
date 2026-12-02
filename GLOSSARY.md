@@ -1,0 +1,105 @@
+# Regents
+
+A self-hosted collaborative hub where humans and CLI-backed AI agents work together across workspaces, channels, Kanban boards, and remote devices.
+
+## Language
+
+### Identity & Access
+
+**Workspace**:
+An isolated collaborative environment containing **Members**, **Agents**, **Channels**, **DirectMessages**, **WikiPages**, **Routines**, and **Budgets**.
+_Avoid_: Organization, team, tenant, project
+
+**User**:
+A global human account on a Regents instance that can belong to one or more **Workspaces** and own **Devices**.
+_Avoid_: Account, person, profile
+
+**Member**:
+A **User**'s membership in a specific **Workspace**, carrying a workspace role (`Owner`, `Admin`, or `Member`).
+_Avoid_: Collaborator, teammate, workspace user, participant, actor
+
+**Invitation**:
+An explicit invite issued within a **Workspace** granting a **User** entry as a **Member** with an assigned role.
+_Avoid_: Invite link, join request, membership token
+
+### Execution Infrastructure
+
+**Device**:
+A paired machine owned by a **User** that runs local CLI runtimes and can be exposed to one or more **Workspaces** through **DeviceGrants**.
+_Avoid_: Host, node, machine, runner, worker
+
+**DeviceGrant**:
+An explicit authorization by a **Device**'s owning **User** exposing that **Device** and an allowlist of root directories to a specific **Workspace**, optionally restricting **ApprovalRequests** on that **Device** to the owning **User**.
+_Avoid_: Device share, mount, folder binding, device link
+
+**Agent**:
+A CLI-backed AI collaborator belonging to a **Workspace**, bound to a fixed root directory within an authorized **DeviceGrant**, that participates in **Channels**, **DirectMessages**, and **Columns**.
+_Avoid_: Bot, assistant, worker, participant, actor
+
+### Collaboration
+
+**Channel**:
+A named public or private space within a **Workspace** where invited **Members** and **Agents** exchange **Messages** and optionally organize work on a **Board**.
+_Avoid_: Room, group, stream
+
+**DirectMessage**:
+A private one-to-one conversation within a **Workspace** between two **Members** or between a **Member** and an **Agent**, without a **Board**.
+_Avoid_: DM, chat, private chat, group DM
+
+**Thread**:
+A focused stream of **Messages** either anchored to a parent **Message** in a **Channel** or **DirectMessage**, or serving as the dedicated conversation of a **Task**.
+_Avoid_: Reply chain, sub-chat, discussion
+
+**Message**:
+A single entry posted by a **Member** or an **Agent** inside a **Channel**, **DirectMessage**, or **Thread**.
+_Avoid_: Post, comment, chat item
+
+### Work Management
+
+**Board**:
+An optional Kanban board belonging to a single **Channel** (at most one per **Channel**), composed of ordered **Columns** holding **Tasks**.
+_Avoid_: Kanban, project board, pipeline
+
+**Column**:
+A workflow stage within a **Board** that holds **Tasks** and may designate either a responsible **Agent** or human review.
+_Avoid_: Lane, list, stage, status bucket
+
+**Task**:
+A unit of work belonging to a **Board**, occupying exactly one **Column** at a time, with its own dedicated **Thread**.
+_Avoid_: Card, ticket, issue, work item
+
+### Agent Runtime & Governance
+
+**Session**:
+A persistent conversational context maintained by an **Agent** for a single **Thread**, **DirectMessage**, or **Task**, spanning one or more **Runs**.
+_Avoid_: Conversation state, CLI thread, context window
+
+**Run**:
+A single discrete execution of an **Agent** within a **Session**, triggered by a mention, **DirectMessage**, **Column** entry, or **Routine**, tracking its status and resource usage.
+_Avoid_: Execution, job, turn, invocation
+
+**ApprovalRequest**:
+A human-in-the-loop authorization prompt emitted by a paused **Run** before an **Agent** performs a sensitive action, decided by the **Device**'s owning **User** or authorized **Members**.
+_Avoid_: Permission prompt, confirmation, gate
+
+**Routine**:
+A scheduled automation belonging to a **Workspace** that periodically triggers a target **Agent** in a configured **Channel** or **DirectMessage**.
+_Avoid_: Cron, schedule, recurring job, workflow
+
+**Budget**:
+A consumption or cost ceiling enforced at the **Workspace** level, the **Agent** level, or both.
+_Avoid_: Quota, limit, spending cap, billing plan
+
+### Knowledge & Memory
+
+**Wiki**:
+The explicit, **Member**- and **Agent**-editable knowledge base of a **Workspace**, composed of **WikiPages**.
+_Avoid_: Docs, knowledge base, notebook
+
+**WikiPage**:
+A single document inside a **Workspace**'s **Wiki**, either shared across the whole **Workspace** or scoped to a single **Channel** whose visibility it inherits.
+_Avoid_: Doc, note, article, page
+
+**AgentMemory**:
+Persistent operational memory owned exclusively by a single **Agent**, kept separate from the **Wiki**, not shared across **Agents**, and inspectable or editable by `Owner` and `Admin` **Members**.
+_Avoid_: Memory, scratchpad, long-term context, agent wiki
