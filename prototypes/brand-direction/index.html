@@ -1,0 +1,1997 @@
+<!doctype html>
+<html lang="pt-BR">
+    <head>
+        <meta charset="UTF-8" />
+        <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+        <title>Regents — Riff: Cores Signal + Logo Atelier com Batuta do Regente</title>
+        <link rel="preconnect" href="https://fonts.googleapis.com" />
+        <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+        <link
+            href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,700&family=IBM+Plex+Mono:wght@400;500;600&family=Inter:wght@400;500;600;700&family=Space+Grotesk:wght@500;600;700&display=swap"
+            rel="stylesheet"
+        />
+        <style>
+            *,
+            *::before,
+            *::after {
+                box-sizing: border-box;
+            }
+
+            html,
+            body {
+                margin: 0;
+                padding: 0;
+                -webkit-font-smoothing: antialiased;
+                -moz-osx-font-smoothing: grayscale;
+            }
+
+            /* =========================================================================
+       PICKER CHROME — VERBATIM FROM PICKER.md (DO NOT RESTYLE)
+       ========================================================================= */
+            .proto-picker {
+                position: fixed;
+                bottom: 24px;
+                left: 50%;
+                transform: translateX(-50%);
+                z-index: 2147483647;
+                display: flex;
+                align-items: center;
+                gap: 2px;
+                padding: 4px;
+                border-radius: 999px;
+                background: rgba(10, 10, 10, 0.82);
+                -webkit-backdrop-filter: blur(12px) saturate(1.4);
+                backdrop-filter: blur(12px) saturate(1.4);
+                box-shadow:
+                    0 0 0 1px rgba(255, 255, 255, 0.08) inset,
+                    0 8px 24px rgba(0, 0, 0, 0.24),
+                    0 2px 6px rgba(0, 0, 0, 0.12);
+                font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+                font-size: 13px;
+                line-height: 1;
+                -webkit-font-smoothing: antialiased;
+                user-select: none;
+                -webkit-user-select: none;
+            }
+
+            .proto-picker-highlight {
+                position: absolute;
+                top: 4px;
+                left: 0;
+                height: 28px;
+                border-radius: 999px;
+                background: rgba(255, 255, 255, 0.12);
+            }
+
+            /* The slide is enabled only after first paint (data-ready), so load doesn't animate. */
+            .proto-picker[data-ready] .proto-picker-highlight {
+                transition:
+                    transform 250ms cubic-bezier(0.23, 1, 0.32, 1),
+                    width 250ms cubic-bezier(0.23, 1, 0.32, 1);
+            }
+
+            @media (prefers-reduced-motion: reduce) {
+                .proto-picker[data-ready] .proto-picker-highlight {
+                    transition: none;
+                }
+            }
+
+            .proto-picker-item {
+                position: relative; /* sits above the highlight */
+                display: flex;
+                align-items: center;
+                height: 28px;
+                padding: 0 12px;
+                border: 0;
+                border-radius: 999px;
+                background: transparent;
+                color: rgba(255, 255, 255, 0.55);
+                font: inherit;
+                cursor: pointer;
+                transition:
+                    color 150ms ease-out,
+                    transform 160ms cubic-bezier(0.23, 1, 0.32, 1);
+            }
+
+            @media (hover: hover) and (pointer: fine) {
+                .proto-picker-item:hover {
+                    color: rgba(255, 255, 255, 0.85);
+                }
+            }
+
+            .proto-picker-item:active {
+                transform: scale(0.97);
+            }
+
+            .proto-picker-item:focus-visible {
+                outline: 2px solid rgba(255, 255, 255, 0.4);
+                outline-offset: 2px;
+            }
+
+            .proto-picker-item[data-active] {
+                color: #fff;
+            }
+
+            .proto-picker-divider {
+                width: 1px;
+                height: 16px;
+                margin: 0 4px;
+                background: rgba(255, 255, 255, 0.12);
+            }
+
+            .proto-picker-replay {
+                padding: 0 10px;
+                font-size: 14px;
+            }
+
+            .proto-picker[data-position='top'] {
+                bottom: auto;
+                top: 24px;
+            }
+
+            /* =========================================================================
+       SIGNAL COLOR ARCHITECTURE (DARK & LIGHT) — LOCKED PER USER CHOICE
+       ========================================================================= */
+            .canvas[data-theme='dark'] {
+                --bg: #0a0d12;
+                --surface: #0f131a;
+                --surface-subtle: #0c1016;
+                --surface-elevated: #151b24;
+                --surface-hover: #1c2430;
+                --sidebar-bg: #0c0f15;
+                --hero-bg:
+                    linear-gradient(to right, rgba(34, 211, 238, 0.04) 1px, transparent 1px) 0 0 / 24px 24px,
+                    linear-gradient(to bottom, rgba(34, 211, 238, 0.04) 1px, transparent 1px) 0 0 / 24px 24px, #0f131a;
+                --anatomy-bg:
+                    linear-gradient(to right, rgba(34, 211, 238, 0.08) 1px, transparent 1px) 0 0 / 16px 16px,
+                    linear-gradient(to bottom, rgba(34, 211, 238, 0.08) 1px, transparent 1px) 0 0 / 16px 16px, #090d13;
+                --login-bg: #0c1016;
+                --fg: #edf2f7;
+                --fg-muted: #94a3b8;
+                --fg-subtle: #64748b;
+                --border: #1e2736;
+                --border-strong: #2e3b50;
+                --accent: #22d3ee;
+                --accent-text: #67e8f9;
+                --accent-soft: rgba(34, 211, 238, 0.11);
+                --accent-border: rgba(34, 211, 238, 0.32);
+                --nav-active-bg: rgba(34, 211, 238, 0.11);
+                --btn-primary-bg: #22d3ee;
+                --btn-primary-fg: #06131a;
+                --btn-primary-border: #67e8f9;
+                --mark-tile-bg: #0b121b;
+                --mark-tile-border: rgba(34, 211, 238, 0.38);
+                --pwa-bg: linear-gradient(155deg, #0d1b2a 0%, #070b12 100%);
+                --pwa-border: rgba(34, 211, 238, 0.42);
+                --success: #34d399;
+                --success-bg: rgba(52, 211, 153, 0.08);
+                --success-border: rgba(52, 211, 153, 0.3);
+                --success-badge-bg: rgba(52, 211, 153, 0.16);
+                --warn-fg: #fbbf24;
+                --warn-bg: rgba(251, 191, 36, 0.07);
+                --warn-border: rgba(251, 191, 36, 0.3);
+                --warn-badge-bg: rgba(251, 191, 36, 0.16);
+                --danger: #fb7185;
+                --danger-bg: rgba(251, 113, 133, 0.08);
+                --danger-border: rgba(251, 113, 133, 0.3);
+                --danger-badge-bg: rgba(251, 113, 133, 0.16);
+                --shadow-xs: 0 1px 2px rgba(0, 0, 0, 0.45);
+                --shadow-sm: 0 0 0 1px rgba(34, 211, 238, 0.06);
+                --shadow-card: none;
+                --shadow-mark: 0 0 28px rgba(34, 211, 238, 0.14);
+            }
+
+            .canvas[data-theme='light'] {
+                --bg: #f4f7fa;
+                --surface: #ffffff;
+                --surface-subtle: #f8fafc;
+                --surface-elevated: #ffffff;
+                --surface-hover: #eef3f8;
+                --sidebar-bg: #eff3f8;
+                --hero-bg:
+                    linear-gradient(to right, rgba(2, 132, 199, 0.045) 1px, transparent 1px) 0 0 / 24px 24px,
+                    linear-gradient(to bottom, rgba(2, 132, 199, 0.045) 1px, transparent 1px) 0 0 / 24px 24px, #ffffff;
+                --anatomy-bg:
+                    linear-gradient(to right, rgba(2, 132, 199, 0.08) 1px, transparent 1px) 0 0 / 16px 16px,
+                    linear-gradient(to bottom, rgba(2, 132, 199, 0.08) 1px, transparent 1px) 0 0 / 16px 16px, #f8fafc;
+                --login-bg: #f8fafc;
+                --fg: #0f172a;
+                --fg-muted: #475569;
+                --fg-subtle: #64748b;
+                --border: #d9e2ec;
+                --border-strong: #bcccdc;
+                --accent: #0284c7;
+                --accent-text: #0369a1;
+                --accent-soft: rgba(2, 132, 199, 0.1);
+                --accent-border: rgba(2, 132, 199, 0.28);
+                --nav-active-bg: rgba(2, 132, 199, 0.1);
+                --btn-primary-bg: #0284c7;
+                --btn-primary-fg: #ffffff;
+                --btn-primary-border: #0369a1;
+                --mark-tile-bg: #0f172a;
+                --mark-tile-border: #1e293b;
+                --pwa-bg: linear-gradient(155deg, #0f172a 0%, #09111e 100%);
+                --pwa-border: rgba(2, 132, 199, 0.35);
+                --success: #059669;
+                --success-bg: rgba(5, 150, 105, 0.08);
+                --success-border: rgba(5, 150, 105, 0.26);
+                --success-badge-bg: rgba(5, 150, 105, 0.14);
+                --warn-fg: #b45309;
+                --warn-bg: rgba(217, 119, 6, 0.07);
+                --warn-border: rgba(217, 119, 6, 0.26);
+                --warn-badge-bg: rgba(217, 119, 6, 0.14);
+                --danger: #be123c;
+                --danger-bg: rgba(225, 29, 72, 0.07);
+                --danger-border: rgba(190, 18, 60, 0.25);
+                --danger-badge-bg: rgba(225, 29, 72, 0.12);
+                --shadow-xs: 0 1px 2px rgba(15, 23, 42, 0.07);
+                --shadow-sm: 0 2px 8px rgba(15, 23, 42, 0.05);
+                --shadow-card: none;
+                --shadow-mark: 0 6px 20px rgba(15, 23, 42, 0.16);
+            }
+
+            /* Base typography & Signal radii (subtly tuned per variant if needed) */
+            .canvas {
+                --font-display: 'Space Grotesk', -apple-system, sans-serif;
+                --font-sans: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+                --font-mono: 'IBM Plex Mono', ui-monospace, monospace;
+                --radius-lg: 10px;
+                --radius-md: 7px;
+                --radius-sm: 5px;
+                --radius-control: 6px;
+                --radius-pill: 5px;
+                --radius-avatar: 6px;
+                --radius-icon-lg: 16px;
+                --motion-dur: 180ms;
+                --motion-ease: cubic-bezier(0.23, 1, 0.32, 1);
+
+                background: var(--bg);
+                color: var(--fg);
+                font-family: var(--font-sans);
+                padding: 68px 20px 26px;
+                border-radius: 12px;
+            }
+
+            .canvas.v-maestro {
+                --font-display: 'Bricolage Grotesque', -apple-system, sans-serif;
+                --radius-lg: 12px;
+                --radius-md: 9px;
+                --radius-sm: 7px;
+                --radius-control: 8px;
+                --radius-pill: 999px;
+                --radius-avatar: 999px;
+                --radius-icon-lg: 18px;
+            }
+
+            .shell {
+                max-width: 1120px;
+                margin: 0 auto;
+                display: flex;
+                flex-direction: column;
+                gap: 18px;
+            }
+
+            @keyframes enterUp {
+                from {
+                    opacity: 0;
+                    transform: translateY(7px);
+                }
+                to {
+                    opacity: 1;
+                    transform: translateY(0);
+                }
+            }
+
+            @keyframes enterStamp {
+                from {
+                    opacity: 0;
+                    transform: scale(0.94);
+                }
+                to {
+                    opacity: 1;
+                    transform: scale(1);
+                }
+            }
+
+            @keyframes pulseDot {
+                0%,
+                100% {
+                    opacity: 1;
+                    transform: scale(1);
+                }
+                50% {
+                    opacity: 0.42;
+                    transform: scale(0.82);
+                }
+            }
+
+            @keyframes blinkCaret {
+                0%,
+                49% {
+                    opacity: 1;
+                }
+                50%,
+                100% {
+                    opacity: 0;
+                }
+            }
+
+            .anim-enter {
+                animation: enterUp var(--motion-dur) var(--motion-ease) both;
+            }
+            .anim-enter-d1 {
+                animation-delay: 35ms;
+            }
+            .anim-enter-d2 {
+                animation-delay: 75ms;
+            }
+            .anim-enter-d3 {
+                animation-delay: 115ms;
+            }
+
+            .anim-stamp {
+                animation: enterStamp var(--motion-dur) var(--motion-ease) both;
+            }
+
+            @media (prefers-reduced-motion: reduce) {
+                .anim-enter,
+                .anim-stamp,
+                .pulse-dot,
+                .stream-caret {
+                    animation: none !important;
+                }
+                * {
+                    transition-duration: 0.01ms !important;
+                }
+            }
+
+            /* Top Header */
+            .topbar {
+                display: flex;
+                flex-wrap: wrap;
+                align-items: center;
+                justify-content: space-between;
+                gap: 12px;
+                padding-bottom: 14px;
+                border-bottom: 1px solid var(--border);
+            }
+
+            .topbar-left {
+                display: flex;
+                align-items: center;
+                gap: 12px;
+                flex-wrap: wrap;
+            }
+
+            .brand-lockup {
+                display: inline-flex;
+                align-items: center;
+                gap: 9px;
+            }
+
+            .wordmark {
+                font-family: var(--font-display);
+                font-weight: 700;
+                font-size: 20px;
+                letter-spacing: -0.03em;
+                color: var(--fg);
+                line-height: 1;
+            }
+
+            .axis-pill {
+                display: inline-flex;
+                align-items: center;
+                gap: 6px;
+                padding: 4px 10px;
+                border-radius: var(--radius-pill);
+                border: 1px solid var(--border);
+                background: var(--surface);
+                color: var(--fg-muted);
+                font-size: 12px;
+                font-weight: 500;
+            }
+
+            .axis-pill strong {
+                color: var(--fg);
+                font-weight: 600;
+            }
+
+            .mode-toggle {
+                display: inline-flex;
+                align-items: center;
+                gap: 2px;
+                padding: 3px;
+                border-radius: var(--radius-control);
+                background: var(--surface);
+                border: 1px solid var(--border);
+            }
+
+            .mode-btn {
+                border: 0;
+                background: transparent;
+                color: var(--fg-muted);
+                font-family: var(--font-sans);
+                font-size: 12px;
+                font-weight: 500;
+                padding: 5px 10px;
+                border-radius: calc(var(--radius-control) - 3px);
+                cursor: pointer;
+                display: inline-flex;
+                align-items: center;
+                gap: 5px;
+                transition:
+                    background 150ms ease-out,
+                    color 150ms ease-out,
+                    transform 140ms ease-out;
+            }
+
+            .mode-btn:active {
+                transform: scale(0.97);
+            }
+            .mode-btn[data-active='true'] {
+                background: var(--surface-elevated);
+                color: var(--fg);
+                box-shadow: var(--shadow-xs);
+            }
+
+            .kbd-hint {
+                font-family: var(--font-mono);
+                font-size: 10px;
+                padding: 1px 4px;
+                border-radius: 4px;
+                background: var(--bg);
+                color: var(--fg-subtle);
+                border: 1px solid var(--border);
+            }
+
+            /* Panels */
+            .panel {
+                background: var(--surface);
+                border: 1px solid var(--border);
+                border-radius: var(--radius-lg);
+                box-shadow: var(--shadow-card);
+                overflow: hidden;
+            }
+
+            .panel-header {
+                display: flex;
+                align-items: center;
+                justify-content: space-between;
+                gap: 12px;
+                padding: 10px 16px;
+                border-bottom: 1px solid var(--border);
+                background: var(--surface-subtle);
+            }
+
+            .panel-kicker {
+                font-family: var(--font-mono);
+                font-size: 11px;
+                font-weight: 500;
+                letter-spacing: 0.06em;
+                text-transform: uppercase;
+                color: var(--fg-subtle);
+            }
+
+            .panel-meta {
+                font-size: 12px;
+                color: var(--fg-muted);
+            }
+
+            /* Row 1: Hero + Anatomy Zoom + Scale Strip */
+            .hero-grid {
+                display: grid;
+                grid-template-columns: minmax(0, 1.25fr) minmax(0, 0.75fr);
+                gap: 18px;
+            }
+
+            .identity-stage {
+                padding: 20px;
+                display: flex;
+                flex-direction: column;
+                justify-content: space-between;
+                gap: 18px;
+                background: var(--hero-bg);
+            }
+
+            .identity-hero-main {
+                display: flex;
+                align-items: center;
+                gap: 18px;
+                flex-wrap: wrap;
+            }
+
+            .hero-mark-frame {
+                width: 84px;
+                height: 84px;
+                border-radius: var(--radius-icon-lg);
+                display: flex;
+                align-items: center;
+                justify-content: center;
+                background: var(--mark-tile-bg);
+                border: 1px solid var(--mark-tile-border);
+                box-shadow: var(--shadow-mark);
+                flex-shrink: 0;
+            }
+
+            .hero-copy h1 {
+                margin: 0;
+                font-family: var(--font-display);
+                font-size: 38px;
+                font-weight: 700;
+                letter-spacing: -0.035em;
+                line-height: 1.02;
+                color: var(--fg);
+            }
+
+            .hero-copy p {
+                margin: 7px 0 0;
+                font-size: 13.5px;
+                line-height: 1.5;
+                color: var(--fg-muted);
+                max-width: 46ch;
+            }
+
+            .scale-strip {
+                display: grid;
+                grid-template-columns: repeat(4, minmax(0, 1fr));
+                gap: 10px;
+                padding-top: 16px;
+                border-top: 1px solid var(--border);
+            }
+
+            .scale-cell {
+                background: var(--surface-elevated);
+                border: 1px solid var(--border);
+                border-radius: var(--radius-md);
+                padding: 10px 8px;
+                display: flex;
+                flex-direction: column;
+                align-items: center;
+                justify-content: space-between;
+                gap: 8px;
+                min-height: 98px;
+            }
+
+            .scale-label {
+                font-family: var(--font-mono);
+                font-size: 10.5px;
+                color: var(--fg-subtle);
+                text-align: center;
+            }
+
+            .browser-tab {
+                display: inline-flex;
+                align-items: center;
+                gap: 6px;
+                padding: 5px 8px;
+                border-radius: 6px 6px 0 0;
+                background: var(--bg);
+                border: 1px solid var(--border);
+                border-bottom: 0;
+                max-width: 100%;
+            }
+
+            .browser-tab span {
+                font-size: 11px;
+                color: var(--fg-muted);
+                white-space: nowrap;
+                overflow: hidden;
+                text-overflow: ellipsis;
+                max-width: 74px;
+            }
+
+            .sidebar-rail-preview {
+                display: flex;
+                align-items: center;
+                gap: 7px;
+                padding: 5px 9px;
+                border-radius: var(--radius-sm);
+                background: var(--bg);
+                border: 1px solid var(--border);
+            }
+
+            .rail-active-bar {
+                width: 3px;
+                height: 18px;
+                border-radius: 99px;
+                background: var(--accent);
+            }
+
+            .sidebar-icon-box {
+                width: 32px;
+                height: 32px;
+                border-radius: var(--radius-sm);
+                background: var(--mark-tile-bg);
+                border: 1px solid var(--mark-tile-border);
+                display: flex;
+                align-items: center;
+                justify-content: center;
+            }
+
+            .pwa-icon {
+                width: 54px;
+                height: 54px;
+                border-radius: 13px;
+                background: var(--pwa-bg);
+                border: 1px solid var(--pwa-border);
+                box-shadow: 0 6px 16px rgba(0, 0, 0, 0.24);
+                display: flex;
+                align-items: center;
+                justify-content: center;
+            }
+
+            .contrast-pair {
+                display: flex;
+                align-items: center;
+                gap: 7px;
+            }
+
+            .contrast-chip {
+                width: 38px;
+                height: 38px;
+                border-radius: var(--radius-sm);
+                display: flex;
+                align-items: center;
+                justify-content: center;
+                border: 1px solid var(--border);
+            }
+
+            /* Anatomy Zoom Panel */
+            .anatomy-stage {
+                background: var(--anatomy-bg);
+                padding: 18px 20px;
+                display: flex;
+                flex-direction: column;
+                align-items: center;
+                justify-content: space-between;
+                gap: 12px;
+            }
+
+            .anatomy-frame {
+                width: 152px;
+                height: 152px;
+                border-radius: 22px;
+                background: var(--surface);
+                border: 1px solid var(--accent-border);
+                box-shadow: var(--shadow-mark);
+                display: flex;
+                align-items: center;
+                justify-content: center;
+                position: relative;
+            }
+
+            .anatomy-notes {
+                width: 100%;
+                display: flex;
+                flex-direction: column;
+                gap: 6px;
+                padding-top: 10px;
+                border-top: 1px solid var(--border);
+            }
+
+            .anatomy-note {
+                display: flex;
+                align-items: baseline;
+                justify-content: space-between;
+                gap: 8px;
+                font-size: 12px;
+            }
+
+            .anatomy-note span:first-child {
+                font-family: var(--font-mono);
+                font-size: 10.5px;
+                color: var(--accent-text);
+                text-transform: uppercase;
+                letter-spacing: 0.05em;
+            }
+
+            .anatomy-note span:last-child {
+                color: var(--fg-muted);
+                text-align: right;
+            }
+
+            /* Row 2: Login + Signal Palette */
+            .mid-grid {
+                display: grid;
+                grid-template-columns: minmax(0, 0.85fr) minmax(0, 1.15fr);
+                gap: 18px;
+            }
+
+            .login-stage {
+                padding: 16px 18px;
+                display: flex;
+                flex-direction: column;
+                justify-content: center;
+                background: var(--login-bg);
+            }
+
+            .login-card {
+                background: var(--surface-elevated);
+                border: 1px solid var(--border);
+                border-radius: var(--radius-md);
+                padding: 16px;
+                box-shadow: var(--shadow-sm);
+                display: flex;
+                flex-direction: column;
+                gap: 10px;
+            }
+
+            .login-head {
+                display: flex;
+                align-items: center;
+                gap: 10px;
+            }
+
+            .login-head-text strong {
+                display: block;
+                font-family: var(--font-display);
+                font-size: 16px;
+                font-weight: 700;
+                color: var(--fg);
+                line-height: 1.2;
+            }
+
+            .login-head-text span {
+                font-size: 11.5px;
+                color: var(--fg-muted);
+            }
+
+            .btn-primary {
+                width: 100%;
+                border: 1px solid var(--btn-primary-border);
+                background: var(--btn-primary-bg);
+                color: var(--btn-primary-fg);
+                font-family: var(--font-sans);
+                font-size: 13px;
+                font-weight: 600;
+                padding: 8px 14px;
+                border-radius: var(--radius-control);
+                cursor: pointer;
+                display: inline-flex;
+                align-items: center;
+                justify-content: center;
+                transition:
+                    opacity 150ms ease-out,
+                    transform 140ms ease-out;
+            }
+
+            .btn-primary:hover {
+                opacity: 0.92;
+            }
+            .btn-primary:active {
+                transform: scale(0.985);
+            }
+
+            .btn-secondary {
+                border: 1px solid var(--border-strong);
+                background: var(--surface);
+                color: var(--fg);
+                font-family: var(--font-sans);
+                font-size: 12.5px;
+                font-weight: 500;
+                padding: 7px 12px;
+                border-radius: var(--radius-control);
+                cursor: pointer;
+                transition:
+                    background 150ms ease-out,
+                    transform 140ms ease-out;
+            }
+
+            .btn-secondary:hover {
+                background: var(--surface-hover);
+            }
+            .btn-secondary:active {
+                transform: scale(0.98);
+            }
+
+            .fake-input {
+                width: 100%;
+                padding: 7px 10px;
+                border-radius: var(--radius-control);
+                border: 1px solid var(--border);
+                background: var(--bg);
+                color: var(--fg);
+                font-family: var(--font-sans);
+                font-size: 12.5px;
+                outline: none;
+            }
+
+            .fake-input:focus {
+                border-color: var(--accent);
+                box-shadow: 0 0 0 3px var(--accent-soft);
+            }
+
+            .login-feedback {
+                font-family: var(--font-mono);
+                font-size: 11px;
+                color: var(--success);
+                min-height: 15px;
+            }
+
+            .swatches-wrap {
+                padding: 14px 16px;
+                display: grid;
+                grid-template-columns: repeat(4, minmax(0, 1fr));
+                gap: 9px;
+            }
+
+            .swatch-btn {
+                text-align: left;
+                padding: 7px;
+                border-radius: var(--radius-sm);
+                border: 1px solid var(--border);
+                background: var(--surface-elevated);
+                cursor: pointer;
+                display: flex;
+                flex-direction: column;
+                gap: 6px;
+                transition:
+                    border-color 150ms ease-out,
+                    transform 140ms ease-out;
+            }
+
+            .swatch-btn:hover {
+                border-color: var(--border-strong);
+            }
+            .swatch-btn:active {
+                transform: scale(0.98);
+            }
+
+            .swatch-chip {
+                height: 28px;
+                border-radius: calc(var(--radius-sm) - 2px);
+                border: 1px solid rgba(128, 128, 128, 0.2);
+            }
+
+            .swatch-name {
+                font-size: 11px;
+                font-weight: 600;
+                color: var(--fg);
+                line-height: 1.2;
+            }
+
+            .swatch-hex {
+                font-family: var(--font-mono);
+                font-size: 10px;
+                color: var(--fg-subtle);
+            }
+
+            /* Row 3: Workspace Micro-Preview */
+            .ws-shell {
+                display: grid;
+                grid-template-columns: 204px minmax(0, 1fr);
+                min-height: 310px;
+            }
+
+            .ws-sidebar {
+                background: var(--sidebar-bg);
+                border-right: 1px solid var(--border);
+                padding: 12px;
+                display: flex;
+                flex-direction: column;
+                justify-content: space-between;
+                gap: 14px;
+            }
+
+            .ws-brand-row {
+                display: flex;
+                align-items: center;
+                justify-content: space-between;
+                padding: 3px 6px 9px;
+                border-bottom: 1px solid var(--border);
+            }
+
+            .ws-group-title {
+                font-family: var(--font-mono);
+                font-size: 10px;
+                letter-spacing: 0.08em;
+                text-transform: uppercase;
+                color: var(--fg-subtle);
+                padding: 9px 7px 4px;
+            }
+
+            .ws-nav-item {
+                display: flex;
+                align-items: center;
+                justify-content: space-between;
+                padding: 5px 7px;
+                border-radius: var(--radius-sm);
+                font-size: 12.5px;
+                color: var(--fg-muted);
+            }
+
+            .ws-nav-item[data-active='true'] {
+                background: var(--nav-active-bg);
+                color: var(--fg);
+                font-weight: 600;
+            }
+
+            .ws-unread {
+                font-family: var(--font-mono);
+                font-size: 10px;
+                padding: 1px 6px;
+                border-radius: 99px;
+                background: var(--accent-soft);
+                color: var(--accent-text);
+                font-weight: 600;
+            }
+
+            .device-card {
+                padding: 8px 9px;
+                border-radius: var(--radius-sm);
+                background: var(--surface-elevated);
+                border: 1px solid var(--border);
+                display: flex;
+                flex-direction: column;
+                gap: 2px;
+            }
+
+            .device-row {
+                display: flex;
+                align-items: center;
+                gap: 6px;
+                font-size: 12px;
+                font-weight: 600;
+                color: var(--fg);
+            }
+
+            .pulse-dot {
+                width: 7px;
+                height: 7px;
+                border-radius: 50%;
+                background: var(--success);
+                animation: pulseDot 1.8s ease-in-out infinite;
+                flex-shrink: 0;
+            }
+
+            .device-sub {
+                font-family: var(--font-mono);
+                font-size: 10px;
+                color: var(--fg-subtle);
+            }
+
+            .ws-main {
+                background: var(--bg);
+                display: flex;
+                flex-direction: column;
+            }
+
+            .ws-header {
+                padding: 10px 16px;
+                border-bottom: 1px solid var(--border);
+                background: var(--surface);
+                display: flex;
+                align-items: center;
+                justify-content: space-between;
+                gap: 10px;
+                flex-wrap: wrap;
+            }
+
+            .ws-chan-title {
+                display: flex;
+                align-items: center;
+                gap: 8px;
+                font-size: 13.5px;
+                font-weight: 600;
+                color: var(--fg);
+            }
+
+            .ws-tabs {
+                display: inline-flex;
+                align-items: center;
+                gap: 2px;
+                padding: 3px;
+                border-radius: var(--radius-control);
+                background: var(--bg);
+                border: 1px solid var(--border);
+            }
+
+            .ws-tab {
+                border: 0;
+                background: transparent;
+                color: var(--fg-muted);
+                font-family: var(--font-sans);
+                font-size: 12px;
+                font-weight: 500;
+                padding: 4px 10px;
+                border-radius: calc(var(--radius-control) - 3px);
+                cursor: pointer;
+            }
+
+            .ws-tab[data-active='true'] {
+                background: var(--surface-elevated);
+                color: var(--fg);
+                font-weight: 600;
+            }
+
+            .ws-body {
+                padding: 14px 16px;
+                display: flex;
+                flex-direction: column;
+                gap: 12px;
+                flex: 1;
+            }
+
+            .msg {
+                display: flex;
+                gap: 10px;
+                align-items: flex-start;
+            }
+
+            .avatar {
+                width: 28px;
+                height: 28px;
+                border-radius: var(--radius-avatar);
+                display: flex;
+                align-items: center;
+                justify-content: center;
+                font-size: 11px;
+                font-weight: 700;
+                flex-shrink: 0;
+            }
+
+            .avatar-human {
+                background: var(--surface-elevated);
+                border: 1px solid var(--border-strong);
+                color: var(--fg);
+            }
+
+            .avatar-agent {
+                background: var(--accent-soft);
+                border: 1px solid var(--accent-border);
+                color: var(--accent-text);
+                font-family: var(--font-mono);
+            }
+
+            .msg-content {
+                flex: 1;
+                min-width: 0;
+                display: flex;
+                flex-direction: column;
+                gap: 5px;
+            }
+
+            .msg-meta {
+                display: flex;
+                align-items: center;
+                gap: 7px;
+                flex-wrap: wrap;
+            }
+
+            .msg-author {
+                font-size: 13px;
+                font-weight: 600;
+                color: var(--fg);
+            }
+
+            .agent-badge {
+                font-family: var(--font-mono);
+                font-size: 10px;
+                padding: 1.5px 6px;
+                border-radius: var(--radius-pill);
+                background: var(--accent-soft);
+                color: var(--accent-text);
+                border: 1px solid var(--accent-border);
+            }
+
+            .msg-time {
+                font-family: var(--font-mono);
+                font-size: 10.5px;
+                color: var(--fg-subtle);
+            }
+
+            .msg-text {
+                font-size: 13px;
+                line-height: 1.5;
+                color: var(--fg-muted);
+                margin: 0;
+            }
+
+            .mention {
+                color: var(--accent-text);
+                background: var(--accent-soft);
+                padding: 1px 5px;
+                border-radius: 4px;
+                font-weight: 500;
+                font-family: var(--font-mono);
+                font-size: 11.5px;
+            }
+
+            .stream-box {
+                background: var(--surface);
+                border: 1px solid var(--border);
+                border-radius: var(--radius-sm);
+                padding: 9px 11px;
+                display: flex;
+                flex-direction: column;
+                gap: 5px;
+            }
+
+            .tool-line {
+                font-family: var(--font-mono);
+                font-size: 11px;
+                color: var(--fg-subtle);
+                display: flex;
+                align-items: center;
+                gap: 7px;
+            }
+
+            .stream-caret {
+                display: inline-block;
+                width: 6px;
+                height: 13px;
+                background: var(--accent);
+                vertical-align: -2px;
+                margin-left: 3px;
+                animation: blinkCaret 0.95s step-end infinite;
+            }
+
+            .hitl-card {
+                background: var(--warn-bg);
+                border: 1px solid var(--warn-border);
+                border-radius: var(--radius-md);
+                padding: 10px 12px;
+                display: flex;
+                flex-direction: column;
+                gap: 8px;
+                transition:
+                    background 180ms ease-out,
+                    border-color 180ms ease-out;
+            }
+
+            .hitl-card[data-state='approved'] {
+                background: var(--success-bg);
+                border-color: var(--success-border);
+            }
+
+            .hitl-card[data-state='rejected'] {
+                background: var(--danger-bg);
+                border-color: var(--danger-border);
+            }
+
+            .hitl-top {
+                display: flex;
+                align-items: center;
+                justify-content: space-between;
+                gap: 8px;
+                flex-wrap: wrap;
+            }
+
+            .hitl-title {
+                font-size: 12px;
+                font-weight: 600;
+                color: var(--fg);
+                display: flex;
+                align-items: center;
+                gap: 7px;
+            }
+
+            .hitl-tag {
+                font-family: var(--font-mono);
+                font-size: 10px;
+                font-weight: 600;
+                text-transform: uppercase;
+                letter-spacing: 0.05em;
+                padding: 2px 6px;
+                border-radius: var(--radius-pill);
+                background: var(--warn-badge-bg);
+                color: var(--warn-fg);
+            }
+
+            .hitl-card[data-state='approved'] .hitl-tag {
+                background: var(--success-badge-bg);
+                color: var(--success);
+            }
+
+            .hitl-card[data-state='rejected'] .hitl-tag {
+                background: var(--danger-badge-bg);
+                color: var(--danger);
+            }
+
+            .hitl-cmd {
+                font-family: var(--font-mono);
+                font-size: 11.5px;
+                color: var(--fg);
+                background: var(--bg);
+                border: 1px solid var(--border);
+                border-radius: var(--radius-sm);
+                padding: 6px 9px;
+                overflow-x: auto;
+            }
+
+            .hitl-actions {
+                display: flex;
+                align-items: center;
+                gap: 8px;
+                flex-wrap: wrap;
+            }
+
+            .btn-approve {
+                border: 0;
+                background: var(--btn-primary-bg);
+                color: var(--btn-primary-fg);
+                font-family: var(--font-sans);
+                font-size: 12px;
+                font-weight: 600;
+                padding: 5px 11px;
+                border-radius: var(--radius-control);
+                cursor: pointer;
+            }
+
+            .btn-reject {
+                border: 1px solid var(--border-strong);
+                background: var(--surface);
+                color: var(--fg-muted);
+                font-family: var(--font-sans);
+                font-size: 12px;
+                font-weight: 500;
+                padding: 5px 10px;
+                border-radius: var(--radius-control);
+                cursor: pointer;
+            }
+
+            .kanban-grid {
+                display: grid;
+                grid-template-columns: repeat(3, minmax(0, 1fr));
+                gap: 10px;
+            }
+
+            .kanban-col {
+                background: var(--surface);
+                border: 1px solid var(--border);
+                border-radius: var(--radius-md);
+                padding: 9px;
+                display: flex;
+                flex-direction: column;
+                gap: 8px;
+            }
+
+            .kanban-col-head {
+                display: flex;
+                align-items: center;
+                justify-content: space-between;
+                gap: 6px;
+                padding-bottom: 6px;
+                border-bottom: 1px solid var(--border);
+            }
+
+            .kanban-col-name {
+                font-size: 12px;
+                font-weight: 600;
+                color: var(--fg);
+            }
+
+            .kanban-owner {
+                font-family: var(--font-mono);
+                font-size: 10px;
+                color: var(--accent-text);
+                background: var(--accent-soft);
+                padding: 2px 6px;
+                border-radius: var(--radius-pill);
+            }
+
+            .kanban-card {
+                background: var(--surface-elevated);
+                border: 1px solid var(--border);
+                border-radius: var(--radius-sm);
+                padding: 9px;
+                display: flex;
+                flex-direction: column;
+                gap: 6px;
+            }
+
+            .kanban-card-title {
+                font-size: 12px;
+                font-weight: 600;
+                color: var(--fg);
+                line-height: 1.35;
+            }
+
+            .kanban-card-foot {
+                display: flex;
+                align-items: center;
+                justify-content: space-between;
+                font-family: var(--font-mono);
+                font-size: 10px;
+                color: var(--fg-subtle);
+            }
+
+            .kanban-move-btn {
+                border: 1px solid var(--border);
+                background: var(--bg);
+                color: var(--fg-muted);
+                font-family: var(--font-sans);
+                font-size: 11px;
+                font-weight: 500;
+                padding: 4px 8px;
+                border-radius: var(--radius-sm);
+                cursor: pointer;
+                align-self: flex-start;
+            }
+
+            @media (max-width: 820px) {
+                .canvas {
+                    padding: 62px 14px 20px;
+                }
+                .shell {
+                    gap: 14px;
+                }
+                .hero-grid,
+                .mid-grid {
+                    grid-template-columns: 1fr;
+                    gap: 14px;
+                }
+                .scale-strip {
+                    grid-template-columns: repeat(4, minmax(0, 1fr));
+                }
+                .scale-cell {
+                    min-height: 88px;
+                    padding: 8px 6px;
+                }
+                .anatomy-frame {
+                    width: 124px;
+                    height: 124px;
+                }
+            }
+
+            @media (max-width: 640px) {
+                .scale-strip {
+                    grid-template-columns: repeat(2, minmax(0, 1fr));
+                }
+                .swatches-wrap {
+                    grid-template-columns: repeat(2, minmax(0, 1fr));
+                }
+                .ws-shell,
+                .kanban-grid {
+                    grid-template-columns: 1fr;
+                }
+                .ws-sidebar {
+                    border-right: 0;
+                    border-bottom: 1px solid var(--border);
+                }
+            }
+        </style>
+    </head>
+    <body>
+        <main id="stage"></main>
+
+        <!-- Picker markup verbatim from PICKER.md -->
+        <nav class="proto-picker" data-position="top" aria-label="Prototype variants">
+            <span class="proto-picker-highlight" aria-hidden="true"></span>
+            <button class="proto-picker-item" data-active aria-current="true">Vertical</button>
+            <button class="proto-picker-item">Diagonal</button>
+            <button class="proto-picker-item">Maestro</button>
+            <button class="proto-picker-item">Precision</button>
+            <span class="proto-picker-divider" aria-hidden="true"></span>
+            <button class="proto-picker-item proto-picker-replay" aria-label="Replay animation (R)">↻</button>
+        </nav>
+
+        <script>
+            const appState = {
+                theme: 'dark',
+                wsTab: 'chat',
+                hitlStatus: 'pending',
+                kanbanMoved: false,
+                loginFeedback: '',
+                copiedHex: '',
+            };
+
+            const signalSwatches = {
+                dark: [
+                    { name: 'Deep Chassis', hex: '#0A0D12' },
+                    { name: 'Console Panel', hex: '#0F131A' },
+                    { name: 'Telemetry White', hex: '#EDF2F7' },
+                    { name: 'Signal Cyan', hex: '#22D3EE' },
+                    { name: 'Slate Muted', hex: '#94A3B8' },
+                    { name: 'Grid Hairline', hex: '#1E2736' },
+                    { name: 'Stream Live', hex: '#34D399' },
+                    { name: 'HITL Hold', hex: '#FBBF24' },
+                ],
+                light: [
+                    { name: 'Drafting Cool', hex: '#F4F7FA' },
+                    { name: 'Crisp Sheet', hex: '#FFFFFF' },
+                    { name: 'Slate Ink', hex: '#0F172A' },
+                    { name: 'Cobalt Signal', hex: '#0284C7' },
+                    { name: 'Steel Muted', hex: '#475569' },
+                    { name: 'Precision Rule', hex: '#D9E2EC' },
+                    { name: 'Stream Live', hex: '#059669' },
+                    { name: 'HITL Hold', hex: '#B45309' },
+                ],
+            };
+
+            /* =========================================================================
+       4 RIFF VARIATIONS: ATELIER MARK + CONDUCTOR'S BATON (BATUTA DO REGENTE)
+       viewBox 0 0 32 32 — engineered for 16px favicon through 128px hero
+       ========================================================================= */
+
+            // 1. Vertical: Troca direta da bola inferior por uma batuta vertical esguia
+            //    (empunhadura alongada estilo cortiça na base + haste longa e fina apontada para cima)
+            function markVertical(size, fg, accent) {
+                return `
+        <svg width="${size}" height="${size}" viewBox="0 0 32 32" fill="none" aria-hidden="true">
+          <circle cx="10.4" cy="8.9" r="3.8" fill="${fg}" />
+          <path d="M9.65 15.1C9.65 14.65 9.98 14.3 10.4 14.3C10.82 14.3 11.15 14.65 11.15 15.1L11.75 21.4H9.05L9.65 15.1Z" fill="${fg}" />
+          <rect x="8.35" y="21.0" width="4.1" height="5.5" rx="2.05" fill="${fg}" />
+          <path d="M18.8 6.8C23.0 7.3 26.0 10.7 26.0 14.9C26.0 17.6 24.7 19.9 22.5 21.3L25.4 25.5C25.7 25.9 25.4 26.5 24.9 26.5H20.2C19.9 26.5 19.6 26.3 19.4 26.1L16.1 21.2C15.8 20.7 16.1 20.0 16.7 19.9C19.5 19.4 21.3 17.5 21.3 14.9C21.3 12.9 20.0 11.3 18.2 10.8C17.6 10.6 17.3 10.0 17.5 9.4L18.0 7.5C18.1 7.1 18.4 6.8 18.8 6.8Z" fill="${accent}" />
+        </svg>
+      `;
+            }
+
+            // 2. Diagonal: Batuta inclinada em gesto ascendente de regência (~28°)
+            //    apontando da empunhadura na base esquerda em direção ao arco dos agentes
+            function markDiagonal(size, fg, accent) {
+                return `
+        <svg width="${size}" height="${size}" viewBox="0 0 32 32" fill="none" aria-hidden="true">
+          <circle cx="9.8" cy="9.5" r="3.9" fill="${fg}" />
+          <g transform="translate(10.6 21.0) rotate(28)">
+            <path d="M-0.85 -5.8C-0.85 -6.32 -0.47 -6.7 0 -6.7C0.47 -6.7 0.85 -6.32 0.85 -5.8L1.55 1.5H-1.55L-0.85 -5.8Z" fill="${fg}" />
+            <rect x="-2.4" y="1.1" width="4.8" height="4.6" rx="2.3" fill="${fg}" />
+          </g>
+          <path d="M19.1 6.8C23.3 7.3 26.2 10.7 26.2 14.9C26.2 17.6 24.9 19.9 22.7 21.3L25.6 25.5C25.9 25.9 25.6 26.5 25.1 26.5H20.4C20.1 26.5 19.8 26.3 19.6 26.1L16.3 21.2C16.0 20.7 16.3 20.0 16.9 19.9C19.7 19.4 21.5 17.5 21.5 14.9C21.5 12.9 20.2 11.3 18.4 10.8C17.8 10.6 17.5 10.0 17.7 9.4L18.2 7.5C18.3 7.1 18.6 6.8 19.1 6.8Z" fill="${accent}" />
+        </svg>
+      `;
+            }
+
+            // 3. Maestro: Batuta em gesto de regência com ponta ativa em Signal Cyan
+            //    (a ponta luminosa da batuta "aciona" a órbita ciano dos agentes)
+            function markMaestro(size, fg, accent) {
+                return `
+        <svg width="${size}" height="${size}" viewBox="0 0 32 32" fill="none" aria-hidden="true">
+          <circle cx="9.7" cy="9.4" r="3.9" fill="${fg}" />
+          <g transform="translate(10.7 21.1) rotate(32)">
+            <rect x="-2.45" y="1.4" width="4.9" height="4.5" rx="2.25" fill="${fg}" />
+            <path d="M-1.05 -3.1L-1.5 1.8H1.5L1.05 -3.1H-1.05Z" fill="${fg}" />
+            <path d="M-0.75 -6.4C-0.75 -6.88 -0.42 -7.2 0 -7.2C0.42 -7.2 0.75 -6.88 0.75 -6.4L1.05 -3.1H-1.05L-0.75 -6.4Z" fill="${accent}" />
+          </g>
+          <path d="M19.0 6.8C23.2 7.3 26.2 10.7 26.2 14.9C26.2 17.6 24.9 19.9 22.7 21.3L25.6 25.5C25.9 25.9 25.6 26.5 25.1 26.5H20.4C20.1 26.5 19.8 26.3 19.6 26.1L16.3 21.2C16.0 20.7 16.3 20.0 16.9 19.9C19.7 19.4 21.5 17.5 21.5 14.9C21.5 12.9 20.2 11.3 18.4 10.8C17.8 10.6 17.5 10.0 17.7 9.4L18.2 7.5C18.3 7.1 18.6 6.8 19.0 6.8Z" fill="${accent}" />
+        </svg>
+      `;
+            }
+
+            // 4. Precision: Batuta diagonal 30° com colar de separação (cabo torneado + respiro + haste cônica)
+            //    e arco ciano calibrado com geometria técnica do Signal
+            function markPrecision(size, fg, accent) {
+                return `
+        <svg width="${size}" height="${size}" viewBox="0 0 32 32" fill="none" aria-hidden="true">
+          <circle cx="9.8" cy="9.2" r="3.8" fill="${fg}" />
+          <g transform="translate(10.6 20.9) rotate(30)">
+            <path d="M-0.78 -6.1C-0.78 -6.58 -0.43 -6.92 0 -6.92C0.43 -6.92 0.78 -6.58 0.78 -6.1L1.35 0.35H-1.35L-0.78 -6.1Z" fill="${fg}" />
+            <rect x="-2.15" y="1.45" width="4.3" height="4.8" rx="2.15" fill="${fg}" />
+          </g>
+          <path d="M18.6 6.6H20.4C24.0 6.6 26.3 9.4 26.3 13.7C26.3 16.8 24.8 19.3 22.3 20.5L25.9 26.0C26.1 26.3 25.9 26.5 25.5 26.5H20.7C20.3 26.5 20.0 26.3 19.8 26.0L16.3 20.6C16.0 20.1 16.3 19.5 16.9 19.4C20.0 19.0 21.7 17.0 21.7 14.0C21.7 11.7 20.3 10.3 18.3 10.2C17.7 10.2 17.3 9.7 17.4 9.1L17.7 7.3C17.8 6.9 18.1 6.6 18.6 6.6Z" fill="${accent}" />
+        </svg>
+      `;
+            }
+
+            const variantDefs = [
+                {
+                    id: 'vertical',
+                    name: 'Vertical',
+                    axis: 'Troca Direta · Batuta Vertical',
+                    tagline: 'Fiel à silhueta do Atelier, trocando a pílula inferior por uma batuta erguida.',
+                    description:
+                        'Preserva o equilíbrio vertical do "R" com leitura instantânea em 16px, enquanto o afinamento da haste + cabo arredondado revela a batuta do regente.',
+                    notes: [
+                        ['Haste', 'Vertical cônica com cabo contínuo'],
+                        ['Arco R', 'Curva orgânica original do Atelier'],
+                        ['Leitura 16px', 'Máxima estabilidade na coluna do R'],
+                    ],
+                    renderMark: (size, context) => {
+                        const isDark = appState.theme === 'dark';
+                        if (context === 'pwa' || context === 'tile' || context === 'onDark')
+                            return markVertical(size, '#EDF2F7', '#22D3EE');
+                        if (context === 'onLight') return markVertical(size, '#0F172A', '#0284C7');
+                        return isDark
+                            ? markVertical(size, '#EDF2F7', '#22D3EE')
+                            : markVertical(size, '#0F172A', '#0284C7');
+                    },
+                },
+                {
+                    id: 'diagonal',
+                    name: 'Diagonal',
+                    axis: 'Gesto de Regência · Batuta Inclinada',
+                    tagline: 'A batuta se inclina em 28° apontando para a órbita ciano dos agentes.',
+                    description:
+                        'Torna a metáfora da batuta reconhecível de primeira: o cabo ancorado embaixo conduz o movimento diagonal em direção à curva autônoma.',
+                    notes: [
+                        ['Haste', 'Inclinada 28° em gesto ascendente'],
+                        ['Arco R', 'Curva orgânica original do Atelier'],
+                        ['Personalidade', 'Mais dinâmica e narrativa'],
+                    ],
+                    renderMark: (size, context) => {
+                        const isDark = appState.theme === 'dark';
+                        if (context === 'pwa' || context === 'tile' || context === 'onDark')
+                            return markDiagonal(size, '#EDF2F7', '#22D3EE');
+                        if (context === 'onLight') return markDiagonal(size, '#0F172A', '#0284C7');
+                        return isDark
+                            ? markDiagonal(size, '#EDF2F7', '#22D3EE')
+                            : markDiagonal(size, '#0F172A', '#0284C7');
+                    },
+                },
+                {
+                    id: 'maestro',
+                    name: 'Maestro',
+                    axis: 'Ponta Ativa · Batuta + Centelha Ciano',
+                    tagline: 'A ponta da batuta ganha o acento ciano do Signal, conectando regente e agentes.',
+                    description:
+                        'Mantém a batuta inclinada com empunhadura branca e ponta iluminada em ciano, casada com raios ligeiramente mais suaves e display Bricolage Grotesque.',
+                    notes: [
+                        ['Haste', 'Cabo neutro + ponta ativa em Signal Cyan'],
+                        ['Tipografia', 'Bricolage Grotesque + Inter + Plex Mono'],
+                        ['Efeito', 'Conecta visualmente o gesto humano à ação'],
+                    ],
+                    renderMark: (size, context) => {
+                        const isDark = appState.theme === 'dark';
+                        if (context === 'pwa' || context === 'tile' || context === 'onDark')
+                            return markMaestro(size, '#EDF2F7', '#22D3EE');
+                        if (context === 'onLight') return markMaestro(size, '#0F172A', '#0284C7');
+                        return isDark
+                            ? markMaestro(size, '#EDF2F7', '#22D3EE')
+                            : markMaestro(size, '#0F172A', '#0284C7');
+                    },
+                },
+                {
+                    id: 'precision',
+                    name: 'Precision',
+                    axis: 'Batuta Torneada · Calibrada pro Signal',
+                    tagline: 'Colar de separação entre empunhadura e haste + arco refinado para o grid técnico.',
+                    description:
+                        'O respiro de 1px entre cabo e haste dá silhueta inequívoca de batuta clássica, enquanto os terminais do arco conversam com a precisão cirúrgica do Signal.',
+                    notes: [
+                        ['Haste', 'Diagonal 30° + colar/respiro de empunhadura'],
+                        ['Arco R', 'Curva firme calibrada com Space Grotesk'],
+                        ['Integração', 'Mais coesa com o chassi técnico do Signal'],
+                    ],
+                    renderMark: (size, context) => {
+                        const isDark = appState.theme === 'dark';
+                        if (context === 'pwa' || context === 'tile' || context === 'onDark')
+                            return markPrecision(size, '#EDF2F7', '#22D3EE');
+                        if (context === 'onLight') return markPrecision(size, '#0F172A', '#0284C7');
+                        return isDark
+                            ? markPrecision(size, '#EDF2F7', '#22D3EE')
+                            : markPrecision(size, '#0F172A', '#0284C7');
+                    },
+                },
+            ];
+
+            function renderVariant(def) {
+                const theme = appState.theme;
+                const swatches = signalSwatches[theme];
+                const hitlBadge =
+                    appState.hitlStatus === 'approved'
+                        ? 'Aprovado · Executando'
+                        : appState.hitlStatus === 'rejected'
+                          ? 'Recusado · Pausado'
+                          : 'Aprovação Humana (HITL)';
+
+                const kanbanBody = `
+        <div class="kanban-grid">
+          <div class="kanban-col">
+            <div class="kanban-col-head">
+              <span class="kanban-col-name">Spec</span>
+              <span class="kanban-owner">Humano</span>
+            </div>
+            <div class="kanban-card">
+              <div class="kanban-card-title">Definir limite diário de Budget por agente</div>
+              <div class="kanban-card-foot"><span>REG-14</span><span>2 comentários</span></div>
+            </div>
+          </div>
+
+          <div class="kanban-col">
+            <div class="kanban-col-head">
+              <span class="kanban-col-name">Em Execução</span>
+              <span class="kanban-owner">@claude-backend</span>
+            </div>
+            ${
+                !appState.kanbanMoved
+                    ? `
+              <div class="kanban-card">
+                <div class="kanban-card-title">Validar headers Tailscale-User-* no guard</div>
+                <div class="kanban-card-foot"><span>macbook-pro-m4</span><span>streaming · 18s</span></div>
+                <button class="kanban-move-btn" data-action="move-kanban">Mover para Revisão →</button>
+              </div>
+            `
+                    : `
+              <div class="kanban-card" style="opacity:0.55;border-style:dashed;">
+                <div class="kanban-card-title" style="font-weight:500;">Coluna livre · aguardando próxima Task</div>
+              </div>
+            `
+            }
+          </div>
+
+          <div class="kanban-col">
+            <div class="kanban-col-head">
+              <span class="kanban-col-name">Revisão</span>
+              <span class="kanban-owner">@codex-review</span>
+            </div>
+            ${
+                appState.kanbanMoved
+                    ? `
+              <div class="kanban-card anim-stamp">
+                <div class="kanban-card-title">Validar headers Tailscale-User-* no guard</div>
+                <div class="kanban-card-foot"><span>@codex-review assumiu</span><span>0s</span></div>
+                <button class="kanban-move-btn" data-action="move-kanban">← Voltar para Execução</button>
+              </div>
+            `
+                    : `
+              <div class="kanban-card">
+                <div class="kanban-card-title">Adapter stdio para codex app-server</div>
+                <div class="kanban-card-foot"><span>vps-prod-01</span><span>PR pronto</span></div>
+              </div>
+            `
+            }
+          </div>
+        </div>
+      `;
+
+                const chatBody = `
+        <div class="msg">
+          <div class="avatar avatar-human">RO</div>
+          <div class="msg-content">
+            <div class="msg-meta">
+              <span class="msg-author">Rafael</span>
+              <span class="msg-time">21:48</span>
+            </div>
+            <p class="msg-text">
+              <span class="mention">@claude-backend</span> valida se o middleware decodifica RFC 2047 no <code>Tailscale-User-Name</code> e roda a suíte de auth no meu Mac.
+            </p>
+          </div>
+        </div>
+
+        <div class="msg">
+          <div class="avatar avatar-agent">CL</div>
+          <div class="msg-content">
+            <div class="msg-meta">
+              <span class="msg-author">claude-backend</span>
+              <span class="agent-badge">claude · macbook-pro-m4 · ~/code/regents</span>
+              <span class="msg-time">21:48</span>
+            </div>
+            <div class="stream-box">
+              <div class="tool-line">
+                <span class="pulse-dot"></span>
+                <span>read_file src/http/middleware/tailscale_auth.rs · 340 tokens</span>
+              </div>
+              <p class="msg-text" style="color: var(--fg);">
+                Encontrei o guard de peer loopback e adicionei decodificação RFC 2047 + rejeição de <code>Tailscale-Funnel-Request</code>. Pronto para rodar os testes locais<span class="stream-caret"></span>
+              </p>
+            </div>
+
+            <div class="hitl-card" data-state="${appState.hitlStatus}">
+              <div class="hitl-top">
+                <span class="hitl-title">
+                  <span class="hitl-tag">${hitlBadge}</span>
+                  <span>Permissão para executar comando no Device</span>
+                </span>
+                <span class="msg-time">macbook-pro-m4</span>
+              </div>
+              <div class="hitl-cmd">$ cargo test tailscale_auth -- --nocapture</div>
+              <div class="hitl-actions">
+                ${
+                    appState.hitlStatus === 'pending'
+                        ? `
+                  <button class="btn-approve" data-action="hitl-approve">Aprovar execução</button>
+                  <button class="btn-reject" data-action="hitl-reject">Recusar</button>
+                `
+                        : `
+                  <span class="msg-time" style="color: var(--fg-muted);">
+                    ${
+                        appState.hitlStatus === 'approved'
+                            ? 'Sinal enviado ao workflow · 6 testes passando em 1.4s.'
+                            : 'Execução cancelada com segurança · aguardando nova instrução.'
+                    }
+                  </span>
+                  <button class="btn-reject" data-action="hitl-reset">Resetar estado</button>
+                `
+                }
+              </div>
+            </div>
+          </div>
+        </div>
+      `;
+
+                return `
+        <div class="canvas v-${def.id}" data-theme="${theme}">
+          <div class="shell">
+
+            <!-- TOP BAR -->
+            <header class="topbar anim-enter">
+              <div class="topbar-left">
+                <div class="brand-lockup">
+                  ${def.renderMark(28, 'inline')}
+                  <span class="wordmark">Regents</span>
+                </div>
+                <span class="axis-pill">
+                  <strong>Riff · ${def.name}</strong> — ${def.axis}
+                </span>
+              </div>
+
+              <div class="mode-toggle" role="group" aria-label="Tema claro ou escuro">
+                <button class="mode-btn" data-action="set-theme" data-value="dark" data-active="${theme === 'dark'}">
+                  Dark <span class="kbd-hint">T</span>
+                </button>
+                <button class="mode-btn" data-action="set-theme" data-value="light" data-active="${theme === 'light'}">
+                  Light
+                </button>
+              </div>
+            </header>
+
+            <!-- ROW 1: HERO + OPTICAL SCALE + ANATOMY ZOOM -->
+            <section class="hero-grid anim-enter anim-enter-d1">
+              <div class="panel identity-stage">
+                <div class="identity-hero-main">
+                  <div class="hero-mark-frame anim-stamp">
+                    ${def.renderMark(52, 'tile')}
+                  </div>
+                  <div class="hero-copy">
+                    <h1>Regents</h1>
+                    <p>${def.tagline} ${def.description}</p>
+                  </div>
+                </div>
+
+                <div class="scale-strip">
+                  <div class="scale-cell">
+                    <div class="browser-tab">
+                      ${def.renderMark(16, 'inline')}
+                      <span>#core-api · Regents</span>
+                    </div>
+                    <span class="scale-label">Favicon 16px</span>
+                  </div>
+
+                  <div class="scale-cell">
+                    <div class="sidebar-rail-preview">
+                      <span class="rail-active-bar"></span>
+                      <span class="sidebar-icon-box">${def.renderMark(20, 'tile')}</span>
+                    </div>
+                    <span class="scale-label">Sidebar 32px</span>
+                  </div>
+
+                  <div class="scale-cell">
+                    <div class="pwa-icon">
+                      ${def.renderMark(34, 'pwa')}
+                    </div>
+                    <span class="scale-label">PWA App 64px</span>
+                  </div>
+
+                  <div class="scale-cell">
+                    <div class="contrast-pair">
+                      <span class="contrast-chip" style="background: #0A0D12; border-color: #1E2736;">
+                        ${def.renderMark(22, 'onDark')}
+                      </span>
+                      <span class="contrast-chip" style="background: #FFFFFF; border-color: #D9E2EC;">
+                        ${def.renderMark(22, 'onLight')}
+                      </span>
+                    </div>
+                    <span class="scale-label">Dark / Light Lock</span>
+                  </div>
+                </div>
+              </div>
+
+              <!-- Zoom de Anatomia da Batuta -->
+              <div class="panel anatomy-stage">
+                <div style="width:100%;display:flex;align-items:center;justify-content:space-between;">
+                  <span class="panel-kicker">Zoom · Anatomia da Batuta</span>
+                  <span class="kbd-hint">32×32 grid</span>
+                </div>
+                <div class="anatomy-frame anim-stamp">
+                  ${def.renderMark(112, 'inline')}
+                </div>
+                <div class="anatomy-notes">
+                  ${def.notes
+                      .map(
+                          ([k, v]) => `
+                    <div class="anatomy-note">
+                      <span>${k}</span>
+                      <span>${v}</span>
+                    </div>
+                  `,
+                      )
+                      .join('')}
+                </div>
+              </div>
+            </section>
+
+            <!-- ROW 2: LOGIN + SIGNAL PALETTE -->
+            <section class="mid-grid anim-enter anim-enter-d2">
+              <div class="panel login-stage">
+                <div class="login-card">
+                  <div class="login-head">
+                    <div style="width:36px;height:36px;border-radius:var(--radius-sm);background:var(--mark-tile-bg);border:1px solid var(--mark-tile-border);display:flex;align-items:center;justify-content:center;">
+                      ${def.renderMark(22, 'tile')}
+                    </div>
+                    <div class="login-head-text">
+                      <strong>Entrar no Regents</strong>
+                      <span>regents.tail9a21.ts.net · Workspace Core</span>
+                    </div>
+                  </div>
+                  <button class="btn-primary" data-action="tailscale-login">Continuar com Tailscale SSO</button>
+                  <input class="fake-input" type="email" value="rafael@regents.local" aria-label="Email" />
+                  <button class="btn-secondary" data-action="local-login">Entrar com e-mail e senha</button>
+                  <div class="login-feedback">${appState.loginFeedback}</div>
+                </div>
+              </div>
+
+              <div class="panel">
+                <div class="panel-header">
+                  <span class="panel-kicker">Paleta Signal · ${theme === 'dark' ? 'Dark Mode' : 'Light Mode'}</span>
+                  <span class="panel-meta">${appState.copiedHex ? `Copiado ${appState.copiedHex}` : 'Clique para copiar HEX'}</span>
+                </div>
+                <div class="swatches-wrap">
+                  ${swatches
+                      .map(
+                          (s) => `
+                    <button class="swatch-btn" data-action="copy-hex" data-hex="${s.hex}">
+                      <span class="swatch-chip" style="background:${s.hex};"></span>
+                      <span class="swatch-name">${s.name}</span>
+                      <span class="swatch-hex">${s.hex}</span>
+                    </button>
+                  `,
+                      )
+                      .join('')}
+                </div>
+              </div>
+            </section>
+
+            <!-- ROW 3: REAL WORKSPACE MICRO-PREVIEW -->
+            <section class="panel anim-enter anim-enter-d3">
+              <div class="panel-header">
+                <span class="panel-kicker">Contexto Real · Paleta Signal + Nova Marca</span>
+                <span class="panel-meta">Chat, Streaming CLI, Aprovação HITL e Kanban</span>
+              </div>
+
+              <div class="ws-shell">
+                <aside class="ws-sidebar">
+                  <div>
+                    <div class="ws-brand-row">
+                      <span class="brand-lockup">
+                        ${def.renderMark(20, 'inline')}
+                        <span class="wordmark" style="font-size: 16px;">Regents</span>
+                      </span>
+                      <span class="kbd-hint">v1</span>
+                    </div>
+
+                    <div class="ws-group-title">Canais</div>
+                    <div class="ws-nav-item" data-active="true"><span># core-api</span><span class="ws-unread">2</span></div>
+                    <div class="ws-nav-item"><span># frontend-ui</span></div>
+                    <div class="ws-nav-item"><span># deploy-tailnet</span></div>
+
+                    <div class="ws-group-title">Agentes</div>
+                    <div class="ws-nav-item"><span>@claude-backend</span><span class="pulse-dot"></span></div>
+                    <div class="ws-nav-item"><span>@codex-review</span></div>
+                  </div>
+
+                  <div class="device-card">
+                    <div class="device-row"><span class="pulse-dot"></span><span>macbook-pro-m4</span></div>
+                    <div class="device-sub">wss://regents.ts.net · 14ms</div>
+                  </div>
+                </aside>
+
+                <div class="ws-main">
+                  <div class="ws-header">
+                    <div class="ws-chan-title">
+                      <span># core-api</span>
+                      <span class="axis-pill" style="padding: 2px 8px; font-size: 11px;">3 humanos · 2 agentes</span>
+                    </div>
+                    <div class="ws-tabs" role="tablist">
+                      <button class="ws-tab" data-action="set-tab" data-value="chat" data-active="${appState.wsTab === 'chat'}">Chat &amp; Streaming</button>
+                      <button class="ws-tab" data-action="set-tab" data-value="kanban" data-active="${appState.wsTab === 'kanban'}">Board Kanban</button>
+                    </div>
+                  </div>
+                  <div class="ws-body">${appState.wsTab === 'chat' ? chatBody : kanbanBody}</div>
+                </div>
+              </div>
+            </section>
+
+          </div>
+        </div>
+      `;
+            }
+
+            const variants = variantDefs.map((def) => () => renderVariant(def));
+
+            /* =========================================================================
+       PICKER WIRING — CONTRACT VERBATIM FROM PICKER.md
+       ========================================================================= */
+            const stage = document.getElementById('stage');
+            const picker = document.querySelector('.proto-picker');
+            const highlight = picker.querySelector('.proto-picker-highlight');
+            const items = [...picker.querySelectorAll('.proto-picker-item:not(.proto-picker-replay)')];
+            const replay = picker.querySelector('.proto-picker-replay');
+            let current = 0;
+
+            function moveHighlight() {
+                const el = items[current];
+                highlight.style.width = el.offsetWidth + 'px';
+                highlight.style.transform = `translateX(${el.offsetLeft}px)`;
+            }
+
+            function renderInPlace() {
+                stage.innerHTML = variants[current]();
+            }
+
+            function mount(i) {
+                stage.innerHTML = '';
+                requestAnimationFrame(() => {
+                    stage.innerHTML = variants[i]();
+                });
+            }
+
+            function setActive(i) {
+                if (i < 0 || i >= variants.length) return;
+                current = i;
+                items.forEach((el, j) => {
+                    el.toggleAttribute('data-active', j === i);
+                    if (j === i) el.setAttribute('aria-current', 'true');
+                    else el.removeAttribute('aria-current');
+                });
+                moveHighlight();
+                try {
+                    const url = new URL(location);
+                    url.searchParams.set('v', i + 1);
+                    history.replaceState(null, '', url);
+                } catch (_) {}
+                mount(i);
+            }
+
+            items.forEach((el, i) => el.addEventListener('click', () => setActive(i)));
+            replay?.addEventListener('click', () => mount(current));
+            window.addEventListener('resize', moveHighlight);
+
+            stage.addEventListener('click', (e) => {
+                const target = e.target.closest('[data-action]');
+                if (!target) return;
+                const action = target.dataset.action;
+
+                if (action === 'set-theme') {
+                    appState.theme = target.dataset.value;
+                    renderInPlace();
+                } else if (action === 'set-tab') {
+                    appState.wsTab = target.dataset.value;
+                    renderInPlace();
+                } else if (action === 'hitl-approve') {
+                    appState.hitlStatus = 'approved';
+                    renderInPlace();
+                } else if (action === 'hitl-reject') {
+                    appState.hitlStatus = 'rejected';
+                    renderInPlace();
+                } else if (action === 'hitl-reset') {
+                    appState.hitlStatus = 'pending';
+                    renderInPlace();
+                } else if (action === 'move-kanban') {
+                    appState.kanbanMoved = !appState.kanbanMoved;
+                    renderInPlace();
+                } else if (action === 'tailscale-login') {
+                    appState.loginFeedback = '✓ Identidade validada via Tailscale-User-Login (rafael@tail9a21.ts.net)';
+                    renderInPlace();
+                } else if (action === 'local-login') {
+                    appState.loginFeedback = '✓ Sessão local autenticada no Workspace Core';
+                    renderInPlace();
+                } else if (action === 'copy-hex') {
+                    const hex = target.dataset.hex;
+                    appState.copiedHex = hex;
+                    if (navigator.clipboard?.writeText) {
+                        navigator.clipboard.writeText(hex).catch(() => {});
+                    }
+                    renderInPlace();
+                }
+            });
+
+            document.addEventListener('keydown', (e) => {
+                if (/^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName) || e.target.isContentEditable) return;
+                if (e.metaKey || e.ctrlKey || e.altKey) return;
+                const num = parseInt(e.key, 10);
+                if (num >= 1 && num <= variants.length) setActive(num - 1);
+                else if (e.key === 'ArrowRight') setActive((current + 1) % variants.length);
+                else if (e.key === 'ArrowLeft') setActive((current - 1 + variants.length) % variants.length);
+                else if (e.key === 'r' || e.key === 'R') mount(current);
+                else if (e.key === 't' || e.key === 'T') {
+                    appState.theme = appState.theme === 'dark' ? 'light' : 'dark';
+                    renderInPlace();
+                }
+            });
+
+            const requested = parseInt(new URLSearchParams(location.search).get('v'), 10);
+            setActive(requested >= 1 && requested <= variants.length ? requested - 1 : 0);
+            requestAnimationFrame(() => requestAnimationFrame(() => picker.setAttribute('data-ready', '')));
+        </script>
+    </body>
+</html>
