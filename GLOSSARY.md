@@ -44,6 +44,14 @@ _Avoid_: Bot, assistant, worker, participant, actor
 A named, write-only value that a **Workspace** injects into the environment of an **Agent**'s **Runs**; it never replaces the local login of the CLI on the **Device**.
 _Avoid_: Env var, credential, variable
 
+**McpServer**:
+A remote MCP server registered in a **Workspace**'s catalog by an `Owner` or `Admin`, whose tools Regents calls on behalf of the **Agents** that enable it, so its credentials never reach a **Device**.
+_Avoid_: Integration, connector, plugin, tool server
+
+**DeviceMcpServer**:
+A local MCP server that a **Device**'s owning **User** declares on that **Device**, which an **Agent** bound to that **Device** can enable; Regents never chooses the command it runs.
+_Avoid_: Local MCP, stdio server, device tool, plugin
+
 ### Collaboration
 
 **Channel**:
