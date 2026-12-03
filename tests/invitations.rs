@@ -450,3 +450,17 @@ async fn logging_in_through_the_invitation_returns_to_it(app: Application) -> la
 
     Ok(())
 }
+
+#[laravel::test(app = app::testing::without_workspace)]
+async fn invitation_routes_are_hidden_with_the_workspace_flag_off(app: Application) {
+    let url = "/workspaces/1/invitations";
+
+    app.get(url).await.assert_not_found();
+    app.post(url).form([("role", "member")]).await.assert_not_found();
+    app.delete(format!("{url}/1")).await.assert_not_found();
+    app.get(URL).await.assert_not_found();
+    app.post(URL)
+        .form([("name", "Ana"), ("email", "ana@example.com"), ("password", "password")])
+        .await
+        .assert_not_found();
+}
