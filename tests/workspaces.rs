@@ -1,7 +1,9 @@
 use app::actions::channels::join_channel;
 use app::actions::workspaces::create_workspace;
+use app::events::MembershipChanged;
 use app::models::{Channel, ChannelVisibility, Member, MemberRole, User, Workspace};
 use laravel::db;
+use laravel::event;
 use laravel::model::update;
 use laravel::testing::prelude::*;
 
@@ -58,6 +60,29 @@ async fn creating_a_workspace_makes_the_user_owner_of_it_and_of_general(app: App
         json!({ "channel_id": general.id, "member_id": owner.id }),
     )
     .await;
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn creating_a_workspace_dispatches_membership_changed_for_the_creator(app: Application) -> laravel::Result<()> {
+    let user = User::factory().create().await?;
+    let events = event::fake();
+
+    app.post("/workspaces")
+        .acting_as(&user)
+        .form([("name", "Orquestra")])
+        .await
+        .assert_redirect();
+
+    let workspace = Workspace::query()
+        .filter(Workspace::name.eq("Orquestra"))
+        .first_or_fail()
+        .await?;
+    events.assert_dispatched_times::<MembershipChanged>(1);
+    events.assert_dispatched_where::<MembershipChanged>(|event| {
+        event.workspace_id == workspace.id && event.user_id == user.id
+    });
 
     Ok(())
 }

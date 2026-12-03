@@ -6,6 +6,7 @@ use crate::features::Features;
 use crate::http::middleware::{HandleInertiaRequests, example_middleware};
 use crate::models::User;
 use crate::routes;
+use crate::services::workspace_stream::WorkspaceStream;
 
 laravel::db::migrations!(fn migrations = "database/migrations");
 
@@ -15,6 +16,9 @@ pub fn configure() -> ApplicationBuilder {
         .with_schema(laravel::db::schema!("database/schema"))
         .with_auth(|auth, _| {
             auth.session::<model::Users<User>>();
+        })
+        .with_services(|app| {
+            app.singleton::<WorkspaceStream, _, _>(async |_| Ok(WorkspaceStream::subscribed().await));
         })
         .with_routing(|routing, config| {
             if config.section::<Features>().workspace {

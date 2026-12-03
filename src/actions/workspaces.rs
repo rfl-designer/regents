@@ -2,6 +2,7 @@ use laravel::db::AnyTransaction;
 use laravel::model::{create, update};
 
 use crate::actions::channels::join_channel;
+use crate::events::MembershipChanged;
 use crate::models::{Channel, ChannelVisibility, Member, MemberRole, User, Workspace};
 
 pub async fn create_workspace(tx: &mut AnyTransaction<'_>, user: &User, name: &str) -> laravel::Result<Workspace> {
@@ -24,6 +25,11 @@ pub async fn create_workspace(tx: &mut AnyTransaction<'_>, user: &User, name: &s
         default_channel_id: general.id
     })
     .await?;
+    let changed = MembershipChanged {
+        workspace_id: workspace.id,
+        user_id: user.id,
+    };
+    tx.after_commit(|| async move { changed.dispatch().await }).await?;
 
     Ok(workspace)
 }

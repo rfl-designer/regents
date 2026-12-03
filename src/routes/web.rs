@@ -3,7 +3,7 @@ use laravel::prelude::*;
 
 use crate::http::handlers::messages;
 use crate::http::handlers::setup;
-use crate::http::handlers::{channels, home, sessions, workspaces};
+use crate::http::handlers::{channels, home, memberships, sessions, streams, workspaces};
 
 pub fn routes(route: &mut Router) {
     route.get("/login", sessions::create);
@@ -18,6 +18,8 @@ pub fn routes(route: &mut Router) {
         route.get("/workspaces/create", workspaces::create);
         route.post("/workspaces", workspaces::store);
         route.get("/workspaces/{workspace}", workspaces::show);
+        route.get("/workspaces/{workspace}/stream", streams::show);
+        route.get("/workspaces/{workspace}/membership", memberships::show);
         route.get("/workspaces/{workspace}/channels/{channel}", channels::show);
         route.get("/workspaces/{workspace}/channels/{channel}/messages", messages::index);
         route.post("/workspaces/{workspace}/channels/{channel}/messages", messages::store);
