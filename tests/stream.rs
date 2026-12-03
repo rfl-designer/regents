@@ -3,6 +3,9 @@ use app::actions::messages::publish_message;
 use app::actions::workspaces::create_workspace;
 use app::models::{Channel, Member, Message, User, Workspace};
 use app::services::workspace_stream::{StreamConnection, StreamEnvelope, WorkspaceStream};
+use std::net::TcpListener;
+use std::time::Instant;
+
 use laravel::db;
 use laravel::task;
 use laravel::testing::prelude::*;
@@ -288,3 +291,35 @@ async fn publishing_still_stores_the_message_when_redis_is_down(app: Application
     Ok(())
 }
 
+/// Accepts connections and never answers, like a Redis host that stopped responding.
+fn redis_unresponsive() -> Application {
+    let silent = TcpListener::bind("127.0.0.1:0").expect("a free port");
+    let url = format!("redis://{}", silent.local_addr().expect("a bound address"));
+    std::mem::forget(silent);
+
+    app::testing::configure().with_envs([("REDIS_URL", url)]).create()
+}
+
+#[laravel::test(app = redis_unresponsive)]
+async fn publishing_responds_quickly_when_redis_does_not_answer(app: Application) -> laravel::Result<()> {
+    let Setup {
+        user,
+        workspace,
+        general,
+        ..
+    } = setup().await?;
+    // Startup waits for the subscription's connect timeout once; this test is about each POST.
+    app.resolve::<WorkspaceStream>().await;
+
+    let started = Instant::now();
+    app.post(format!("/workspaces/{}/channels/{}/messages", workspace.id, general.id))
+        .acting_as(&user)
+        .json(json!({ "body": "Redis mudo", "client_id": laravel::str::uuid() }))
+        .await
+        .assert_status(201);
+
+    let elapsed = started.elapsed();
+    assert!(elapsed.as_millis() < 1500, "the POST took {elapsed:?}");
+
+    Ok(())
+}
