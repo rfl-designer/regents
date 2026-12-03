@@ -1,0 +1,110 @@
+use laravel::db;
+use laravel::hash::Password;
+use laravel::model::{create, update};
+use laravel::prelude::*;
+use laravel::time::Timestamp;
+
+use crate::actions::channels::join_channel;
+use crate::events::MembershipChanged;
+use crate::models::{Channel, Invitation, InvitationStatus, Member, MemberRole, User, Workspace};
+use crate::support::tokens::token_hash;
+
+pub enum Acceptor {
+    Existing(User),
+    New {
+        name: String,
+        email: String,
+        password: Password,
+    },
+}
+
+#[derive(Debug, thiserror::Error)]
+pub enum InvitationError {
+    #[error("unknown invitation token")]
+    Unknown,
+    #[error("the invitation is {0:?}")]
+    NotPending(InvitationStatus),
+    #[error("Você já faz parte deste Workspace.")]
+    AlreadyMember,
+    #[error("Este e-mail já tem conta. Entre para aceitar o convite.")]
+    EmailTaken,
+    #[error("{0}")]
+    Database(laravel::Error),
+}
+
+// `laravel::Error` isn't a `std::error::Error`, so thiserror's `#[from]` can't derive this.
+impl From<laravel::Error> for InvitationError {
+    fn from(error: laravel::Error) -> Self {
+        Self::Database(error)
+    }
+}
+
+pub async fn accept_invitation(token: &str, acceptor: Acceptor) -> Result<(User, Member), InvitationError> {
+    db::transaction(async |tx| {
+        let Some(mut invitation) = Invitation::query()
+            .filter(Invitation::token_hash.eq(token_hash(token)))
+            .lock_for_update()
+            .first()
+            .await?
+        else {
+            return Ok(Err(InvitationError::Unknown));
+        };
+        let status = invitation.status(laravel::now());
+        if status != InvitationStatus::Pending {
+            return Ok(Err(InvitationError::NotPending(status)));
+        }
+
+        let user = match acceptor {
+            Acceptor::Existing(user) => user,
+            Acceptor::New { name, email, password } => {
+                let email = email.trim().to_lowercase();
+                if User::query().filter(User::email.eq(&email)).exists().await? {
+                    return Ok(Err(InvitationError::EmailTaken));
+                }
+                create!(User { name, email, password }).await?
+            }
+        };
+
+        let role = MemberRole::from(invitation.role);
+        let existing = Member::query()
+            .filter(Member::workspace_id.eq(invitation.workspace_id) & Member::user_id.eq(user.id))
+            .first()
+            .await?;
+        let member = match existing {
+            Some(member) if member.removed_at.is_none() => return Ok(Err(InvitationError::AlreadyMember)),
+            Some(mut member) => {
+                update!(member {
+                    removed_at: None::<Timestamp>,
+                    role: role,
+                })
+                .await?;
+                member
+            }
+            None => {
+                create!(Member {
+                    workspace_id: invitation.workspace_id,
+                    user_id: user.id,
+                    role,
+                })
+                .await?
+            }
+        };
+
+        let workspace = Workspace::find_or_fail(invitation.workspace_id).await?;
+        let general = Channel::find_or_fail(workspace.default_channel_id.or_abort(500)?).await?;
+        join_channel(tx, &member, &general).await?;
+        update!(invitation {
+            accepted_at: laravel::now(),
+            accepted_by_user_id: user.id,
+        })
+        .await?;
+        let changed = MembershipChanged {
+            workspace_id: workspace.id,
+            user_id: user.id,
+        };
+        tx.after_commit(|| async move { changed.dispatch().await }).await?;
+
+        Ok(Ok((user, member)))
+    })
+    .await?
+}

@@ -95,7 +95,10 @@ async fn channels_of(member: &Member) -> laravel::Result<Vec<i64>> {
         .get()
         .await?;
 
-    Ok(participations.iter().map(|participation| participation.channel_id).collect())
+    Ok(participations
+        .iter()
+        .map(|participation| participation.channel_id)
+        .collect())
 }
 
 #[laravel::test]
@@ -105,11 +108,7 @@ async fn an_admin_invites_members_only_and_a_plain_member_invites_no_one(app: Ap
     let (plain, _) = member_in(&workspace, MemberRole::Member).await?;
     let url = invitations_url(&workspace);
 
-    let created = app
-        .post(&url)
-        .acting_as(&admin)
-        .json(json!({ "role": "member" }))
-        .await;
+    let created = app.post(&url).acting_as(&admin).json(json!({ "role": "member" })).await;
     created.assert_redirect_to(&url);
     let invitation = Invitation::query().first_or_fail().await?;
     assert_eq!(invitation.role, InvitationRole::Member);
@@ -412,10 +411,7 @@ async fn the_list_shows_the_state_of_each_invitation_and_revoking_twice_is_refus
     let url = invitations_url(&workspace);
     let revoke_url = format!("{url}/{}", revoked.id);
 
-    app.delete(&revoke_url)
-        .acting_as(&owner)
-        .await
-        .assert_redirect_to(&url);
+    app.delete(&revoke_url).acting_as(&owner).await.assert_redirect_to(&url);
     app.delete(&revoke_url)
         .acting_as(&owner)
         .json(json!({}))

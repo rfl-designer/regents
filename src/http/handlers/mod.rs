@@ -2,6 +2,8 @@ pub mod channel_participants;
 pub mod channel_participations;
 pub mod channels;
 pub mod home;
+pub mod invitation_acceptances;
+pub mod invitations;
 pub mod members;
 pub mod memberships;
 pub mod messages;
