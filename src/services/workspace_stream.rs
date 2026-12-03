@@ -1,0 +1,126 @@
+use std::sync::{Arc, Mutex};
+
+use laravel::prelude::*;
+use laravel::redis::{self, Subscription};
+use laravel::stream::StreamExt;
+use serde::{Deserialize, Serialize};
+use tokio::sync::mpsc;
+
+/// One event of the `Workspace` stream, with the `User`s whose tabs receive it.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct StreamEnvelope {
+    pub workspace_id: i64,
+    pub kind: String,
+    pub data: serde_json::Value,
+    pub user_ids: Vec<i64>,
+}
+
+/// Fans the envelopes that any server process publishes on Redis out to this process's open
+/// streams.
+#[derive(Clone)]
+pub struct WorkspaceStream {
+    channel: String,
+    connections: Arc<Mutex<Vec<Connection>>>,
+}
+
+struct Connection {
+    workspace_id: i64,
+    user_id: i64,
+    sender: mpsc::Sender<StreamEnvelope>,
+}
+
+/// One open stream. Dropping it removes it from the hub.
+pub struct StreamConnection {
+    pub receiver: mpsc::Receiver<StreamEnvelope>,
+    connections: Arc<Mutex<Vec<Connection>>>,
+}
+
+impl WorkspaceStream {
+    /// The hub, returned once its Redis subscription is listening, so no publish comes before it.
+    pub async fn subscribed() -> Self {
+        let mut channel = "regents:workspace-stream".to_owned();
+        if laravel::config().app.env.as_str() == "testing" {
+            // Parallel tests have separate databases with the same ids.
+            channel = format!("{channel}:{}", laravel::str::random(12));
+        }
+        let stream = Self {
+            channel,
+            connections: Arc::default(),
+        };
+        let subscription = stream.subscribe().await;
+        laravel::task::spawn(stream.clone().listen(subscription));
+
+        stream
+    }
+
+    pub fn channel_name(&self) -> &str {
+        &self.channel
+    }
+
+    pub fn connect(&self, workspace_id: i64, user_id: i64) -> StreamConnection {
+        let (sender, receiver) = mpsc::channel(256);
+        self.connections.lock().unwrap().push(Connection {
+            workspace_id,
+            user_id,
+            sender,
+        });
+
+        StreamConnection {
+            receiver,
+            connections: self.connections.clone(),
+        }
+    }
+
+    pub fn deliver(&self, envelope: &StreamEnvelope) {
+        let closes = envelope.kind == "membership.changed";
+        self.connections.lock().unwrap().retain(|connection| {
+            let addressed =
+                connection.workspace_id == envelope.workspace_id && envelope.user_ids.contains(&connection.user_id);
+            // A full buffer closes the stream: the tab reconnects and reloads what it missed.
+            !addressed || (connection.sender.try_send(envelope.clone()).is_ok() && !closes)
+        });
+    }
+
+    pub async fn publish(&self, envelope: &StreamEnvelope) -> laravel::Result<()> {
+        redis::default_connection()?.publish(&self.channel, envelope).await?;
+
+        Ok(())
+    }
+
+    async fn subscribe(&self) -> Option<Subscription> {
+        let subscription = async { redis::default_connection()?.subscribe(self.channel.as_str()).await };
+        match subscription.await {
+            Ok(subscription) => Some(subscription),
+            Err(error) => {
+                tracing::error!(%error, "couldn't subscribe to the Workspace stream");
+                None
+            }
+        }
+    }
+
+    async fn listen(self, mut subscription: Option<Subscription>) {
+        loop {
+            while let Some(message) = match subscription.as_mut() {
+                Some(messages) => messages.next().await,
+                None => None,
+            } {
+                match message.json::<StreamEnvelope>() {
+                    Ok(envelope) => self.deliver(&envelope),
+                    Err(error) => tracing::error!(%error, "skipped an unreadable Workspace stream message"),
+                }
+            }
+            laravel::task::sleep(1.seconds()).await;
+            subscription = self.subscribe().await;
+        }
+    }
+}
+
+impl Drop for StreamConnection {
+    fn drop(&mut self) {
+        self.receiver.close();
+        self.connections
+            .lock()
+            .unwrap()
+            .retain(|connection| !connection.sender.is_closed());
+    }
+}
