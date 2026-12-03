@@ -29,6 +29,21 @@ pub enum MemberRole {
     Member,
 }
 
+impl Member {
+    pub fn can_change_roles(&self) -> bool {
+        self.role == MemberRole::Owner
+    }
+
+    pub fn can_remove(&self, target: &Member) -> bool {
+        self.id == target.id
+            || match self.role {
+                MemberRole::Owner => true,
+                MemberRole::Admin => target.role == MemberRole::Member,
+                MemberRole::Member => false,
+            }
+    }
+}
+
 #[factory(Member)]
 pub struct MemberFactory;
 
