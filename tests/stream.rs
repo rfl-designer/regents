@@ -416,6 +416,15 @@ impl RedisProxy {
             link.silenced.store(true, SeqCst);
         }
     }
+
+    /// Closes the first connection, which is the subscription's, and refuses new ones.
+    fn cut_subscription(&self) {
+        self.refusing.store(true, SeqCst);
+        let links = self.links.lock().unwrap();
+        for socket in [&links[0].client, &links[0].redis] {
+            let _ = socket.shutdown(Shutdown::Both);
+        }
+    }
 }
 
 fn pump(from: &TcpStream, to: &TcpStream, silenced: &Arc<AtomicBool>) {
@@ -484,6 +493,36 @@ async fn publishing_recovers_when_the_redis_connection_stops_answering(app: Appl
     })
     .await;
     assert!(recovered.is_ok(), "publishing should reach Redis again within 12 s");
+
+    Ok(())
+}
+
+static CUT: OnceLock<RedisProxy> = OnceLock::new();
+
+fn redis_subscription_cut_later() -> Application {
+    RedisProxy::application(&CUT)
+}
+
+#[laravel::test(app = redis_subscription_cut_later)]
+async fn a_publish_no_subscriber_receives_closes_the_recipients_streams(app: Application) -> laravel::Result<()> {
+    let stream = app.resolve::<WorkspaceStream>().await;
+    stream.publish(&envelope(1, "message.created", vec![9])).await?;
+    let mut recipient = stream.connect(1, 7);
+    let _other = stream.connect(1, 8);
+
+    CUT.get().expect("the application started the proxy").cut_subscription();
+
+    let closed = task::timeout(3.seconds(), async {
+        loop {
+            let _ = stream.publish(&envelope(1, "message.created", vec![7])).await;
+            if let Ok(None) = task::timeout(100.milliseconds(), recipient.receiver.recv()).await {
+                break;
+            }
+        }
+    })
+    .await;
+    assert!(closed.is_ok(), "the recipient's stream should close within 3 s");
+    assert_eq!(stream.open_connections(), 1);
 
     Ok(())
 }
