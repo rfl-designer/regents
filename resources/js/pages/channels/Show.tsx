@@ -1,8 +1,9 @@
 import { Head, useHttp, usePage } from '@inertiajs/react';
-import { type ReactNode, useCallback, useState } from 'react';
+import { type ReactNode, useCallback, useRef, useState } from 'react';
 
 import Composer from '@/components/Composer';
 import MessageList from '@/components/MessageList';
+import { useReadMarker } from '@/hooks/useReadMarker';
 import { useStreamEvent } from '@/hooks/useWorkspaceStream';
 import ShellLayout, { LockIcon, useShowChannelList } from '@/layouts/ShellLayout';
 import type { MessagePayload, PendingMessage } from '@/types/messages';
@@ -46,7 +47,8 @@ export default function Show({ conversation }: { conversation: Conversation }) {
 function Messages({ conversation }: { conversation: Conversation }) {
     const { shell } = usePage<{ shell: Shell }>().props;
     const { channel } = conversation;
-    const url = `/workspaces/${shell.workspace.id}/channels/${channel.id}/messages`;
+    const channelUrl = `/workspaces/${shell.workspace.id}/channels/${channel.id}`;
+    const url = `${channelUrl}/messages`;
     const [sent, setSent] = useState<MessagePayload[]>([]);
     const [pending, setPending] = useState<PendingMessage[]>([]);
     const http = useHttp<object, { message: MessagePayload }>();
@@ -87,7 +89,16 @@ function Messages({ conversation }: { conversation: Conversation }) {
         [http, url, confirm],
     );
 
+    // The divider and the "Mais de 50 novas" bar stay where the conversation opened until it closes.
+    const [marker] = useState(() =>
+        (shell.channels.find((item) => item.id === channel.id)?.unread_count ?? 0) > 0
+            ? (conversation.read_marker?.sequence ?? 0)
+            : null,
+    );
+    const positioned = useRef(false);
+
     const send = (message: { client_id: string; body: string }) => {
+        readMarker.resume();
         setPending((current) => [...current, { ...message, failed: false }]);
         publish(message);
     };
@@ -106,6 +117,7 @@ function Messages({ conversation }: { conversation: Conversation }) {
     const lastLoaded = conversation.messages.at(-1)?.sequence ?? 0;
     const messages = [...conversation.messages, ...sent.filter((message) => message.sequence > lastLoaded)];
     const shown = new Set(messages.map((message) => message.client_id));
+    const readMarker = useReadMarker(channelUrl, channel.id, messages.at(-1)?.id, conversation.read_marker);
 
     return (
         <>
@@ -118,6 +130,10 @@ function Messages({ conversation }: { conversation: Conversation }) {
                 pending={pending.filter((message) => !shown.has(message.client_id))}
                 author={{ member_id: shell.member.id, name: shell.member.name }}
                 onRetry={retry}
+                marker={marker}
+                positioned={positioned}
+                listRef={readMarker.track}
+                onMarkUnread={readMarker.markUnread}
             />
             {channel.is_participant && <Composer channelId={channel.id} channelName={channel.name} onSend={send} />}
         </>
