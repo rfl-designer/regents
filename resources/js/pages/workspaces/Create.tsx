@@ -1,0 +1,45 @@
+import { Form, Head, Link } from '@inertiajs/react';
+
+import AuthLayout from '@/layouts/AuthLayout';
+
+const input =
+    'min-h-11 w-full rounded-lg border border-line bg-canvas px-3 text-base text-ink outline-none focus:border-accent focus:ring-2 focus:ring-accent/30';
+
+export default function Create({ has_workspace }: { has_workspace: boolean }) {
+    return (
+        <AuthLayout>
+            <Head title="Criar Workspace" />
+            <h1 className="mb-6 font-display text-xl font-semibold">Criar Workspace</h1>
+            <Form action="/workspaces" method="post" className="flex flex-col gap-4">
+                {({ errors, processing }) => (
+                    <>
+                        <label className="flex flex-col gap-1.5 text-sm font-medium">
+                            Nome
+                            <input name="name" required maxLength={80} autoFocus className={input} />
+                        </label>
+                        {errors.name && (
+                            <p role="alert" className="text-sm text-danger">
+                                {errors.name}
+                            </p>
+                        )}
+                        <button
+                            type="submit"
+                            disabled={processing}
+                            className="min-h-11 rounded-lg bg-accent px-4 font-medium text-on-accent disabled:opacity-60"
+                        >
+                            Criar
+                        </button>
+                        {has_workspace && (
+                            <Link
+                                href="/"
+                                className="flex min-h-11 items-center justify-center text-sm text-muted hover:text-ink"
+                            >
+                                Voltar
+                            </Link>
+                        )}
+                    </>
+                )}
+            </Form>
+        </AuthLayout>
+    );
+}
