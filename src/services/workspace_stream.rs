@@ -86,9 +86,18 @@ impl WorkspaceStream {
     }
 
     pub async fn publish(&self, envelope: &StreamEnvelope) -> laravel::Result<()> {
-        redis::default_connection()?.publish(&self.channel, envelope).await?;
+        let published = async { redis::default_connection()?.publish(&self.channel, envelope).await }.await;
+        if !matches!(published, Ok(1..)) {
+            // This process's subscription is down or reconnecting, so the recipients' tabs here miss the envelope:
+            // closing them makes them reconnect and reload it.
+            // shortcut: with several processes, any other subscriber counts as delivered and a failed publish closes
+            // only this process's tabs; upgrade when the app runs more than one process.
+            self.connections.lock().unwrap().retain(|connection| {
+                connection.workspace_id != envelope.workspace_id || !envelope.user_ids.contains(&connection.user_id)
+            });
+        }
 
-        Ok(())
+        published.map(|_| ())
     }
 
     async fn subscribe(&self) -> Option<Subscription> {
@@ -116,10 +125,8 @@ impl WorkspaceStream {
             laravel::task::sleep(1.seconds()).await;
             subscription = self.subscribe().await;
             if subscription.is_some() {
-                // Closing makes every tab reconnect and reload what was published while this was down.
-                // shortcut: a drop the framework's `Subscription` reconnects by itself (under 30 s) never
-                // ends this stream, so tabs keep what they missed until F5; upgrade when the framework
-                // reports its reconnects.
+                // Closing makes every tab reconnect and reload what was published while this was down. A drop the
+                // framework's `Subscription` reconnects by itself never gets here; `publish` covers that one.
                 self.connections.lock().unwrap().clear();
             }
         }
