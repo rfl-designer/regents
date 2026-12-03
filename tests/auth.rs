@@ -33,7 +33,11 @@ async fn remember_me_sets_the_remember_cookie(app: Application) -> laravel::Resu
     let user = User::factory().create().await?;
 
     app.post("/login")
-        .form([("email", user.email.as_str()), ("password", "password"), ("remember", "1")])
+        .form([
+            ("email", user.email.as_str()),
+            ("password", "password"),
+            ("remember", "1"),
+        ])
         .await
         .assert_cookie_present("remember_web");
 
