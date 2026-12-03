@@ -16,6 +16,7 @@ pub fn configure() -> ApplicationBuilder {
             ("BROADCAST_CONNECTION", "discard"),
             ("CACHE_STORE", "memory"),
             ("FEATURE_STORE", "memory"),
+            ("FEATURE_WORKSPACE", "true"),
             ("INERTIA_SSR", "false"),
             ("MAIL_MAILER", "log"),
             ("OTEL_SDK_DISABLED", "true"),
@@ -26,4 +27,8 @@ pub fn configure() -> ApplicationBuilder {
             ("WORKFLOW_STORE", "memory"),
         ])
         .refresh_database()
+}
+
+pub fn without_workspace() -> Application {
+    configure().with_envs([("FEATURE_WORKSPACE", "false")]).create()
 }
