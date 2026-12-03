@@ -3,9 +3,10 @@ use app::actions::messages::publish_message;
 use app::actions::workspaces::create_workspace;
 use app::models::{Channel, Member, Message, User, Workspace};
 use app::services::workspace_stream::{StreamConnection, StreamEnvelope, WorkspaceStream};
-use std::io::copy;
-use std::net::{TcpListener, TcpStream};
-use std::sync::OnceLock;
+use std::io::{Read, Write, copy};
+use std::net::{Shutdown, TcpListener, TcpStream};
+use std::sync::atomic::{AtomicBool, Ordering::SeqCst};
+use std::sync::{Arc, Mutex, OnceLock};
 use std::time::Instant;
 
 use laravel::db;
@@ -366,6 +367,123 @@ async fn streams_close_when_the_subscription_comes_back_so_tabs_reload_what_they
         .await
         .expect("the stream should close within 5 s of Redis coming back");
     assert!(ended.is_none());
+
+    Ok(())
+}
+
+/// A proxy to the local Redis that can silence or cut the connections it forwards, in the order they opened.
+#[derive(Clone, Default)]
+struct RedisProxy {
+    links: Arc<Mutex<Vec<Link>>>,
+    refusing: Arc<AtomicBool>,
+}
+
+struct Link {
+    client: TcpStream,
+    redis: TcpStream,
+    silenced: Arc<AtomicBool>,
+}
+
+impl RedisProxy {
+    fn application(slot: &'static OnceLock<RedisProxy>) -> Application {
+        let listener = TcpListener::bind("127.0.0.1:0").expect("a free port");
+        let url = format!("redis://{}", listener.local_addr().expect("a bound address"));
+        let proxy = Self::default();
+        assert!(slot.set(proxy.clone()).is_ok(), "one test uses this application");
+        std::thread::spawn(move || {
+            for client in listener.incoming().flatten() {
+                if proxy.refusing.load(SeqCst) {
+                    continue;
+                }
+                let redis = TcpStream::connect("127.0.0.1:6379").expect("the local Redis");
+                let silenced = Arc::new(AtomicBool::default());
+                pump(&client, &redis, &silenced);
+                pump(&redis, &client, &silenced);
+                proxy.links.lock().unwrap().push(Link {
+                    client,
+                    redis,
+                    silenced,
+                });
+            }
+        });
+
+        app::testing::configure().with_envs([("REDIS_URL", url)]).create()
+    }
+
+    /// Every open connection stops answering without closing, like a Redis host lost behind a NAT.
+    fn silence(&self) {
+        for link in self.links.lock().unwrap().iter() {
+            link.silenced.store(true, SeqCst);
+        }
+    }
+}
+
+fn pump(from: &TcpStream, to: &TcpStream, silenced: &Arc<AtomicBool>) {
+    let (mut from, mut to) = (from.try_clone().expect("a handle"), to.try_clone().expect("a handle"));
+    let silenced = silenced.clone();
+    std::thread::spawn(move || {
+        let mut buffer = [0; 4096];
+        while let Ok(read @ 1..) = from.read(&mut buffer) {
+            if !silenced.load(SeqCst) && to.write_all(&buffer[..read]).is_err() {
+                break;
+            }
+        }
+        let _ = to.shutdown(Shutdown::Both);
+    });
+}
+
+/// Subscribes on the local Redis, past the proxy, and tells whether a message with `text` was published.
+fn watch_for(channel: &str, text: &'static str) -> Arc<AtomicBool> {
+    let mut redis = TcpStream::connect("127.0.0.1:6379").expect("the local Redis");
+    write!(redis, "*2\r\n$9\r\nSUBSCRIBE\r\n${}\r\n{channel}\r\n", channel.len()).expect("a SUBSCRIBE");
+    let seen = Arc::new(AtomicBool::default());
+    let flag = seen.clone();
+    std::thread::spawn(move || {
+        let (mut received, mut buffer) = (Vec::new(), [0; 4096]);
+        while let Ok(read @ 1..) = redis.read(&mut buffer) {
+            received.extend_from_slice(&buffer[..read]);
+            if received.windows(text.len()).any(|window| window == text.as_bytes()) {
+                flag.store(true, SeqCst);
+            }
+        }
+    });
+
+    seen
+}
+
+static SILENCED: OnceLock<RedisProxy> = OnceLock::new();
+
+fn redis_silenced_later() -> Application {
+    RedisProxy::application(&SILENCED)
+}
+
+#[laravel::test(app = redis_silenced_later)]
+async fn publishing_recovers_when_the_redis_connection_stops_answering(app: Application) -> laravel::Result<()> {
+    let Setup {
+        user,
+        workspace,
+        general,
+        ..
+    } = setup().await?;
+    let stream = app.resolve::<WorkspaceStream>().await;
+    let post = |body: &str| {
+        app.post(format!("/workspaces/{}/channels/{}/messages", workspace.id, general.id))
+            .acting_as(&user)
+            .json(json!({ "body": body, "client_id": laravel::str::uuid() }))
+    };
+    post("Antes do silencio").await.assert_status(201);
+
+    SILENCED.get().expect("the application started the proxy").silence();
+    let seen = watch_for(stream.channel_name(), "Depois do silencio");
+
+    let recovered = task::timeout(12.seconds(), async {
+        while !seen.load(SeqCst) {
+            post("Depois do silencio").await.assert_status(201);
+            task::sleep(500.milliseconds()).await;
+        }
+    })
+    .await;
+    assert!(recovered.is_ok(), "publishing should reach Redis again within 12 s");
 
     Ok(())
 }
