@@ -56,10 +56,14 @@ async fn publish(stream: &WorkspaceStream, workspace_id: i64, kind: &str, data: 
         data,
         user_ids,
     };
+    let stream = stream.clone();
+    let publishing = laravel::task::spawn(async move {
+        if let Err(error) = stream.publish(&envelope).await {
+            tracing::error!(%error, kind = envelope.kind, "couldn't publish to the Workspace stream");
+        }
+    });
     // The change is already committed; the other tabs reload it when their stream reconnects.
-    // The limit keeps a Redis that doesn't answer from holding the request that committed it.
-    match laravel::task::timeout(300.milliseconds(), stream.publish(&envelope)).await {
-        Ok(Ok(())) => {}
-        Ok(Err(error)) | Err(error) => tracing::error!(%error, kind, "couldn't publish to the Workspace stream"),
-    }
+    // The limit keeps a Redis that doesn't answer from holding the request. It only stops the wait: a cancelled
+    // publish would hide Redis's own timeout from the framework, which then never replaces the connection.
+    let _ = laravel::task::timeout(300.milliseconds(), publishing).await;
 }
