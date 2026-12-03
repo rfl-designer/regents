@@ -1,11 +1,14 @@
 use laravel::auth::Authenticate;
 use laravel::prelude::*;
 
+use crate::http::handlers::setup;
 use crate::http::handlers::{channels, home, sessions, workspaces};
 
 pub fn routes(route: &mut Router) {
     route.get("/login", sessions::create);
     route.post("/login", sessions::store);
+    route.get("/setup/{token}", setup::show);
+    route.post("/setup/{token}", setup::store);
 
     route.middleware(Authenticate).group(|route| {
         route.get("/", home::show);
