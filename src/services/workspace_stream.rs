@@ -115,6 +115,13 @@ impl WorkspaceStream {
             }
             laravel::task::sleep(1.seconds()).await;
             subscription = self.subscribe().await;
+            if subscription.is_some() {
+                // Closing makes every tab reconnect and reload what was published while this was down.
+                // shortcut: a drop the framework's `Subscription` reconnects by itself (under 30 s) never
+                // ends this stream, so tabs keep what they missed until F5; upgrade when the framework
+                // reports its reconnects.
+                self.connections.lock().unwrap().clear();
+            }
         }
     }
 }
