@@ -279,6 +279,29 @@ async fn author_fields_in_the_body_are_ignored(app: Application) -> laravel::Res
 }
 
 #[laravel::test]
+async fn the_body_is_stored_as_sent_with_its_edge_whitespace(app: Application) -> laravel::Result<()> {
+    let Setup {
+        user,
+        workspace,
+        general,
+        ..
+    } = setup().await?;
+    let body = "  ```\n  code\n```\n  ";
+
+    publish(&app, &user, &workspace, general, body, laravel::str::uuid())
+        .await
+        .assert_status(201)
+        .assert_json_path("message.body", body);
+    let message = Message::query()
+        .filter(Message::channel_id.eq(general))
+        .first_or_fail()
+        .await?;
+    assert_eq!(message.body, body);
+
+    Ok(())
+}
+
+#[laravel::test]
 async fn the_body_needs_1_to_40000_characters_and_the_client_id_a_uuid(app: Application) -> laravel::Result<()> {
     let Setup {
         user,
@@ -287,7 +310,13 @@ async fn the_body_needs_1_to_40000_characters_and_the_client_id_a_uuid(app: Appl
         ..
     } = setup().await?;
 
-    for body in ["".to_owned(), "   \n ".to_owned(), "é".repeat(40_001)] {
+    for body in [
+        "".to_owned(),
+        "   \n ".to_owned(),
+        " \n\t ".to_owned(),
+        "\u{00A0}\u{00A0}".to_owned(),
+        "é".repeat(40_001),
+    ] {
         publish(&app, &user, &workspace, general, &body, laravel::str::uuid())
             .await
             .assert_invalid(&["body"]);
