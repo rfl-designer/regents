@@ -1,5 +1,6 @@
 use laravel::prelude::*;
 use laravel::str::Uuid;
+use laravel::validation::{Field, InputValue, RuleError, ValidationRule};
 use serde_json::json;
 
 use crate::actions::messages::{PublishError, Published, publish_message};
@@ -12,9 +13,22 @@ pub struct StoreMessage {
     #[validate(
         required.message("Escreva a mensagem."),
         max_length(40_000).message("A mensagem tem no máximo 40 000 caracteres."),
+        NotBlank,
     )]
     pub body: String,
     pub client_id: Uuid,
+}
+
+/// `required` only treats ASCII whitespace as blank; this also refuses Unicode spaces such as NBSP.
+struct NotBlank;
+
+impl ValidationRule for NotBlank {
+    async fn validate(&self, field: &Field<'_>) -> Result<(), RuleError> {
+        match field.value.and_then(InputValue::as_str) {
+            Some(body) if body.trim().is_empty() => Err(RuleError::invalid("Escreva a mensagem.".to_owned())),
+            _ => Ok(()),
+        }
+    }
 }
 
 #[laravel::query]
