@@ -1,6 +1,25 @@
 use laravel::event::Event;
 
+use crate::models::MessagePayload;
+
 #[derive(Event)]
 pub struct ExampleEvent {
     pub id: u64,
+}
+
+#[derive(Event)]
+pub struct MessageCreated {
+    pub workspace_id: i64,
+    pub payload: MessagePayload,
+    pub recipient_user_ids: Vec<i64>,
+}
+
+#[derive(Event)]
+pub struct ReadMarkerUpdated {
+    pub workspace_id: i64,
+    pub user_id: i64,
+    pub channel_id: i64,
+    pub sequence: Option<i64>,
+    pub message_id: Option<i64>,
+    pub unread_count: i64,
 }
