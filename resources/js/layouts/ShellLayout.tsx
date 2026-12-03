@@ -1,0 +1,177 @@
+import { Link, usePage } from '@inertiajs/react';
+import { createContext, type ReactNode, useContext, useEffect, useState } from 'react';
+
+import MemberAvatar from '@/components/MemberAvatar';
+import { getTheme, setTheme, type Theme } from '@/theme';
+import type { Shell } from '@/types/shell';
+
+const ShowChannelList = createContext<() => void>(() => {});
+
+/** On mobile, the conversation's "Voltar" button shows the channel list without changing the URL. */
+export function useShowChannelList(): () => void {
+    return useContext(ShowChannelList);
+}
+
+export default function ShellLayout({ children }: { children: ReactNode }) {
+    const page = usePage<{ shell: Shell }>();
+    const { shell } = page.props;
+    const [listOpenAt, setListOpenAt] = useState<string | null>(null);
+    const listVisible = page.component !== 'channels/Show' || listOpenAt === page.url;
+    const mobile = (visible: boolean) => (visible ? 'flex' : 'max-[820px]:hidden flex');
+
+    return (
+        <ShowChannelList.Provider value={() => setListOpenAt(page.url)}>
+            <div className="flex h-dvh overflow-hidden">
+                <Rail shell={shell} className={mobile(listVisible)} />
+                <Sidebar
+                    shell={shell}
+                    url={page.url}
+                    className={mobile(listVisible)}
+                    onOpen={() => setListOpenAt(null)}
+                />
+                <main className={`${mobile(!listVisible)} min-w-0 flex-1 flex-col bg-canvas`}>{children}</main>
+            </div>
+        </ShowChannelList.Provider>
+    );
+}
+
+function Rail({ shell, className }: { shell: Shell; className: string }) {
+    return (
+        <nav
+            aria-label="Workspaces"
+            className={`${className} w-14 shrink-0 flex-col items-center gap-1.5 border-r border-line bg-panel py-2.5`}
+        >
+            {shell.workspaces.map((workspace) => (
+                <Link
+                    key={workspace.id}
+                    href={`/workspaces/${workspace.id}`}
+                    aria-label={workspace.name}
+                    aria-current={workspace.id === shell.workspace.id ? 'page' : undefined}
+                    className="flex size-11 items-center justify-center rounded-xl border border-line font-display text-lg font-semibold aria-[current=page]:border-accent aria-[current=page]:text-accent"
+                >
+                    {workspace.name.trim().charAt(0).toUpperCase()}
+                </Link>
+            ))}
+            <Link
+                href="/workspaces/create"
+                aria-label="Criar Workspace"
+                title="Criar Workspace"
+                className="flex size-11 items-center justify-center rounded-xl border border-dashed border-line text-xl text-muted hover:text-ink"
+            >
+                +
+            </Link>
+            <div className="mt-auto">
+                <UserMenu shell={shell} />
+            </div>
+        </nav>
+    );
+}
+
+function UserMenu({ shell }: { shell: Shell }) {
+    const [theme, setCurrent] = useState<Theme>('system');
+
+    useEffect(() => setCurrent(getTheme()), []);
+
+    const choose = (next: Theme) => {
+        setTheme(next);
+        setCurrent(next);
+    };
+
+    return (
+        <>
+            <button
+                type="button"
+                popoverTarget="user-menu"
+                aria-label={`Menu de ${shell.member.name}`}
+                className="flex size-11 items-center justify-center rounded-full"
+            >
+                <MemberAvatar memberId={shell.member.id} name={shell.member.name} size={36} />
+            </button>
+            <div
+                id="user-menu"
+                popover="auto"
+                className="inset-auto bottom-3 left-16 m-0 w-56 rounded-xl border border-line bg-panel p-2 text-ink shadow-lg"
+            >
+                <p className="truncate px-2 py-1.5 text-sm font-medium">{shell.member.name}</p>
+                <fieldset className="flex flex-col">
+                    <legend className="px-2 pt-2 pb-1 text-xs text-muted">Tema</legend>
+                    {(
+                        [
+                            ['system', 'Sistema'],
+                            ['dark', 'Escuro'],
+                            ['light', 'Claro'],
+                        ] as const
+                    ).map(([value, label]) => (
+                        <label
+                            key={value}
+                            className="flex min-h-11 items-center gap-3 rounded-lg px-2 text-sm hover:bg-canvas"
+                        >
+                            <input
+                                type="radio"
+                                name="theme"
+                                checked={theme === value}
+                                onChange={() => choose(value)}
+                                className="size-4 accent-accent"
+                            />
+                            {label}
+                        </label>
+                    ))}
+                </fieldset>
+                <Link
+                    href="/logout"
+                    method="delete"
+                    as="button"
+                    className="mt-1 flex min-h-11 w-full items-center rounded-lg border-t border-line px-2 text-left text-sm hover:bg-canvas"
+                >
+                    Sair
+                </Link>
+            </div>
+        </>
+    );
+}
+
+type SidebarProps = { shell: Shell; url: string; className: string; onOpen: () => void };
+
+function Sidebar({ shell, url, className, onOpen }: SidebarProps) {
+    const base = `/workspaces/${shell.workspace.id}/channels`;
+
+    return (
+        <aside
+            className={`${className} min-w-0 flex-1 flex-col border-r border-line bg-panel min-[821px]:w-[284px] min-[821px]:flex-none`}
+        >
+            <h2 className="flex min-h-14 items-center truncate border-b border-line px-4 font-display text-lg font-semibold">
+                {shell.workspace.name}
+            </h2>
+            <nav aria-label="Canais" className="flex flex-col gap-0.5 overflow-y-auto p-2">
+                {shell.channels.map((channel) => {
+                    const href = `${base}/${channel.id}`;
+
+                    return (
+                        <Link
+                            key={channel.id}
+                            href={href}
+                            onClick={onOpen}
+                            aria-current={url === href ? 'page' : undefined}
+                            className="flex min-h-11 items-center gap-2 rounded-lg px-3 text-muted hover:bg-canvas hover:text-ink aria-[current=page]:bg-canvas aria-[current=page]:font-medium aria-[current=page]:text-ink"
+                        >
+                            <span aria-hidden="true" className="w-4 text-center font-mono">
+                                {channel.visibility === 'private' ? <LockIcon /> : '#'}
+                            </span>
+                            <span className="truncate">{channel.name}</span>
+                            {channel.visibility === 'private' && <span className="sr-only">(privado)</span>}
+                        </Link>
+                    );
+                })}
+            </nav>
+        </aside>
+    );
+}
+
+export function LockIcon() {
+    return (
+        <svg width="14" height="14" viewBox="0 0 16 16" fill="none" className="inline stroke-current" strokeWidth="1.6">
+            <rect x="3" y="7" width="10" height="7" rx="1.5" />
+            <path d="M5.5 7V5a2.5 2.5 0 0 1 5 0v2" />
+        </svg>
+    );
+}
