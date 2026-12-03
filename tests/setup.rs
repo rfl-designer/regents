@@ -180,3 +180,16 @@ async fn the_setup_link_command_prints_a_working_url_and_supersedes_the_old_toke
 
     Ok(())
 }
+
+#[laravel::test(app = app::testing::without_workspace)]
+async fn setup_is_hidden_with_the_workspace_flag_off(app: Application) -> laravel::Result<()> {
+    SetupToken::factory().token(TOKEN).create().await?;
+
+    app.get(URL).await.assert_not_found();
+    app.post(URL).form(form("rafael@example.com")).await.assert_not_found();
+    app.command("setup:link").await.assert_failed();
+    app.assert_database_count("setup_tokens", 1).await;
+    assert_nothing_created(&app).await;
+
+    Ok(())
+}
