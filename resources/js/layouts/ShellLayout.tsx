@@ -2,8 +2,10 @@ import { Link, usePage } from '@inertiajs/react';
 import { createContext, type ReactNode, useContext, useEffect, useState } from 'react';
 
 import MemberAvatar from '@/components/MemberAvatar';
-import { WorkspaceStreamGate, WorkspaceStreamProvider } from '@/hooks/useWorkspaceStream';
+import { advancesNow, type ReadMarkerState } from '@/hooks/useReadMarker';
+import { useStreamEvent, WorkspaceStreamGate, WorkspaceStreamProvider } from '@/hooks/useWorkspaceStream';
 import { getTheme, setTheme, type Theme } from '@/theme';
+import type { MessagePayload } from '@/types/messages';
 import type { Shell } from '@/types/shell';
 
 const ShowChannelList = createContext<() => void>(() => {});
@@ -139,6 +141,7 @@ type SidebarProps = { shell: Shell; url: string; className: string; onOpen: () =
 
 function Sidebar({ shell, url, className, onOpen }: SidebarProps) {
     const base = `/workspaces/${shell.workspace.id}/channels`;
+    const unread = useUnreadCounts(shell);
 
     return (
         <aside
@@ -162,14 +165,44 @@ function Sidebar({ shell, url, className, onOpen }: SidebarProps) {
                             <span aria-hidden="true" className="w-4 text-center font-mono">
                                 {channel.visibility === 'private' ? <LockIcon /> : '#'}
                             </span>
-                            <span className="truncate">{channel.name}</span>
+                            <span className={`truncate ${unread[channel.id] > 0 ? 'font-semibold text-ink' : ''}`}>
+                                {channel.name}
+                            </span>
                             {channel.visibility === 'private' && <span className="sr-only">(privado)</span>}
+                            {unread[channel.id] > 0 && (
+                                <span className="ml-auto rounded-full bg-accent px-2 text-xs font-semibold text-on-accent">
+                                    {unread[channel.id]}
+                                    <span className="sr-only"> não lidas</span>
+                                </span>
+                            )}
                         </Link>
                     );
                 })}
             </nav>
         </aside>
     );
+}
+
+/** The props' unread counts, kept current by the stream until the next page or reload brings new ones. */
+function useUnreadCounts(shell: Shell): Record<number, number> {
+    const fromProps = () => Object.fromEntries(shell.channels.map((channel) => [channel.id, channel.unread_count]));
+    const [counts, setCounts] = useState(fromProps);
+    const [source, setSource] = useState(shell.channels);
+    if (source !== shell.channels) {
+        setSource(shell.channels);
+        setCounts(fromProps());
+    }
+
+    useStreamEvent<ReadMarkerState>('read_marker.updated', (marker) =>
+        setCounts((current) => ({ ...current, [marker.channel_id]: marker.unread_count })),
+    );
+    useStreamEvent<MessagePayload>('message.created', (message) => {
+        if (message.author.member_id !== shell.member.id && !advancesNow(message.channel_id)) {
+            setCounts((current) => ({ ...current, [message.channel_id]: (current[message.channel_id] ?? 0) + 1 }));
+        }
+    });
+
+    return counts;
 }
 
 export function LockIcon() {
