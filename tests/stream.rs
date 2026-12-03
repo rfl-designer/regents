@@ -1,0 +1,263 @@
+use app::actions::channels::join_channel;
+use app::actions::messages::publish_message;
+use app::actions::workspaces::create_workspace;
+use app::models::{Channel, Member, Message, User, Workspace};
+use app::services::workspace_stream::{StreamConnection, StreamEnvelope, WorkspaceStream};
+use laravel::db;
+use laravel::task;
+use laravel::testing::prelude::*;
+
+struct Setup {
+    user: User,
+    member: Member,
+    workspace: Workspace,
+    general: Channel,
+}
+
+async fn setup() -> laravel::Result<Setup> {
+    let user = User::factory().create().await?;
+    let workspace = db::transaction(async |tx| create_workspace(tx, &user, "Orquestra").await).await?;
+    let member = Member::query()
+        .filter(Member::workspace_id.eq(workspace.id) & Member::user_id.eq(user.id))
+        .first_or_fail()
+        .await?;
+    let general = Channel::find_or_fail(
+        workspace
+            .default_channel_id
+            .expect("every workspace has a default channel"),
+    )
+    .await?;
+
+    Ok(Setup {
+        user,
+        member,
+        workspace,
+        general,
+    })
+}
+
+/// A `Private` `Channel` of the `Workspace` with one new participant, who isn't the `Setup`'s `User`.
+async fn private_channel_of_another_member(workspace: &Workspace) -> laravel::Result<(Member, Channel)> {
+    let member = Member::factory().for_(Member::workspace, workspace).create().await?;
+    let channel = Channel::factory()
+        .private()
+        .for_(Channel::workspace, workspace)
+        .create()
+        .await?;
+    db::transaction(async |tx| join_channel(tx, &member, &channel).await).await?;
+
+    Ok((member, channel))
+}
+
+async fn next(connection: &mut StreamConnection) -> Option<StreamEnvelope> {
+    task::timeout(2.seconds(), connection.receiver.recv())
+        .await
+        .expect("the stream should deliver within 2 s")
+}
+
+fn envelope(workspace_id: i64, kind: &str, user_ids: Vec<i64>) -> StreamEnvelope {
+    StreamEnvelope {
+        workspace_id,
+        kind: kind.to_owned(),
+        data: json!({}),
+        user_ids,
+    }
+}
+
+#[laravel::test]
+async fn a_member_receives_message_created_from_their_channels_but_not_from_a_private_one_they_are_not_in(
+    app: Application,
+) -> laravel::Result<()> {
+    let Setup {
+        user,
+        member,
+        workspace,
+        general,
+    } = setup().await?;
+    let (other, private) = private_channel_of_another_member(&workspace).await?;
+    let stream = app.resolve::<WorkspaceStream>().await;
+    let mut connection = stream.connect(workspace.id, user.id);
+
+    publish_message(&other, &private, "segredo", laravel::str::uuid()).await?;
+    publish_message(&member, &general, "Olá, orquestra", laravel::str::uuid()).await?;
+
+    // Both go through the same Redis channel in order, so the private one would arrive first.
+    let received = next(&mut connection).await.expect("a message.created envelope");
+    let message = Message::query()
+        .filter(Message::channel_id.eq(general.id))
+        .first_or_fail()
+        .await?;
+    assert_eq!(
+        (received.workspace_id, received.kind.as_str()),
+        (workspace.id, "message.created")
+    );
+    assert_eq!(received.data["id"], json!(message.id));
+    assert_eq!(received.data["body"], json!("Olá, orquestra"));
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn a_second_application_in_the_same_file_also_receives_events(app: Application) -> laravel::Result<()> {
+    let Setup {
+        user,
+        workspace,
+        general,
+        ..
+    } = setup().await?;
+    let stream = app.resolve::<WorkspaceStream>().await;
+    let mut connection = stream.connect(workspace.id, user.id);
+
+    app.post(format!("/workspaces/{}/channels/{}/messages", workspace.id, general.id))
+        .acting_as(&user)
+        .json(json!({ "body": "Segundo teste", "client_id": laravel::str::uuid() }))
+        .await
+        .assert_status(201);
+
+    let received = next(&mut connection).await.expect("a message.created envelope");
+    assert_eq!(received.kind, "message.created");
+    assert_eq!(received.data["body"], json!("Segundo teste"));
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn membership_changed_arrives_and_then_the_connection_ends(app: Application) -> laravel::Result<()> {
+    let stream = app.resolve::<WorkspaceStream>().await;
+    let mut connection = stream.connect(1, 7);
+
+    stream.deliver(&envelope(1, "membership.changed", vec![7]));
+
+    assert_eq!(
+        next(&mut connection).await.map(|envelope| envelope.kind).as_deref(),
+        Some("membership.changed")
+    );
+    assert!(next(&mut connection).await.is_none());
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn a_connection_with_a_full_buffer_is_removed(app: Application) -> laravel::Result<()> {
+    let stream = app.resolve::<WorkspaceStream>().await;
+    let mut connection = stream.connect(1, 7);
+
+    for _ in 0..257 {
+        stream.deliver(&envelope(1, "message.created", vec![7]));
+    }
+
+    let mut received = 0;
+    while next(&mut connection).await.is_some() {
+        received += 1;
+    }
+    assert_eq!(received, 256);
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn opening_the_stream_without_an_active_member_responds_404(app: Application) -> laravel::Result<()> {
+    let Setup { workspace, .. } = setup().await?;
+    let stranger = User::factory().create().await?;
+
+    app.get(format!("/workspaces/{}/stream", workspace.id))
+        .acting_as(&stranger)
+        .await
+        .assert_not_found();
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn the_stream_sends_events_and_ends_after_membership_changed(app: Application) -> laravel::Result<()> {
+    let Setup { user, workspace, .. } = setup().await?;
+    let stream = app.resolve::<WorkspaceStream>().await;
+    let (workspace_id, user_id) = (workspace.id, user.id);
+    task::spawn(async move {
+        task::sleep(100.milliseconds()).await;
+        stream.deliver(&envelope(workspace_id, "membership.changed", vec![user_id]));
+    });
+
+    app.get(format!("/workspaces/{}/stream", workspace.id))
+        .acting_as(&user)
+        .await
+        .assert_ok()
+        .assert_header_contains("content-type", "text/event-stream")
+        .assert_see("event: membership.changed");
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn the_membership_probe_tells_whether_the_channel_is_visible(app: Application) -> laravel::Result<()> {
+    let Setup {
+        user,
+        member,
+        workspace,
+        general,
+    } = setup().await?;
+    let (_, hidden) = private_channel_of_another_member(&workspace).await?;
+    let joined = Channel::factory()
+        .private()
+        .for_(Channel::workspace, &workspace)
+        .create()
+        .await?;
+    db::transaction(async |tx| join_channel(tx, &member, &joined).await).await?;
+    let probe = |channel: Option<i64>| {
+        let query = channel.map(|id| format!("?channel={id}")).unwrap_or_default();
+        app.get(format!("/workspaces/{}/membership{query}", workspace.id))
+            .acting_as(&user)
+            .header("Accept", "application/json")
+    };
+
+    for (channel, visible) in [
+        (Some(general.id), true),
+        (Some(joined.id), true),
+        (Some(hidden.id), false),
+        (None, true),
+    ] {
+        probe(channel)
+            .await
+            .assert_ok()
+            .assert_json_path("channel_visible", visible);
+    }
+
+    let stranger = User::factory().create().await?;
+    app.get(format!(
+        "/workspaces/{}/membership?channel={}",
+        workspace.id, general.id
+    ))
+    .acting_as(&stranger)
+    .header("Accept", "application/json")
+    .await
+    .assert_not_found();
+
+    Ok(())
+}
+
+fn redis_down() -> Application {
+    app::testing::configure()
+        .with_envs([("REDIS_URL", "redis://127.0.0.1:1")])
+        .create()
+}
+
+#[laravel::test(app = redis_down)]
+async fn publishing_still_stores_the_message_when_redis_is_down(app: Application) -> laravel::Result<()> {
+    let Setup {
+        user,
+        workspace,
+        general,
+        ..
+    } = setup().await?;
+
+    app.post(format!("/workspaces/{}/channels/{}/messages", workspace.id, general.id))
+        .acting_as(&user)
+        .json(json!({ "body": "Sem Redis", "client_id": laravel::str::uuid() }))
+        .await
+        .assert_status(201);
+
+    app.assert_database_has("messages", json!({ "channel_id": general.id, "body": "Sem Redis" }))
+        .await;
+
+    Ok(())
+}
