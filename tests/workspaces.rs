@@ -25,7 +25,9 @@ fn channel_url(workspace: &Workspace, channel_id: i64) -> String {
 }
 
 fn general_id(workspace: &Workspace) -> i64 {
-    workspace.default_channel_id.expect("every workspace has a default channel")
+    workspace
+        .default_channel_id
+        .expect("every workspace has a default channel")
 }
 
 #[laravel::test]
@@ -84,18 +86,36 @@ async fn guests_cannot_open_the_create_workspace_page(app: Application) {
 #[laravel::test]
 async fn home_opens_the_last_workspace_then_the_first_active_one_then_create(app: Application) -> laravel::Result<()> {
     let mut user = User::factory().create().await?;
-    app.get("/").acting_as(&user).await.assert_redirect_to("/workspaces/create");
+    app.get("/")
+        .acting_as(&user)
+        .await
+        .assert_redirect_to("/workspaces/create");
 
     let first = workspace_for(&user, "Primeiro").await?;
     let second = workspace_for(&user, "Segundo").await?;
-    app.get("/").acting_as(&user).await.assert_redirect_to(workspace_url(&first));
+    app.get("/")
+        .acting_as(&user)
+        .await
+        .assert_redirect_to(workspace_url(&first));
 
-    update!(user { last_workspace_id: second.id }).await?;
-    app.get("/").acting_as(&user).await.assert_redirect_to(workspace_url(&second));
+    update!(user {
+        last_workspace_id: second.id
+    })
+    .await?;
+    app.get("/")
+        .acting_as(&user)
+        .await
+        .assert_redirect_to(workspace_url(&second));
 
     let mut member = member_of(&user, &second).await?;
-    update!(member { removed_at: laravel::now() }).await?;
-    app.get("/").acting_as(&user).await.assert_redirect_to(workspace_url(&first));
+    update!(member {
+        removed_at: laravel::now()
+    })
+    .await?;
+    app.get("/")
+        .acting_as(&user)
+        .await
+        .assert_redirect_to(workspace_url(&first));
 
     Ok(())
 }
@@ -134,12 +154,12 @@ async fn a_workspace_opens_the_members_last_channel_or_general(app: Application)
         .assert_redirect_to(channel_url(&workspace, general_id(&workspace)));
 
     let mut member = member_of(&user, &workspace).await?;
-    let channel = Channel::factory()
-        .for_(Channel::workspace, &workspace)
-        .create()
-        .await?;
+    let channel = Channel::factory().for_(Channel::workspace, &workspace).create().await?;
     db::transaction(async |tx| join_channel(tx, &member, &channel).await).await?;
-    update!(member { last_channel_id: channel.id }).await?;
+    update!(member {
+        last_channel_id: channel.id
+    })
+    .await?;
 
     app.get(workspace_url(&workspace))
         .acting_as(&user)
@@ -153,10 +173,7 @@ async fn a_workspace_opens_the_members_last_channel_or_general(app: Application)
 async fn a_member_without_channels_sees_the_empty_workspace(app: Application) -> laravel::Result<()> {
     let owner = User::factory().create().await?;
     let workspace = workspace_for(&owner, "Orquestra").await?;
-    let member = Member::factory()
-        .for_(Member::workspace, &workspace)
-        .create()
-        .await?;
+    let member = Member::factory().for_(Member::workspace, &workspace).create().await?;
     let user = User::find_or_fail(member.user_id).await?;
 
     app.get(workspace_url(&workspace))
@@ -228,10 +245,7 @@ async fn a_private_channel_responds_404_to_non_participants_even_owners_and_admi
         .for_(Member::workspace, &workspace)
         .create()
         .await?;
-    let participant = Member::factory()
-        .for_(Member::workspace, &workspace)
-        .create()
-        .await?;
+    let participant = Member::factory().for_(Member::workspace, &workspace).create().await?;
     let private = Channel::factory()
         .private()
         .for_(Channel::workspace, &workspace)

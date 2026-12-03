@@ -10,8 +10,14 @@ pub async fn show(mut current: CurrentMember, Params((_, id)): Params<(i64, i64)
     let (channel, is_participant) = current.visible_channel(id).await?;
 
     let (user, member) = (&mut current.user, &mut current.member);
-    update!(user { last_workspace_id: current.workspace.id }).await?;
-    update!(member { last_channel_id: channel.id }).await?;
+    update!(user {
+        last_workspace_id: current.workspace.id
+    })
+    .await?;
+    update!(member {
+        last_channel_id: channel.id
+    })
+    .await?;
 
     Ok(inertia::render(
         "channels/Show",

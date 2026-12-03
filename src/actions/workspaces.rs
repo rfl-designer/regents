@@ -20,7 +20,10 @@ pub async fn create_workspace(tx: &mut AnyTransaction<'_>, user: &User, name: &s
     .await?;
 
     join_channel(tx, &owner, &general).await?;
-    update!(workspace { default_channel_id: general.id }).await?;
+    update!(workspace {
+        default_channel_id: general.id
+    })
+    .await?;
 
     Ok(workspace)
 }

@@ -11,7 +11,10 @@ use crate::models::{Member, User};
 #[laravel::input]
 #[validate(authenticated)]
 pub struct StoreWorkspace {
-    #[validate(required, max_length(80))]
+    #[validate(
+        required.message("Informe o nome do Workspace."),
+        max_length(80).message("O nome tem no máximo 80 caracteres."),
+    )]
     pub name: String,
 }
 
@@ -21,7 +24,10 @@ pub async fn create(Authenticated(user): Authenticated<User>) -> laravel::Result
         .exists()
         .await?;
 
-    Ok(inertia::render("workspaces/Create", props! { has_workspace => has_workspace }))
+    Ok(inertia::render(
+        "workspaces/Create",
+        props! { has_workspace => has_workspace },
+    ))
 }
 
 pub async fn store(

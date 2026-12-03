@@ -20,16 +20,16 @@ impl<S: Send + Sync> FromRequestParts<S> for CurrentMember {
         let Authenticated(user) = Authenticated::<User>::from_request_parts(parts, state).await?;
         let Bound(workspace) = Bound::<Workspace>::from_request_parts(parts, state).await?;
         let member = Member::query()
-            .filter(
-                Member::workspace_id.eq(workspace.id)
-                    & Member::user_id.eq(user.id)
-                    & Member::removed_at.is_null(),
-            )
+            .filter(Member::workspace_id.eq(workspace.id) & Member::user_id.eq(user.id) & Member::removed_at.is_null())
             .first()
             .await?
             .or_abort(404)?;
 
-        Ok(Self { user, workspace, member })
+        Ok(Self {
+            user,
+            workspace,
+            member,
+        })
     }
 }
 
