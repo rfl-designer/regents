@@ -29,12 +29,22 @@ jobs:
                     --health-interval 5s
                     --health-timeout 5s
                     --health-retries 10
+            redis:
+                image: redis:7-alpine
+                ports:
+                    - 6379:6379
+                options: >-
+                    --health-cmd "redis-cli ping"
+                    --health-interval 5s
+                    --health-timeout 5s
+                    --health-retries 10
         env:
             CARGO_TERM_COLOR: always
             CARGO_INCREMENTAL: 0
             # Override .cargo/config.toml's shared local build-dir for rust-cache...
             CARGO_BUILD_BUILD_DIR: '{workspace-root}/target'
             DATABASE_URL: postgres://postgres:password@127.0.0.1:5432/laravel
+            REDIS_URL: redis://127.0.0.1:6379
         steps:
             - uses: actions/checkout@v7
 
