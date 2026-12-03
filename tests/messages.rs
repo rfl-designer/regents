@@ -315,6 +315,8 @@ async fn the_body_needs_1_to_40000_characters_and_the_client_id_a_uuid(app: Appl
         "   \n ".to_owned(),
         " \n\t ".to_owned(),
         "\u{00A0}\u{00A0}".to_owned(),
+        "oi\u{0000}".to_owned(),
+        "o\u{0000}i".to_owned(),
         "é".repeat(40_001),
     ] {
         publish(&app, &user, &workspace, general, &body, laravel::str::uuid())
