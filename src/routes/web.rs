@@ -1,7 +1,7 @@
 use laravel::auth::Authenticate;
 use laravel::prelude::*;
 
-use crate::http::handlers::{home, sessions};
+use crate::http::handlers::{channels, home, sessions, workspaces};
 
 pub fn routes(route: &mut Router) {
     route.get("/login", sessions::create);
@@ -10,6 +10,11 @@ pub fn routes(route: &mut Router) {
     route.middleware(Authenticate).group(|route| {
         route.get("/", home::show);
         route.delete("/logout", sessions::destroy);
+
+        route.get("/workspaces/create", workspaces::create);
+        route.post("/workspaces", workspaces::store);
+        route.get("/workspaces/{workspace}", workspaces::show);
+        route.get("/workspaces/{workspace}/channels/{channel}", channels::show);
     });
 
     route.fallback(async || laravel::abort(404));
