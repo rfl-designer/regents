@@ -3,10 +3,10 @@ use laravel::config::Env;
 use laravel::testing::prelude::*;
 
 #[test]
-fn the_workspace_flag_is_off_by_default() {
+fn the_workspace_flag_is_on_by_default() {
     let env = Env::from_iter::<[(&str, &str); 0]>([]);
 
-    assert!(!Features::from_env(&env).workspace);
+    assert!(Features::from_env(&env).workspace);
 }
 
 #[laravel::test]
