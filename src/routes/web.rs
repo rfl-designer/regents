@@ -6,6 +6,7 @@ use crate::http::handlers::setup;
 use crate::http::handlers::{
     channel_participants, channel_participations, channels, home, members, memberships, sessions, streams, workspaces,
 };
+use crate::http::handlers::{invitation_acceptances, invitations};
 use crate::http::handlers::{read_markers, unread_marks};
 
 pub fn routes(route: &mut Router) {
@@ -13,6 +14,8 @@ pub fn routes(route: &mut Router) {
     route.post("/login", sessions::store);
     route.get("/setup/{token}", setup::show);
     route.post("/setup/{token}", setup::store);
+    route.get("/invitations/{token}", invitation_acceptances::show);
+    route.post("/invitations/{token}", invitation_acceptances::store);
 
     route.middleware(Authenticate).group(|route| {
         route.get("/", home::show);
@@ -26,6 +29,9 @@ pub fn routes(route: &mut Router) {
         route.get("/workspaces/{workspace}/members", members::index);
         route.put("/workspaces/{workspace}/members/{member}", members::update);
         route.delete("/workspaces/{workspace}/members/{member}", members::destroy);
+        route.get("/workspaces/{workspace}/invitations", invitations::index);
+        route.post("/workspaces/{workspace}/invitations", invitations::store);
+        route.delete("/workspaces/{workspace}/invitations/{invitation}", invitations::destroy);
         route.get("/workspaces/{workspace}/channels", channels::index);
         route.post("/workspaces/{workspace}/channels", channels::store);
         route.get("/workspaces/{workspace}/channels/{channel}", channels::show);

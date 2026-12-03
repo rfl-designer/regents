@@ -2,7 +2,7 @@ use laravel::model::{BelongsTo, Faker, IntoCreate, create, factory, model};
 use laravel::time::Timestamp;
 use serde::{Deserialize, Serialize};
 
-use crate::models::{User, Workspace};
+use crate::models::{InvitationRole, User, Workspace};
 
 #[model]
 pub struct Member {
@@ -32,6 +32,18 @@ pub enum MemberRole {
 impl Member {
     pub fn can_change_roles(&self) -> bool {
         self.role == MemberRole::Owner
+    }
+
+    pub fn can_manage_invitations(&self) -> bool {
+        matches!(self.role, MemberRole::Owner | MemberRole::Admin)
+    }
+
+    pub fn can_invite_as(&self, role: InvitationRole) -> bool {
+        match self.role {
+            MemberRole::Owner => true,
+            MemberRole::Admin => role == InvitationRole::Member,
+            MemberRole::Member => false,
+        }
     }
 
     pub fn can_remove(&self, target: &Member) -> bool {
