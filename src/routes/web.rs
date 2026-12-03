@@ -3,7 +3,9 @@ use laravel::prelude::*;
 
 use crate::http::handlers::messages;
 use crate::http::handlers::setup;
-use crate::http::handlers::{channels, home, memberships, sessions, streams, workspaces};
+use crate::http::handlers::{
+    channel_participants, channel_participations, channels, home, memberships, sessions, streams, workspaces,
+};
 use crate::http::handlers::{read_markers, unread_marks};
 
 pub fn routes(route: &mut Router) {
@@ -21,7 +23,21 @@ pub fn routes(route: &mut Router) {
         route.get("/workspaces/{workspace}", workspaces::show);
         route.get("/workspaces/{workspace}/stream", streams::show);
         route.get("/workspaces/{workspace}/membership", memberships::show);
+        route.get("/workspaces/{workspace}/channels", channels::index);
+        route.post("/workspaces/{workspace}/channels", channels::store);
         route.get("/workspaces/{workspace}/channels/{channel}", channels::show);
+        route.post(
+            "/workspaces/{workspace}/channels/{channel}/participation",
+            channel_participations::store,
+        );
+        route.delete(
+            "/workspaces/{workspace}/channels/{channel}/participation",
+            channel_participations::destroy,
+        );
+        route.post(
+            "/workspaces/{workspace}/channels/{channel}/participants",
+            channel_participants::store,
+        );
         route.get("/workspaces/{workspace}/channels/{channel}/messages", messages::index);
         route.post("/workspaces/{workspace}/channels/{channel}/messages", messages::store);
         route.put(
