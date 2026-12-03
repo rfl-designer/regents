@@ -1,5 +1,5 @@
-import { Link, usePage } from '@inertiajs/react';
-import { createContext, type ReactNode, useContext, useEffect, useState } from 'react';
+import { Form, Link, usePage } from '@inertiajs/react';
+import { createContext, type ReactNode, useContext, useEffect, useRef, useState } from 'react';
 
 import MemberAvatar from '@/components/MemberAvatar';
 import { advancesNow, type ReadMarkerState } from '@/hooks/useReadMarker';
@@ -10,7 +10,10 @@ import type { Shell } from '@/types/shell';
 
 const ShowChannelList = createContext<() => void>(() => {});
 
-/** On mobile, the conversation's "Voltar" button shows the channel list without changing the URL. */
+/** Pages that fill the mobile screen; on the others, mobile shows the channel list. */
+const MAIN_PAGES = ['channels/Show', 'channels/Index'];
+
+/** On mobile, the "Voltar" button of a page in `MAIN_PAGES` shows the channel list without changing the URL. */
 export function useShowChannelList(): () => void {
     return useContext(ShowChannelList);
 }
@@ -19,7 +22,7 @@ export default function ShellLayout({ children }: { children: ReactNode }) {
     const page = usePage<{ shell: Shell }>();
     const { shell } = page.props;
     const [listOpenAt, setListOpenAt] = useState<string | null>(null);
-    const listVisible = page.component !== 'channels/Show' || listOpenAt === page.url;
+    const listVisible = !MAIN_PAGES.includes(page.component) || listOpenAt === page.url;
     const mobile = (visible: boolean) => (visible ? 'flex' : 'max-[820px]:hidden flex');
 
     return (
@@ -179,6 +182,17 @@ function Sidebar({ shell, url, className, onOpen }: SidebarProps) {
                     );
                 })}
             </nav>
+            <div className="mt-auto flex flex-col gap-0.5 border-t border-line p-2">
+                <Link
+                    href={base}
+                    onClick={onOpen}
+                    aria-current={url === base ? 'page' : undefined}
+                    className="flex min-h-11 items-center rounded-lg px-3 text-sm text-muted hover:bg-canvas hover:text-ink aria-[current=page]:bg-canvas aria-[current=page]:font-medium aria-[current=page]:text-ink"
+                >
+                    Explorar canais
+                </Link>
+                <CreateChannel action={base} />
+            </div>
         </aside>
     );
 }
@@ -203,6 +217,91 @@ function useUnreadCounts(shell: Shell): Record<number, number> {
     });
 
     return counts;
+}
+
+const input =
+    'min-h-11 w-full rounded-lg border border-line bg-canvas px-3 text-base text-ink outline-none focus:border-accent focus:ring-2 focus:ring-accent/30';
+
+function CreateChannel({ action }: { action: string }) {
+    const dialog = useRef<HTMLDialogElement>(null);
+
+    return (
+        <>
+            <button
+                type="button"
+                onClick={() => dialog.current?.showModal()}
+                className="flex min-h-11 items-center rounded-lg px-3 text-left text-sm text-muted hover:bg-canvas hover:text-ink"
+            >
+                Criar canal
+            </button>
+            <dialog
+                ref={dialog}
+                aria-labelledby="create-channel-title"
+                className="m-auto w-[min(26rem,calc(100vw-2rem))] rounded-xl border border-line bg-panel p-5 text-ink shadow-lg backdrop:bg-black/40"
+            >
+                <Form
+                    action={action}
+                    method="post"
+                    resetOnSuccess
+                    onSuccess={() => dialog.current?.close()}
+                    className="flex flex-col gap-4"
+                >
+                    {({ errors, processing }) => (
+                        <>
+                            <h2 id="create-channel-title" className="font-display text-lg font-semibold">
+                                Criar canal
+                            </h2>
+                            <label className="flex flex-col gap-1.5 text-sm font-medium">
+                                Nome
+                                <input name="name" required maxLength={80} autoFocus className={input} />
+                            </label>
+                            {errors.name && (
+                                <p role="alert" className="text-sm text-danger">
+                                    {errors.name}
+                                </p>
+                            )}
+                            <fieldset className="flex flex-col">
+                                <legend className="pb-1 text-sm font-medium">Visibilidade</legend>
+                                {(
+                                    [
+                                        ['public', 'Público: qualquer membro pode entrar'],
+                                        ['private', 'Privado: só quem for adicionado'],
+                                    ] as const
+                                ).map(([value, label]) => (
+                                    <label key={value} className="flex min-h-11 items-center gap-3 text-sm">
+                                        <input
+                                            type="radio"
+                                            name="visibility"
+                                            value={value}
+                                            defaultChecked={value === 'public'}
+                                            className="size-4 accent-accent"
+                                        />
+                                        {label}
+                                    </label>
+                                ))}
+                            </fieldset>
+                            <div className="flex justify-end gap-2">
+                                <button
+                                    type="button"
+                                    onClick={() => dialog.current?.close()}
+                                    className="min-h-11 rounded-lg px-4 text-sm text-muted hover:text-ink"
+                                >
+                                    Cancelar
+                                </button>
+                                <button
+                                    type="submit"
+                                    disabled={processing}
+                                    className="min-h-11 rounded-lg bg-accent px-4 font-medium text-on-accent disabled:opacity-60"
+                                >
+                                    Criar
+                                </button>
+                            </div>
+                        </>
+                    )}
+                </Form>
+            </dialog>
+        </>
+    );
 }
 
 export function LockIcon() {
