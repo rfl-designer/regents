@@ -19,13 +19,16 @@ pub struct StoreMessage {
     pub client_id: Uuid,
 }
 
-/// `required` only treats ASCII whitespace as blank; this also refuses Unicode spaces such as NBSP.
+/// `required` only treats ASCII whitespace as blank; this also refuses Unicode spaces such as NBSP,
+/// and NUL, which Postgres rejects in `text` columns.
 struct NotBlank;
 
 impl ValidationRule for NotBlank {
     async fn validate(&self, field: &Field<'_>) -> Result<(), RuleError> {
         match field.value.and_then(InputValue::as_str) {
-            Some(body) if body.trim().is_empty() => Err(RuleError::invalid("Escreva a mensagem.".to_owned())),
+            Some(body) if body.trim().is_empty() || body.contains('\0') => {
+                Err(RuleError::invalid("Escreva a mensagem.".to_owned()))
+            }
             _ => Ok(()),
         }
     }
