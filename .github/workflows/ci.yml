@@ -62,6 +62,10 @@ jobs:
             - name: Lint
               run: cargo clippy --all-targets -- -D warnings
 
+            # tests/members_concurrency.rs runs on this database, without the per-test transaction.
+            - name: Migrate
+              run: cargo run --quiet -- migrate --force
+
             - name: Test
               run: cargo test
 
