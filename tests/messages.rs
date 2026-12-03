@@ -20,7 +20,9 @@ async fn setup() -> laravel::Result<Setup> {
     let user = User::factory().create().await?;
     let workspace = db::transaction(async |tx| create_workspace(tx, &user, "Orquestra").await).await?;
     let member = member_of(&user, &workspace).await?;
-    let general = workspace.default_channel_id.expect("every workspace has a default channel");
+    let general = workspace
+        .default_channel_id
+        .expect("every workspace has a default channel");
 
     Ok(Setup {
         user,
@@ -76,7 +78,15 @@ async fn publishing_stores_the_message_advances_the_read_marker_and_dispatches_o
     } = setup().await?;
     let events = event::fake();
 
-    let response = publish(&app, &user, &workspace, general, "Olá, **orquestra**", laravel::str::uuid()).await;
+    let response = publish(
+        &app,
+        &user,
+        &workspace,
+        general,
+        "Olá, **orquestra**",
+        laravel::str::uuid(),
+    )
+    .await;
 
     response
         .assert_status(201)
@@ -112,7 +122,10 @@ async fn publishing_stores_the_message_advances_the_read_marker_and_dispatches_o
         .await
         .assert_inertia()
         .has_count("conversation.messages", 1)
-        .equals("conversation.read_marker", json!({ "sequence": 1, "message_id": message.id }));
+        .equals(
+            "conversation.read_marker",
+            json!({ "sequence": 1, "message_id": message.id }),
+        );
 
     Ok(())
 }
@@ -286,9 +299,16 @@ async fn the_body_needs_1_to_40000_characters_and_the_client_id_a_uuid(app: Appl
         .assert_invalid(&["client_id"]);
     app.assert_database_count("messages", 0).await;
 
-    publish(&app, &user, &workspace, general, &"é".repeat(40_000), laravel::str::uuid())
-        .await
-        .assert_status(201);
+    publish(
+        &app,
+        &user,
+        &workspace,
+        general,
+        &"é".repeat(40_000),
+        laravel::str::uuid(),
+    )
+    .await
+    .assert_status(201);
 
     Ok(())
 }

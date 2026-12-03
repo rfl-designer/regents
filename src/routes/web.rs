@@ -1,6 +1,7 @@
 use laravel::auth::Authenticate;
 use laravel::prelude::*;
 
+use crate::http::handlers::messages;
 use crate::http::handlers::{channels, home, sessions, workspaces};
 
 pub fn routes(route: &mut Router) {
@@ -15,6 +16,8 @@ pub fn routes(route: &mut Router) {
         route.post("/workspaces", workspaces::store);
         route.get("/workspaces/{workspace}", workspaces::show);
         route.get("/workspaces/{workspace}/channels/{channel}", channels::show);
+        route.get("/workspaces/{workspace}/channels/{channel}/messages", messages::index);
+        route.post("/workspaces/{workspace}/channels/{channel}/messages", messages::store);
     });
 
     route.fallback(async || laravel::abort(404));
