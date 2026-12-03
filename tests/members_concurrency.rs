@@ -51,7 +51,10 @@ async fn two_owners_removed_at_once_leave_one_owner(_app: Application) -> larave
     })
     .await;
 
-    Member::query().filter(Member::workspace_id.eq(workspace.id)).delete().await?;
+    Member::query()
+        .filter(Member::workspace_id.eq(workspace.id))
+        .delete()
+        .await?;
     workspace.delete().await?;
     for user in users {
         user.delete().await?;

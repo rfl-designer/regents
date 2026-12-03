@@ -1,0 +1,96 @@
+use laravel::db::{self, AnyTransaction};
+use laravel::model::update;
+
+use crate::events::MembershipChanged;
+use crate::models::{ChannelParticipant, Member, MemberRole, ReadMarker, Workspace};
+
+#[derive(Debug, thiserror::Error)]
+pub enum MemberError {
+    #[error("O Workspace precisa de pelo menos um Owner.")]
+    LastOwner,
+    #[error("{0}")]
+    Database(laravel::Error),
+}
+
+// `laravel::Error` isn't a `std::error::Error`, so thiserror's `#[from]` can't derive this.
+impl From<laravel::Error> for MemberError {
+    fn from(error: laravel::Error) -> Self {
+        Self::Database(error)
+    }
+}
+
+pub async fn change_role(target: &Member, role: MemberRole) -> Result<Member, MemberError> {
+    let mut target = target.clone();
+    let changed = db::transaction(async |tx| {
+        if role != MemberRole::Owner && is_last_owner(&target).await? {
+            return Ok(None);
+        }
+        update!(target { role: role }).await?;
+        membership_changed(tx, &target).await?;
+
+        Ok(Some(target))
+    })
+    .await?;
+
+    changed.ok_or(MemberError::LastOwner)
+}
+
+pub async fn remove_member(target: &Member) -> Result<(), MemberError> {
+    let mut target = target.clone();
+    let removed = db::transaction(async |tx| {
+        if is_last_owner(&target).await? {
+            return Ok(false);
+        }
+        update!(target {
+            removed_at: laravel::now()
+        })
+        .await?;
+        ChannelParticipant::query()
+            .filter(ChannelParticipant::member_id.eq(target.id))
+            .delete()
+            .await?;
+        ReadMarker::query()
+            .filter(ReadMarker::member_id.eq(target.id))
+            .delete()
+            .await?;
+        membership_changed(tx, &target).await?;
+
+        Ok(true)
+    })
+    .await?;
+
+    if removed { Ok(()) } else { Err(MemberError::LastOwner) }
+}
+
+/// Whether `target` is the `Workspace`'s only active `Owner`. The `Workspace` row lock makes
+/// concurrent changes count one after the other.
+async fn is_last_owner(target: &Member) -> laravel::Result<bool> {
+    Workspace::query()
+        .filter(Workspace::id.eq(target.workspace_id))
+        .lock_for_update()
+        .first()
+        .await?;
+    if Member::find_or_fail(target.id).await?.role != MemberRole::Owner {
+        return Ok(false);
+    }
+    let other_owners = Member::query()
+        .filter(
+            Member::workspace_id.eq(target.workspace_id)
+                & Member::role.eq(MemberRole::Owner)
+                & Member::removed_at.is_null()
+                & Member::id.ne(target.id),
+        )
+        .count()
+        .await?;
+
+    Ok(other_owners == 0)
+}
+
+async fn membership_changed(tx: &mut AnyTransaction<'_>, member: &Member) -> laravel::Result<()> {
+    let changed = MembershipChanged {
+        workspace_id: member.workspace_id,
+        user_id: member.user_id,
+    };
+
+    tx.after_commit(|| async move { changed.dispatch().await }).await
+}
