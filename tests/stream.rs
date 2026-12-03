@@ -3,7 +3,9 @@ use app::actions::messages::publish_message;
 use app::actions::workspaces::create_workspace;
 use app::models::{Channel, Member, Message, User, Workspace};
 use app::services::workspace_stream::{StreamConnection, StreamEnvelope, WorkspaceStream};
-use std::net::TcpListener;
+use std::io::copy;
+use std::net::{TcpListener, TcpStream};
+use std::sync::OnceLock;
 use std::time::Instant;
 
 use laravel::db;
@@ -320,6 +322,50 @@ async fn publishing_responds_quickly_when_redis_does_not_answer(app: Application
 
     let elapsed = started.elapsed();
     assert!(elapsed.as_millis() < 1500, "the POST took {elapsed:?}");
+
+    Ok(())
+}
+
+static REDIS_COMING_BACK: OnceLock<u16> = OnceLock::new();
+
+/// Redis behind a port that refuses until the test forwards it to the real Redis.
+fn redis_coming_back() -> Application {
+    let free = TcpListener::bind("127.0.0.1:0").expect("a free port");
+    let port = free.local_addr().expect("a bound address").port();
+    drop(free);
+    REDIS_COMING_BACK.set(port).expect("one test uses this application");
+
+    app::testing::configure()
+        .with_envs([("REDIS_URL", format!("redis://127.0.0.1:{port}"))])
+        .create()
+}
+
+fn forward_to_redis(listener: TcpListener) {
+    std::thread::spawn(move || {
+        for client in listener.incoming().flatten() {
+            let redis = TcpStream::connect("127.0.0.1:6379").expect("the local Redis");
+            let (mut to_redis, mut from_redis) = (redis.try_clone().expect("a Redis handle"), redis);
+            let (mut from_client, mut to_client) = (client.try_clone().expect("a client handle"), client);
+            std::thread::spawn(move || copy(&mut from_client, &mut to_redis));
+            std::thread::spawn(move || copy(&mut from_redis, &mut to_client));
+        }
+    });
+}
+
+#[laravel::test(app = redis_coming_back)]
+async fn streams_close_when_the_subscription_comes_back_so_tabs_reload_what_they_missed(
+    app: Application,
+) -> laravel::Result<()> {
+    let stream = app.resolve::<WorkspaceStream>().await;
+    let mut connection = stream.connect(1, 7);
+
+    let port = *REDIS_COMING_BACK.get().expect("the application picked a port");
+    forward_to_redis(TcpListener::bind(("127.0.0.1", port)).expect("the port is still free"));
+
+    let ended = task::timeout(5.seconds(), connection.receiver.recv())
+        .await
+        .expect("the stream should close within 5 s of Redis coming back");
+    assert!(ended.is_none());
 
     Ok(())
 }
