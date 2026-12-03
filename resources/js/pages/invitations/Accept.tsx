@@ -1,0 +1,100 @@
+import { Form, Head, Link, usePage } from '@inertiajs/react';
+
+import AuthLayout from '@/layouts/AuthLayout';
+
+type Props = { workspace: string; role: 'admin' | 'member'; signed_in: boolean };
+
+const ROLE_LABELS = { admin: 'Admin', member: 'Member' };
+
+const input =
+    'min-h-11 w-full rounded-lg border border-line bg-canvas px-3 text-base text-ink outline-none focus:border-accent focus:ring-2 focus:ring-accent/30';
+
+function Field({
+    label,
+    error,
+    hint,
+    ...props
+}: React.ComponentProps<'input'> & { label: string; error?: string; hint?: string }) {
+    return (
+        <label className="flex flex-col gap-1.5 text-sm font-medium">
+            {label}
+            <input required aria-invalid={error ? true : undefined} className={input} {...props} />
+            {error ? (
+                <span role="alert" className="font-normal text-danger">
+                    {error}
+                </span>
+            ) : (
+                hint && <span className="font-normal text-muted">{hint}</span>
+            )}
+        </label>
+    );
+}
+
+export default function Accept({ workspace, role, signed_in }: Props) {
+    const { url } = usePage();
+
+    return (
+        <AuthLayout>
+            <Head title={`Convite para ${workspace}`} />
+            <h1 className="font-display text-xl font-semibold">Entre no Workspace {workspace}</h1>
+            <p className="mt-2 mb-6 text-sm text-muted">
+                Você foi convidado como {ROLE_LABELS[role]}. Ao aceitar, você entra no canal geral.
+            </p>
+            <Form action={url} method="post" resetOnError={['password']} className="flex flex-col gap-4">
+                {({ errors, processing }) => (
+                    <>
+                        {!signed_in && (
+                            <>
+                                <Field
+                                    label="Seu nome"
+                                    name="name"
+                                    autoComplete="name"
+                                    maxLength={80}
+                                    autoFocus
+                                    error={errors.name}
+                                />
+                                <Field
+                                    label="E-mail (é o seu login)"
+                                    name="email"
+                                    type="email"
+                                    autoComplete="email"
+                                    error={errors.email}
+                                />
+                                <Field
+                                    label="Senha"
+                                    name="password"
+                                    type="password"
+                                    autoComplete="new-password"
+                                    minLength={8}
+                                    maxLength={128}
+                                    hint="Ao menos 8 caracteres."
+                                    error={errors.password}
+                                />
+                            </>
+                        )}
+                        {errors.form && (
+                            <p role="alert" className="text-sm text-danger">
+                                {errors.form}
+                            </p>
+                        )}
+                        <button
+                            type="submit"
+                            disabled={processing}
+                            className="min-h-11 rounded-lg bg-accent px-4 font-medium text-on-accent disabled:opacity-60"
+                        >
+                            {signed_in ? 'Aceitar' : 'Criar conta e aceitar'}
+                        </button>
+                    </>
+                )}
+            </Form>
+            {!signed_in && (
+                <Link
+                    href="/login"
+                    className="mt-4 flex min-h-11 items-center justify-center text-sm font-medium text-accent hover:underline"
+                >
+                    Já tenho conta — entrar
+                </Link>
+            )}
+        </AuthLayout>
+    );
+}

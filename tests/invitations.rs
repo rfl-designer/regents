@@ -1,0 +1,452 @@
+use app::actions::channels::join_channel;
+use app::actions::members::remove_member;
+use app::actions::workspaces::create_workspace;
+use app::events::MembershipChanged;
+use app::models::{
+    Channel, ChannelParticipant, ChannelVisibility, Invitation, InvitationRole, InvitationStatus, Member, MemberRole,
+    User, Workspace,
+};
+use laravel::db;
+use laravel::event;
+use laravel::model::create;
+use laravel::testing::prelude::*;
+
+const TOKEN: &str = "z9y8x7w6v5u4t3s2r1q0p9o8n7m6l5k4j3i2h1g0f9e";
+const URL: &str = "/invitations/z9y8x7w6v5u4t3s2r1q0p9o8n7m6l5k4j3i2h1g0f9e";
+const EMAIL_TAKEN: &str = "Este e-mail já tem conta. Entre para aceitar o convite.";
+const ALREADY_MEMBER: &str = "Você já faz parte deste Workspace.";
+
+struct Setup {
+    owner: User,
+    owner_member: Member,
+    workspace: Workspace,
+    general: Channel,
+}
+
+async fn setup() -> laravel::Result<Setup> {
+    let owner = User::factory().create().await?;
+    let workspace = db::transaction(async |tx| create_workspace(tx, &owner, "Orquestra").await).await?;
+    let owner_member = Member::query()
+        .filter(Member::workspace_id.eq(workspace.id) & Member::user_id.eq(owner.id))
+        .first_or_fail()
+        .await?;
+    let general = Channel::find_or_fail(workspace.default_channel_id.expect("a default channel")).await?;
+
+    Ok(Setup {
+        owner,
+        owner_member,
+        workspace,
+        general,
+    })
+}
+
+async fn member_in(workspace: &Workspace, role: MemberRole) -> laravel::Result<(User, Member)> {
+    let user = User::factory().create().await?;
+    let member = Member::factory()
+        .for_(Member::workspace, workspace)
+        .for_(Member::user, &user)
+        .state(move |member, _| member.role(role))
+        .create()
+        .await?;
+    let general = Channel::find_or_fail(workspace.default_channel_id.expect("a default channel")).await?;
+    db::transaction(async |tx| join_channel(tx, &member, &general).await).await?;
+
+    Ok((user, member))
+}
+
+/// A `Pending` `Member` invitation with the URL token `TOKEN`, created by `creator`.
+async fn invitation_by(creator: &Member, role: InvitationRole) -> laravel::Result<Invitation> {
+    let workspace = Workspace::find_or_fail(creator.workspace_id).await?;
+    Invitation::factory()
+        .for_(Invitation::workspace, &workspace)
+        .for_(Invitation::created_by, creator)
+        .state(move |invitation, _| invitation.role(role))
+        .token(TOKEN)
+        .create()
+        .await
+}
+
+fn invitations_url(workspace: &Workspace) -> String {
+    format!("/workspaces/{}/invitations", workspace.id)
+}
+
+fn general_url(setup: &Setup) -> String {
+    format!("/workspaces/{}/channels/{}", setup.workspace.id, setup.general.id)
+}
+
+fn sign_up(email: &str) -> [(&'static str, &str); 3] {
+    [("name", "Bia"), ("email", email), ("password", "uma-senha-longa")]
+}
+
+async fn status_of(invitation: &Invitation) -> laravel::Result<InvitationStatus> {
+    Ok(Invitation::find_or_fail(invitation.id).await?.status(laravel::now()))
+}
+
+async fn member_of(workspace: &Workspace, user: &User) -> laravel::Result<Member> {
+    Member::query()
+        .filter(Member::workspace_id.eq(workspace.id) & Member::user_id.eq(user.id))
+        .first_or_fail()
+        .await
+}
+
+async fn channels_of(member: &Member) -> laravel::Result<Vec<i64>> {
+    let participations = ChannelParticipant::query()
+        .filter(ChannelParticipant::member_id.eq(member.id))
+        .get()
+        .await?;
+
+    Ok(participations
+        .iter()
+        .map(|participation| participation.channel_id)
+        .collect())
+}
+
+#[laravel::test]
+async fn an_admin_invites_members_only_and_a_plain_member_invites_no_one(app: Application) -> laravel::Result<()> {
+    let Setup { owner, workspace, .. } = setup().await?;
+    let (admin, _) = member_in(&workspace, MemberRole::Admin).await?;
+    let (plain, _) = member_in(&workspace, MemberRole::Member).await?;
+    let url = invitations_url(&workspace);
+
+    let created = app.post(&url).acting_as(&admin).json(json!({ "role": "member" })).await;
+    created.assert_redirect_to(&url);
+    let invitation = Invitation::query().first_or_fail().await?;
+    assert_eq!(invitation.role, InvitationRole::Member);
+    assert_eq!(invitation.status(laravel::now()), InvitationStatus::Pending);
+
+    // The link shows once, on the next page, and leads to the invitation.
+    let index = app.get(&url).acting_as(&admin).with_cookies_from(&created).await;
+    let link = index.assert_inertia().page().flash["invitation_link"]
+        .as_str()
+        .expect("the invitation link")
+        .to_owned();
+    let origin = app.config().app.url.trim_end_matches('/');
+    let path = link.strip_prefix(origin).expect("an absolute link");
+    app.get(path).await.assert_inertia().component("invitations/Accept");
+
+    app.post(&url)
+        .acting_as(&admin)
+        .json(json!({ "role": "admin" }))
+        .await
+        .assert_forbidden();
+    for role in ["member", "admin"] {
+        app.post(&url)
+            .acting_as(&plain)
+            .json(json!({ "role": role }))
+            .await
+            .assert_forbidden();
+    }
+    app.get(&url).acting_as(&plain).await.assert_forbidden();
+    app.post(&url)
+        .acting_as(&owner)
+        .json(json!({ "role": "owner" }))
+        .await
+        .assert_invalid(&["role"]);
+
+    app.assert_database_count("invitations", 1).await;
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn a_guest_accepts_with_new_details_and_is_logged_in_with_remember(app: Application) -> laravel::Result<()> {
+    let setup = setup().await?;
+    let invitation = invitation_by(&setup.owner_member, InvitationRole::Member).await?;
+    app.get(URL).await.assert_inertia().component("invitations/Accept");
+
+    let response = app.post(URL).form(sign_up("bia@example.com")).await;
+
+    let user = User::query()
+        .filter(User::email.eq("bia@example.com"))
+        .first_or_fail()
+        .await?;
+    let member = member_of(&setup.workspace, &user).await?;
+    assert_eq!(member.role, MemberRole::Member);
+    assert_eq!(channels_of(&member).await?, [setup.general.id]);
+    response
+        .assert_redirect_to(general_url(&setup))
+        .assert_authenticated_as(&user)
+        .assert_cookie_present("remember_web");
+    let accepted = Invitation::find_or_fail(invitation.id).await?;
+    assert_eq!(accepted.status(laravel::now()), InvitationStatus::Accepted);
+    assert_eq!(accepted.accepted_by_user_id, Some(user.id));
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn a_logged_in_user_accepts_without_a_new_user(app: Application) -> laravel::Result<()> {
+    let setup = setup().await?;
+    invitation_by(&setup.owner_member, InvitationRole::Admin).await?;
+    let user = User::factory().create().await?;
+    let events = event::fake();
+
+    app.get(URL)
+        .acting_as(&user)
+        .await
+        .assert_inertia()
+        .component("invitations/Accept")
+        .equals("workspace", "Orquestra")
+        .equals("role", "admin");
+    app.post(URL)
+        .acting_as(&user)
+        .await
+        .assert_redirect_to(general_url(&setup));
+
+    let member = member_of(&setup.workspace, &user).await?;
+    assert_eq!(member.role, MemberRole::Admin);
+    assert_eq!(channels_of(&member).await?, [setup.general.id]);
+    app.assert_database_count("users", 2).await;
+    let (workspace_id, user_id) = (setup.workspace.id, user.id);
+    events.assert_dispatched_where::<MembershipChanged>(move |event| {
+        event.workspace_id == workspace_id && event.user_id == user_id
+    });
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn a_guest_signing_up_with_an_existing_email_is_told_to_log_in_and_the_invitation_stays_pending(
+    app: Application,
+) -> laravel::Result<()> {
+    let setup = setup().await?;
+    let invitation = invitation_by(&setup.owner_member, InvitationRole::Member).await?;
+
+    app.post(URL)
+        .form(sign_up(&setup.owner.email.to_uppercase()))
+        .await
+        .assert_invalid_messages(&[("email", EMAIL_TAKEN)])
+        .assert_guest();
+
+    assert_eq!(status_of(&invitation).await?, InvitationStatus::Pending);
+    app.assert_database_count("users", 1).await;
+    app.assert_database_count("members", 1).await;
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn get_shows_why_an_invitation_is_not_pending_and_404_for_an_unknown_token(
+    app: Application,
+) -> laravel::Result<()> {
+    let setup = setup().await?;
+    let workspace = &setup.workspace;
+    let factory = || {
+        Invitation::factory()
+            .for_(Invitation::workspace, workspace)
+            .for_(Invitation::created_by, &setup.owner_member)
+    };
+    factory().accepted().token("an-accepted-token").create().await?;
+    factory().expired().token("an-expired-token").create().await?;
+    factory().revoked().token("a-revoked-token").create().await?;
+
+    for (token, message) in [
+        ("an-accepted-token", "Este convite já foi usado."),
+        ("an-expired-token", "Este convite expirou."),
+        ("a-revoked-token", "Este convite foi revogado."),
+    ] {
+        app.get(format!("/invitations/{token}"))
+            .await
+            .assert_inertia()
+            .component("invitations/Unavailable")
+            .equals("message", message);
+    }
+    app.get(URL).await.assert_not_found();
+    app.post(URL).form(sign_up("bia@example.com")).await.assert_not_found();
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn an_invitation_by_an_admin_who_became_a_member_is_still_acceptable(app: Application) -> laravel::Result<()> {
+    let setup = setup().await?;
+    let (_, admin) = member_in(&setup.workspace, MemberRole::Admin).await?;
+    invitation_by(&admin, InvitationRole::Member).await?;
+    let mut demoted = admin.clone();
+    laravel::model::update!(demoted {
+        role: MemberRole::Member
+    })
+    .await?;
+    let user = User::factory().create().await?;
+
+    app.post(URL)
+        .acting_as(&user)
+        .await
+        .assert_redirect_to(general_url(&setup));
+    member_of(&setup.workspace, &user).await?;
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn accepted_expired_and_revoked_invitations_are_refused_without_writing(app: Application) -> laravel::Result<()> {
+    let setup = setup().await?;
+    let factory = || {
+        Invitation::factory()
+            .for_(Invitation::workspace, &setup.workspace)
+            .for_(Invitation::created_by, &setup.owner_member)
+    };
+    factory().accepted().token("an-accepted-token").create().await?;
+    factory().revoked().token("a-revoked-token").create().await?;
+    factory().token(TOKEN).create().await?;
+    app.travel(7.days().minutes(1));
+    let user = User::factory().create().await?;
+
+    for url in ["/invitations/an-accepted-token", "/invitations/a-revoked-token", URL] {
+        app.post(url)
+            .form(sign_up("bia@example.com"))
+            .await
+            .assert_inertia()
+            .component("invitations/Unavailable");
+        app.post(url)
+            .acting_as(&user)
+            .await
+            .assert_inertia()
+            .component("invitations/Unavailable");
+    }
+
+    app.assert_database_count("users", 2).await;
+    app.assert_database_count("members", 1).await;
+    assert_eq!(
+        Invitation::query()
+            .filter(Invitation::accepted_by_user_id.is_not_null())
+            .count()
+            .await?,
+        0
+    );
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn the_second_acceptance_of_the_same_token_fails_and_only_one_member_exists(
+    app: Application,
+) -> laravel::Result<()> {
+    let setup = setup().await?;
+    invitation_by(&setup.owner_member, InvitationRole::Member).await?;
+    let (first, second) = (User::factory().create().await?, User::factory().create().await?);
+
+    app.post(URL).acting_as(&first).await.assert_redirect();
+    app.post(URL)
+        .acting_as(&second)
+        .await
+        .assert_inertia()
+        .component("invitations/Unavailable");
+
+    app.assert_database_count("members", 2).await;
+    member_of(&setup.workspace, &first).await?;
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn an_active_member_who_accepts_is_refused_and_the_invitation_stays_pending(
+    app: Application,
+) -> laravel::Result<()> {
+    let setup = setup().await?;
+    let (plain, plain_member) = member_in(&setup.workspace, MemberRole::Member).await?;
+    let invitation = invitation_by(&setup.owner_member, InvitationRole::Admin).await?;
+
+    app.post(URL)
+        .acting_as(&plain)
+        .await
+        .assert_invalid_messages(&[("form", ALREADY_MEMBER)]);
+
+    assert_eq!(status_of(&invitation).await?, InvitationStatus::Pending);
+    assert_eq!(Member::find_or_fail(plain_member.id).await?.role, MemberRole::Member);
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn a_removed_member_who_accepts_is_reactivated_with_the_same_id_and_the_new_role_in_general_only(
+    app: Application,
+) -> laravel::Result<()> {
+    let setup = setup().await?;
+    let (user, member) = member_in(&setup.workspace, MemberRole::Member).await?;
+    let other = create!(Channel {
+        workspace_id: setup.workspace.id,
+        name: "outro",
+        visibility: ChannelVisibility::Public,
+    })
+    .await?;
+    db::transaction(async |tx| join_channel(tx, &member, &other).await).await?;
+    remove_member(&member).await.expect("the member is removed");
+    invitation_by(&setup.owner_member, InvitationRole::Admin).await?;
+
+    app.post(URL)
+        .acting_as(&user)
+        .await
+        .assert_redirect_to(general_url(&setup));
+
+    let back = member_of(&setup.workspace, &user).await?;
+    assert_eq!(back.id, member.id);
+    assert_eq!(back.role, MemberRole::Admin);
+    assert!(back.removed_at.is_none());
+    assert_eq!(channels_of(&back).await?, [setup.general.id]);
+    app.assert_database_count("members", 2).await;
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn the_list_shows_the_state_of_each_invitation_and_revoking_twice_is_refused(
+    app: Application,
+) -> laravel::Result<()> {
+    let Setup {
+        owner,
+        owner_member,
+        workspace,
+        ..
+    } = setup().await?;
+    let factory = || {
+        Invitation::factory()
+            .for_(Invitation::workspace, &workspace)
+            .for_(Invitation::created_by, &owner_member)
+    };
+    factory().create().await?;
+    factory().accepted().create().await?;
+    factory().expired().create().await?;
+    let revoked = factory().create().await?;
+    let url = invitations_url(&workspace);
+    let revoke_url = format!("{url}/{}", revoked.id);
+
+    app.delete(&revoke_url).acting_as(&owner).await.assert_redirect_to(&url);
+    app.delete(&revoke_url)
+        .acting_as(&owner)
+        .json(json!({}))
+        .await
+        .assert_invalid_messages(&[("form", "Este convite não está mais pendente.")]);
+
+    app.get(&url)
+        .acting_as(&owner)
+        .await
+        .assert_inertia()
+        .component("invitations/Index")
+        .has_count("invitations", 4)
+        .equals("invitations.0.status", "revoked")
+        .equals("invitations.1.status", "expired")
+        .equals("invitations.2.status", "accepted")
+        .equals("invitations.3.status", "pending")
+        .equals("invitations.3.role", "member")
+        .equals("invitations.3.created_by", owner.name.as_str());
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn logging_in_through_the_invitation_returns_to_it(app: Application) -> laravel::Result<()> {
+    let setup = setup().await?;
+    invitation_by(&setup.owner_member, InvitationRole::Member).await?;
+
+    let visit = app.get(URL).await;
+    visit.assert_inertia().component("invitations/Accept");
+
+    app.post("/login")
+        .with_cookies_from(&visit)
+        .form([("email", setup.owner.email.as_str()), ("password", "password")])
+        .await
+        .assert_redirect_to(URL);
+
+    Ok(())
+}
