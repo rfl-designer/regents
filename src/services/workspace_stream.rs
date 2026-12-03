@@ -57,6 +57,10 @@ impl WorkspaceStream {
         &self.channel
     }
 
+    pub fn open_connections(&self) -> usize {
+        self.connections.lock().unwrap().len()
+    }
+
     pub fn connect(&self, workspace_id: i64, user_id: i64) -> StreamConnection {
         let (sender, receiver) = mpsc::channel(256);
         self.connections.lock().unwrap().push(Connection {

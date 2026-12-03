@@ -189,6 +189,32 @@ async fn the_stream_sends_events_and_ends_after_membership_changed(app: Applicat
 }
 
 #[laravel::test]
+async fn the_hub_drops_the_stream_of_a_client_that_left_without_waiting_for_an_event(
+    app: Application,
+) -> laravel::Result<()> {
+    let Setup { user, workspace, .. } = setup().await?;
+    let stream = app.resolve::<WorkspaceStream>().await;
+
+    // The client leaves while the stream is still open.
+    let _ = task::timeout(
+        500.milliseconds(),
+        app.get(format!("/workspaces/{}/stream", workspace.id)).acting_as(&user),
+    )
+    .await;
+    assert_eq!(stream.open_connections(), 1);
+
+    task::timeout(20.seconds(), async {
+        while stream.open_connections() > 0 {
+            task::sleep(100.milliseconds()).await;
+        }
+    })
+    .await
+    .expect("the hub should drop the stream within 20 s of the client leaving");
+
+    Ok(())
+}
+
+#[laravel::test]
 async fn the_membership_probe_tells_whether_the_channel_is_visible(app: Application) -> laravel::Result<()> {
     let Setup {
         user,
@@ -261,3 +287,4 @@ async fn publishing_still_stores_the_message_when_redis_is_down(app: Application
 
     Ok(())
 }
+
