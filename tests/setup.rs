@@ -166,16 +166,15 @@ async fn the_setup_link_command_prints_a_working_url_and_supersedes_the_old_toke
     let command = app.command("setup:link").await;
     command.assert_successful();
 
-    let prefix = format!("{}/setup/", app.config().app.url.trim_end_matches('/'));
-    let url = command
+    let origin = app.config().app.url.trim_end_matches('/');
+    let path = command
         .output()
         .lines()
-        .find(|line| line.starts_with(&prefix))
-        .expect("the command prints the setup URL")
-        .trim();
+        .find_map(|line| line.trim().strip_prefix(origin))
+        .filter(|path| path.starts_with("/setup/"))
+        .expect("the command prints the setup URL");
     assert!(reload(&old).await?.superseded_at.is_some());
 
-    let path = url.strip_prefix(&prefix[..prefix.len() - "/setup/".len()]).expect("same origin");
     app.post(path).form(form("rafael@example.com")).await.assert_redirect();
     app.assert_database_count("users", 1).await;
 
