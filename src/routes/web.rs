@@ -4,6 +4,7 @@ use laravel::prelude::*;
 use crate::http::handlers::messages;
 use crate::http::handlers::setup;
 use crate::http::handlers::{channels, home, memberships, sessions, streams, workspaces};
+use crate::http::handlers::{read_markers, unread_marks};
 
 pub fn routes(route: &mut Router) {
     route.get("/login", sessions::create);
@@ -23,6 +24,11 @@ pub fn routes(route: &mut Router) {
         route.get("/workspaces/{workspace}/channels/{channel}", channels::show);
         route.get("/workspaces/{workspace}/channels/{channel}/messages", messages::index);
         route.post("/workspaces/{workspace}/channels/{channel}/messages", messages::store);
+        route.put(
+            "/workspaces/{workspace}/channels/{channel}/read-marker",
+            read_markers::update,
+        );
+        route.post("/workspaces/{workspace}/channels/{channel}/unread", unread_marks::store);
     });
 
     route.fallback(async || laravel::abort(404));
