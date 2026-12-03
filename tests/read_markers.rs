@@ -307,3 +307,17 @@ async fn member_of(user: &User, workspace: &Workspace) -> laravel::Result<Member
         .first_or_fail()
         .await
 }
+
+#[laravel::test(app = app::testing::without_workspace)]
+async fn read_marker_routes_are_hidden_with_the_workspace_flag_off(app: Application) {
+    let url = "/workspaces/1/channels/1";
+
+    app.put(format!("{url}/read-marker"))
+        .json(json!({ "message_id": 1 }))
+        .await
+        .assert_not_found();
+    app.post(format!("{url}/unread"))
+        .json(json!({ "message_id": 1 }))
+        .await
+        .assert_not_found();
+}
