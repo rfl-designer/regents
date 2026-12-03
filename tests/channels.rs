@@ -361,3 +361,14 @@ async fn a_channel_outlives_its_last_participant(app: Application) -> laravel::R
 
     Ok(())
 }
+
+#[laravel::test(app = app::testing::without_workspace)]
+async fn channel_routes_are_hidden_with_the_workspace_flag_off(app: Application) {
+    let url = "/workspaces/1/channels";
+
+    app.get(url).await.assert_not_found();
+    app.post(url).form([("name", "geral")]).await.assert_not_found();
+    app.post(format!("{url}/1/participation")).await.assert_not_found();
+    app.delete(format!("{url}/1/participation")).await.assert_not_found();
+    app.post(format!("{url}/1/participants")).await.assert_not_found();
+}
