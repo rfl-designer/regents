@@ -1,4 +1,4 @@
-import { Head, useHttp, usePage } from '@inertiajs/react';
+import { Head, Link, useHttp, usePage } from '@inertiajs/react';
 import { type ReactNode, useCallback, useRef, useState } from 'react';
 
 import Composer from '@/components/Composer';
@@ -14,11 +14,14 @@ type Conversation = {
     messages: MessagePayload[];
     has_older: boolean;
     read_marker: { sequence: number | null; message_id: number | null } | null;
+    addable_members: { id: number; name: string }[];
 };
 
 export default function Show({ conversation }: { conversation: Conversation }) {
+    const { shell } = usePage<{ shell: Shell }>().props;
     const showChannelList = useShowChannelList();
     const { channel } = conversation;
+    const url = `/workspaces/${shell.workspace.id}/channels/${channel.id}`;
 
     return (
         <>
@@ -37,8 +40,73 @@ export default function Show({ conversation }: { conversation: Conversation }) {
                     </span>
                     {channel.name}
                 </h1>
+                {channel.is_participant && (
+                    <div className="ml-auto flex shrink-0 items-center gap-1">
+                        {channel.visibility === 'private' && (
+                            <AddPeople url={`${url}/participants`} members={conversation.addable_members} />
+                        )}
+                        <Link
+                            href={`${url}/participation`}
+                            method="delete"
+                            as="button"
+                            className="flex min-h-11 items-center rounded-lg px-3 text-sm text-muted hover:text-ink"
+                        >
+                            Sair do canal
+                        </Link>
+                    </div>
+                )}
             </header>
             <Messages key={channel.id} conversation={conversation} />
+            {!channel.is_participant && (
+                <div className="flex flex-col items-center gap-2 border-t border-line p-4 text-center">
+                    <p className="text-sm text-muted">Você não participa deste canal.</p>
+                    <Link
+                        href={`${url}/participation`}
+                        method="post"
+                        as="button"
+                        className="flex min-h-11 items-center rounded-lg bg-accent px-6 font-medium text-on-accent"
+                    >
+                        Entrar
+                    </Link>
+                </div>
+            )}
+        </>
+    );
+}
+
+function AddPeople({ url, members }: { url: string; members: Conversation['addable_members'] }) {
+    return (
+        <>
+            <button
+                type="button"
+                popoverTarget="add-people"
+                className="flex min-h-11 items-center rounded-lg px-3 text-sm text-muted hover:text-ink"
+            >
+                Adicionar pessoas
+            </button>
+            <div
+                id="add-people"
+                popover="auto"
+                aria-label="Adicionar pessoas"
+                className="inset-auto top-14 right-2 m-0 max-h-[60dvh] w-64 overflow-y-auto rounded-xl border border-line bg-panel p-2 text-ink shadow-lg"
+            >
+                {members.length === 0 ? (
+                    <p className="p-2 text-sm text-muted">Todos os membros já participam.</p>
+                ) : (
+                    members.map((member) => (
+                        <Link
+                            key={member.id}
+                            href={url}
+                            method="post"
+                            data={{ member_id: member.id }}
+                            as="button"
+                            className="flex min-h-11 w-full items-center rounded-lg px-2 text-left text-sm hover:bg-canvas"
+                        >
+                            {member.name}
+                        </Link>
+                    ))
+                )}
+            </div>
         </>
     );
 }

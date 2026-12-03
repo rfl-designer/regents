@@ -1,11 +1,60 @@
+use std::collections::HashSet;
+
+use laravel::db;
 use laravel::inertia::{self, Page, props};
 use laravel::model::update;
 use laravel::prelude::*;
+use laravel::validation::InvalidInput;
 use serde_json::json;
 
+use crate::actions::channels::{ChannelError, create_channel};
 use crate::http::current_member::CurrentMember;
 use crate::http::shell::shell_props;
-use crate::models::{Message, MessagePage, ReadMarker};
+use crate::models::{Channel, ChannelParticipant, ChannelVisibility, Message, MessagePage, ReadMarker};
+
+#[laravel::input]
+#[validate(authenticated)]
+pub struct StoreChannel {
+    #[validate(required.message("Informe o nome do canal."))]
+    pub name: String,
+    pub visibility: ChannelVisibility,
+}
+
+pub async fn index(current: CurrentMember) -> laravel::Result<Page> {
+    let joined: HashSet<i64> = ChannelParticipant::query()
+        .filter(ChannelParticipant::member_id.eq(current.member.id))
+        .get()
+        .await?
+        .into_iter()
+        .map(|participant| participant.channel_id)
+        .collect();
+    let channels: Vec<_> = Channel::query()
+        .filter(Channel::workspace_id.eq(current.workspace.id) & Channel::visibility.eq(ChannelVisibility::Public))
+        .order_by(Channel::name)
+        .get()
+        .await?
+        .into_iter()
+        .map(
+            |channel| json!({ "id": channel.id, "name": channel.name, "is_participant": joined.contains(&channel.id) }),
+        )
+        .collect();
+
+    Ok(inertia::render(
+        "channels/Index",
+        props! {
+            shell => shell_props(&current).await?,
+            channels => channels,
+        },
+    ))
+}
+
+pub async fn store(current: CurrentMember, Valid(form): Valid<StoreChannel>) -> laravel::Result<Redirect> {
+    match create_channel(&current.member, &form.name, form.visibility).await {
+        Ok(channel) => Ok(redirect(current.workspace.id, channel.id)),
+        Err(ChannelError::Database(error)) => Err(error),
+        Err(refusal) => Err(InvalidInput::new().with("name", refusal.to_string()).into()),
+    }
+}
 
 pub async fn show(mut current: CurrentMember, Params((_, id)): Params<(i64, i64)>) -> laravel::Result<Page> {
     let (channel, is_participant) = current.visible_channel(id).await?;
@@ -20,6 +69,10 @@ pub async fn show(mut current: CurrentMember, Params((_, id)): Params<(i64, i64)
     })
     .await?;
 
+    let addable_members = match (channel.visibility, is_participant) {
+        (ChannelVisibility::Private, true) => addable_members(current.workspace.id, channel.id).await?,
+        _ => Vec::new(),
+    };
     let (page, read_marker) = match is_participant {
         true => (
             MessagePage::before(channel.id, None).await?,
@@ -42,9 +95,30 @@ pub async fn show(mut current: CurrentMember, Params((_, id)): Params<(i64, i64)
                 "messages": page.messages,
                 "has_older": page.has_older,
                 "read_marker": read_marker,
+                "addable_members": addable_members,
             }),
         },
     ))
+}
+
+/// The active `Member`s of the `Workspace` outside the `Channel`, by name.
+async fn addable_members(workspace_id: i64, channel_id: i64) -> laravel::Result<Vec<serde_json::Value>> {
+    let members = db::query!(
+        "SELECT members.id, users.name FROM members
+         JOIN users ON users.id = members.user_id
+         WHERE members.workspace_id = {workspace_id}
+           AND members.removed_at IS NULL
+           AND NOT EXISTS (SELECT 1 FROM channel_participants
+                           WHERE channel_id = {channel_id} AND member_id = members.id)
+         ORDER BY users.name, members.id"
+    )
+    .select_as::<(i64, String)>()
+    .await?;
+
+    Ok(members
+        .into_iter()
+        .map(|(id, name)| json!({ "id": id, "name": name }))
+        .collect())
 }
 
 async fn read_marker(member_id: i64, channel_id: i64) -> laravel::Result<serde_json::Value> {

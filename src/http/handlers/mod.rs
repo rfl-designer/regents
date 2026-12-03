@@ -1,3 +1,5 @@
+pub mod channel_participants;
+pub mod channel_participations;
 pub mod channels;
 pub mod home;
 pub mod memberships;

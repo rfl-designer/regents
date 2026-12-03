@@ -1,6 +1,8 @@
 use laravel::model::{BelongsTo, Faker, HasMany, IntoCreate, create, factory, model};
 use laravel::time::Timestamp;
 use serde::{Deserialize, Serialize};
+use unicode_normalization::UnicodeNormalization;
+use unicode_normalization::char::is_combining_mark;
 
 use crate::models::{Member, Workspace};
 
@@ -56,4 +58,27 @@ impl ChannelFactory {
     pub fn private(self) -> Self {
         self.state(|channel, _| channel.visibility(ChannelVisibility::Private))
     }
+}
+
+/// "  Projeto Novo " → `projeto-novo`: trimmed, lowercase, without accents, spaces as `-`.
+pub fn normalize_name(raw: &str) -> String {
+    let unaccented: String = raw
+        .trim()
+        .to_lowercase()
+        .nfd()
+        .filter(|char| !is_combining_mark(*char))
+        .collect();
+
+    unaccented.split_whitespace().collect::<Vec<_>>().join("-")
+}
+
+/// 1–80 characters matching `^[a-z0-9]+(-[a-z0-9]+)*$`.
+pub fn is_valid_name(name: &str) -> bool {
+    name.len() <= 80
+        && name.split('-').all(|part| {
+            !part.is_empty()
+                && part
+                    .bytes()
+                    .all(|byte| byte.is_ascii_lowercase() || byte.is_ascii_digit())
+        })
 }
