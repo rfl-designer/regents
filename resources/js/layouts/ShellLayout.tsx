@@ -2,6 +2,7 @@ import { Link, usePage } from '@inertiajs/react';
 import { createContext, type ReactNode, useContext, useEffect, useState } from 'react';
 
 import MemberAvatar from '@/components/MemberAvatar';
+import { WorkspaceStreamGate, WorkspaceStreamProvider } from '@/hooks/useWorkspaceStream';
 import { getTheme, setTheme, type Theme } from '@/theme';
 import type { Shell } from '@/types/shell';
 
@@ -20,18 +21,22 @@ export default function ShellLayout({ children }: { children: ReactNode }) {
     const mobile = (visible: boolean) => (visible ? 'flex' : 'max-[820px]:hidden flex');
 
     return (
-        <ShowChannelList.Provider value={() => setListOpenAt(page.url)}>
-            <div className="flex h-dvh overflow-hidden">
-                <Rail shell={shell} className={mobile(listVisible)} />
-                <Sidebar
-                    shell={shell}
-                    url={page.url}
-                    className={mobile(listVisible)}
-                    onOpen={() => setListOpenAt(null)}
-                />
-                <main className={`${mobile(!listVisible)} min-w-0 flex-1 flex-col bg-canvas`}>{children}</main>
-            </div>
-        </ShowChannelList.Provider>
+        <WorkspaceStreamProvider workspaceId={shell.workspace.id}>
+            <ShowChannelList.Provider value={() => setListOpenAt(page.url)}>
+                <div className="flex h-dvh overflow-hidden">
+                    <Rail shell={shell} className={mobile(listVisible)} />
+                    <Sidebar
+                        shell={shell}
+                        url={page.url}
+                        className={mobile(listVisible)}
+                        onOpen={() => setListOpenAt(null)}
+                    />
+                    <main className={`${mobile(!listVisible)} min-w-0 flex-1 flex-col bg-canvas`}>
+                        <WorkspaceStreamGate>{children}</WorkspaceStreamGate>
+                    </main>
+                </div>
+            </ShowChannelList.Provider>
+        </WorkspaceStreamProvider>
     );
 }
 
