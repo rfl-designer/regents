@@ -301,3 +301,15 @@ async fn a_removed_members_stream_gets_membership_changed_ends_and_then_responds
 
     Ok(())
 }
+
+#[laravel::test(app = app::testing::without_workspace)]
+async fn member_routes_are_hidden_with_the_workspace_flag_off(app: Application) {
+    let url = "/workspaces/1/members";
+
+    app.get(url).await.assert_not_found();
+    app.put(format!("{url}/1"))
+        .form([("role", "admin")])
+        .await
+        .assert_not_found();
+    app.delete(format!("{url}/1")).await.assert_not_found();
+}
