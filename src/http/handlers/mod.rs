@@ -2,6 +2,7 @@ pub mod agents;
 pub mod channel_agents;
 pub mod channel_participants;
 pub mod channel_participations;
+pub mod channel_runs;
 pub mod channels;
 pub mod device_approvals;
 pub mod device_channels;

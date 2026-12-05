@@ -26,6 +26,8 @@ export type ChannelAgent = {
     kit: Kit;
     paused: boolean;
     activity: AgentActivity;
+    /** A `Run` of the `Agent` in this `Channel` is `queued` or `running`. */
+    has_active_run: boolean;
     device: { name: string; state: DeviceState };
     owner_name: string;
 };

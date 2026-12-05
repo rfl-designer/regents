@@ -12,6 +12,7 @@ use tokio::time::{Instant, MissedTickBehavior, interval_at, timeout};
 
 use crate::actions::device_grants::active_workspace_ids;
 use crate::actions::devices::device_recipients;
+use crate::actions::runs::dispatch;
 use crate::events::DeviceUpdated;
 use crate::models::{Device, DeviceState};
 use crate::services::device_hub::{DeviceHub, HubConnection};
@@ -75,21 +76,25 @@ pub async fn device_presence(hub: Inject<DeviceHub>) -> laravel::Result<()> {
         .await?;
 
     for device in online.into_iter().filter(|device| !connected.contains(&device.id)) {
-        db::transaction(async |_| {
+        let went_offline = db::transaction(async |_| {
             let mut device = lock(device.id).await?;
             let reconnected = device.last_connected_at.is_some_and(|at| at >= started);
             if device.state != DeviceState::Online || reconnected {
-                return Ok(());
+                return Ok(false);
             }
             update!(device {
                 state: DeviceState::Offline,
                 offline_since: laravel::now(),
             })
             .await?;
+            publish(&device).await?;
 
-            publish(&device).await
+            Ok(true)
         })
         .await?;
+        if went_offline {
+            dispatch(device.id).await?;
+        }
     }
 
     Ok(())
@@ -130,6 +135,7 @@ async fn converse(
     if link.outgoing.try_send(welcome).is_err() {
         return Ok(());
     }
+    dispatch(device_id).await?;
 
     let mut ping = interval_at(Instant::now() + presence.ping_every, presence.ping_every);
     ping.set_missed_tick_behavior(MissedTickBehavior::Delay);
@@ -224,20 +230,27 @@ async fn disconnected(hub: &DeviceHub, device_id: i64, connection_id: u64) -> la
         return Ok(());
     }
 
-    db::transaction(async |_| {
+    let went_offline = db::transaction(async |_| {
         let mut device = lock(device_id).await?;
         if device.state != DeviceState::Online || hub.connected_device_ids().contains(&device_id) {
-            return Ok(());
+            return Ok(false);
         }
         update!(device {
             state: DeviceState::Offline,
             offline_since: laravel::now(),
         })
         .await?;
+        publish(&device).await?;
 
-        publish(&device).await
+        Ok(true)
     })
-    .await
+    .await?;
+
+    if went_offline {
+        dispatch(device_id).await?;
+    }
+
+    Ok(())
 }
 
 async fn lock(device_id: i64) -> laravel::Result<Device> {

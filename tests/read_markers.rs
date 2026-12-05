@@ -1,9 +1,11 @@
 use app::actions::channels::join_channel;
+use app::actions::read_markers::{unread_count, unread_counts};
 use app::actions::workspaces::create_workspace;
 use app::events::ReadMarkerUpdated;
-use app::models::{Channel, Member, Message, ReadMarker, User, Workspace};
+use app::models::{Agent, Channel, Member, Message, ReadMarker, User, Workspace};
 use laravel::db;
 use laravel::event;
+use laravel::model::create;
 use laravel::testing::TestResponse;
 use laravel::testing::prelude::*;
 
@@ -297,6 +299,34 @@ async fn the_shell_counts_the_unread_messages_of_each_channel(app: Application) 
             "shell.channels",
             json!({ "id": second.id, "name": second.name, "visibility": "public", "unread_count": 1 }),
         );
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn a_message_of_an_agent_is_unread_for_every_member(app: Application) -> laravel::Result<()> {
+    let Setup {
+        user,
+        member,
+        workspace,
+        general,
+        other,
+    } = setup().await?;
+    let agent = Agent::factory().for_(Agent::workspace, &workspace).create().await?;
+    publish(&app, &user, &workspace, general).await;
+    create!(Message {
+        channel_id: general,
+        agent_id: agent.id,
+        sequence: 2,
+        body: "",
+    })
+    .await?;
+    let other = member_of(&other, &workspace).await?;
+
+    assert_eq!(unread_count(member.id, general).await?, 1);
+    assert_eq!(unread_count(other.id, general).await?, 2);
+    assert_eq!(unread_counts(member.id).await?.get(&general), Some(&1));
+    assert_eq!(unread_counts(other.id).await?.get(&general), Some(&2));
 
     Ok(())
 }

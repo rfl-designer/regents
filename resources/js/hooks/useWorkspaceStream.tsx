@@ -6,7 +6,8 @@ export type StreamKind =
     | 'read_marker.updated'
     | 'membership.changed'
     | 'device.updated'
-    | 'agent.updated';
+    | 'agent.updated'
+    | 'run.updated';
 
 type Handler = (data: unknown) => void;
 
@@ -19,6 +20,7 @@ const KINDS: StreamKind[] = [
     'membership.changed',
     'device.updated',
     'agent.updated',
+    'run.updated',
 ];
 
 /** Owns the `Workspace`'s one `EventSource` and passes each event to the handlers of its kind. */

@@ -1,9 +1,11 @@
 import { useHttp } from '@inertiajs/react';
 import { Fragment, memo, type RefObject, useLayoutEffect, useRef, useState } from 'react';
 
+import AgentMessage from '@/components/AgentMessage';
 import MemberAvatar from '@/components/MemberAvatar';
 import MessageBody from '@/components/MessageBody';
 import type { MessagePayload, PendingMessage } from '@/types/messages';
+import type { RunPayload } from '@/types/runs';
 
 type Props = {
     url: string;
@@ -18,6 +20,9 @@ type Props = {
     positioned: RefObject<boolean>;
     listRef: (element: HTMLElement | null) => void;
     onMarkUnread: (messageId: number) => void;
+    /** The `runs` URL of the `Channel`, for "Parar" on a `Message` of an `Agent`. */
+    runsUrl: string;
+    onRun: (run: RunPayload) => void;
 };
 
 type Page = { messages: MessagePayload[]; has_older: boolean };
@@ -33,6 +38,8 @@ export default function MessageList({
     positioned,
     listRef,
     onMarkUnread,
+    runsUrl,
+    onRun,
 }: Props) {
     const [older, setOlder] = useState<MessagePayload[]>([]);
     const [hasOlder, setHasOlder] = useState(initialHasOlder);
@@ -113,12 +120,22 @@ export default function MessageList({
                                 <span className="h-px flex-1 bg-danger" />
                             </li>
                         )}
-                        <MessageItem
-                            author={message.author}
-                            body={message.body}
-                            messageId={message.id}
-                            onMarkUnread={message.author.member_id === author.member_id ? undefined : onMarkUnread}
-                        />
+                        {message.author.type === 'agent' ? (
+                            <AgentMessage
+                                message={message}
+                                author={message.author}
+                                runsUrl={runsUrl}
+                                onRun={onRun}
+                                onMarkUnread={onMarkUnread}
+                            />
+                        ) : (
+                            <MessageItem
+                                author={message.author}
+                                body={message.body}
+                                messageId={message.id}
+                                onMarkUnread={message.author.member_id === author.member_id ? undefined : onMarkUnread}
+                            />
+                        )}
                     </Fragment>
                 ))}
                 {pending.map((message) => (

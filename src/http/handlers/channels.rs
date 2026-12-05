@@ -8,6 +8,7 @@ use laravel::validation::InvalidInput;
 use serde_json::json;
 
 use crate::actions::channels::{ChannelError, create_channel};
+use crate::actions::runs::{active_agent_ids, activities};
 use crate::http::current_member::CurrentMember;
 use crate::http::shell::shell_props;
 use crate::models::{
@@ -142,6 +143,8 @@ async fn channel_agents(
         .into_iter()
         .map(|participant| participant.agent_id)
         .collect();
+    let activities = activities(workspace_id).await?;
+    let active_runs = active_agent_ids(channel_id).await?;
     let mut agents = Agent::query()
         .with(Agent::device_grant.with(DeviceGrant::device.with(Device::user)))
         .filter(Agent::workspace_id.eq(workspace_id))
@@ -160,7 +163,8 @@ async fn channel_agents(
                 "name": agent.name,
                 "kit": agent.kit(),
                 "paused": agent.is_paused(),
-                "activity": AgentActivity::Idle,
+                "activity": activities.get(&agent.id).copied().unwrap_or(AgentActivity::Idle),
+                "has_active_run": active_runs.contains(&agent.id),
                 "device": { "name": device.name, "state": device.state },
                 "owner_name": device.user.name,
             })

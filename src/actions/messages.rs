@@ -2,9 +2,13 @@ use laravel::db;
 use laravel::model::{create, update};
 use laravel::str::Uuid;
 
+use crate::actions::mentions::mentioned_names;
 use crate::actions::read_markers::unread_count;
+use crate::actions::runs::{dispatch, enqueue};
 use crate::events::{MessageCreated, ReadMarkerUpdated};
-use crate::models::{Channel, ChannelParticipant, Member, Message, MessagePayload, User};
+use crate::models::{
+    AgentChannelParticipant, Author, Channel, ChannelParticipant, Member, Message, MessagePayload, User,
+};
 
 pub enum Published {
     Created(MessagePayload),
@@ -32,15 +36,23 @@ pub async fn publish_message(
     body: &str,
     client_id: Uuid,
 ) -> Result<Published, PublishError> {
-    let author = User::find_or_fail(member.user_id).await?.name;
+    let author = Author::member(member, &User::find_or_fail(member.user_id).await?.name);
 
-    match attempt(member, channel, body, client_id, &author).await {
+    let (published, devices) = match attempt(member, channel, body, client_id, &author).await {
         // A concurrent request with the same `client_id` inserted first: read its `Message` now.
         Err(PublishError::Database(error)) if db::is_unique_violation(&error) => {
             attempt(member, channel, body, client_id, &author).await
         }
         result => result,
+    }?;
+    // The `Message` is committed: a `Device` that can't be dispatched now starts its `Run` on the next dispatch.
+    for device_id in devices {
+        if let Err(error) = dispatch(device_id).await {
+            tracing::error!(%error, device_id, "couldn't dispatch the Runs of the Device");
+        }
     }
+
+    Ok(published)
 }
 
 async fn attempt(
@@ -48,8 +60,8 @@ async fn attempt(
     channel: &Channel,
     body: &str,
     client_id: Uuid,
-    author: &str,
-) -> Result<Published, PublishError> {
+    author: &Author,
+) -> Result<(Published, Vec<i64>), PublishError> {
     let published = db::transaction(async |tx| {
         let mut channel = Channel::query()
             .filter(Channel::id.eq(channel.id))
@@ -63,7 +75,12 @@ async fn attempt(
             .await?
         {
             let same = message.channel_id == channel.id && message.body == body;
-            return Ok(same.then(|| Published::Existing(MessagePayload::new(&message, author))));
+            return Ok(same.then(|| {
+                (
+                    Published::Existing(MessagePayload::new(&message, author.clone(), None)),
+                    Vec::new(),
+                )
+            }));
         }
 
         let sequence = channel.last_sequence + 1;
@@ -91,7 +108,7 @@ async fn attempt(
         .insert()
         .await?;
 
-        let payload = MessagePayload::new(&message, author);
+        let payload = MessagePayload::new(&message, author.clone(), None);
         let created = MessageCreated {
             workspace_id: channel.workspace_id,
             payload: payload.clone(),
@@ -111,14 +128,51 @@ async fn attempt(
         })
         .await?;
 
-        Ok(Some(Published::Created(payload)))
+        let devices = enqueue_mentions(tx, &message, &mut channel).await?;
+
+        Ok(Some((Published::Created(payload), devices)))
     })
     .await?;
 
     published.ok_or(PublishError::ClientIdConflict)
 }
 
-async fn recipient_user_ids(channel_id: i64) -> laravel::Result<Vec<i64>> {
+/// Queues a `Run` for each active `Agent` of the `Channel` that `message` mentions, in the order of the mentions.
+/// Returns the `Device`s to dispatch once, in the order they appear.
+async fn enqueue_mentions(
+    tx: &mut db::AnyTransaction<'_>,
+    message: &Message,
+    channel: &mut Channel,
+) -> laravel::Result<Vec<i64>> {
+    let names = mentioned_names(&message.body);
+    if names.is_empty() {
+        return Ok(Vec::new());
+    }
+
+    let participants = AgentChannelParticipant::query()
+        .with(AgentChannelParticipant::agent)
+        .filter(AgentChannelParticipant::channel_id.eq(channel.id))
+        .get()
+        .await?;
+    let mut devices = Vec::new();
+    for name in names {
+        let Some(participant) = participants
+            .iter()
+            .find(|participant| participant.agent.name == name && !participant.agent.is_paused())
+        else {
+            continue;
+        };
+        if let Some(device_id) = enqueue(tx, message, &participant.agent, channel).await?
+            && !devices.contains(&device_id)
+        {
+            devices.push(device_id);
+        }
+    }
+
+    Ok(devices)
+}
+
+pub(crate) async fn recipient_user_ids(channel_id: i64) -> laravel::Result<Vec<i64>> {
     let participants = ChannelParticipant::query()
         .with(ChannelParticipant::member)
         .filter(ChannelParticipant::channel_id.eq(channel_id))

@@ -152,6 +152,15 @@ impl Kit {
     }
 }
 
+impl AgentCli {
+    /// The name of the CLI in the protocol.
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Claude => "claude",
+        }
+    }
+}
+
 impl Agent {
     pub fn kit(&self) -> Kit {
         Kit {

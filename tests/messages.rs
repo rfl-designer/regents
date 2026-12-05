@@ -92,12 +92,15 @@ async fn publishing_stores_the_message_advances_the_read_marker_and_dispatches_o
         .assert_status(201)
         .assert_json_path("message.sequence", 1)
         .assert_json_path("message.body", "Olá, **orquestra**")
-        .assert_json_path("message.author", json!({ "member_id": member.id, "name": user.name }));
+        .assert_json_path(
+            "message.author",
+            json!({ "type": "member", "member_id": member.id, "name": user.name }),
+        );
     let message = Message::query()
         .filter(Message::channel_id.eq(general))
         .first_or_fail()
         .await?;
-    assert_eq!((message.member_id, message.sequence), (member.id, 1));
+    assert_eq!((message.member_id, message.sequence), (Some(member.id), 1));
     let marker = ReadMarker::query()
         .filter(ReadMarker::member_id.eq(member.id) & ReadMarker::channel_id.eq(general))
         .first_or_fail()

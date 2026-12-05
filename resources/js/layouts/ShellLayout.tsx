@@ -418,7 +418,10 @@ function useUnreadCounts(shell: Shell): Record<number, number> {
         setCounts((current) => ({ ...current, [marker.channel_id]: marker.unread_count })),
     );
     useStreamEvent<MessagePayload>('message.created', (message) => {
-        if (message.author.member_id !== shell.member.id && !advancesNow(message.channel_id)) {
+        if (
+            (message.author.type === 'agent' || message.author.member_id !== shell.member.id) &&
+            !advancesNow(message.channel_id)
+        ) {
             setCounts((current) => ({ ...current, [message.channel_id]: (current[message.channel_id] ?? 0) + 1 }));
         }
     });

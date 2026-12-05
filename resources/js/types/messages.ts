@@ -1,11 +1,18 @@
+import type { Kit } from '@/types/agents';
+import type { RunPayload } from '@/types/runs';
+
+export type MemberAuthor = { type: 'member'; member_id: number; name: string };
+export type AgentAuthor = { type: 'agent'; agent_id: number; name: string; kit: Kit };
+
 export type MessagePayload = {
     id: number;
     channel_id: number;
     sequence: number;
-    author: { member_id: number; name: string };
+    author: MemberAuthor | AgentAuthor;
     body: string;
-    client_id: string;
+    client_id: string | null;
     created_at: string;
+    run: RunPayload | null;
 };
 
 /** A `Message` the server hasn't confirmed yet. */
