@@ -295,13 +295,17 @@ fn status_with_live_pid_shows_connection_and_runs() {
         "instance_url": "https://regents.test",
         "connected": true,
         "since": "2026-12-05T10:00:00Z",
-        "runs": [12, 15],
+        "runs": [
+            { "id": 12, "root": "/Users/rafa/regents", "since": 1_765_000_000 },
+            { "id": 15, "root": "/Users/rafa/outro", "since": 1_765_000_100 },
+        ],
     });
     std::fs::write(home.path().join("state.json"), state.to_string()).unwrap();
 
     let text = stdout(&device(&home, &["status"]));
 
     assert!(text.contains("Conexão: conectado"), "{text}");
-    assert!(text.contains("Runs: #12, #15"), "{text}");
+    assert!(text.contains("Run #12 em /Users/rafa/regents, há "), "{text}");
+    assert!(text.contains("Run #15 em /Users/rafa/outro, há "), "{text}");
     assert!(!text.contains("não está em execução"), "{text}");
 }

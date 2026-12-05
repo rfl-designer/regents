@@ -5,7 +5,7 @@ use futures_util::{SinkExt, StreamExt};
 use regents_protocol::channel::{DaemonMessage, Hello, Platform, ServerMessage};
 use regents_protocol::{PROTOCOL_VERSION, Version};
 use std::process::ExitCode;
-use std::time::{Duration, SystemTime, UNIX_EPOCH};
+use std::time::Duration;
 use tokio::sync::mpsc::UnboundedReceiver;
 use tokio_tungstenite::tungstenite::client::IntoClientRequest;
 use tokio_tungstenite::tungstenite::{Error as WsError, Message};
@@ -53,8 +53,8 @@ pub async fn run(paths: &Paths) -> ExitCode {
         };
         match outcome {
             Outcome::Revoked => {
+                runner.shutdown();
                 let _ = paths.delete_token();
-                write_state(paths, false);
                 return fail("`Device` revogado.", 1);
             }
             Outcome::Incompatible(expected) => {
@@ -69,7 +69,7 @@ pub async fn run(paths: &Paths) -> ExitCode {
                 if welcomed {
                     backoff = Backoff::new();
                 }
-                write_state(paths, false);
+                runner.set_connected(false);
                 let wait = backoff.next();
                 tracing::info!("reconecto em {} s", wait.as_secs());
                 tokio::time::sleep(wait).await;
@@ -112,7 +112,7 @@ async fn session(
         },
         roots: live_roots(&config.roots),
         inventory: inventory::collect().await,
-        runs: vec![],
+        runs: runner.hello_runs(),
     };
     send(&mut tx, &DaemonMessage::Hello(hello)).await?;
 
@@ -123,7 +123,7 @@ async fn session(
                 Some(frame) => frame?,
                 None => break,
             },
-            Some(message) = outgoing.recv() => {
+            Some(message) = outgoing.recv(), if welcomed => {
                 send(&mut tx, &message).await?;
                 continue;
             }
@@ -137,14 +137,19 @@ async fn session(
             }
         };
         match message {
-            ServerMessage::Welcome { device, .. } => {
+            ServerMessage::Welcome { device, runs } => {
                 tracing::info!("conectado como `{}` (#{})", device.name, device.id);
                 let mut config = paths.load()?;
                 config.device = Some(device);
                 paths.save(&config)?;
-                write_state(paths, true);
+                runner.set_connected(true);
+                for message in runner.resume(outgoing, &runs) {
+                    send(&mut tx, &message).await?;
+                }
                 welcomed = true;
             }
+            ServerMessage::Ack { run_id, sequence } => runner.ack(run_id, sequence),
+            ServerMessage::RunStop { run_id } => runner.stop(run_id),
             ServerMessage::Ping => send(&mut tx, &DaemonMessage::Pong).await?,
             ServerMessage::InventoryRefresh => {
                 let inventory = inventory::collect().await;
@@ -205,23 +210,6 @@ fn live_roots(roots: &[String]) -> Vec<String> {
             real
         })
         .collect()
-}
-
-fn write_state(paths: &Paths, connected: bool) {
-    let instance_url = paths.load().ok().and_then(|config| config.instance_url);
-    let since = SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .map_or(0, |elapsed| elapsed.as_secs());
-    let state = serde_json::json!({
-        "pid": std::process::id(),
-        "instance_url": instance_url,
-        "connected": connected,
-        "since": since,
-        "runs": [],
-    });
-    if let Err(error) = std::fs::write(paths.state(), state.to_string()) {
-        tracing::warn!("não gravei o state.json: {error}");
-    }
 }
 
 #[cfg(test)]

@@ -2,20 +2,22 @@ use crate::claude::{self, NO_CONVERSATION, Step, Translator};
 use crate::config::Paths;
 use crate::environment::login_env;
 use crate::power;
-use regents_protocol::channel::{DaemonMessage, RejectReason};
+use regents_protocol::channel::{DaemonMessage, LiveRun, RejectReason};
 use regents_protocol::run::{FinishResult, RunEvent, Tokens};
-use std::collections::HashMap;
+use std::collections::{HashMap, VecDeque};
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
-use std::time::Duration;
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
 use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
 use tokio::process::{Child, ChildStderr, ChildStdin};
+use tokio::sync::Notify;
 use tokio::sync::mpsc::{UnboundedReceiver, UnboundedSender, unbounded_channel};
 use tokio::time::Instant;
 
 const DELTA_WINDOW: Duration = Duration::from_millis(100);
 const STDERR_GRACE: Duration = Duration::from_secs(2);
 const STDERR_KEPT: usize = 4096;
+const STOP_GRACE: Duration = Duration::from_secs(10);
 
 pub struct StartRun {
     pub run_id: i64,
@@ -26,14 +28,28 @@ pub struct StartRun {
     pub input: String,
 }
 
-struct LiveRun {
+struct Process {
     root: PathBuf,
+    since: u64,
+    pid: Option<u32>,
+    stop: Arc<Notify>,
+}
+
+/// Eventos de um `Run` que o servidor ainda não confirmou com `ack`.
+#[derive(Default)]
+struct Journal {
+    last: i64,
+    unacked: VecDeque<(i64, RunEvent)>,
+    ended: bool,
 }
 
 #[derive(Default)]
 struct Live {
-    runs: HashMap<i64, LiveRun>,
+    runs: HashMap<i64, Process>,
+    journals: HashMap<i64, Journal>,
     awake: Option<Child>,
+    connected: bool,
+    since: u64,
 }
 
 #[derive(Clone)]
@@ -45,8 +61,7 @@ pub struct Runner {
 
 struct Emitter {
     run_id: i64,
-    sequence: i64,
-    out: UnboundedSender<DaemonMessage>,
+    runner: Runner,
 }
 
 enum Conversation {
@@ -106,10 +121,20 @@ impl Runner {
         if overlaps {
             return Err(RejectReason::RootBusy);
         }
-        live.runs.insert(start.run_id, LiveRun { root: root.clone() });
+        live.runs.insert(
+            start.run_id,
+            Process {
+                root: root.clone(),
+                since: unix_now(),
+                pid: None,
+                stop: Arc::default(),
+            },
+        );
+        live.journals.insert(start.run_id, Journal::default());
         if live.awake.is_none() {
             live.awake = power::hold();
         }
+        self.persist(&live);
         Ok(root)
     }
 
@@ -117,22 +142,28 @@ impl Runner {
         let env = login_env().await;
         let mut emitter = Emitter {
             run_id: start.run_id,
-            sequence: 0,
-            out: self.out.clone(),
+            runner: self.clone(),
         };
-        let spawn = |resume: Option<&str>| claude::command(start.model.as_deref(), resume, &root, &env).spawn();
+        let stop = self.live().runs.get(&start.run_id).map(|process| process.stop.clone());
+        let stop = stop.unwrap_or_default();
+        let spawn = |resume: Option<&str>| {
+            let child = claude::command(start.model.as_deref(), resume, &root, &env).spawn()?;
+            self.track(start.run_id, child.id());
+            Ok::<_, std::io::Error>(child)
+        };
         let mut resume = start.native_session_id.clone();
         let mut child = match spawn(resume.as_deref()) {
             Ok(child) => child,
             Err(error) => {
                 tracing::warn!("não iniciei o `claude`: {error}");
                 self.release(start.run_id);
+                self.live().journals.remove(&start.run_id);
                 return self.reject(start.run_id, RejectReason::CliUnavailable);
             }
         };
         let last_events = loop {
             let resuming = resume.is_some();
-            match converse(child, &start.input, resuming, &mut emitter).await {
+            match converse(child, &start.input, resuming, &mut emitter, &stop).await {
                 Conversation::Finished(events) => break events,
                 Conversation::MissingConversation => {
                     tracing::info!("o `claude` não achou a conversa; rodo de novo sem `--resume`");
@@ -154,6 +185,125 @@ impl Runner {
         if live.runs.is_empty() {
             live.awake = None;
         }
+        self.persist(&live);
+    }
+
+    fn track(&self, run_id: i64, pid: Option<u32>) {
+        if let Some(process) = self.live().runs.get_mut(&run_id) {
+            process.pid = pid;
+        }
+    }
+
+    pub fn stop(&self, run_id: i64) {
+        match self.live().runs.get(&run_id) {
+            Some(process) => process.stop.notify_one(),
+            None => tracing::info!("o run {run_id} não está neste daemon; ignoro o `run.stop`"),
+        }
+    }
+
+    /// Mata os processos vivos sem esperar e deixa o estado como o de um daemon parado.
+    pub fn shutdown(&self) {
+        let mut live = self.live();
+        live.runs.drain().for_each(|(_, process)| kill_group(process.pid));
+        live.awake = None;
+        live.connected = false;
+        self.persist(&live);
+    }
+
+    pub fn set_connected(&self, connected: bool) {
+        let mut live = self.live();
+        live.connected = connected;
+        live.since = unix_now();
+        self.persist(&live);
+    }
+
+    pub fn ack(&self, run_id: i64, sequence: i64) {
+        let mut live = self.live();
+        if let Some(journal) = live.journals.get_mut(&run_id) {
+            journal.confirm(sequence);
+            if journal.is_done() {
+                live.journals.remove(&run_id);
+            }
+        }
+    }
+
+    /// Os `Run`s com eventos que o servidor ainda não confirmou, com o maior número enviado.
+    pub fn hello_runs(&self) -> Vec<LiveRun> {
+        let live = self.live();
+        let mut runs: Vec<LiveRun> = live
+            .journals
+            .iter()
+            .map(|(&run_id, journal)| LiveRun {
+                run_id,
+                last_sequence: journal.last,
+            })
+            .collect();
+        runs.sort_by_key(|run| run.run_id);
+        runs
+    }
+
+    /// Chamado no `welcome`: o servidor já gravou até `recorded`. Devolve, em ordem, o que
+    /// falta enviar. Os eventos que ainda estão na fila de saída já estão no `Journal`.
+    pub fn resume(&self, outgoing: &mut UnboundedReceiver<DaemonMessage>, recorded: &[LiveRun]) -> Vec<DaemonMessage> {
+        let mut live = self.live();
+        let mut backlog = Vec::new();
+        while let Ok(message) = outgoing.try_recv() {
+            if !matches!(message, DaemonMessage::Event { .. }) {
+                backlog.push(message);
+            }
+        }
+        let mut run_ids: Vec<i64> = live.journals.keys().copied().collect();
+        run_ids.sort_unstable();
+        for run_id in run_ids {
+            let known = recorded.iter().find(|run| run.run_id == run_id);
+            let journal = live.journals.get_mut(&run_id).expect("id vem das chaves");
+            journal.confirm(known.map_or(0, |run| run.last_sequence));
+            backlog.extend(journal.unacked.iter().map(|(sequence, event)| DaemonMessage::Event {
+                run_id,
+                sequence: *sequence,
+                event: event.clone(),
+            }));
+            if journal.is_done() {
+                live.journals.remove(&run_id);
+            }
+        }
+        backlog
+    }
+
+    fn record(&self, run_id: i64, event: RunEvent) {
+        let mut live = self.live();
+        let Some(journal) = live.journals.get_mut(&run_id) else {
+            return;
+        };
+        journal.last += 1;
+        let sequence = journal.last;
+        journal.ended |= matches!(event, RunEvent::Finished { .. });
+        journal.unacked.push_back((sequence, event.clone()));
+        let _ = self.out.send(DaemonMessage::Event {
+            run_id,
+            sequence,
+            event,
+        });
+    }
+
+    fn persist(&self, live: &Live) {
+        let mut runs: Vec<_> = live.runs.iter().collect();
+        runs.sort_by_key(|(id, _)| **id);
+        let runs: Vec<_> = runs
+            .into_iter()
+            .map(|(id, process)| serde_json::json!({ "id": id, "root": process.root, "since": process.since }))
+            .collect();
+        let instance_url = self.paths.load().ok().and_then(|config| config.instance_url);
+        let state = serde_json::json!({
+            "pid": std::process::id(),
+            "instance_url": instance_url,
+            "connected": live.connected,
+            "since": live.since,
+            "runs": runs,
+        });
+        if let Err(error) = std::fs::write(self.paths.state(), state.to_string()) {
+            tracing::warn!("não gravei o state.json: {error}");
+        }
     }
 
     fn reject(&self, run_id: i64, reason: RejectReason) {
@@ -165,14 +315,34 @@ impl Runner {
     }
 }
 
+impl Journal {
+    fn confirm(&mut self, sequence: i64) {
+        while self.unacked.front().is_some_and(|(number, _)| *number <= sequence) {
+            self.unacked.pop_front();
+        }
+    }
+
+    fn is_done(&self) -> bool {
+        self.ended && self.unacked.is_empty()
+    }
+}
+
 impl Emitter {
     fn send(&mut self, event: RunEvent) {
-        self.sequence += 1;
-        let _ = self.out.send(DaemonMessage::Event {
-            run_id: self.run_id,
-            sequence: self.sequence,
-            event,
-        });
+        self.runner.record(self.run_id, event);
+    }
+}
+
+fn unix_now() -> u64 {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map_or(0, |elapsed| elapsed.as_secs())
+}
+
+fn kill_group(pid: Option<u32>) {
+    if let Some(pid) = pid.and_then(|pid| i32::try_from(pid).ok()) {
+        // SAFETY: `killpg` só envia o sinal ao grupo que o `claude` criou com `process_group(0)`.
+        unsafe { libc::killpg(pid, libc::SIGKILL) };
     }
 }
 
@@ -190,7 +360,7 @@ fn failed(error: String) -> Vec<RunEvent> {
     }]
 }
 
-async fn converse(mut child: Child, input: &str, resuming: bool, emitter: &mut Emitter) -> Conversation {
+async fn converse(mut child: Child, input: &str, resuming: bool, emitter: &mut Emitter, stop: &Notify) -> Conversation {
     let mut stdin = child.stdin.take();
     let mut lines = BufReader::new(child.stdout.take().expect("stdout em pipe")).lines();
     let stderr = tokio::spawn(read_tail(child.stderr.take().expect("stderr em pipe")));
@@ -198,12 +368,25 @@ async fn converse(mut child: Child, input: &str, resuming: bool, emitter: &mut E
 
     let mut translator = Translator::default();
     let mut window: Option<Instant> = None;
+    let mut stopped = false;
+    let mut kill_at: Option<Instant> = None;
     loop {
         let line = tokio::select! {
             line = lines.next_line() => line,
             () = tokio::time::sleep_until(window.unwrap_or_else(Instant::now)), if window.is_some() => {
                 translator.flush().into_iter().for_each(|event| emitter.send(event));
                 window = None;
+                continue;
+            }
+            () = stop.notified(), if !stopped => {
+                stopped = true;
+                kill_at = Some(Instant::now() + STOP_GRACE);
+                write_line(&mut stdin, &claude::interrupt()).await;
+                continue;
+            }
+            () = tokio::time::sleep_until(kill_at.unwrap_or_else(Instant::now)), if kill_at.is_some() => {
+                kill_group(child.id());
+                kill_at = None;
                 continue;
             }
         };
@@ -235,7 +418,7 @@ async fn converse(mut child: Child, input: &str, resuming: bool, emitter: &mut E
         return Conversation::MissingConversation;
     }
     let exit_code = status.ok().and_then(|status| status.code());
-    Conversation::Finished(translator.finish(exit_code, &stderr))
+    Conversation::Finished(translator.finish(exit_code, &stderr, stopped))
 }
 
 async fn write_line(stdin: &mut Option<ChildStdin>, line: &str) {

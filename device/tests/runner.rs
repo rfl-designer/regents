@@ -124,7 +124,13 @@ async fn serve(shared: Arc<Shared>, socket: WebSocket) {
         tokio::select! {
             frame = rx.next() => match frame {
                 Some(Ok(Message::Text(text))) => {
-                    shared.inbox.lock().unwrap().push(serde_json::from_str(&text).unwrap());
+                    let message: Value = serde_json::from_str(&text).unwrap();
+                    let is_hello = message["type"] == "hello";
+                    shared.inbox.lock().unwrap().push(message);
+                    if is_hello {
+                        let welcome = json!({ "type": "welcome", "device": { "id": 7, "name": "Mac" }, "runs": [] });
+                        tx.send(Message::text(welcome.to_string())).await.unwrap();
+                    }
                 }
                 Some(Ok(_)) => {}
                 _ => return,
