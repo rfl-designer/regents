@@ -1,10 +1,12 @@
 use crate::config::{Paths, Result};
 use crate::inventory;
+use crate::runner::{Runner, StartRun};
 use futures_util::{SinkExt, StreamExt};
 use regents_protocol::channel::{DaemonMessage, Hello, Platform, ServerMessage};
 use regents_protocol::{PROTOCOL_VERSION, Version};
 use std::process::ExitCode;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
+use tokio::sync::mpsc::UnboundedReceiver;
 use tokio_tungstenite::tungstenite::client::IntoClientRequest;
 use tokio_tungstenite::tungstenite::{Error as WsError, Message};
 
@@ -36,9 +38,10 @@ pub async fn run(paths: &Paths) -> ExitCode {
         Ok(None) => return fail("Pareie antes com `regents-device pair <url>`.", 1),
         Err(error) => return fail(&error.to_string(), 1),
     };
+    let (runner, mut outgoing) = Runner::new(paths.clone());
     let mut backoff = Backoff::new();
     loop {
-        let outcome = match session(paths, &token).await {
+        let outcome = match session(paths, &token, &runner, &mut outgoing).await {
             Ok(outcome) => outcome,
             Err(error) => match error.downcast_ref::<WsError>() {
                 Some(WsError::Http(response)) if response.status() == 401 => Outcome::Revoked,
@@ -80,7 +83,12 @@ fn fail(message: &str, code: u8) -> ExitCode {
     ExitCode::from(code)
 }
 
-async fn session(paths: &Paths, token: &str) -> Result<Outcome> {
+async fn session(
+    paths: &Paths,
+    token: &str,
+    runner: &Runner,
+    outgoing: &mut UnboundedReceiver<DaemonMessage>,
+) -> Result<Outcome> {
     let config = paths.load()?;
     let instance = config
         .instance_url
@@ -109,8 +117,18 @@ async fn session(paths: &Paths, token: &str) -> Result<Outcome> {
     send(&mut tx, &DaemonMessage::Hello(hello)).await?;
 
     let mut welcomed = false;
-    while let Some(frame) = rx.next().await {
-        let Message::Text(text) = frame? else { continue };
+    loop {
+        let frame = tokio::select! {
+            frame = rx.next() => match frame {
+                Some(frame) => frame?,
+                None => break,
+            },
+            Some(message) = outgoing.recv() => {
+                send(&mut tx, &message).await?;
+                continue;
+            }
+        };
+        let Message::Text(text) = frame else { continue };
         let message = match serde_json::from_str::<ServerMessage>(&text) {
             Ok(message) => message,
             Err(error) => {
@@ -134,6 +152,21 @@ async fn session(paths: &Paths, token: &str) -> Result<Outcome> {
             }
             ServerMessage::Incompatible { expected } => return Ok(Outcome::Incompatible(expected)),
             ServerMessage::Revoked => return Ok(Outcome::Revoked),
+            ServerMessage::RunStart {
+                run_id,
+                cli,
+                model,
+                root,
+                native_session_id,
+                input,
+            } => runner.start(StartRun {
+                run_id,
+                cli,
+                model,
+                root,
+                native_session_id,
+                input,
+            }),
             other => tracing::info!("mensagem ainda sem tratamento: {other:?}"),
         }
     }
