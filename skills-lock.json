@@ -57,6 +57,13 @@
       "skillPath": "skills/productivity/grilling/SKILL.md",
       "computedHash": "485451958784497cd4c4dbea13cb5bbb579da58fac0d0e45f3bcb310fab68ac7"
     },
+    "implementar": {
+      "source": "rfl-designer/skills",
+      "commit": "07d5aa593d19f1123835583b33629cbe143136f9",
+      "sourceType": "github",
+      "skillPath": "skills/implementar/SKILL.md",
+      "computedHash": "627df462c94b297117406f19dfec0bf5ef0abcea49cf545617722fe7c3ca0e6c"
+    },
     "learn-taste": {
       "source": "emilkowalski/skills",
       "commit": "cdc447ac47ade70daa931b5134a56f9ba0b26e95",
@@ -147,6 +154,27 @@
       "sourceType": "github",
       "skillPath": "skills/engineering/setup-matt-pocock-skills/SKILL.md",
       "computedHash": "250dfb7ffcadc1e860f3fb5a9b33772a906e8ed6f95a0ce601b1e8ecbe05a306"
+    },
+    "ste100-clean-code": {
+      "source": "rfl-designer/skills",
+      "commit": "07d5aa593d19f1123835583b33629cbe143136f9",
+      "sourceType": "github",
+      "skillPath": "skills/ste100-clean-code/SKILL.md",
+      "computedHash": "e2c688333ec5480a592f09e17bfbff63bcf5b2f19888dc787a9199de50161258"
+    },
+    "tdd-seams": {
+      "source": "rfl-designer/skills",
+      "commit": "07d5aa593d19f1123835583b33629cbe143136f9",
+      "sourceType": "github",
+      "skillPath": "skills/tdd-seams/SKILL.md",
+      "computedHash": "626c722bc524171d334d576b319a4a446315d3188f9a79c0918ca71c62b75500"
+    },
+    "verification": {
+      "source": "rfl-designer/skills",
+      "commit": "07d5aa593d19f1123835583b33629cbe143136f9",
+      "sourceType": "github",
+      "skillPath": "skills/verification/SKILL.md",
+      "computedHash": "699a9473737cc4c46b3c84f8cd0f579618d76f8e979743940c9a6f949eec65ef"
     },
     "wayfinder": {
       "source": "mattpocock/skills",
