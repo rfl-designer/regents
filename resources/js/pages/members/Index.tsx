@@ -31,7 +31,6 @@ export default function Index({ members, can_change_roles }: Props) {
                 </button>
                 <h1 className="truncate font-display text-lg font-semibold">{shell.workspace.name}</h1>
             </header>
-            {/* The "Convites" tab joins this bar in Ticket 9. */}
             <nav aria-label="Seções do Workspace" className="flex gap-1 border-b border-line px-2 min-[821px]:px-4">
                 <Link
                     href={base}
@@ -40,6 +39,14 @@ export default function Index({ members, can_change_roles }: Props) {
                 >
                     Membros
                 </Link>
+                {shell.member.role !== 'member' && (
+                    <Link
+                        href={`/workspaces/${shell.workspace.id}/invitations`}
+                        className="flex min-h-11 items-center border-b-2 border-transparent px-3 text-sm text-muted hover:text-ink"
+                    >
+                        Convites
+                    </Link>
+                )}
             </nav>
             {errors.form && (
                 <p role="alert" className="mx-4 mt-3 text-sm text-danger">
