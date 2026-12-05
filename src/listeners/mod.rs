@@ -95,6 +95,7 @@ async fn publish(stream: &WorkspaceStream, workspace_id: i64, kind: &str, data: 
         kind: kind.to_owned(),
         data,
         user_ids,
+        open_channel_id: None,
     };
     let stream = stream.clone();
     let publishing = laravel::task::spawn(async move {

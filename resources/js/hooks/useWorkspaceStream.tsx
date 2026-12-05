@@ -1,13 +1,18 @@
 import { Link, router, usePage } from '@inertiajs/react';
 import { createContext, type ReactNode, useContext, useEffect, useRef, useState } from 'react';
 
+import { runStore } from '@/hooks/useRunParts';
+import type { MessagePayload } from '@/types/messages';
+import type { RunDelta } from '@/types/runs';
+
 export type StreamKind =
     | 'message.created'
     | 'read_marker.updated'
     | 'membership.changed'
     | 'device.updated'
     | 'agent.updated'
-    | 'run.updated';
+    | 'run.updated'
+    | 'run.delta';
 
 type Handler = (data: unknown) => void;
 
@@ -21,6 +26,7 @@ const KINDS: StreamKind[] = [
     'device.updated',
     'agent.updated',
     'run.updated',
+    'run.delta',
 ];
 
 /** Owns the `Workspace`'s one `EventSource` and passes each event to the handlers of its kind. */
@@ -28,8 +34,7 @@ export function WorkspaceStreamProvider({ workspaceId, children }: { workspaceId
     const [handlers] = useState(() => new Map<StreamKind, Set<Handler>>());
     const [gone, setGone] = useState(false);
     const { conversation } = usePage<{ conversation?: { channel: { id: number } } }>().props;
-    const channelId = useRef<number | undefined>(undefined);
-    channelId.current = conversation?.channel.id;
+    const channelId = conversation?.channel.id;
 
     useEffect(() => {
         let source: EventSource | undefined;
@@ -38,7 +43,7 @@ export function WorkspaceStreamProvider({ workspaceId, children }: { workspaceId
         setGone(false);
 
         const probe = () => {
-            const query = channelId.current === undefined ? '' : `?channel=${channelId.current}`;
+            const query = channelId === undefined ? '' : `?channel=${channelId}`;
 
             return fetch(`/workspaces/${workspaceId}/membership${query}`, {
                 headers: { Accept: 'application/json' },
@@ -50,12 +55,23 @@ export function WorkspaceStreamProvider({ workspaceId, children }: { workspaceId
         const catchUp = async () => {
             const response = await probe();
             if (stopped || !response.ok) {
+                runStore.endRebase();
+
                 return;
             }
             const { channel_visible } = (await response.json()) as { channel_visible: boolean };
             if (channel_visible) {
-                router.reload({ only: ['shell', 'conversation'] });
+                // Inertia keeps the old prop when the reload brings an equal value, so the page effect may not run.
+                router.reload({
+                    only: ['shell', 'conversation'],
+                    onSuccess: (page) => {
+                        const conversation = page.props.conversation as { messages: MessagePayload[] } | undefined;
+                        runStore.rebase(conversation?.messages ?? []);
+                    },
+                    onFinish: () => runStore.endRebase(),
+                });
             } else {
+                runStore.endRebase();
                 router.visit(`/workspaces/${workspaceId}`);
             }
         };
@@ -81,8 +97,16 @@ export function WorkspaceStreamProvider({ workspaceId, children }: { workspaceId
         };
 
         const connect = () => {
-            source = new EventSource(`/workspaces/${workspaceId}/stream`);
-            source.onopen = () => void catchUp().catch(() => {});
+            source = new EventSource(
+                `/workspaces/${workspaceId}/stream${channelId === undefined ? '' : `?channel=${channelId}`}`,
+            );
+            source.onopen = () => {
+                // Until the props arrive, the `run.delta`s wait: the props decide which of them still count.
+                if (channelId !== undefined) {
+                    runStore.beginRebase();
+                }
+                void catchUp().catch(() => runStore.endRebase());
+            };
             // While `CONNECTING`, the browser retries on its own; `CLOSED` means the server refused it.
             source.onerror = () => {
                 if (source?.readyState === EventSource.CLOSED) {
@@ -92,6 +116,9 @@ export function WorkspaceStreamProvider({ workspaceId, children }: { workspaceId
             for (const kind of KINDS) {
                 source.addEventListener(kind, (event) => {
                     const data: unknown = JSON.parse((event as MessageEvent<string>).data);
+                    if (kind === 'run.delta') {
+                        runStore.receive(data as RunDelta);
+                    }
                     for (const handler of handlers.get(kind) ?? []) {
                         handler(data);
                     }
@@ -106,7 +133,7 @@ export function WorkspaceStreamProvider({ workspaceId, children }: { workspaceId
             clearTimeout(retry);
             source?.close();
         };
-    }, [workspaceId, handlers]);
+    }, [workspaceId, handlers, channelId]);
 
     return (
         <Handlers.Provider value={handlers}>

@@ -3,7 +3,7 @@ use laravel::str::Uuid;
 use laravel::time::Timestamp;
 use serde::Serialize;
 
-use crate::models::{Agent, Channel, Kit, Member, Run, RunPayload};
+use crate::models::{Agent, Channel, Kit, Member, ProjectedPart, Run, RunPayload};
 
 const PAGE_SIZE: u64 = 50;
 
@@ -39,6 +39,9 @@ pub struct MessagePayload {
     pub client_id: Option<Uuid>,
     pub created_at: Timestamp,
     pub run: Option<RunPayload>,
+    /// The projection of the `Run`, only in a `Message` of an `Agent`.
+    pub parts: Option<Vec<ProjectedPart>>,
+    pub last_event_sequence: Option<i64>,
 }
 
 /// A `Message` has exactly one author: the database enforces it (`messages_one_author`).
@@ -77,6 +80,8 @@ impl MessagePayload {
             client_id: message.client_id,
             created_at: message.created_at,
             run: run.map(RunPayload::new),
+            parts: run.map(|run| run.parts.0.clone()),
+            last_event_sequence: run.map(|run| run.last_event_sequence),
         }
     }
 }

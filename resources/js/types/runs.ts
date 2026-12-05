@@ -20,3 +20,29 @@ export type RunPayload = {
     triggered_at: string;
     started_at: string | null;
 };
+
+export type ToolState = 'running' | 'completed' | 'failed';
+export type PlanState = 'pending' | 'in_progress' | 'completed';
+export type PlanItem = { text: string; state: PlanState };
+
+export type Part =
+    | { type: 'text'; text: string }
+    | { type: 'reasoning'; text: string }
+    | { type: 'tool'; name: string; input: unknown; state: ToolState; output: string | null }
+    | { type: 'plan'; items: PlanItem[] }
+    | { type: 'unknown' };
+
+/** A part of the `Message` of an `Agent`, as the server projects it. `open` is `true` while the part still grows. */
+export type ProjectedPart = Part & { open: boolean };
+
+export type RunEvent =
+    | { kind: 'started'; native_session_id: string }
+    | { kind: 'part.opened'; index: number; part: Part }
+    | { kind: 'part.delta'; index: number; text: string }
+    | { kind: 'part.closed'; index: number; part: Part }
+    | { kind: 'plan.updated'; index: number; items: PlanItem[] }
+    | { kind: 'finished'; result: 'completed' | 'failed' | 'stopped'; exit_code: number | null; error: string | null }
+    | { kind: 'unknown' };
+
+/** The `run.delta` event of the stream: the event with the number the daemon gave it. */
+export type RunDelta = { run_id: number; message_id: number; sequence: number; event: RunEvent };

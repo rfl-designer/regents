@@ -6,11 +6,24 @@ use laravel::task;
 use crate::http::current_member::CurrentMember;
 use crate::services::workspace_stream::WorkspaceStream;
 
-pub async fn show(current: CurrentMember, stream: Inject<WorkspaceStream>) -> EventStream {
-    let mut connection = stream.connect(current.workspace.id, current.user.id);
+#[laravel::query]
+pub struct StreamQuery {
+    pub channel: Option<i64>,
+}
+
+pub async fn show(
+    current: CurrentMember,
+    Query(query): Query<StreamQuery>,
+    stream: Inject<WorkspaceStream>,
+) -> laravel::Result<EventStream> {
+    let open_channel_id = match query.channel {
+        Some(id) if current.participates(id).await? => Some(id),
+        _ => None,
+    };
+    let mut connection = stream.connect(current.workspace.id, current.user.id, open_channel_id);
 
     // The hub drops the connection right after `membership.changed`, which ends this loop.
-    EventStream::channel(async move |sse| {
+    Ok(EventStream::channel(async move |sse| {
         loop {
             match task::timeout(15.seconds(), connection.receiver.recv()).await {
                 Ok(Some(envelope)) => sse.send(Event::new(envelope.kind, Json(envelope.data))).await?,
@@ -19,5 +32,5 @@ pub async fn show(current: CurrentMember, stream: Inject<WorkspaceStream>) -> Ev
                 Err(_) => sse.send(Event::new("ping", "")).await?,
             }
         }
-    })
+    }))
 }
