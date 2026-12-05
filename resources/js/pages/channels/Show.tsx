@@ -3,6 +3,7 @@ import { type ReactNode, useCallback, useState } from 'react';
 
 import Composer from '@/components/Composer';
 import MessageList from '@/components/MessageList';
+import { useStreamEvent } from '@/hooks/useWorkspaceStream';
 import ShellLayout, { LockIcon, useShowChannelList } from '@/layouts/ShellLayout';
 import type { MessagePayload, PendingMessage } from '@/types/messages';
 import type { ChannelVisibility, Shell } from '@/types/shell';
@@ -50,6 +51,21 @@ function Messages({ conversation }: { conversation: Conversation }) {
     const [pending, setPending] = useState<PendingMessage[]>([]);
     const http = useHttp<object, { message: MessagePayload }>();
 
+    const confirm = useCallback((message: MessagePayload) => {
+        setPending((current) => current.filter((pending) => pending.client_id !== message.client_id));
+        setSent((current) =>
+            current.some((sent) => sent.id === message.id)
+                ? current
+                : [...current, message].sort((a, b) => a.sequence - b.sequence),
+        );
+    }, []);
+
+    useStreamEvent<MessagePayload>('message.created', (message) => {
+        if (message.channel_id === channel.id) {
+            confirm(message);
+        }
+    });
+
     const publish = useCallback(
         ({ client_id, body }: { client_id: string; body: string }) => {
             const mark = (failed: boolean) =>
@@ -63,17 +79,12 @@ function Messages({ conversation }: { conversation: Conversation }) {
                     if (!response) {
                         return mark(true);
                     }
-                    setPending((current) => current.filter((message) => message.client_id !== client_id));
-                    setSent((current) =>
-                        current.some((message) => message.id === response.message.id)
-                            ? current
-                            : [...current, response.message],
-                    );
+                    confirm(response.message);
                 },
                 () => mark(true),
             );
         },
-        [http, url],
+        [http, url, confirm],
     );
 
     const send = (message: { client_id: string; body: string }) => {
@@ -91,15 +102,20 @@ function Messages({ conversation }: { conversation: Conversation }) {
         [pending, publish],
     );
 
-    const loaded = new Set(conversation.messages.map((message) => message.id));
+    // The loaded window is the newest 50 when it loads, so an older `sent` one is in it or before it.
+    const lastLoaded = conversation.messages.at(-1)?.sequence ?? 0;
+    const messages = [...conversation.messages, ...sent.filter((message) => message.sequence > lastLoaded)];
+    const shown = new Set(messages.map((message) => message.client_id));
 
     return (
         <>
             <MessageList
+                // A reload with newer `Message`s replaces the window and drops the older pages loaded before.
+                key={conversation.messages.at(-1)?.id ?? 0}
                 url={url}
-                messages={[...conversation.messages, ...sent.filter((message) => !loaded.has(message.id))]}
+                messages={messages}
                 hasOlder={conversation.has_older}
-                pending={pending}
+                pending={pending.filter((message) => !shown.has(message.client_id))}
                 author={{ member_id: shell.member.id, name: shell.member.name }}
                 onRetry={retry}
             />
