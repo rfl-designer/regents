@@ -23,3 +23,9 @@ pub struct ReadMarkerUpdated {
     pub message_id: Option<i64>,
     pub unread_count: i64,
 }
+
+#[derive(Event)]
+pub struct MembershipChanged {
+    pub workspace_id: i64,
+    pub user_id: i64,
+}
