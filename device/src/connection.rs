@@ -1,0 +1,213 @@
+use crate::config::{Paths, Result};
+use crate::inventory;
+use futures_util::{SinkExt, StreamExt};
+use regents_protocol::channel::{DaemonMessage, Hello, Platform, ServerMessage};
+use regents_protocol::{PROTOCOL_VERSION, Version};
+use std::process::ExitCode;
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
+use tokio_tungstenite::tungstenite::client::IntoClientRequest;
+use tokio_tungstenite::tungstenite::{Error as WsError, Message};
+
+const LONGEST_WAIT: Duration = Duration::from_secs(30);
+
+enum Outcome {
+    Revoked,
+    Incompatible(Version),
+    Dropped { welcomed: bool },
+}
+
+struct Backoff(Duration);
+
+impl Backoff {
+    fn new() -> Self {
+        Self(Duration::from_secs(1))
+    }
+
+    fn next(&mut self) -> Duration {
+        let wait = self.0;
+        self.0 = (self.0 * 2).min(LONGEST_WAIT);
+        wait
+    }
+}
+
+pub async fn run(paths: &Paths) -> ExitCode {
+    let token = match paths.token_value() {
+        Ok(Some(token)) => token,
+        Ok(None) => return fail("Pareie antes com `regents-device pair <url>`.", 1),
+        Err(error) => return fail(&error.to_string(), 1),
+    };
+    let mut backoff = Backoff::new();
+    loop {
+        let outcome = match session(paths, &token).await {
+            Ok(outcome) => outcome,
+            Err(error) => match error.downcast_ref::<WsError>() {
+                Some(WsError::Http(response)) if response.status() == 401 => Outcome::Revoked,
+                _ => {
+                    tracing::warn!("conexão falhou: {error}");
+                    Outcome::Dropped { welcomed: false }
+                }
+            },
+        };
+        match outcome {
+            Outcome::Revoked => {
+                let _ = paths.delete_token();
+                write_state(paths, false);
+                return fail("`Device` revogado.", 1);
+            }
+            Outcome::Incompatible(expected) => {
+                return fail(
+                    &format!(
+                        "Daemon desatualizado: o servidor espera o protocolo {expected}. Atualize o `regents-device`."
+                    ),
+                    2,
+                );
+            }
+            Outcome::Dropped { welcomed } => {
+                if welcomed {
+                    backoff = Backoff::new();
+                }
+                write_state(paths, false);
+                let wait = backoff.next();
+                tracing::info!("reconecto em {} s", wait.as_secs());
+                tokio::time::sleep(wait).await;
+            }
+        }
+    }
+}
+
+fn fail(message: &str, code: u8) -> ExitCode {
+    eprintln!("{message}");
+    ExitCode::from(code)
+}
+
+async fn session(paths: &Paths, token: &str) -> Result<Outcome> {
+    let config = paths.load()?;
+    let instance = config
+        .instance_url
+        .clone()
+        .ok_or("o config.json não tem `instance_url`")?;
+    let mut request = channel_url(&instance).into_client_request()?;
+    request
+        .headers_mut()
+        .insert("Authorization", format!("Bearer {token}").parse()?);
+    tracing::info!("conectando a {instance}");
+    let (socket, _) = tokio_tungstenite::connect_async(request).await?;
+    let (mut tx, mut rx) = socket.split();
+
+    let hello = Hello {
+        protocol: PROTOCOL_VERSION,
+        daemon_version: env!("CARGO_PKG_VERSION").to_owned(),
+        platform: if cfg!(target_os = "macos") {
+            Platform::Macos
+        } else {
+            Platform::Linux
+        },
+        roots: live_roots(&config.roots),
+        inventory: inventory::collect().await,
+        runs: vec![],
+    };
+    send(&mut tx, &DaemonMessage::Hello(hello)).await?;
+
+    let mut welcomed = false;
+    while let Some(frame) = rx.next().await {
+        let Message::Text(text) = frame? else { continue };
+        let message = match serde_json::from_str::<ServerMessage>(&text) {
+            Ok(message) => message,
+            Err(error) => {
+                tracing::warn!("mensagem ilegível do servidor: {error}");
+                continue;
+            }
+        };
+        match message {
+            ServerMessage::Welcome { device, .. } => {
+                tracing::info!("conectado como `{}` (#{})", device.name, device.id);
+                let mut config = paths.load()?;
+                config.device = Some(device);
+                paths.save(&config)?;
+                write_state(paths, true);
+                welcomed = true;
+            }
+            ServerMessage::Ping => send(&mut tx, &DaemonMessage::Pong).await?,
+            ServerMessage::InventoryRefresh => {
+                let inventory = inventory::collect().await;
+                send(&mut tx, &DaemonMessage::Inventory { inventory }).await?;
+            }
+            ServerMessage::Incompatible { expected } => return Ok(Outcome::Incompatible(expected)),
+            ServerMessage::Revoked => return Ok(Outcome::Revoked),
+            other => tracing::info!("mensagem ainda sem tratamento: {other:?}"),
+        }
+    }
+    Ok(Outcome::Dropped { welcomed })
+}
+
+async fn send<S>(tx: &mut S, message: &DaemonMessage) -> Result<()>
+where
+    S: futures_util::Sink<Message, Error = WsError> + Unpin,
+{
+    tx.send(Message::text(serde_json::to_string(message)?)).await?;
+    Ok(())
+}
+
+fn channel_url(instance: &str) -> String {
+    let base = instance.trim_end_matches('/');
+    let base = match base.split_once("://") {
+        Some(("https", rest)) => format!("wss://{rest}"),
+        Some(("http", rest)) => format!("ws://{rest}"),
+        _ => base.to_owned(),
+    };
+    format!("{base}/api/device/channel")
+}
+
+fn live_roots(roots: &[String]) -> Vec<String> {
+    roots
+        .iter()
+        .filter_map(|root| {
+            let real = std::fs::canonicalize(root)
+                .ok()
+                .filter(|path| path.is_dir())
+                .and_then(|path| path.to_str().map(str::to_owned));
+            if real.is_none() {
+                tracing::warn!("a pasta `{root}` sumiu e fica fora da lista");
+            }
+            real
+        })
+        .collect()
+}
+
+fn write_state(paths: &Paths, connected: bool) {
+    let instance_url = paths.load().ok().and_then(|config| config.instance_url);
+    let since = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map_or(0, |elapsed| elapsed.as_secs());
+    let state = serde_json::json!({
+        "pid": std::process::id(),
+        "instance_url": instance_url,
+        "connected": connected,
+        "since": since,
+        "runs": [],
+    });
+    if let Err(error) = std::fs::write(paths.state(), state.to_string()) {
+        tracing::warn!("não gravei o state.json: {error}");
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{Backoff, channel_url};
+    use std::time::Duration;
+
+    #[test]
+    fn backoff_doubles_up_to_30_seconds() {
+        let mut backoff = Backoff::new();
+        let waits: Vec<u64> = (0..8).map(|_| backoff.next().as_secs()).collect();
+        assert_eq!(waits, [1, 2, 4, 8, 16, 30, 30, 30]);
+        backoff = Backoff::new();
+        assert_eq!(backoff.next(), Duration::from_secs(1));
+    }
+
+    #[test]
+    fn channel_url_swaps_the_scheme() {
+        assert_eq!(channel_url("http://a:1"), "ws://a:1/api/device/channel");
+        assert_eq!(channel_url("https://a.com/"), "wss://a.com/api/device/channel");
+    }
+}
