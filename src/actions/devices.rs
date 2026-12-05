@@ -4,6 +4,7 @@ use laravel::prelude::*;
 use regents_protocol::channel::ServerMessage;
 use regents_protocol::pairing::{PairingStarted, StartPairing, TokenStatus};
 
+use crate::actions::device_grants::{active_grants, revoke_grants, workspace_ids};
 use crate::events::DeviceUpdated;
 use crate::models::{Device, DevicePlatform, DeviceState, Member, PairingRequest, PairingState, User};
 use crate::services::device_hub::DeviceHub;
@@ -185,6 +186,9 @@ pub async fn revoke_device(device: &Device) -> laravel::Result<()> {
         if device.state == DeviceState::Revoked {
             return Ok(());
         }
+        let grants = active_grants(device.id).await?;
+        let grant_workspace_ids = workspace_ids(&grants);
+        revoke_grants(tx, &grants).await?;
         update!(device {
             state: DeviceState::Revoked,
             revoked_at: laravel::now(),
@@ -195,7 +199,7 @@ pub async fn revoke_device(device: &Device) -> laravel::Result<()> {
             device_id: device.id,
             state: DeviceState::Revoked,
             outdated: device.outdated,
-            recipients: device_recipients(&device).await?,
+            recipients: device_recipients(&device, &grant_workspace_ids).await?,
         };
 
         tx.after_commit(|| async move { updated.dispatch().await }).await
@@ -209,16 +213,25 @@ pub async fn revoke_device(device: &Device) -> laravel::Result<()> {
     Ok(())
 }
 
-/// The (`Workspace`, `User`s) pairs that see the `Device`: its owner, in each `Workspace` where they are an active `Member`.
-pub async fn device_recipients(device: &Device) -> laravel::Result<Vec<(i64, Vec<i64>)>> {
+/// The (`Workspace`, `User`s) pairs that see the `Device`: its owner, in each `Workspace` where they are an active
+/// `Member`, and every active `Member` of the `Workspace`s in `grant_workspace_ids`.
+pub async fn device_recipients(device: &Device, grant_workspace_ids: &[i64]) -> laravel::Result<Vec<(i64, Vec<i64>)>> {
     let members = Member::query()
-        .filter(Member::user_id.eq(device.user_id) & Member::removed_at.is_null())
+        .filter(
+            Member::removed_at.is_null()
+                & (Member::user_id.eq(device.user_id) | Member::workspace_id.is_in(grant_workspace_ids)),
+        )
         .order_by(Member::workspace_id)
+        .order_by(Member::user_id)
         .get()
         .await?;
+    let mut recipients: Vec<(i64, Vec<i64>)> = Vec::new();
+    for member in members {
+        match recipients.last_mut() {
+            Some((workspace_id, user_ids)) if *workspace_id == member.workspace_id => user_ids.push(member.user_id),
+            _ => recipients.push((member.workspace_id, vec![member.user_id])),
+        }
+    }
 
-    Ok(members
-        .into_iter()
-        .map(|member| (member.workspace_id, vec![member.user_id]))
-        .collect())
+    Ok(recipients)
 }

@@ -1,10 +1,11 @@
-import { Form, Head, router, usePage } from '@inertiajs/react';
-import { type ReactNode } from 'react';
+import { Form, Head, router, useForm, usePage } from '@inertiajs/react';
+import { type ReactNode, useState } from 'react';
 
 import PairingNotice from '@/components/PairingNotice';
 import { useStreamEvent } from '@/hooks/useWorkspaceStream';
 import ShellLayout, { useShowChannelList } from '@/layouts/ShellLayout';
-import type { DeviceCard, DeviceState, Inventory } from '@/types/devices';
+import { contains, normalizeAbsolute } from '@/lib/paths';
+import type { DeviceCard, DeviceState, GrantCard, Inventory } from '@/types/devices';
 import type { Shell } from '@/types/shell';
 
 type Props = { pair_command: string; devices: DeviceCard[] };
@@ -126,6 +127,7 @@ function Card({ device }: { device: DeviceCard }) {
             )}
             {!revoked && <InventoryLine inventory={device.inventory} />}
             {!revoked && <Roots roots={device.roots} />}
+            {!revoked && <Grants device={device} base={base} />}
             {!revoked && (
                 <Form
                     action={base}
@@ -188,6 +190,147 @@ function Roots({ roots }: { roots: string[] }) {
                 reinicie <code className="font-mono">regents-device run</code>
             </p>
         </div>
+    );
+}
+
+const MAX_FOLDERS = 20;
+
+function checkFolders(roots: string[], folders: string[]): string | null {
+    if (roots.length === 0) {
+        return 'Defina um DeviceRoot na máquina com `regents-device roots add <pasta>`.';
+    }
+    if (folders.length < 1 || folders.length > MAX_FOLDERS) {
+        return 'Use de 1 a 20 pastas.';
+    }
+    const seen = new Set<string>();
+    for (const raw of folders) {
+        const folder = normalizeAbsolute(raw);
+        if (folder === null) {
+            return `Caminho inválido: ${raw}`;
+        }
+        if (!roots.some((root) => contains(root, folder))) {
+            return `${folder} está fora dos DeviceRoots do Device.`;
+        }
+        if (seen.has(folder)) {
+            return `${folder} está repetida.`;
+        }
+        seen.add(folder);
+    }
+
+    return null;
+}
+
+function Grants({ device, base }: { device: DeviceCard; base: string }) {
+    return (
+        <section className="flex flex-col gap-3 text-sm">
+            <h3 className="font-medium">DeviceGrants deste Workspace</h3>
+            {device.grants.length === 0 ? (
+                <p className="text-muted">Nenhum DeviceGrant neste Workspace.</p>
+            ) : (
+                <ul className="flex flex-col gap-2">
+                    {device.grants.map((grant) => (
+                        <GrantRow key={grant.id} grant={grant} base={base} />
+                    ))}
+                </ul>
+            )}
+            <NewGrant device={device} base={base} />
+        </section>
+    );
+}
+
+function GrantRow({ grant, base }: { grant: GrantCard; base: string }) {
+    const revoke = () => {
+        const agents = grant.agents.map((agent) => agent.name).join(', ');
+        if (window.confirm(`Os Agents abaixo serão pausados: ${agents || 'nenhum'}`)) {
+            router.delete(`${base}/grants/${grant.id}`);
+        }
+    };
+
+    return (
+        <li className="flex items-start justify-between gap-2 rounded-lg border border-line p-3">
+            <ul className="min-w-0 font-mono text-muted">
+                {grant.folders.map((folder) => (
+                    <li key={folder} className="break-all">
+                        {folder}
+                    </li>
+                ))}
+            </ul>
+            <button
+                type="button"
+                onClick={revoke}
+                className="flex min-h-11 shrink-0 items-center rounded-lg px-3 text-sm font-medium text-danger hover:bg-canvas"
+            >
+                Revogar
+            </button>
+        </li>
+    );
+}
+
+function NewGrant({ device, base }: { device: DeviceCard; base: string }) {
+    const form = useForm<{ folders: string[] }>({ folders: [''] });
+    const [refusal, setRefusal] = useState<string | null>(null);
+    const listId = `roots-${device.id}`;
+    const setFolder = (index: number, value: string) => {
+        setRefusal(null);
+        form.setData(
+            'folders',
+            form.data.folders.map((folder, at) => (at === index ? value : folder)),
+        );
+    };
+    const submit = (event: { preventDefault: () => void }) => {
+        event.preventDefault();
+        const folders = form.data.folders.map((folder) => folder.trim()).filter((folder) => folder !== '');
+        const problem = checkFolders(device.roots, folders);
+        setRefusal(problem);
+        if (problem === null) {
+            form.transform(() => ({ folders }));
+            form.post(`${base}/grants`, { onSuccess: () => form.setData('folders', ['']) });
+        }
+    };
+    const error = refusal ?? form.errors.folders;
+
+    return (
+        <form onSubmit={submit} className="flex flex-col gap-2">
+            <h3 className="font-medium">Novo DeviceGrant neste Workspace</h3>
+            <datalist id={listId}>
+                {device.roots.map((root) => (
+                    <option key={root} value={root} />
+                ))}
+            </datalist>
+            {form.data.folders.map((folder, index) => (
+                <input
+                    key={index}
+                    aria-label={`Pasta ${index + 1}`}
+                    list={listId}
+                    value={folder}
+                    onChange={(event) => setFolder(index, event.target.value)}
+                    placeholder="/caminho/absoluto"
+                    className={`${field} font-mono`}
+                />
+            ))}
+            {error && (
+                <p role="alert" className="text-danger">
+                    {error}
+                </p>
+            )}
+            <div className="flex gap-2">
+                <button
+                    type="button"
+                    disabled={form.data.folders.length >= MAX_FOLDERS}
+                    onClick={() => form.setData('folders', [...form.data.folders, ''])}
+                    className="min-h-11 rounded-lg border border-line px-4 font-medium hover:bg-canvas disabled:opacity-60"
+                >
+                    Adicionar pasta
+                </button>
+                <button
+                    type="submit"
+                    disabled={form.processing}
+                    className="min-h-11 rounded-lg border border-line px-4 font-medium hover:bg-canvas disabled:opacity-60"
+                >
+                    Criar DeviceGrant
+                </button>
+            </div>
+        </form>
     );
 }
 

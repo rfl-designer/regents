@@ -7,7 +7,7 @@ use serde::Serialize;
 use crate::actions::devices::revoke_device;
 use crate::http::current_member::CurrentMember;
 use crate::http::shell::shell_props;
-use crate::models::{Device, DevicePlatform, DeviceState};
+use crate::models::{Device, DeviceGrant, DevicePlatform, DeviceState};
 
 #[laravel::input]
 #[validate(authenticated)]
@@ -30,10 +30,19 @@ struct DeviceCard {
     last_connected_at: Option<Timestamp>,
     inventory: Option<Inventory>,
     roots: Vec<String>,
+    grants: Vec<GrantCard>,
 }
 
-impl From<Device> for DeviceCard {
-    fn from(device: Device) -> Self {
+#[derive(Serialize)]
+struct GrantCard {
+    id: i64,
+    folders: Vec<String>,
+    // The `Agent`s of the grant come with the `Agent` ticket.
+    agents: Vec<()>,
+}
+
+impl DeviceCard {
+    fn new(device: Device, grants: Vec<GrantCard>) -> Self {
         Self {
             id: device.id,
             name: device.name,
@@ -44,6 +53,7 @@ impl From<Device> for DeviceCard {
             last_connected_at: device.last_connected_at,
             inventory: device.inventory.map(|inventory| inventory.0),
             roots: device.roots.0,
+            grants,
         }
     }
 }
@@ -55,7 +65,31 @@ pub async fn index(current: CurrentMember) -> laravel::Result<Page> {
         .get()
         .await?;
     devices.sort_by_key(|device| device.state == DeviceState::Revoked);
-    let devices: Vec<DeviceCard> = devices.into_iter().map(Into::into).collect();
+    let grants = DeviceGrant::query()
+        .filter(
+            DeviceGrant::workspace_id.eq(current.workspace.id)
+                & DeviceGrant::revoked_at.is_null()
+                & DeviceGrant::device_id.is_in(devices.iter().map(|device| device.id).collect::<Vec<_>>()),
+        )
+        .order_by(DeviceGrant::id)
+        .get()
+        .await?;
+    let devices: Vec<DeviceCard> = devices
+        .into_iter()
+        .map(|device| {
+            let grants = grants
+                .iter()
+                .filter(|grant| grant.device_id == device.id)
+                .map(|grant| GrantCard {
+                    id: grant.id,
+                    folders: grant.folders.0.clone(),
+                    agents: Vec::new(),
+                })
+                .collect();
+
+            DeviceCard::new(device, grants)
+        })
+        .collect();
 
     Ok(inertia::render(
         "devices/Index",
