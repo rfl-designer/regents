@@ -1,0 +1,326 @@
+use regents_protocol::channel::{DaemonMessage, Platform, RejectReason, ServerMessage};
+use regents_protocol::pairing::{PairingStarted, StartPairing, TokenPoll, TokenStatus};
+use regents_protocol::run::{FinishResult, Part, PlanState, RunEvent, ToolState};
+use regents_protocol::{PROTOCOL_VERSION, Version};
+use serde::Serialize;
+use serde::de::DeserializeOwned;
+use serde_json::{Value, json};
+
+fn roundtrip<T: Serialize + DeserializeOwned>(example: Value) {
+    let parsed: T = serde_json::from_value(example.clone()).unwrap();
+    assert_eq!(serde_json::to_value(parsed).unwrap(), example);
+}
+
+fn parse<T: DeserializeOwned>(example: Value) -> T {
+    serde_json::from_value(example).unwrap()
+}
+
+#[test]
+fn pairing_messages_roundtrip() {
+    roundtrip::<StartPairing>(json!({ "hostname": "mac-do-rafa", "platform": "macos", "daemon_version": "0.1.0" }));
+    roundtrip::<PairingStarted>(json!({
+        "device_code": "d".repeat(43),
+        "user_code": "ABCD-2345",
+        "approval_url": "https://regents.test/device/approve?code=ABCD-2345",
+        "interval": 5,
+        "expires_in": 600,
+    }));
+    roundtrip::<TokenPoll>(json!({ "device_code": "d".repeat(43) }));
+    roundtrip::<TokenStatus>(json!({ "status": "pending" }));
+    roundtrip::<TokenStatus>(json!({
+        "status": "approved",
+        "token": "t".repeat(43),
+        "approved_by": "Rafael",
+        "device": { "id": 7, "name": "mac-do-rafa" },
+    }));
+    roundtrip::<TokenStatus>(json!({ "status": "expired" }));
+}
+
+#[test]
+fn server_messages_roundtrip() {
+    roundtrip::<ServerMessage>(json!({
+        "type": "welcome",
+        "device": { "id": 7, "name": "mac-do-rafa" },
+        "runs": [{ "run_id": 3, "last_sequence": 12 }],
+    }));
+    roundtrip::<ServerMessage>(json!({ "type": "incompatible", "expected": "1.0" }));
+    roundtrip::<ServerMessage>(json!({
+        "type": "run.start",
+        "run_id": 3,
+        "cli": "claude",
+        "model": null,
+        "root": "/Users/rafa/code/app",
+        "native_session_id": "abc-123",
+        "input": "@dev corrija o teste",
+    }));
+    roundtrip::<ServerMessage>(json!({
+        "type": "run.start",
+        "run_id": 4,
+        "cli": "claude",
+        "model": "opus",
+        "root": "/Users/rafa/code/app",
+        "native_session_id": null,
+        "input": "oi",
+    }));
+    roundtrip::<ServerMessage>(json!({ "type": "run.stop", "run_id": 3 }));
+    roundtrip::<ServerMessage>(json!({ "type": "inventory.refresh" }));
+    roundtrip::<ServerMessage>(json!({ "type": "ack", "run_id": 3, "sequence": 12 }));
+    roundtrip::<ServerMessage>(json!({ "type": "revoked" }));
+    roundtrip::<ServerMessage>(json!({ "type": "ping" }));
+}
+
+#[test]
+fn daemon_messages_roundtrip() {
+    roundtrip::<DaemonMessage>(json!({
+        "type": "hello",
+        "protocol": "1.0",
+        "daemon_version": "0.1.0",
+        "platform": "linux",
+        "roots": ["/home/rafa/code"],
+        "inventory": { "claude": { "installed": true, "version": "2.1.0", "logged_in": true } },
+        "runs": [{ "run_id": 3, "last_sequence": 12 }],
+    }));
+    roundtrip::<DaemonMessage>(json!({
+        "type": "hello",
+        "protocol": "1.0",
+        "daemon_version": "0.1.0",
+        "platform": "macos",
+        "roots": [],
+        "inventory": { "claude": { "installed": false, "version": null, "logged_in": false } },
+        "runs": [],
+    }));
+    roundtrip::<DaemonMessage>(json!({
+        "type": "run.event",
+        "run_id": 3,
+        "sequence": 1,
+        "event": { "kind": "started", "native_session_id": "abc-123" },
+    }));
+    roundtrip::<DaemonMessage>(json!({ "type": "run.rejected", "run_id": 3, "reason": "root_busy" }));
+    roundtrip::<DaemonMessage>(json!({
+        "type": "inventory",
+        "inventory": { "claude": { "installed": true, "version": "2.1.0", "logged_in": false } },
+    }));
+    roundtrip::<DaemonMessage>(json!({ "type": "pong" }));
+}
+
+#[test]
+fn run_events_roundtrip() {
+    roundtrip::<RunEvent>(json!({ "kind": "started", "native_session_id": "abc-123" }));
+    roundtrip::<RunEvent>(json!({ "kind": "part.opened", "index": 0, "part": { "type": "text", "text": "" } }));
+    roundtrip::<RunEvent>(json!({ "kind": "part.opened", "index": 1, "part": { "type": "reasoning", "text": "" } }));
+    roundtrip::<RunEvent>(json!({
+        "kind": "part.opened",
+        "index": 2,
+        "part": { "type": "tool", "name": "Bash", "input": { "command": "ls" }, "state": "running", "output": null },
+    }));
+    roundtrip::<RunEvent>(json!({ "kind": "part.delta", "index": 0, "text": "Olá" }));
+    roundtrip::<RunEvent>(json!({
+        "kind": "part.closed",
+        "index": 2,
+        "part": { "type": "tool", "name": "Bash", "input": { "command": "ls" }, "state": "completed", "output": "a.rs" },
+    }));
+    roundtrip::<RunEvent>(json!({
+        "kind": "part.closed",
+        "index": 3,
+        "part": { "type": "plan", "items": [{ "text": "ler", "state": "in_progress" }] },
+    }));
+    roundtrip::<RunEvent>(json!({
+        "kind": "plan.updated",
+        "index": 3,
+        "items": [{ "text": "ler", "state": "completed" }, { "text": "editar", "state": "pending" }],
+    }));
+    roundtrip::<RunEvent>(json!({
+        "kind": "finished",
+        "result": "completed",
+        "exit_code": 0,
+        "error": null,
+        "tokens": { "input": 10, "cache_write": 20, "cache_read": 30, "output": 40 },
+    }));
+    roundtrip::<RunEvent>(json!({
+        "kind": "finished",
+        "result": "failed",
+        "exit_code": null,
+        "error": "falhou",
+        "tokens": { "input": 0, "cache_write": 0, "cache_read": 0, "output": 0 },
+    }));
+}
+
+#[test]
+fn tokens_use_64_bit_counters() {
+    let event: RunEvent = parse(json!({
+        "kind": "finished",
+        "result": "completed",
+        "exit_code": 0,
+        "error": null,
+        "tokens": { "input": 5_000_000_000u64, "cache_write": 0, "cache_read": 0, "output": 0 },
+    }));
+
+    let RunEvent::Finished { tokens, .. } = event else {
+        panic!("esperava finished")
+    };
+    assert_eq!(tokens.input, 5_000_000_000);
+}
+
+#[test]
+fn a_message_with_an_extra_field_still_deserializes() {
+    let message: ServerMessage = parse(json!({ "type": "ack", "run_id": 3, "sequence": 12, "novo": true }));
+    assert_eq!(
+        message,
+        ServerMessage::Ack {
+            run_id: 3,
+            sequence: 12
+        }
+    );
+
+    let message: DaemonMessage =
+        parse(json!({ "type": "run.rejected", "run_id": 3, "reason": "root_busy", "novo": 1 }));
+    assert_eq!(
+        message,
+        DaemonMessage::RunRejected {
+            run_id: 3,
+            reason: RejectReason::RootBusy
+        }
+    );
+
+    let event: RunEvent = parse(json!({ "kind": "part.delta", "index": 0, "text": "a", "novo": [] }));
+    assert_eq!(
+        event,
+        RunEvent::PartDelta {
+            index: 0,
+            text: "a".into()
+        }
+    );
+}
+
+#[test]
+fn an_unknown_type_becomes_unknown() {
+    assert_eq!(
+        parse::<ServerMessage>(json!({ "type": "futuro", "x": 1 })),
+        ServerMessage::Unknown
+    );
+    assert_eq!(
+        parse::<DaemonMessage>(json!({ "type": "futuro" })),
+        DaemonMessage::Unknown
+    );
+    assert_eq!(
+        parse::<RunEvent>(json!({ "kind": "futuro", "x": 1 })),
+        RunEvent::Unknown
+    );
+}
+
+#[test]
+fn a_new_part_type_becomes_unknown_inside_a_run_event() {
+    let event: RunEvent = parse(json!({ "kind": "part.opened", "index": 4, "part": { "type": "image", "url": "x" } }));
+    assert_eq!(
+        event,
+        RunEvent::PartOpened {
+            index: 4,
+            part: Part::Unknown
+        }
+    );
+}
+
+#[test]
+fn a_new_tool_state_becomes_unknown() {
+    let part: Part =
+        parse(json!({ "type": "tool", "name": "Bash", "input": null, "state": "cancelled", "output": null }));
+    assert_eq!(
+        part,
+        Part::Tool {
+            name: "Bash".into(),
+            input: Value::Null,
+            state: ToolState::Unknown,
+            output: None
+        }
+    );
+}
+
+#[test]
+fn a_new_plan_state_becomes_unknown() {
+    let part: Part = parse(json!({ "type": "plan", "items": [{ "text": "a", "state": "blocked" }] }));
+    let Part::Plan { items } = part else {
+        panic!("esperava plan")
+    };
+    assert_eq!(items[0].state, PlanState::Unknown);
+}
+
+#[test]
+fn a_new_finish_result_becomes_unknown() {
+    let event: RunEvent = parse(json!({
+        "kind": "finished",
+        "result": "timeout",
+        "exit_code": null,
+        "error": null,
+        "tokens": { "input": 0, "cache_write": 0, "cache_read": 0, "output": 0 },
+    }));
+    let RunEvent::Finished { result, .. } = event else {
+        panic!("esperava finished")
+    };
+    assert_eq!(result, FinishResult::Unknown);
+}
+
+#[test]
+fn a_new_reject_reason_becomes_unknown() {
+    let message: DaemonMessage = parse(json!({ "type": "run.rejected", "run_id": 3, "reason": "sem_disco" }));
+    assert_eq!(
+        message,
+        DaemonMessage::RunRejected {
+            run_id: 3,
+            reason: RejectReason::Unknown
+        }
+    );
+}
+
+#[test]
+fn a_new_platform_becomes_unknown() {
+    let start: StartPairing = parse(json!({ "hostname": "h", "platform": "windows", "daemon_version": "0.1.0" }));
+    assert_eq!(start.platform, Platform::Unknown);
+}
+
+#[test]
+fn an_unknown_part_serializes_as_unknown() {
+    assert_eq!(
+        serde_json::to_value(Part::Unknown).unwrap(),
+        json!({ "type": "unknown" })
+    );
+}
+
+#[test]
+fn a_message_missing_a_required_field_fails() {
+    assert!(serde_json::from_value::<ServerMessage>(json!({ "type": "ack", "run_id": 3 })).is_err());
+}
+
+#[test]
+fn version_parses_and_displays() {
+    let version = Version::parse("1.3").unwrap();
+    assert_eq!(version, Version { major: 1, minor: 3 });
+    assert_eq!(version.to_string(), "1.3");
+    assert_eq!(PROTOCOL_VERSION.to_string(), "1.0");
+}
+
+#[test]
+fn version_rejects_malformed_text() {
+    for text in ["", "1", "1.", ".1", "1.0.0", "a.b", "1.-2", "70000.0"] {
+        assert!(Version::parse(text).is_err(), "aceitou `{text}`");
+    }
+}
+
+#[test]
+fn version_compatibility_follows_the_major() {
+    assert!(Version::parse("1.3").unwrap().is_compatible_with(&PROTOCOL_VERSION));
+    assert!(PROTOCOL_VERSION.is_compatible_with(&Version::parse("1.3").unwrap()));
+    assert!(!Version::parse("2.0").unwrap().is_compatible_with(&PROTOCOL_VERSION));
+}
+
+#[test]
+fn version_serializes_as_text() {
+    assert_eq!(
+        serde_json::to_value(Version { major: 1, minor: 3 }).unwrap(),
+        json!("1.3")
+    );
+    assert_eq!(
+        serde_json::from_value::<Version>(json!("2.1")).unwrap(),
+        Version { major: 2, minor: 1 }
+    );
+    assert!(serde_json::from_value::<Version>(json!("x")).is_err());
+}
