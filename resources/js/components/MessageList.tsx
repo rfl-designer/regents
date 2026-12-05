@@ -1,5 +1,5 @@
 import { useHttp } from '@inertiajs/react';
-import { memo, useState } from 'react';
+import { Fragment, memo, type RefObject, useLayoutEffect, useRef, useState } from 'react';
 
 import MemberAvatar from '@/components/MemberAvatar';
 import MessageBody from '@/components/MessageBody';
@@ -12,15 +12,48 @@ type Props = {
     pending: PendingMessage[];
     author: { member_id: number; name: string };
     onRetry: (clientId: string) => void;
+    /** The `ReadMarker`'s sequence when the conversation opened with unread `Message`s; `null` without them. */
+    marker: number | null;
+    /** Set once the list took its opening position, so a remount keeps the reader where they are. */
+    positioned: RefObject<boolean>;
+    listRef: (element: HTMLElement | null) => void;
+    onMarkUnread: (messageId: number) => void;
 };
 
 type Page = { messages: MessagePayload[]; has_older: boolean };
 
-export default function MessageList({ url, messages, hasOlder: initialHasOlder, pending, author, onRetry }: Props) {
+export default function MessageList({
+    url,
+    messages,
+    hasOlder: initialHasOlder,
+    pending,
+    author,
+    onRetry,
+    marker,
+    positioned,
+    listRef,
+    onMarkUnread,
+}: Props) {
     const [older, setOlder] = useState<MessagePayload[]>([]);
     const [hasOlder, setHasOlder] = useState(initialHasOlder);
     const http = useHttp<object, Page>();
     const loaded = [...older, ...messages];
+    const top = useRef<HTMLOListElement>(null);
+    const divider = useRef<HTMLLIElement>(null);
+
+    // The marker's `Message` is in the window, or the window starts right after it.
+    const markerInWindow = marker !== null && loaded.length > 0 && marker >= loaded[0].sequence - 1;
+    const firstNew = markerInWindow ? loaded.find((message) => message.sequence > marker)?.id : undefined;
+    const manyNew = marker !== null && loaded.length > 0 && !markerInWindow;
+
+    useLayoutEffect(() => {
+        if (positioned.current) {
+            return;
+        }
+        positioned.current = true;
+        // Without unread `Message`s, `flex-col-reverse` already opens at the end.
+        (divider.current ?? (manyNew ? top.current : null))?.scrollIntoView({ block: 'start' });
+    }, [positioned, manyNew]);
 
     const loadOlder = () => {
         http.transform(() => ({ before: loaded[0].sequence }));
@@ -40,22 +73,53 @@ export default function MessageList({ url, messages, hasOlder: initialHasOlder, 
 
     return (
         // `flex-col-reverse` opens at the newest Message and keeps the position when older ones load.
-        <section aria-label="Mensagens" className="flex flex-1 flex-col-reverse overflow-y-auto">
-            <ol className="flex flex-col gap-1 p-2 min-[821px]:p-4">
-                {hasOlder && (
-                    <li className="flex justify-center">
+        <section ref={listRef} aria-label="Mensagens" className="flex flex-1 flex-col-reverse overflow-y-auto">
+            <ol ref={top} className="flex flex-col gap-1 p-2 min-[821px]:p-4">
+                {manyNew && hasOlder ? (
+                    <li className="sticky top-0 z-10 flex justify-center">
                         <button
                             type="button"
                             onClick={loadOlder}
                             disabled={http.processing}
-                            className="min-h-11 rounded-lg px-4 text-sm text-accent hover:underline disabled:text-muted"
+                            className="min-h-11 rounded-full bg-accent px-4 text-sm font-semibold text-on-accent shadow disabled:opacity-70"
                         >
-                            {http.processing ? 'Carregando…' : 'Carregar anteriores'}
+                            {http.processing ? 'Carregando…' : 'Mais de 50 novas'}
                         </button>
                     </li>
+                ) : (
+                    hasOlder && (
+                        <li className="flex justify-center">
+                            <button
+                                type="button"
+                                onClick={loadOlder}
+                                disabled={http.processing}
+                                className="min-h-11 rounded-lg px-4 text-sm text-accent hover:underline disabled:text-muted"
+                            >
+                                {http.processing ? 'Carregando…' : 'Carregar anteriores'}
+                            </button>
+                        </li>
+                    )
                 )}
                 {loaded.map((message) => (
-                    <MessageItem key={message.id} author={message.author} body={message.body} />
+                    <Fragment key={message.id}>
+                        {message.id === firstNew && (
+                            <li
+                                ref={divider}
+                                role="separator"
+                                className="flex items-center gap-3 px-2 text-xs font-semibold text-danger"
+                            >
+                                <span className="h-px flex-1 bg-danger" />
+                                Novas
+                                <span className="h-px flex-1 bg-danger" />
+                            </li>
+                        )}
+                        <MessageItem
+                            author={message.author}
+                            body={message.body}
+                            messageId={message.id}
+                            onMarkUnread={message.author.member_id === author.member_id ? undefined : onMarkUnread}
+                        />
+                    </Fragment>
                 ))}
                 {pending.map((message) => (
                     <MessageItem
@@ -78,11 +142,21 @@ type ItemProps = {
     clientId?: string;
     failed?: boolean;
     onRetry?: (clientId: string) => void;
+    messageId?: number;
+    onMarkUnread?: (messageId: number) => void;
 };
 
-const MessageItem = memo(function MessageItem({ author, body, clientId, failed, onRetry }: ItemProps) {
+const MessageItem = memo(function MessageItem({
+    author,
+    body,
+    clientId,
+    failed,
+    onRetry,
+    messageId,
+    onMarkUnread,
+}: ItemProps) {
     return (
-        <li className="flex gap-3 rounded-lg px-2 py-1.5">
+        <li className="group flex gap-3 rounded-lg px-2 py-1.5">
             <MemberAvatar memberId={author.member_id} name={author.name} size={36} />
             <div className="min-w-0 flex-1">
                 <p className="text-sm font-semibold">{author.name}</p>
@@ -102,6 +176,15 @@ const MessageItem = memo(function MessageItem({ author, body, clientId, failed, 
                         <p className="text-xs text-muted">Enviando…</p>
                     ))}
             </div>
+            {onMarkUnread && messageId !== undefined && (
+                <button
+                    type="button"
+                    onClick={() => onMarkUnread(messageId)}
+                    className="min-h-11 shrink-0 self-start rounded-lg px-2 text-xs text-muted hover:text-ink pointer-fine:opacity-0 group-hover:opacity-100 focus-visible:opacity-100"
+                >
+                    Marcar como não lida
+                </button>
+            )}
         </li>
     );
 });

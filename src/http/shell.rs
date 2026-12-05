@@ -1,5 +1,6 @@
 use serde::Serialize;
 
+use crate::actions::read_markers::unread_counts;
 use crate::http::current_member::CurrentMember;
 use crate::models::{Channel, ChannelParticipant, ChannelVisibility, Member, MemberRole, Workspace};
 
@@ -58,6 +59,7 @@ pub async fn shell_props(current: &CurrentMember) -> laravel::Result<Shell> {
         .order_by(Channel::name)
         .get()
         .await?;
+    let unread = unread_counts(current.member.id).await?;
 
     Ok(Shell {
         workspace: current.workspace.clone().into(),
@@ -73,7 +75,7 @@ pub async fn shell_props(current: &CurrentMember) -> laravel::Result<Shell> {
                 id: channel.id,
                 name: channel.name,
                 visibility: channel.visibility,
-                unread_count: 0,
+                unread_count: unread.get(&channel.id).copied().unwrap_or(0),
             })
             .collect(),
     })
