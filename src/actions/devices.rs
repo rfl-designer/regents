@@ -1,0 +1,216 @@
+use laravel::db;
+use laravel::model::{create, update};
+use laravel::prelude::*;
+use regents_protocol::pairing::{PairingStarted, StartPairing, TokenStatus};
+
+use crate::events::DeviceUpdated;
+use crate::models::{Device, DevicePlatform, DeviceState, Member, PairingRequest, PairingState, User};
+use crate::support::tokens::{format_user_code, normalize_user_code, token_hash, user_code};
+
+const NAME_LIMIT: usize = 80;
+const USER_CODE_ATTEMPTS: usize = 3;
+
+#[derive(Debug, thiserror::Error)]
+pub enum PairingError {
+    #[error("O código não confere.")]
+    Unknown,
+    #[error("O código expirou. Rode `regents-device pair` de novo.")]
+    Expired,
+    #[error("{0}")]
+    Database(laravel::Error),
+}
+
+// `laravel::Error` isn't a `std::error::Error`, so thiserror's `#[from]` can't derive this.
+impl From<laravel::Error> for PairingError {
+    fn from(error: laravel::Error) -> Self {
+        Self::Database(error)
+    }
+}
+
+pub async fn start_pairing(input: &StartPairing) -> laravel::Result<PairingStarted> {
+    let platform = DevicePlatform::try_from(input.platform).map_err(|_| laravel::abort(422))?;
+    let hostname: String = input.hostname.chars().take(NAME_LIMIT).collect();
+    let device_code = laravel::str::random(43);
+
+    for attempt in 1..=USER_CODE_ATTEMPTS {
+        let user_code = user_code();
+        let created = db::transaction(async |_| {
+            create!(PairingRequest {
+                device_code_hash: token_hash(&device_code),
+                user_code: user_code.as_str(),
+                hostname: hostname.as_str(),
+                platform,
+                daemon_version: input.daemon_version.as_str(),
+            })
+            .await
+        })
+        .await;
+
+        match created {
+            Err(error) if db::is_unique_violation(&error) && attempt < USER_CODE_ATTEMPTS => continue,
+            created => {
+                created?;
+
+                return Ok(PairingStarted {
+                    device_code,
+                    approval_url: format!(
+                        "{}/devices/pair?code={}",
+                        laravel::config().app.url.trim_end_matches('/'),
+                        format_user_code(&user_code)
+                    ),
+                    user_code: format_user_code(&user_code),
+                    interval: 5,
+                    expires_in: PairingRequest::LIFETIME_MINUTES as u64 * 60,
+                });
+            }
+        }
+    }
+
+    unreachable!("the last attempt returns")
+}
+
+/// The `Pending` request of the code, for the page where the `User` compares it with the terminal.
+pub async fn pending_pairing(user_code: &str) -> Result<PairingRequest, PairingError> {
+    let request = PairingRequest::query()
+        .filter(PairingRequest::user_code.eq(valid_code(user_code)?))
+        .first()
+        .await?;
+
+    pending(request)
+}
+
+pub async fn approve_pairing(user: &User, user_code: &str) -> Result<Device, PairingError> {
+    let code = valid_code(user_code)?;
+
+    db::transaction(async |_| {
+        let request = PairingRequest::query()
+            .filter(PairingRequest::user_code.eq(&code))
+            .lock_for_update()
+            .first()
+            .await?;
+        let mut request = match pending(request) {
+            Ok(request) => request,
+            Err(refusal) => return Ok(Err(refusal)),
+        };
+
+        let device = create!(Device {
+            user_id: user.id,
+            name: request.hostname.as_str(),
+            platform: request.platform,
+            daemon_version: request.daemon_version.as_str(),
+        })
+        .await?;
+        update!(request {
+            approved_at: laravel::now(),
+            approved_by_user_id: user.id,
+            device_id: device.id,
+        })
+        .await?;
+
+        Ok(Ok(device))
+    })
+    .await?
+}
+
+fn valid_code(user_code: &str) -> Result<String, PairingError> {
+    normalize_user_code(user_code).ok_or(PairingError::Unknown)
+}
+
+fn pending(request: Option<PairingRequest>) -> Result<PairingRequest, PairingError> {
+    let request = request.ok_or(PairingError::Unknown)?;
+
+    match request.state(laravel::now()) {
+        PairingState::Pending => Ok(request),
+        _ => Err(PairingError::Expired),
+    }
+}
+
+/// `None` when no request has this code. An approved request hands the token over once: the same transaction
+/// consumes it.
+pub async fn poll_pairing(device_code: &str) -> laravel::Result<Option<TokenStatus>> {
+    db::transaction(async |_| {
+        let Some(mut request) = PairingRequest::query()
+            .filter(PairingRequest::device_code_hash.eq(token_hash(device_code)))
+            .lock_for_update()
+            .first()
+            .await?
+        else {
+            return Ok(None);
+        };
+
+        let status = match request.state(laravel::now()) {
+            PairingState::Pending => TokenStatus::Pending,
+            PairingState::Consumed | PairingState::Expired => TokenStatus::Expired,
+            PairingState::Approved => {
+                let mut device = Device::find_or_fail(request.device_id.or_abort(500)?).await?;
+                if device.state == DeviceState::Revoked {
+                    return Ok(Some(TokenStatus::Expired));
+                }
+                let approver = User::find_or_fail(request.approved_by_user_id.or_abort(500)?).await?;
+                let token = laravel::str::random(43);
+                update!(device {
+                    token_hash: token_hash(&token)
+                })
+                .await?;
+                update!(request {
+                    consumed_at: laravel::now()
+                })
+                .await?;
+
+                TokenStatus::Approved {
+                    token,
+                    approved_by: approver.name,
+                    device: regents_protocol::channel::DeviceRef {
+                        id: device.id,
+                        name: device.name,
+                    },
+                }
+            }
+        };
+
+        Ok(Some(status))
+    })
+    .await
+}
+
+pub async fn revoke_device(device: &Device) -> laravel::Result<()> {
+    db::transaction(async |tx| {
+        let mut device = Device::query()
+            .filter(Device::id.eq(device.id))
+            .lock_for_update()
+            .first_or_fail()
+            .await?;
+        if device.state == DeviceState::Revoked {
+            return Ok(());
+        }
+        update!(device {
+            state: DeviceState::Revoked,
+            revoked_at: laravel::now(),
+            token_hash: None::<String>,
+        })
+        .await?;
+        let updated = DeviceUpdated {
+            device_id: device.id,
+            state: DeviceState::Revoked,
+            outdated: device.outdated,
+            recipients: device_recipients(&device).await?,
+        };
+
+        tx.after_commit(|| async move { updated.dispatch().await }).await
+    })
+    .await
+}
+
+/// The (`Workspace`, `User`s) pairs that see the `Device`: its owner, in each `Workspace` where they are an active `Member`.
+pub async fn device_recipients(device: &Device) -> laravel::Result<Vec<(i64, Vec<i64>)>> {
+    let members = Member::query()
+        .filter(Member::user_id.eq(device.user_id) & Member::removed_at.is_null())
+        .order_by(Member::workspace_id)
+        .get()
+        .await?;
+
+    Ok(members
+        .into_iter()
+        .map(|member| (member.workspace_id, vec![member.user_id]))
+        .collect())
+}

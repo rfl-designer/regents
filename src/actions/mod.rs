@@ -1,4 +1,5 @@
 pub mod channels;
+pub mod devices;
 pub mod invitations;
 pub mod members;
 pub mod messages;

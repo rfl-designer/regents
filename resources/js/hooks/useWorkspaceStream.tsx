@@ -1,14 +1,14 @@
 import { Link, router, usePage } from '@inertiajs/react';
 import { createContext, type ReactNode, useContext, useEffect, useRef, useState } from 'react';
 
-export type StreamKind = 'message.created' | 'read_marker.updated' | 'membership.changed';
+export type StreamKind = 'message.created' | 'read_marker.updated' | 'membership.changed' | 'device.updated';
 
 type Handler = (data: unknown) => void;
 
 const Handlers = createContext(new Map<StreamKind, Set<Handler>>());
 const Gone = createContext(false);
 
-const KINDS: StreamKind[] = ['message.created', 'read_marker.updated', 'membership.changed'];
+const KINDS: StreamKind[] = ['message.created', 'read_marker.updated', 'membership.changed', 'device.updated'];
 
 /** Owns the `Workspace`'s one `EventSource` and passes each event to the handlers of its kind. */
 export function WorkspaceStreamProvider({ workspaceId, children }: { workspaceId: number; children: ReactNode }) {

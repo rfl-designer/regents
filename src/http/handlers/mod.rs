@@ -1,12 +1,17 @@
 pub mod channel_participants;
 pub mod channel_participations;
 pub mod channels;
+pub mod device_approvals;
+pub mod device_pairing_tokens;
+pub mod device_pairings;
+pub mod devices;
 pub mod home;
 pub mod invitation_acceptances;
 pub mod invitations;
 pub mod members;
 pub mod memberships;
 pub mod messages;
+pub mod paired_devices;
 pub mod read_markers;
 pub mod sessions;
 pub mod setup;

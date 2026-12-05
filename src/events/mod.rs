@@ -1,6 +1,6 @@
 use laravel::event::Event;
 
-use crate::models::MessagePayload;
+use crate::models::{DeviceState, MessagePayload};
 
 #[derive(Event)]
 pub struct ExampleEvent {
@@ -28,4 +28,12 @@ pub struct ReadMarkerUpdated {
 pub struct MembershipChanged {
     pub workspace_id: i64,
     pub user_id: i64,
+}
+
+#[derive(Event)]
+pub struct DeviceUpdated {
+    pub device_id: i64,
+    pub state: DeviceState,
+    pub outdated: bool,
+    pub recipients: Vec<(i64, Vec<i64>)>,
 }

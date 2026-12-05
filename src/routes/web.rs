@@ -4,7 +4,8 @@ use laravel::prelude::*;
 use crate::http::handlers::messages;
 use crate::http::handlers::setup;
 use crate::http::handlers::{
-    channel_participants, channel_participations, channels, home, members, memberships, sessions, streams, workspaces,
+    channel_participants, channel_participations, channels, device_approvals, devices, home, members, memberships,
+    sessions, streams, workspaces,
 };
 use crate::http::handlers::{invitation_acceptances, invitations};
 use crate::http::handlers::{read_markers, unread_marks};
@@ -21,6 +22,10 @@ pub fn routes(route: &mut Router) {
         route.get("/", home::show);
         route.delete("/logout", sessions::destroy);
 
+        route.get("/devices/pair", device_approvals::create);
+        route.get("/devices/pair/{code}", device_approvals::show);
+        route.post("/devices/pair/{code}", device_approvals::store);
+
         route.get("/workspaces/create", workspaces::create);
         route.post("/workspaces", workspaces::store);
         route.get("/workspaces/{workspace}", workspaces::show);
@@ -32,6 +37,9 @@ pub fn routes(route: &mut Router) {
         route.get("/workspaces/{workspace}/invitations", invitations::index);
         route.post("/workspaces/{workspace}/invitations", invitations::store);
         route.delete("/workspaces/{workspace}/invitations/{invitation}", invitations::destroy);
+        route.get("/workspaces/{workspace}/devices", devices::index);
+        route.put("/workspaces/{workspace}/devices/{device}", devices::update);
+        route.delete("/workspaces/{workspace}/devices/{device}", devices::destroy);
         route.get("/workspaces/{workspace}/channels", channels::index);
         route.post("/workspaces/{workspace}/channels", channels::store);
         route.get("/workspaces/{workspace}/channels/{channel}", channels::show);
