@@ -1,0 +1,117 @@
+import { Form, Head, Link, usePage } from '@inertiajs/react';
+import type { ReactNode } from 'react';
+
+import MemberAvatar from '@/components/MemberAvatar';
+import ShellLayout, { useShowChannelList } from '@/layouts/ShellLayout';
+import type { MemberRole, Shell } from '@/types/shell';
+
+type MemberItem = { id: number; name: string; role: MemberRole; can_remove: boolean };
+
+type Props = { members: MemberItem[]; can_change_roles: boolean };
+
+const ROLE_LABELS: Record<MemberRole, string> = { owner: 'Owner', admin: 'Admin', member: 'Member' };
+
+const button = 'flex min-h-11 shrink-0 items-center rounded-lg px-4 text-sm font-medium';
+
+export default function Index({ members, can_change_roles }: Props) {
+    const { shell, errors } = usePage<{ shell: Shell; errors: Record<string, string> }>().props;
+    const showChannelList = useShowChannelList();
+    const base = `/workspaces/${shell.workspace.id}/members`;
+
+    return (
+        <>
+            <Head title="Membros" />
+            <header className="flex min-h-14 items-center gap-2 border-b border-line px-2 min-[821px]:px-4">
+                <button
+                    type="button"
+                    onClick={showChannelList}
+                    className="flex min-h-11 items-center rounded-lg px-3 text-sm text-muted hover:text-ink min-[821px]:hidden"
+                >
+                    ← Voltar
+                </button>
+                <h1 className="truncate font-display text-lg font-semibold">{shell.workspace.name}</h1>
+            </header>
+            {/* The "Convites" tab joins this bar in Ticket 9. */}
+            <nav aria-label="Seções do Workspace" className="flex gap-1 border-b border-line px-2 min-[821px]:px-4">
+                <Link
+                    href={base}
+                    aria-current="page"
+                    className="flex min-h-11 items-center border-b-2 border-accent px-3 text-sm font-medium"
+                >
+                    Membros
+                </Link>
+            </nav>
+            {errors.form && (
+                <p role="alert" className="mx-4 mt-3 text-sm text-danger">
+                    {errors.form}
+                </p>
+            )}
+            <ul className="flex flex-col overflow-y-auto p-2 min-[821px]:p-4">
+                {members.map((member) => (
+                    <li
+                        key={member.id}
+                        className="flex min-h-14 flex-wrap items-center gap-3 border-b border-line px-2 py-1.5 last:border-b-0"
+                    >
+                        <MemberAvatar memberId={member.id} name={member.name} size={32} />
+                        <span className="min-w-0 flex-1 truncate">
+                            {member.name}
+                            {member.id === shell.member.id && <span className="text-muted"> (você)</span>}
+                        </span>
+                        {can_change_roles ? (
+                            <Form action={`${base}/${member.id}`} method="put" className="flex items-center gap-2">
+                                {({ processing }) => (
+                                    <>
+                                        <label className="sr-only" htmlFor={`role-${member.id}`}>
+                                            Papel de {member.name}
+                                        </label>
+                                        <select
+                                            id={`role-${member.id}`}
+                                            name="role"
+                                            defaultValue={member.role}
+                                            className="min-h-11 rounded-lg border border-line bg-canvas px-2 text-sm"
+                                        >
+                                            {Object.entries(ROLE_LABELS).map(([value, label]) => (
+                                                <option key={value} value={value}>
+                                                    {label}
+                                                </option>
+                                            ))}
+                                        </select>
+                                        <button
+                                            type="submit"
+                                            disabled={processing}
+                                            className={`${button} border border-line hover:bg-panel disabled:opacity-60`}
+                                        >
+                                            Mudar
+                                        </button>
+                                    </>
+                                )}
+                            </Form>
+                        ) : (
+                            <span className="text-sm text-muted">{ROLE_LABELS[member.role]}</span>
+                        )}
+                        {member.can_remove && member.id !== shell.member.id && (
+                            <Form
+                                action={`${base}/${member.id}`}
+                                method="delete"
+                                onBefore={() => window.confirm(`Remover ${member.name} do Workspace?`)}
+                            >
+                                {({ processing }) => (
+                                    <button
+                                        type="submit"
+                                        disabled={processing}
+                                        aria-label={`Remover ${member.name}`}
+                                        className={`${button} text-danger hover:bg-panel disabled:opacity-60`}
+                                    >
+                                        Remover
+                                    </button>
+                                )}
+                            </Form>
+                        )}
+                    </li>
+                ))}
+            </ul>
+        </>
+    );
+}
+
+Index.layout = (page: ReactNode) => <ShellLayout>{page}</ShellLayout>;

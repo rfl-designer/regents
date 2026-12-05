@@ -11,7 +11,7 @@ import type { Shell } from '@/types/shell';
 const ShowChannelList = createContext<() => void>(() => {});
 
 /** Pages that fill the mobile screen; on the others, mobile shows the channel list. */
-const MAIN_PAGES = ['channels/Show', 'channels/Index'];
+const MAIN_PAGES = ['channels/Show', 'channels/Index', 'members/Index'];
 
 /** On mobile, the "Voltar" button of a page in `MAIN_PAGES` shows the channel list without changing the URL. */
 export function useShowChannelList(): () => void {
@@ -150,9 +150,7 @@ function Sidebar({ shell, url, className, onOpen }: SidebarProps) {
         <aside
             className={`${className} min-w-0 flex-1 flex-col border-r border-line bg-panel min-[821px]:w-[284px] min-[821px]:flex-none`}
         >
-            <h2 className="flex min-h-14 items-center truncate border-b border-line px-4 font-display text-lg font-semibold">
-                {shell.workspace.name}
-            </h2>
+            <WorkspaceMenu shell={shell} onOpen={onOpen} />
             <nav aria-label="Canais" className="flex flex-col gap-0.5 overflow-y-auto p-2">
                 {shell.channels.map((channel) => {
                     const href = `${base}/${channel.id}`;
@@ -194,6 +192,101 @@ function Sidebar({ shell, url, className, onOpen }: SidebarProps) {
                 <CreateChannel action={base} />
             </div>
         </aside>
+    );
+}
+
+function WorkspaceMenu({ shell, onOpen }: { shell: Shell; onOpen: () => void }) {
+    const dialog = useRef<HTMLDialogElement>(null);
+    const menu = useRef<HTMLDivElement>(null);
+    const base = `/workspaces/${shell.workspace.id}/members`;
+    const item = 'flex min-h-11 w-full items-center rounded-lg px-2 text-left text-sm hover:bg-canvas';
+
+    return (
+        <>
+            <button
+                type="button"
+                popoverTarget="workspace-menu"
+                aria-label={`Menu de ${shell.workspace.name}`}
+                className="flex min-h-14 items-center gap-2 border-b border-line px-4 text-left font-display text-lg font-semibold"
+            >
+                <span className="truncate">{shell.workspace.name}</span>
+                <span aria-hidden="true" className="text-sm text-muted">
+                    ▾
+                </span>
+            </button>
+            <div
+                id="workspace-menu"
+                ref={menu}
+                popover="auto"
+                className="inset-auto top-14 left-16 m-0 w-56 rounded-xl border border-line bg-panel p-2 text-ink shadow-lg"
+            >
+                <Link
+                    href={base}
+                    onClick={() => {
+                        menu.current?.hidePopover();
+                        onOpen();
+                    }}
+                    className={item}
+                >
+                    Membros
+                </Link>
+                <button
+                    type="button"
+                    onClick={() => {
+                        menu.current?.hidePopover();
+                        dialog.current?.showModal();
+                    }}
+                    className={`${item} text-danger`}
+                >
+                    Sair do Workspace
+                </button>
+            </div>
+            <dialog
+                ref={dialog}
+                aria-labelledby="leave-workspace-title"
+                className="m-auto w-[min(26rem,calc(100vw-2rem))] rounded-xl border border-line bg-panel p-5 text-ink shadow-lg backdrop:bg-black/40"
+            >
+                <Form
+                    action={`${base}/${shell.member.id}`}
+                    method="delete"
+                    onSuccess={() => dialog.current?.close()}
+                    className="flex flex-col gap-4"
+                >
+                    {({ errors, processing }) => (
+                        <>
+                            <h2 id="leave-workspace-title" className="font-display text-lg font-semibold">
+                                Sair do Workspace
+                            </h2>
+                            <p className="text-sm text-muted">
+                                Você deixa de ver os canais e as mensagens de {shell.workspace.name}. Para voltar, você
+                                precisa de um novo convite.
+                            </p>
+                            {errors.form && (
+                                <p role="alert" className="text-sm text-danger">
+                                    {errors.form}
+                                </p>
+                            )}
+                            <div className="flex justify-end gap-2">
+                                <button
+                                    type="button"
+                                    onClick={() => dialog.current?.close()}
+                                    className="min-h-11 rounded-lg px-4 text-sm text-muted hover:text-ink"
+                                >
+                                    Cancelar
+                                </button>
+                                <button
+                                    type="submit"
+                                    disabled={processing}
+                                    className="min-h-11 rounded-lg border border-danger px-4 font-medium text-danger disabled:opacity-60"
+                                >
+                                    Sair
+                                </button>
+                            </div>
+                        </>
+                    )}
+                </Form>
+            </dialog>
+        </>
     );
 }
 
