@@ -72,7 +72,7 @@ export default function NewAgentDrawer({ workspaceId, className }: { workspaceId
             <dialog
                 ref={dialog}
                 aria-labelledby="new-agent-title"
-                className="m-0 mt-auto max-h-[92dvh] w-full overflow-y-auto rounded-t-2xl border border-line bg-panel p-5 text-ink shadow-lg backdrop:bg-black/40 min-[431px]:mt-0 min-[431px]:mr-0 min-[431px]:ml-auto min-[431px]:h-dvh min-[431px]:max-h-dvh min-[431px]:w-[min(28rem,100vw)] min-[431px]:rounded-none min-[431px]:border-y-0 min-[431px]:border-r-0"
+                className="m-0 mt-auto max-h-[92dvh] w-full max-w-full overflow-y-auto rounded-t-2xl border border-line bg-panel p-5 text-ink shadow-lg backdrop:bg-black/40 min-[431px]:mt-0 min-[431px]:mr-0 min-[431px]:ml-auto min-[431px]:h-dvh min-[431px]:max-h-dvh min-[431px]:w-[min(28rem,100vw)] min-[431px]:rounded-none min-[431px]:border-y-0 min-[431px]:border-r-0"
             >
                 <div className="flex items-center justify-between gap-2 pb-4">
                     <h2 id="new-agent-title" className="font-display text-lg font-semibold">

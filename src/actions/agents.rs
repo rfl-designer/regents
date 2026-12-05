@@ -22,19 +22,19 @@ pub struct NewAgent {
 pub enum AgentError {
     #[error("Use letras, números e hífens.")]
     InvalidName,
-    #[error("Já existe um `Agent` com este nome.")]
+    #[error("Já existe um Agent com este nome.")]
     NameTaken,
-    #[error("Já existe um `Agent` com este visual.")]
+    #[error("Já existe um Agent com este visual.")]
     KitTaken,
-    #[error("Este `DeviceGrant` não está disponível.")]
+    #[error("Este DeviceGrant não está disponível.")]
     GrantUnavailable,
-    #[error("O `Device` está offline. Inicie o daemon na máquina com `regents-device run`.")]
+    #[error("O Device está offline. Inicie o daemon na máquina com regents-device run.")]
     DeviceOffline,
-    #[error("O `claude` não está instalado no `Device`.")]
+    #[error("O claude não está instalado no Device.")]
     CliMissing,
-    #[error("Rode `claude` e faça login na máquina.")]
+    #[error("Rode claude e faça login na máquina.")]
     CliLoggedOut,
-    #[error("A raiz precisa ficar dentro de uma pasta do `DeviceGrant`.")]
+    #[error("A raiz precisa ficar dentro de uma pasta do DeviceGrant.")]
     RootOutside,
     #[error("Use letras, números, ponto, hífen, sublinhado e dois-pontos.")]
     InvalidModel,

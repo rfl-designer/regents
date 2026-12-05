@@ -197,7 +197,7 @@ const MAX_FOLDERS = 20;
 
 function checkFolders(roots: string[], folders: string[]): string | null {
     if (roots.length === 0) {
-        return 'Defina um DeviceRoot na máquina com `regents-device roots add <pasta>`.';
+        return 'Defina um DeviceRoot na máquina com regents-device roots add <pasta>.';
     }
     if (folders.length < 1 || folders.length > MAX_FOLDERS) {
         return 'Use de 1 a 20 pastas.';

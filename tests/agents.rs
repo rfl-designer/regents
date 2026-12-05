@@ -305,7 +305,7 @@ async fn an_offline_device_or_a_missing_or_logged_out_claude_refuses_the_agent_w
     .await?;
     assert_eq!(
         refusal(&member, attempt()).await,
-        "O `Device` está offline. Inicie o daemon na máquina com `regents-device run`."
+        "O Device está offline. Inicie o daemon na máquina com regents-device run."
     );
     app.post(agents_url(&workspace))
         .acting_as(&owner)
@@ -313,7 +313,7 @@ async fn an_offline_device_or_a_missing_or_logged_out_claude_refuses_the_agent_w
         .await
         .assert_invalid_messages(&[(
             "form",
-            "O `Device` está offline. Inicie o daemon na máquina com `regents-device run`.",
+            "O Device está offline. Inicie o daemon na máquina com regents-device run.",
         )]);
 
     update!(device {
@@ -323,7 +323,7 @@ async fn an_offline_device_or_a_missing_or_logged_out_claude_refuses_the_agent_w
     .await?;
     assert_eq!(
         refusal(&member, attempt()).await,
-        "O `claude` não está instalado no `Device`."
+        "O claude não está instalado no Device."
     );
 
     update!(device {
@@ -332,7 +332,7 @@ async fn an_offline_device_or_a_missing_or_logged_out_claude_refuses_the_agent_w
     .await?;
     assert_eq!(
         refusal(&member, attempt()).await,
-        "Rode `claude` e faça login na máquina."
+        "Rode claude e faça login na máquina."
     );
 
     update!(device {
@@ -341,7 +341,7 @@ async fn an_offline_device_or_a_missing_or_logged_out_claude_refuses_the_agent_w
     .await?;
     assert_eq!(
         refusal(&member, attempt()).await,
-        "O `claude` não está instalado no `Device`."
+        "O claude não está instalado no Device."
     );
     assert!(agents_of(&workspace).await?.is_empty());
 
@@ -360,7 +360,7 @@ async fn a_revoked_foreign_or_unknown_grant_is_unavailable(_app: Application) ->
     let other = db::transaction(async |tx| create_workspace(tx, &owner, "Outra").await).await?;
     let foreign = grant_in(&device, &other, &["/srv/api"]).await?;
     revoke_grant(&grant).await?;
-    let unavailable = "Este `DeviceGrant` não está disponível.";
+    let unavailable = "Este DeviceGrant não está disponível.";
 
     assert_eq!(
         refusal(&member, new_agent(&grant, "revisor", first_kit())).await,
@@ -393,15 +393,15 @@ async fn a_repeated_kit_and_a_repeated_name_after_normalization_are_refused(app:
 
     assert_eq!(
         refusal(&member, new_agent(&grant, "revisor", second_kit())).await,
-        "Já existe um `Agent` com este nome."
+        "Já existe um Agent com este nome."
     );
     assert_eq!(
         refusal(&member, new_agent(&grant, "  REVISOR ", second_kit())).await,
-        "Já existe um `Agent` com este nome."
+        "Já existe um Agent com este nome."
     );
     assert_eq!(
         refusal(&member, new_agent(&grant, "tester", first_kit())).await,
-        "Já existe um `Agent` com este visual."
+        "Já existe um Agent com este visual."
     );
     assert_eq!(
         refusal(&member, new_agent(&grant, "dois nomes!", second_kit())).await,
@@ -411,12 +411,12 @@ async fn a_repeated_kit_and_a_repeated_name_after_normalization_are_refused(app:
         .acting_as(&owner)
         .json(body(&grant, "tester", &first_kit()))
         .await
-        .assert_invalid_messages(&[("kit", "Já existe um `Agent` com este visual.")]);
+        .assert_invalid_messages(&[("kit", "Já existe um Agent com este visual.")]);
     app.post(agents_url(&workspace))
         .acting_as(&owner)
         .json(body(&grant, "revisor", &second_kit()))
         .await
-        .assert_invalid_messages(&[("name", "Já existe um `Agent` com este nome.")]);
+        .assert_invalid_messages(&[("name", "Já existe um Agent com este nome.")]);
     assert_eq!(agents_of(&workspace).await?.len(), 1);
 
     let other = db::transaction(async |tx| create_workspace(tx, &owner, "Outra").await).await?;
@@ -477,7 +477,7 @@ async fn the_root_stays_inside_a_folder_of_the_grant_and_the_model_is_checked(
         ..
     } = setup().await?;
     let member = member_row(&workspace, &owner).await?;
-    let outside = "A raiz precisa ficar dentro de uma pasta do `DeviceGrant`.";
+    let outside = "A raiz precisa ficar dentro de uma pasta do DeviceGrant.";
     let with_root = |root: &str| NewAgent {
         root: root.to_owned(),
         ..new_agent(&grant, "revisor", first_kit())
@@ -637,7 +637,7 @@ async fn the_agent_page_shows_the_header_and_the_pause_reason(app: Application) 
         .await
         .assert_inertia()
         .equals("agent.paused", true)
-        .equals("agent.paused_reason", "`DeviceGrant` revogado");
+        .equals("agent.paused_reason", "DeviceGrant revogado");
 
     Ok(())
 }

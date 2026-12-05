@@ -9,19 +9,19 @@ const MAX_FOLDERS: usize = 20;
 
 #[derive(Debug, thiserror::Error)]
 pub enum GrantError {
-    #[error("Este `Device` foi revogado.")]
+    #[error("Este Device foi revogado.")]
     DeviceRevoked,
-    #[error("Defina um `DeviceRoot` na máquina com `regents-device roots add <pasta>`.")]
+    #[error("Defina um DeviceRoot na máquina com regents-device roots add <pasta>.")]
     NoRoots,
     #[error("Use de 1 a 20 pastas.")]
     TooMany,
     #[error("Caminho inválido: {0}")]
     Invalid(String),
-    #[error("{0} está fora dos `DeviceRoot`s do `Device`.")]
+    #[error("{0} está fora dos DeviceRoots do Device.")]
     OutsideRoots(String),
     #[error("{0} está repetida.")]
     Repeated(String),
-    #[error("O dono do `Device` deixou o `Workspace`.")]
+    #[error("O dono do Device deixou o Workspace.")]
     NotMember,
     #[error("{0}")]
     Database(laravel::Error),

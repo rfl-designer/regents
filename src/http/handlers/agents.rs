@@ -96,7 +96,7 @@ pub async fn show(current: CurrentMember, Params((_, id)): Params<(i64, i64)>) -
                 "model": agent.model,
                 "kit": agent.kit(),
                 "paused": agent.is_paused(),
-                "paused_reason": agent.is_paused().then_some("`DeviceGrant` revogado"),
+                "paused_reason": agent.is_paused().then_some("DeviceGrant revogado"),
                 "root": agent.root,
                 "device": { "name": grant.device.name, "state": grant.device.state },
             }),

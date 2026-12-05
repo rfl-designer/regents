@@ -17,7 +17,7 @@ const USER_CODE_ATTEMPTS: usize = 3;
 pub enum PairingError {
     #[error("O código não confere.")]
     Unknown,
-    #[error("O código expirou. Rode `regents-device pair` de novo.")]
+    #[error("O código expirou. Rode regents-device pair de novo.")]
     Expired,
     #[error("{0}")]
     Database(laravel::Error),
