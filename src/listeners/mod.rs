@@ -3,7 +3,7 @@ use laravel::event::{Event, listener};
 use laravel::prelude::*;
 use serde_json::{Value, json};
 
-use crate::events::{DeviceUpdated, ExampleEvent, MembershipChanged, MessageCreated, ReadMarkerUpdated};
+use crate::events::{AgentUpdated, DeviceUpdated, ExampleEvent, MembershipChanged, MessageCreated, ReadMarkerUpdated};
 use crate::services::workspace_stream::{StreamEnvelope, WorkspaceStream};
 
 #[listener]
@@ -60,6 +60,19 @@ async fn stream_device_updated(event: Event<DeviceUpdated>, stream: Inject<Works
     for (workspace_id, user_ids) in &event.recipients {
         publish(&stream, *workspace_id, "device.updated", data.clone(), user_ids.clone()).await;
     }
+}
+
+#[listener]
+async fn stream_agent_updated(event: Event<AgentUpdated>, stream: Inject<WorkspaceStream>) {
+    let data = json!({ "id": event.agent_id, "paused": event.paused, "activity": event.activity });
+    publish(
+        &stream,
+        event.workspace_id,
+        "agent.updated",
+        data,
+        event.recipient_user_ids.clone(),
+    )
+    .await;
 }
 
 async fn publish(stream: &WorkspaceStream, workspace_id: i64, kind: &str, data: Value, user_ids: Vec<i64>) {

@@ -1,17 +1,21 @@
 import { Form, Link, usePage } from '@inertiajs/react';
 import { createContext, type ReactNode, useContext, useEffect, useRef, useState } from 'react';
 
+import AgentAvatar, { type AvatarRing } from '@/components/AgentAvatar';
 import MemberAvatar from '@/components/MemberAvatar';
+import NewAgentDrawer from '@/components/NewAgentDrawer';
 import { advancesNow, type ReadMarkerState } from '@/hooks/useReadMarker';
 import { useStreamEvent, WorkspaceStreamGate, WorkspaceStreamProvider } from '@/hooks/useWorkspaceStream';
 import { getTheme, setTheme, type Theme } from '@/theme';
+import type { AgentItem, AgentUpdate } from '@/types/agents';
+import type { DeviceState } from '@/types/devices';
 import type { MessagePayload } from '@/types/messages';
 import type { Shell } from '@/types/shell';
 
 const ShowChannelList = createContext<() => void>(() => {});
 
 /** Pages that fill the mobile screen; on the others, mobile shows the channel list. */
-const MAIN_PAGES = ['channels/Show', 'channels/Index', 'members/Index', 'devices/Index'];
+const MAIN_PAGES = ['channels/Show', 'channels/Index', 'members/Index', 'devices/Index', 'agents/Show'];
 
 /** On mobile, the "Voltar" button of a page in `MAIN_PAGES` shows the channel list without changing the URL. */
 export function useShowChannelList(): () => void {
@@ -146,42 +150,93 @@ function Sidebar({ shell, url, className, onOpen }: SidebarProps) {
     const base = `/workspaces/${shell.workspace.id}/channels`;
     const devices = `/workspaces/${shell.workspace.id}/devices`;
     const unread = useUnreadCounts(shell);
+    const agents = useAgents(shell);
+    const link =
+        'flex min-h-11 items-center rounded-lg px-3 text-sm text-muted hover:bg-canvas hover:text-ink aria-[current=page]:bg-canvas aria-[current=page]:font-medium aria-[current=page]:text-ink';
 
     return (
         <aside
             className={`${className} min-w-0 flex-1 flex-col border-r border-line bg-panel min-[821px]:w-[284px] min-[821px]:flex-none`}
         >
             <WorkspaceMenu shell={shell} onOpen={onOpen} />
-            <nav aria-label="Canais" className="flex flex-col gap-0.5 overflow-y-auto p-2">
-                {shell.channels.map((channel) => {
-                    const href = `${base}/${channel.id}`;
+            <div className="flex min-h-0 flex-1 flex-col overflow-y-auto">
+                <nav aria-label="Canais" className="flex flex-col gap-0.5 p-2">
+                    {shell.channels.map((channel) => {
+                        const href = `${base}/${channel.id}`;
 
-                    return (
-                        <Link
-                            key={channel.id}
-                            href={href}
-                            onClick={onOpen}
-                            aria-current={url === href ? 'page' : undefined}
-                            className="flex min-h-11 items-center gap-2 rounded-lg px-3 text-muted hover:bg-canvas hover:text-ink aria-[current=page]:bg-canvas aria-[current=page]:font-medium aria-[current=page]:text-ink"
-                        >
-                            <span aria-hidden="true" className="w-4 text-center font-mono">
-                                {channel.visibility === 'private' ? <LockIcon /> : '#'}
-                            </span>
-                            <span className={`truncate ${unread[channel.id] > 0 ? 'font-semibold text-ink' : ''}`}>
-                                {channel.name}
-                            </span>
-                            {channel.visibility === 'private' && <span className="sr-only">(privado)</span>}
-                            {unread[channel.id] > 0 && (
-                                <span className="ml-auto rounded-full bg-accent px-2 text-xs font-semibold text-on-accent">
-                                    {unread[channel.id]}
-                                    <span className="sr-only"> não lidas</span>
+                        return (
+                            <Link
+                                key={channel.id}
+                                href={href}
+                                onClick={onOpen}
+                                aria-current={url === href ? 'page' : undefined}
+                                className="flex min-h-11 items-center gap-2 rounded-lg px-3 text-muted hover:bg-canvas hover:text-ink aria-[current=page]:bg-canvas aria-[current=page]:font-medium aria-[current=page]:text-ink"
+                            >
+                                <span aria-hidden="true" className="w-4 text-center font-mono">
+                                    {channel.visibility === 'private' ? <LockIcon /> : '#'}
                                 </span>
-                            )}
-                        </Link>
-                    );
-                })}
-            </nav>
-            <div className="mt-auto flex flex-col gap-0.5 border-t border-line p-2">
+                                <span className={`truncate ${unread[channel.id] > 0 ? 'font-semibold text-ink' : ''}`}>
+                                    {channel.name}
+                                </span>
+                                {channel.visibility === 'private' && <span className="sr-only">(privado)</span>}
+                                {unread[channel.id] > 0 && (
+                                    <span className="ml-auto rounded-full bg-accent px-2 text-xs font-semibold text-on-accent">
+                                        {unread[channel.id]}
+                                        <span className="sr-only"> não lidas</span>
+                                    </span>
+                                )}
+                            </Link>
+                        );
+                    })}
+                </nav>
+                <section aria-labelledby="agents-title" className="flex flex-col gap-0.5 border-t border-line p-2">
+                    <h2
+                        id="agents-title"
+                        className="px-3 pt-1 pb-0.5 text-xs font-medium uppercase tracking-wide text-muted"
+                    >
+                        Agents
+                    </h2>
+                    {agents.length === 0 && <p className="px-3 py-2 text-sm text-muted">Nenhum Agent.</p>}
+                    {agents.map((agent) => {
+                        const href = `/workspaces/${shell.workspace.id}/agents/${agent.id}`;
+
+                        return (
+                            <Link
+                                key={agent.id}
+                                href={href}
+                                onClick={onOpen}
+                                aria-current={url === href ? 'page' : undefined}
+                                className="flex min-h-11 items-center gap-2.5 rounded-lg px-3 py-1 text-muted hover:bg-canvas hover:text-ink aria-[current=page]:bg-canvas aria-[current=page]:text-ink"
+                            >
+                                <AgentAvatar kit={agent.kit} size={24} ring={ringOf(agent)} agentId={agent.id} />
+                                <span className="flex min-w-0 flex-col leading-tight">
+                                    <span className="truncate text-ink">
+                                        {agent.name}
+                                        {agent.paused && <span className="ml-1.5 text-xs text-muted">pausado</span>}
+                                    </span>
+                                    <span className="truncate text-xs">
+                                        {agent.cli} · <DeviceDot state={agent.device.state} /> {agent.device.name} ·{' '}
+                                        {agent.root_name}
+                                        <span className="sr-only"> {STATUS[ringOf(agent)]}</span>
+                                    </span>
+                                </span>
+                            </Link>
+                        );
+                    })}
+                    {shell.member.role !== 'member' && (
+                        <NewAgentDrawer workspaceId={shell.workspace.id} className={`${link} text-left`} />
+                    )}
+                    <Link
+                        href={devices}
+                        onClick={onOpen}
+                        aria-current={url === devices ? 'page' : undefined}
+                        className={link}
+                    >
+                        Meus Devices
+                    </Link>
+                </section>
+            </div>
+            <div className="flex flex-col gap-0.5 border-t border-line p-2">
                 <Link
                     href={base}
                     onClick={onOpen}
@@ -191,14 +246,6 @@ function Sidebar({ shell, url, className, onOpen }: SidebarProps) {
                     Explorar canais
                 </Link>
                 <CreateChannel action={base} />
-                <Link
-                    href={devices}
-                    onClick={onOpen}
-                    aria-current={url === devices ? 'page' : undefined}
-                    className="flex min-h-11 items-center rounded-lg px-3 text-sm text-muted hover:bg-canvas hover:text-ink aria-[current=page]:bg-canvas aria-[current=page]:font-medium aria-[current=page]:text-ink"
-                >
-                    Meus Devices
-                </Link>
             </div>
         </aside>
     );
@@ -297,6 +344,64 @@ function WorkspaceMenu({ shell, onOpen }: { shell: Shell; onOpen: () => void }) 
             </dialog>
         </>
     );
+}
+
+const STATUS: Record<AvatarRing, string> = {
+    idle: 'em repouso',
+    running: 'em execução',
+    queued: 'na fila',
+    off: 'indisponível',
+};
+
+/** `off` when the `Device` isn't online or the `Agent` is paused; otherwise the activity. */
+export function ringOf(agent: {
+    paused: boolean;
+    activity: AgentItem['activity'];
+    device: { state: DeviceState };
+}): AvatarRing {
+    return agent.paused || agent.device.state !== 'online' ? 'off' : agent.activity;
+}
+
+function DeviceDot({ state }: { state: DeviceState }) {
+    return (
+        <span
+            aria-hidden="true"
+            className={`inline-block size-1.5 rounded-full align-middle ${state === 'online' ? 'bg-accent' : 'bg-muted'}`}
+        />
+    );
+}
+
+function sortAgents(agents: AgentItem[]): AgentItem[] {
+    return [...agents].sort((a, b) => Number(a.paused) - Number(b.paused) || a.name.localeCompare(b.name));
+}
+
+/** The props' agents, kept current by `agent.updated` and `device.updated` until the next page or reload. */
+function useAgents(shell: Shell): AgentItem[] {
+    const [agents, setAgents] = useState(shell.agents);
+    const [source, setSource] = useState(shell.agents);
+    if (source !== shell.agents) {
+        setSource(shell.agents);
+        setAgents(shell.agents);
+    }
+
+    useStreamEvent<AgentUpdate>('agent.updated', (update) =>
+        setAgents((current) =>
+            sortAgents(
+                current.map((agent) =>
+                    agent.id === update.id ? { ...agent, paused: update.paused, activity: update.activity } : agent,
+                ),
+            ),
+        ),
+    );
+    useStreamEvent<{ id: number; state: DeviceState }>('device.updated', (update) =>
+        setAgents((current) =>
+            current.map((agent) =>
+                agent.device.id === update.id ? { ...agent, device: { ...agent.device, state: update.state } } : agent,
+            ),
+        ),
+    );
+
+    return agents;
 }
 
 /** The props' unread counts, kept current by the stream until the next page or reload brings new ones. */

@@ -6,6 +6,7 @@ use laravel::model::update;
 use laravel::time::Timestamp;
 use regents_protocol::PROTOCOL_VERSION;
 use regents_protocol::channel::{DaemonMessage, DeviceRef, Hello, ServerMessage};
+use regents_protocol::inventory::Inventory;
 use tokio::sync::mpsc;
 use tokio::time::{Instant, MissedTickBehavior, interval_at, timeout};
 
@@ -57,7 +58,7 @@ pub async fn serve(device: Device, mut link: DaemonLink, presence: Presence) -> 
     let mut connection = hub.connect(device.id);
     let connection_id = connection.id;
 
-    let outcome = converse(device.id, hello, &mut connection, &mut link, &presence).await;
+    let outcome = converse(device.id, hello, &hub, &mut connection, &mut link, &presence).await;
     let closing = disconnected(&hub, device.id, connection_id).await;
 
     outcome.and(closing)
@@ -112,6 +113,7 @@ async fn receive_hello(link: &mut DaemonLink, limit: Duration) -> Option<Hello> 
 async fn converse(
     device_id: i64,
     hello: Hello,
+    hub: &DeviceHub,
     connection: &mut HubConnection,
     link: &mut DaemonLink,
     presence: &Presence,
@@ -138,6 +140,10 @@ async fn converse(
             message = link.incoming.recv() => match message {
                 None => return Ok(()),
                 Some(DaemonMessage::Pong) => last_pong = Instant::now(),
+                Some(DaemonMessage::Inventory { inventory }) => {
+                    record_inventory(device_id, &inventory).await?;
+                    hub.inventory_received(device_id, &inventory);
+                }
                 Some(other) => tracing::warn!(?other, "the daemon sent a message the server ignores"),
             },
             message = connection.receiver.recv() => match message {
@@ -182,6 +188,19 @@ async fn admit(device_id: i64, hello: Hello) -> laravel::Result<Option<DeviceRef
             id: device.id,
             name: device.name,
         }))
+    })
+    .await
+}
+
+async fn record_inventory(device_id: i64, inventory: &Inventory) -> laravel::Result<()> {
+    db::transaction(async |_| {
+        let mut device = lock(device_id).await?;
+        update!(device {
+            inventory: Json(inventory.clone()),
+        })
+        .await?;
+
+        Ok(())
     })
     .await
 }

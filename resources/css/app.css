@@ -24,6 +24,21 @@
 @layer base {
     :root {
         color-scheme: light;
+        --porcelain: #ffffff;
+        --head-line: #64748b;
+        --visor: #0c121c;
+        --eye: #eaf8fd;
+        --fg-subtle: #64748b;
+        --off-ring: #a1a1aa;
+        --off-head: #e4e4e7;
+        --off-visor: #57575f;
+        --off-eye: #a1a1aa;
+        --pa0: #f7c4d9;
+        --pa1: #d8ccfa;
+        --pa2: #c4cdfa;
+        --pa3: #b4ebd3;
+        --pa4: #dcf2a2;
+        --pa5: #efc8f7;
     }
 
     :root[data-theme='dark'] {
@@ -36,6 +51,15 @@
         --color-accent: #22d3ee;
         --color-on-accent: #0a0d12;
         --color-danger: #f87171;
+        --porcelain: #e7edf4;
+        --head-line: transparent;
+        --visor: #070b11;
+        --eye: #eaf8fd;
+        --fg-subtle: #64748b;
+        --off-ring: #5f6369;
+        --off-head: #8c9096;
+        --off-visor: #2c2f34;
+        --off-eye: #7d8187;
     }
 
     @media (prefers-color-scheme: dark) {
@@ -49,6 +73,15 @@
             --color-accent: #22d3ee;
             --color-on-accent: #0a0d12;
             --color-danger: #f87171;
+            --porcelain: #e7edf4;
+            --head-line: transparent;
+            --visor: #070b11;
+            --eye: #eaf8fd;
+            --fg-subtle: #64748b;
+            --off-ring: #5f6369;
+            --off-head: #8c9096;
+            --off-visor: #2c2f34;
+            --off-eye: #7d8187;
         }
     }
 
@@ -66,5 +99,34 @@
         animation: none !important;
         transition: none !important;
         scroll-behavior: auto !important;
+    }
+}
+
+.avatar-blink {
+    transform-box: fill-box;
+    transform-origin: center;
+    animation: avatar-blink 5.6s var(--blink-delay, 0s) infinite;
+}
+
+@keyframes avatar-blink {
+    0%,
+    93%,
+    100% {
+        transform: scaleY(1);
+    }
+    95.5% {
+        transform: scaleY(0.12);
+    }
+}
+
+.avatar-spin {
+    transform-box: fill-box;
+    transform-origin: center;
+    animation: avatar-spin 1.8s linear infinite;
+}
+
+@keyframes avatar-spin {
+    to {
+        transform: rotate(360deg);
     }
 }

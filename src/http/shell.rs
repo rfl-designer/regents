@@ -1,8 +1,12 @@
+use laravel::prelude::*;
 use serde::Serialize;
 
 use crate::actions::read_markers::unread_counts;
 use crate::http::current_member::CurrentMember;
-use crate::models::{Channel, ChannelParticipant, ChannelVisibility, Member, MemberRole, Workspace};
+use crate::models::{
+    Agent, AgentActivity, AgentCli, Channel, ChannelParticipant, ChannelVisibility, DeviceGrant, DeviceState, Kit,
+    Member, MemberRole, Workspace,
+};
 
 #[derive(Serialize)]
 pub struct Shell {
@@ -10,6 +14,7 @@ pub struct Shell {
     workspaces: Vec<WorkspaceItem>,
     member: MemberItem,
     channels: Vec<ChannelItem>,
+    agents: Vec<AgentItem>,
 }
 
 #[derive(Serialize)]
@@ -31,6 +36,53 @@ struct ChannelItem {
     name: String,
     visibility: ChannelVisibility,
     unread_count: i64,
+}
+
+#[derive(Serialize)]
+struct AgentItem {
+    id: i64,
+    name: String,
+    cli: AgentCli,
+    kit: Kit,
+    paused: bool,
+    // The real activity comes with the `Run`s; until then, every `Agent` is idle.
+    activity: AgentActivity,
+    device: AgentDevice,
+    root_name: String,
+}
+
+#[derive(Serialize)]
+struct AgentDevice {
+    id: i64,
+    name: String,
+    state: DeviceState,
+}
+
+impl From<Agent> for AgentItem {
+    fn from(agent: Agent) -> Self {
+        let root_name = agent
+            .root
+            .rsplit('/')
+            .find(|part| !part.is_empty())
+            .unwrap_or("/")
+            .to_owned();
+        let device = agent.device_grant.device.clone();
+
+        Self {
+            id: agent.id,
+            kit: agent.kit(),
+            paused: agent.is_paused(),
+            cli: agent.cli,
+            device: AgentDevice {
+                id: device.id,
+                name: device.name.clone(),
+                state: device.state,
+            },
+            root_name,
+            name: agent.name,
+            activity: AgentActivity::Idle,
+        }
+    }
 }
 
 impl From<Workspace> for WorkspaceItem {
@@ -59,6 +111,12 @@ pub async fn shell_props(current: &CurrentMember) -> laravel::Result<Shell> {
         .order_by(Channel::name)
         .get()
         .await?;
+    let mut agents = Agent::query()
+        .with(Agent::device_grant.with(DeviceGrant::device))
+        .filter(Agent::workspace_id.eq(current.workspace.id))
+        .get()
+        .await?;
+    agents.sort_by(|a, b| a.is_paused().cmp(&b.is_paused()).then_with(|| a.name.cmp(&b.name)));
     let unread = unread_counts(current.member.id).await?;
 
     Ok(Shell {
@@ -78,5 +136,6 @@ pub async fn shell_props(current: &CurrentMember) -> laravel::Result<Shell> {
                 unread_count: unread.get(&channel.id).copied().unwrap_or(0),
             })
             .collect(),
+        agents: agents.into_iter().map(Into::into).collect(),
     })
 }

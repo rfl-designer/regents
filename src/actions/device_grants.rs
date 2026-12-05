@@ -1,6 +1,7 @@
 use laravel::db::{self, AnyTransaction, Json};
 use laravel::model::{create, update};
 
+use crate::actions::agents::pause_agents;
 use crate::models::{Device, DeviceGrant, DeviceState, Member, Workspace};
 use crate::support::paths::{contains, normalize_absolute};
 
@@ -99,14 +100,14 @@ pub async fn revoke_grant(grant: &DeviceGrant) -> laravel::Result<()> {
 }
 
 /// The caller holds the lock of each grant's `Device`. A grant that is already revoked keeps its `revoked_at`.
-pub(crate) async fn revoke_grants(_tx: &mut AnyTransaction<'_>, grants: &[DeviceGrant]) -> laravel::Result<()> {
+pub(crate) async fn revoke_grants(tx: &mut AnyTransaction<'_>, grants: &[DeviceGrant]) -> laravel::Result<()> {
     let ids: Vec<i64> = grants.iter().map(|grant| grant.id).collect();
     update!(DeviceGrant::query().filter(DeviceGrant::id.is_in(&ids) & DeviceGrant::revoked_at.is_null()) {
         revoked_at: laravel::now(),
     })
     .await?;
 
-    Ok(())
+    pause_agents(tx, &ids).await
 }
 
 /// Runs inside the removal of `member`, after `remove_member` locked the `Workspace`.
@@ -158,7 +159,7 @@ pub(crate) async fn active_grants(device_id: i64) -> laravel::Result<Vec<DeviceG
         .await
 }
 
-async fn lock_workspace(id: i64) -> laravel::Result<Workspace> {
+pub(crate) async fn lock_workspace(id: i64) -> laravel::Result<Workspace> {
     Workspace::query()
         .filter(Workspace::id.eq(id))
         .lock_for_update()
@@ -166,7 +167,7 @@ async fn lock_workspace(id: i64) -> laravel::Result<Workspace> {
         .await
 }
 
-async fn lock_device(id: i64) -> laravel::Result<Device> {
+pub(crate) async fn lock_device(id: i64) -> laravel::Result<Device> {
     Device::query()
         .filter(Device::id.eq(id))
         .lock_for_update()

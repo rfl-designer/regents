@@ -1,3 +1,4 @@
+mod agent;
 mod channel;
 mod device;
 mod device_grant;
@@ -10,6 +11,10 @@ mod setup_token;
 mod user;
 mod workspace;
 
+pub use agent::{
+    Agent, AgentActivity, AgentChannelParticipant, AgentCli, AgentColor, AgentEyes, AgentFactory, AgentShape, Kit,
+    is_valid_model,
+};
 pub use channel::{Channel, ChannelFactory, ChannelParticipant, ChannelVisibility, is_valid_name, normalize_name};
 pub use device::{Device, DeviceFactory, DevicePlatform, DeviceState};
 pub use device_grant::{DeviceGrant, DeviceGrantFactory};
