@@ -5,7 +5,7 @@ use laravel::prelude::*;
 use laravel::validation::InvalidInput;
 use serde_json::json;
 
-use crate::actions::agents::{AgentError, NewAgent, create_agent};
+use crate::actions::agents::{AgentChanges, AgentError, NewAgent, create_agent, update_agent};
 use crate::http::current_member::CurrentMember;
 use crate::http::shell::shell_props;
 use crate::models::{
@@ -62,15 +62,45 @@ pub async fn store(current: CurrentMember, Valid(form): Valid<StoreAgent>) -> la
         name: form.name,
         device_grant_id: form.device_grant_id,
         root: form.root,
-        model: form
-            .model
-            .map(|model| model.trim().to_owned())
-            .filter(|model| !model.is_empty()),
+        model: trimmed(form.model),
         kit: form.kit,
         invite_default: form.invite_default,
     };
 
     match create_agent(&current.member, input).await {
+        Ok(agent) => Ok(Redirect::to(format!(
+            "/workspaces/{}/agents/{}",
+            current.workspace.id, agent.id
+        ))),
+        Err(AgentError::Database(error)) => Err(error),
+        Err(refusal) => Err(InvalidInput::new().with(field_of(&refusal), refusal.to_string()).into()),
+    }
+}
+
+#[laravel::input]
+#[validate(authenticated)]
+pub struct UpdateAgent {
+    pub name: String,
+    pub root: String,
+    pub model: Option<String>,
+    pub kit: Kit,
+}
+
+pub async fn update(
+    current: CurrentMember,
+    Params((_, id)): Params<(i64, i64)>,
+    Valid(form): Valid<UpdateAgent>,
+) -> laravel::Result<Redirect> {
+    let agent = current.agent(id).await?;
+    laravel::abort_unless(current.member.can_manage_agents(), 403)?;
+    let input = AgentChanges {
+        name: form.name,
+        model: trimmed(form.model),
+        kit: form.kit,
+        root: form.root,
+    };
+
+    match update_agent(&agent, input).await {
         Ok(agent) => Ok(Redirect::to(format!(
             "/workspaces/{}/agents/{}",
             current.workspace.id, agent.id
@@ -104,6 +134,7 @@ pub async fn show(current: CurrentMember, Params((_, id)): Params<(i64, i64)>) -
                 "root": agent.root,
                 "device": { "name": grant.device.name, "state": grant.device.state },
             }),
+            edit => current.member.can_manage_agents().then(|| json!({ "folders": grant.folders.0 })),
             channels => visible_channels(&current, &agent).await?,
             queue => queue,
             hidden_count => hidden_count,
@@ -159,6 +190,12 @@ async fn visible_channels(current: &CurrentMember, agent: &Agent) -> laravel::Re
 
 async fn agents_of(workspace: &Workspace) -> laravel::Result<Vec<Agent>> {
     Agent::query().filter(Agent::workspace_id.eq(workspace.id)).get().await
+}
+
+fn trimmed(model: Option<String>) -> Option<String> {
+    model
+        .map(|model| model.trim().to_owned())
+        .filter(|model| !model.is_empty())
 }
 
 fn field_of(refusal: &AgentError) -> &'static str {

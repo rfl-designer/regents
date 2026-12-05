@@ -1,8 +1,17 @@
 import { useForm, useHttp } from '@inertiajs/react';
 import { useRef, useState } from 'react';
 
-import AgentAvatar from '@/components/AgentAvatar';
-import { COLORS, EYES, randomFreeKit, sameKit, SHAPES } from '@/lib/kit';
+import {
+    drawerClass,
+    fieldClass,
+    joinRoot,
+    KIT_TAKEN,
+    KitPicker,
+    normalizeName,
+    Problem,
+    RootPicker,
+} from '@/components/AgentFormParts';
+import { sameKit } from '@/lib/kit';
 import type { Kit } from '@/types/agents';
 import type { DeviceState, Inventory } from '@/types/devices';
 
@@ -32,16 +41,6 @@ type Fields = {
     invite_default: boolean;
 };
 
-const input =
-    'min-h-11 w-full rounded-lg border border-line bg-canvas px-3 text-base text-ink outline-none focus:border-accent focus:ring-2 focus:ring-accent/30';
-
-const KIT_TAKEN = 'Já existe um Agent com este visual.';
-
-/** The `@name` that the server stores: trimmed, lowercase, without accents, spaces as `-`. */
-function normalizeName(raw: string): string {
-    return raw.trim().toLowerCase().normalize('NFD').replace(/\p{M}/gu, '').split(/\s+/).filter(Boolean).join('-');
-}
-
 function cliProblem(inventory: Inventory | null): 'missing' | 'logged_out' | null {
     if (!inventory?.claude.installed) {
         return 'missing';
@@ -69,11 +68,7 @@ export default function NewAgentDrawer({ workspaceId, className }: { workspaceId
             <button type="button" onClick={open} className={className}>
                 Novo Agent
             </button>
-            <dialog
-                ref={dialog}
-                aria-labelledby="new-agent-title"
-                className="m-0 mt-auto max-h-[92dvh] w-full max-w-full overflow-y-auto rounded-t-2xl border border-line bg-panel p-5 text-ink shadow-lg backdrop:bg-black/40 min-[431px]:mt-0 min-[431px]:mr-0 min-[431px]:ml-auto min-[431px]:h-dvh min-[431px]:max-h-dvh min-[431px]:w-[min(28rem,100vw)] min-[431px]:rounded-none min-[431px]:border-y-0 min-[431px]:border-r-0"
-            >
+            <dialog ref={dialog} aria-labelledby="new-agent-title" className={drawerClass}>
                 <div className="flex items-center justify-between gap-2 pb-4">
                     <h2 id="new-agent-title" className="font-display text-lg font-semibold">
                         Novo Agent
@@ -128,12 +123,8 @@ function AgentForm({ workspaceId, data, onCancel }: { workspaceId: number; data:
     };
     const submit = (event: { preventDefault: () => void }) => {
         event.preventDefault();
-        const subfolder = form.data.subfolder.trim().replace(/^\/+|\/+$/g, '');
-        form.transform(({ folder, subfolder: _subfolder, ...rest }) => ({
-            ...rest,
-            root: subfolder === '' ? folder : `${folder.replace(/\/+$/, '')}/${subfolder}`,
-        }));
-        form.post(`/workspaces/${workspaceId}/agents`);
+        form.transform(({ folder, subfolder, ...rest }) => ({ ...rest, root: joinRoot(folder, subfolder) }));
+        form.post(`/workspaces/${workspaceId}/agents`, { onSuccess: onCancel });
     };
 
     return (
@@ -146,7 +137,7 @@ function AgentForm({ workspaceId, data, onCancel }: { workspaceId: number; data:
                     maxLength={80}
                     value={form.data.name}
                     onChange={(event) => form.setData('name', event.target.value)}
-                    className={input}
+                    className={fieldClass}
                 />
                 <span className="font-mono text-muted" aria-live="polite">
                     @{preview || 'nome'}
@@ -196,29 +187,14 @@ function AgentForm({ workspaceId, data, onCancel }: { workspaceId: number; data:
             </fieldset>
 
             {grant && (
-                <fieldset className="flex flex-col gap-2">
-                    <legend className="pb-1 text-sm font-medium">Raiz</legend>
-                    <select
-                        aria-label="Pasta do DeviceGrant"
-                        value={form.data.folder}
-                        onChange={(event) => form.setData('folder', event.target.value)}
-                        className={`${input} font-mono`}
-                    >
-                        {grant.folders.map((folder) => (
-                            <option key={folder} value={folder}>
-                                {folder}
-                            </option>
-                        ))}
-                    </select>
-                    <input
-                        aria-label="Subpasta (opcional)"
-                        placeholder="subpasta (opcional)"
-                        value={form.data.subfolder}
-                        onChange={(event) => form.setData('subfolder', event.target.value)}
-                        className={`${input} font-mono`}
-                    />
-                    <Problem text={errors.root} />
-                </fieldset>
+                <RootPicker
+                    folders={grant.folders}
+                    folder={form.data.folder}
+                    subfolder={form.data.subfolder}
+                    onFolder={(folder) => form.setData('folder', folder)}
+                    onSubfolder={(subfolder) => form.setData('subfolder', subfolder)}
+                    error={errors.root}
+                />
             )}
 
             <section className="flex flex-col gap-2 text-sm">
@@ -246,7 +222,7 @@ function AgentForm({ workspaceId, data, onCancel }: { workspaceId: number; data:
                     maxLength={100}
                     value={form.data.model}
                     onChange={(event) => form.setData('model', event.target.value)}
-                    className={`${input} font-mono`}
+                    className={`${fieldClass} font-mono`}
                 />
                 <span className="font-normal text-muted">vazio usa o padrão da CLI</span>
                 <Problem text={errors.model} />
@@ -292,16 +268,6 @@ function AgentForm({ workspaceId, data, onCancel }: { workspaceId: number; data:
     );
 }
 
-function Problem({ text }: { text: string | undefined }) {
-    return (
-        text && (
-            <p role="alert" className="text-sm font-normal text-danger">
-                {text}
-            </p>
-        )
-    );
-}
-
 function CliCheck({
     workspaceId,
     grant,
@@ -340,65 +306,5 @@ function CliCheck({
                 </button>
             )}
         </>
-    );
-}
-
-function KitPicker({
-    kit,
-    used,
-    onChange,
-    error,
-}: {
-    kit: Kit;
-    used: Kit[];
-    onChange: (kit: Kit) => void;
-    error: string | undefined;
-}) {
-    const axes = [
-        { axis: 'shape', label: 'Forma', options: SHAPES },
-        { axis: 'color', label: 'Cor', options: COLORS },
-        { axis: 'eyes', label: 'Olhos', options: EYES },
-    ] as const;
-
-    return (
-        <fieldset className="flex flex-col gap-3">
-            <legend className="pb-1 text-sm font-medium">Kit Aro</legend>
-            <div className="flex items-center gap-4">
-                <AgentAvatar kit={kit} size={64} ring="idle" agentId={0} />
-                <button
-                    type="button"
-                    onClick={() => onChange(randomFreeKit(used))}
-                    className="min-h-11 rounded-lg border border-line px-4 text-sm font-medium hover:bg-canvas"
-                >
-                    Sortear
-                </button>
-            </div>
-            {axes.map(({ axis, label, options }) => (
-                <div key={axis} role="radiogroup" aria-label={label} className="flex flex-col gap-1">
-                    <span className="text-sm text-muted">{label}</span>
-                    <div className="flex flex-wrap gap-1.5">
-                        {options.map((option) => {
-                            const next = { ...kit, [axis]: option.value };
-
-                            return (
-                                <button
-                                    key={option.value}
-                                    type="button"
-                                    role="radio"
-                                    aria-checked={kit[axis] === option.value}
-                                    aria-label={`${label}: ${option.label}`}
-                                    title={option.label}
-                                    onClick={() => onChange(next)}
-                                    className="flex size-11 items-center justify-center rounded-lg border border-line hover:bg-canvas aria-checked:border-accent aria-checked:ring-2 aria-checked:ring-accent/30"
-                                >
-                                    <AgentAvatar kit={next} size={24} ring="idle" agentId={0} />
-                                </button>
-                            );
-                        })}
-                    </div>
-                </div>
-            ))}
-            <Problem text={error} />
-        </fieldset>
     );
 }
