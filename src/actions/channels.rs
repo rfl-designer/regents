@@ -1,6 +1,10 @@
 use laravel::db::{self, AnyTransaction};
+use laravel::model::create;
 
-use crate::models::{Channel, Member};
+use crate::events::MembershipChanged;
+use crate::models::{
+    Channel, ChannelParticipant, ChannelVisibility, Member, ReadMarker, is_valid_name, normalize_name,
+};
 
 pub async fn join_channel(tx: &mut AnyTransaction<'_>, member: &Member, channel: &Channel) -> laravel::Result<()> {
     let (channel_id, member_id, now) = (channel.id, member.id, laravel::now());
@@ -25,4 +29,96 @@ pub async fn join_channel(tx: &mut AnyTransaction<'_>, member: &Member, channel:
     .await?;
 
     Ok(())
+}
+
+#[derive(Debug, thiserror::Error)]
+pub enum ChannelError {
+    #[error("Use letras, números e hífens.")]
+    InvalidName,
+    #[error("Já existe um canal com este nome.")]
+    NameTaken,
+    #[error("{0}")]
+    Database(laravel::Error),
+}
+
+// `laravel::Error` isn't a `std::error::Error`, so thiserror's `#[from]` can't derive this.
+impl From<laravel::Error> for ChannelError {
+    fn from(error: laravel::Error) -> Self {
+        Self::Database(error)
+    }
+}
+
+pub async fn create_channel(
+    member: &Member,
+    raw_name: &str,
+    visibility: ChannelVisibility,
+) -> Result<Channel, ChannelError> {
+    let name = normalize_name(raw_name);
+    if !is_valid_name(&name) {
+        return Err(ChannelError::InvalidName);
+    }
+
+    let created = db::transaction(async |tx| {
+        let channel = create!(Channel {
+            workspace_id: member.workspace_id,
+            name: name.as_str(),
+            visibility,
+        })
+        .await?;
+        join_channel(tx, member, &channel).await?;
+        membership_changed(tx, member).await?;
+
+        Ok(channel)
+    })
+    .await;
+
+    match created {
+        Err(error) if db::is_unique_violation(&error) => Err(ChannelError::NameTaken),
+        created => Ok(created?),
+    }
+}
+
+pub async fn enter_channel(member: &Member, channel: &Channel) -> laravel::Result<()> {
+    add_participant(member, channel).await
+}
+
+pub async fn leave_channel(member: &Member, channel: &Channel) -> laravel::Result<()> {
+    db::transaction(async |tx| {
+        ChannelParticipant::query()
+            .filter(ChannelParticipant::channel_id.eq(channel.id) & ChannelParticipant::member_id.eq(member.id))
+            .delete()
+            .await?;
+        ReadMarker::query()
+            .filter(ReadMarker::channel_id.eq(channel.id) & ReadMarker::member_id.eq(member.id))
+            .delete()
+            .await?;
+
+        membership_changed(tx, member).await
+    })
+    .await
+}
+
+pub async fn add_participant(target: &Member, channel: &Channel) -> laravel::Result<()> {
+    db::transaction(async |tx| {
+        let participates = ChannelParticipant::query()
+            .filter(ChannelParticipant::channel_id.eq(channel.id) & ChannelParticipant::member_id.eq(target.id))
+            .exists()
+            .await?;
+        if participates {
+            return Ok(());
+        }
+
+        join_channel(tx, target, channel).await?;
+        membership_changed(tx, target).await
+    })
+    .await
+}
+
+async fn membership_changed(tx: &mut AnyTransaction<'_>, member: &Member) -> laravel::Result<()> {
+    let changed = MembershipChanged {
+        workspace_id: member.workspace_id,
+        user_id: member.user_id,
+    };
+
+    tx.after_commit(|| async move { changed.dispatch().await }).await
 }
