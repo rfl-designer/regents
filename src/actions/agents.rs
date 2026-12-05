@@ -149,7 +149,8 @@ async fn grant_device_id(workspace_id: i64, grant_id: i64) -> laravel::Result<Op
 }
 
 /// The caller holds the lock of the `Device` of each grant. An `Agent` that is already paused keeps its `paused_at`.
-pub(crate) async fn pause_agents(tx: &mut AnyTransaction<'_>, grant_ids: &[i64]) -> laravel::Result<()> {
+/// Returns the ids of the `Agent`s this call paused.
+pub(crate) async fn pause_agents(tx: &mut AnyTransaction<'_>, grant_ids: &[i64]) -> laravel::Result<Vec<i64>> {
     let agents = Agent::query()
         .filter(Agent::device_grant_id.is_in(grant_ids) & Agent::paused_at.is_null())
         .order_by(Agent::id)
@@ -173,7 +174,7 @@ pub(crate) async fn pause_agents(tx: &mut AnyTransaction<'_>, grant_ids: &[i64])
         tx.after_commit(|| async move { updated.dispatch().await }).await?;
     }
 
-    Ok(())
+    Ok(ids)
 }
 
 pub(crate) async fn active_user_ids(workspace_id: i64) -> laravel::Result<Vec<i64>> {

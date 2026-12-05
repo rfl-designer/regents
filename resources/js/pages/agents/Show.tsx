@@ -1,10 +1,11 @@
-import { Head, Link, usePage } from '@inertiajs/react';
+import { Form, Head, Link, router, useHttp, usePage } from '@inertiajs/react';
 import { type ReactNode, useState } from 'react';
 
 import AgentAvatar from '@/components/AgentAvatar';
 import { useStreamEvent } from '@/hooks/useWorkspaceStream';
 import ShellLayout, { LockIcon, ringOf, useShowChannelList } from '@/layouts/ShellLayout';
 import type { AgentActivity, AgentUpdate, Kit } from '@/types/agents';
+import type { RunPayload } from '@/types/runs';
 import type { DeviceState } from '@/types/devices';
 import type { ChannelVisibility, Shell } from '@/types/shell';
 
@@ -22,10 +23,43 @@ type Agent = {
 
 type AgentChannel = { id: number; name: string; visibility: ChannelVisibility };
 
+type QueueRun = RunPayload & { channel_name: string };
+
+const WAITING: Record<NonNullable<RunPayload['wait_reason']>, string> = {
+    device_offline: 'Aguardando o Device',
+    agent_busy: 'Aguardando o Agent ficar livre',
+    root_busy: 'Aguardando a pasta ficar livre',
+};
+
+function runState(run: QueueRun): string {
+    if (run.status === 'running') {
+        return run.stopping ? 'Parando…' : 'Em execução';
+    }
+
+    return run.wait_reason ? WAITING[run.wait_reason] : 'Na fila';
+}
+
+const TRIGGERED = new Intl.DateTimeFormat('pt-BR', { dateStyle: 'short', timeStyle: 'short' });
+
 const DEVICE_STATES: Record<DeviceState, string> = { online: 'Online', offline: 'Offline', revoked: 'Revogado' };
 
-export default function Show({ agent, channels }: { agent: Agent; channels: AgentChannel[] }) {
+type Props = { agent: Agent; channels: AgentChannel[]; queue: QueueRun[]; hidden_count: number | null };
+
+const QUEUE_PROPS = { only: ['queue', 'hidden_count'], preserveScroll: true };
+
+export default function Show({ agent, channels, queue, hidden_count }: Props) {
     const { shell } = usePage<{ shell: Shell }>().props;
+    const http = useHttp<object, unknown>();
+    const canStopAll = shell.member.role !== 'member';
+    const stop = (run: QueueRun) =>
+        void http
+            .delete(`/workspaces/${shell.workspace.id}/channels/${run.channel_id}/runs/${run.id}`)
+            .then(() => router.reload(QUEUE_PROPS));
+    useStreamEvent<RunPayload>('run.updated', (run) => {
+        if (run.agent_id === agent.id) {
+            router.reload(QUEUE_PROPS);
+        }
+    });
     const showChannelList = useShowChannelList();
     const [paused, setPaused] = useState(agent.paused);
     const [activity, setActivity] = useState<AgentActivity>('idle');
@@ -76,6 +110,68 @@ export default function Show({ agent, channels }: { agent: Agent; channels: Agen
                         <p className="break-all font-mono text-sm text-muted">{agent.root}</p>
                         {paused && agent.paused_reason && <p className="text-sm">{agent.paused_reason}</p>}
                     </div>
+                </section>
+                <section className="flex flex-col gap-1">
+                    <div className="flex items-center justify-between gap-2">
+                        <h2 className="font-display text-base font-semibold">Fila</h2>
+                        {canStopAll && (queue.length > 0 || (hidden_count ?? 0) > 0) && (
+                            <Form
+                                action={`/workspaces/${shell.workspace.id}/agents/${agent.id}/runs`}
+                                method="delete"
+                                options={{ preserveScroll: true }}
+                                onBefore={() =>
+                                    window.confirm(`Parar todos os Runs de @${agent.name}, em todos os Channels?`)
+                                }
+                            >
+                                {({ processing }) => (
+                                    <button
+                                        type="submit"
+                                        disabled={processing}
+                                        className="flex min-h-11 items-center rounded-lg px-3 text-sm font-medium text-danger hover:bg-canvas disabled:opacity-60"
+                                    >
+                                        Parar tudo
+                                    </button>
+                                )}
+                            </Form>
+                        )}
+                    </div>
+                    {queue.length === 0 ? (
+                        <p className="text-sm text-muted">Nenhum Run na fila nem em execução.</p>
+                    ) : (
+                        <ul className="flex flex-col">
+                            {queue.map((run) => (
+                                <li key={run.id} className="flex items-center justify-between gap-2">
+                                    <div className="flex min-w-0 flex-col py-1">
+                                        <Link
+                                            href={`/workspaces/${shell.workspace.id}/channels/${run.channel_id}`}
+                                            className="truncate text-sm font-medium hover:underline"
+                                        >
+                                            # {run.channel_name}
+                                        </Link>
+                                        <span className="text-xs text-muted">
+                                            {TRIGGERED.format(new Date(run.triggered_at))} · {runState(run)}
+                                        </span>
+                                    </div>
+                                    <button
+                                        type="button"
+                                        onClick={() => stop(run)}
+                                        disabled={http.processing || run.stopping}
+                                        aria-label={`Parar o Run em ${run.channel_name}`}
+                                        className="min-h-11 shrink-0 rounded-lg px-3 text-sm text-muted hover:text-ink disabled:opacity-60"
+                                    >
+                                        Parar
+                                    </button>
+                                </li>
+                            ))}
+                        </ul>
+                    )}
+                    {hidden_count !== null && hidden_count > 0 && (
+                        <p className="text-sm text-muted">
+                            {hidden_count === 1
+                                ? 'Mais 1 Run em um Channel de que você não participa.'
+                                : `Mais ${hidden_count} Runs em Channels de que você não participa.`}
+                        </p>
+                    )}
                 </section>
                 <section className="flex flex-col gap-1">
                     <h2 className="font-display text-base font-semibold">Channels</h2>
