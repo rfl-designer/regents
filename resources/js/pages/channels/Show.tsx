@@ -1,11 +1,13 @@
-import { Head, Link, useHttp, usePage } from '@inertiajs/react';
+import { Head, Link, useForm, useHttp, usePage } from '@inertiajs/react';
 import { type ReactNode, useCallback, useRef, useState } from 'react';
 
+import AgentAvatar from '@/components/AgentAvatar';
 import Composer from '@/components/Composer';
 import MessageList from '@/components/MessageList';
 import { useReadMarker } from '@/hooks/useReadMarker';
 import { useStreamEvent } from '@/hooks/useWorkspaceStream';
-import ShellLayout, { LockIcon, useShowChannelList } from '@/layouts/ShellLayout';
+import ShellLayout, { LockIcon, ringOf, useShowChannelList } from '@/layouts/ShellLayout';
+import type { AddableAgent, ChannelAgent } from '@/types/agents';
 import type { MessagePayload, PendingMessage } from '@/types/messages';
 import type { ChannelVisibility, Shell } from '@/types/shell';
 
@@ -15,6 +17,8 @@ type Conversation = {
     has_older: boolean;
     read_marker: { sequence: number | null; message_id: number | null } | null;
     addable_members: { id: number; name: string }[];
+    agents: ChannelAgent[];
+    addable_agents: AddableAgent[];
 };
 
 export default function Show({ conversation }: { conversation: Conversation }) {
@@ -26,7 +30,7 @@ export default function Show({ conversation }: { conversation: Conversation }) {
     return (
         <>
             <Head title={channel.name} />
-            <header className="flex min-h-14 items-center gap-2 border-b border-line px-2 min-[821px]:px-4">
+            <header className="flex min-h-14 flex-wrap items-center gap-2 border-b border-line px-2 min-[821px]:px-4">
                 <button
                     type="button"
                     onClick={showChannelList}
@@ -41,10 +45,12 @@ export default function Show({ conversation }: { conversation: Conversation }) {
                     {channel.name}
                 </h1>
                 {channel.is_participant && (
-                    <div className="ml-auto flex shrink-0 items-center gap-1">
+                    <div className="ml-auto flex flex-wrap items-center justify-end gap-1">
                         {channel.visibility === 'private' && (
                             <AddPeople url={`${url}/participants`} members={conversation.addable_members} />
                         )}
+                        <ChannelAgents url={`${url}/agents`} agents={conversation.agents} />
+                        <AddAgent url={`${url}/agents`} agents={conversation.addable_agents} />
                         <Link
                             href={`${url}/participation`}
                             method="delete"
@@ -107,6 +113,136 @@ function AddPeople({ url, members }: { url: string; members: Conversation['addab
                     ))
                 )}
             </div>
+        </>
+    );
+}
+
+/** The `Agent`s of the `Channel`, each with the action to remove it. */
+function ChannelAgents({ url, agents }: { url: string; agents: ChannelAgent[] }) {
+    if (agents.length === 0) {
+        return null;
+    }
+
+    return (
+        <>
+            <button
+                type="button"
+                popoverTarget="channel-agents"
+                className="flex min-h-11 items-center rounded-lg px-3 text-sm text-muted hover:text-ink"
+            >
+                Agents ({agents.length})
+            </button>
+            <div
+                id="channel-agents"
+                popover="auto"
+                aria-label="Agents do canal"
+                className="inset-auto top-14 right-2 m-0 max-h-[60dvh] w-[min(22rem,calc(100vw-1rem))] overflow-y-auto rounded-xl border border-line bg-panel p-2 text-ink shadow-lg"
+            >
+                {agents.map((agent) => (
+                    <div key={agent.id} className="flex min-h-11 items-center gap-2 rounded-lg px-2">
+                        <AgentAvatar kit={agent.kit} size={24} ring={ringOf(agent)} agentId={agent.id} />
+                        <span className="min-w-0 flex-1 truncate text-sm">
+                            {agent.name}
+                            {agent.paused && <span className="ml-1.5 text-xs text-muted">pausado</span>}
+                        </span>
+                        <Link
+                            href={`${url}/${agent.id}`}
+                            method="delete"
+                            as="button"
+                            aria-label={`Remover ${agent.name} do Channel`}
+                            className="flex min-h-11 shrink-0 items-center rounded-lg px-2 text-sm text-muted hover:text-ink"
+                        >
+                            Remover do Channel
+                        </Link>
+                    </div>
+                ))}
+            </div>
+        </>
+    );
+}
+
+/** The dialog that lists the active `Agent`s outside the `Channel` and warns where the `Message`s go before it adds one. */
+function AddAgent({ url, agents }: { url: string; agents: AddableAgent[] }) {
+    const dialog = useRef<HTMLDialogElement>(null);
+    const form = useForm<{ agent_id: number | null }>({ agent_id: null });
+    const chosen = agents.find((agent) => agent.id === form.data.agent_id);
+
+    const open = () => {
+        form.reset();
+        form.clearErrors();
+        dialog.current?.showModal();
+    };
+
+    return (
+        <>
+            <button
+                type="button"
+                onClick={open}
+                className="flex min-h-11 items-center rounded-lg px-3 text-sm text-muted hover:text-ink"
+            >
+                Adicionar Agent
+            </button>
+            <dialog
+                ref={dialog}
+                aria-labelledby="add-agent-title"
+                className="m-0 mt-auto max-h-[92dvh] w-full max-w-full overflow-y-auto rounded-t-2xl border border-line bg-panel p-5 text-ink shadow-lg backdrop:bg-black/40 min-[431px]:m-auto min-[431px]:w-[min(28rem,calc(100vw-2rem))] min-[431px]:rounded-2xl"
+            >
+                <div className="flex items-center justify-between gap-2 pb-3">
+                    <h2 id="add-agent-title" className="font-display text-lg font-semibold">
+                        Adicionar Agent
+                    </h2>
+                    <button
+                        type="button"
+                        onClick={() => dialog.current?.close()}
+                        className="flex min-h-11 items-center rounded-lg px-3 text-sm text-muted hover:text-ink"
+                    >
+                        Fechar
+                    </button>
+                </div>
+                {agents.length === 0 ? (
+                    <p className="text-sm text-muted">Não há Agents ativos fora deste Channel.</p>
+                ) : (
+                    <fieldset className="flex flex-col gap-1">
+                        <legend className="sr-only">Agents ativos</legend>
+                        {agents.map((agent) => (
+                            <label
+                                key={agent.id}
+                                className="flex min-h-11 cursor-pointer items-center gap-2 rounded-lg px-2 text-sm hover:bg-canvas has-checked:bg-canvas"
+                            >
+                                <input
+                                    type="radio"
+                                    name="agent_id"
+                                    value={agent.id}
+                                    checked={form.data.agent_id === agent.id}
+                                    onChange={() => form.setData('agent_id', agent.id)}
+                                    className="accent-accent"
+                                />
+                                <AgentAvatar kit={agent.kit} size={24} ring="idle" agentId={agent.id} />
+                                <span className="truncate font-medium">{agent.name}</span>
+                                <span className="ml-auto truncate text-xs text-muted">{agent.device_name}</span>
+                            </label>
+                        ))}
+                    </fieldset>
+                )}
+                {chosen && (
+                    <p className="mt-3 rounded-lg border border-line p-3 text-sm">
+                        As Messages deste Channel vão para o Device {chosen.device_name} de {chosen.owner_name}.
+                    </p>
+                )}
+                {form.errors.agent_id && (
+                    <p role="alert" className="mt-2 text-sm text-danger">
+                        {form.errors.agent_id}
+                    </p>
+                )}
+                <button
+                    type="button"
+                    disabled={!chosen || form.processing}
+                    onClick={() => form.post(url, { onSuccess: () => dialog.current?.close() })}
+                    className="mt-4 min-h-11 w-full rounded-lg bg-accent px-4 text-sm font-semibold text-on-accent disabled:opacity-50"
+                >
+                    Adicionar
+                </button>
+            </dialog>
         </>
     );
 }
@@ -203,7 +339,14 @@ function Messages({ conversation }: { conversation: Conversation }) {
                 listRef={readMarker.track}
                 onMarkUnread={readMarker.markUnread}
             />
-            {channel.is_participant && <Composer channelId={channel.id} channelName={channel.name} onSend={send} />}
+            {channel.is_participant && (
+                <Composer
+                    channelId={channel.id}
+                    channelName={channel.name}
+                    agents={conversation.agents}
+                    onSend={send}
+                />
+            )}
         </>
     );
 }

@@ -346,7 +346,7 @@ function WorkspaceMenu({ shell, onOpen }: { shell: Shell; onOpen: () => void }) 
     );
 }
 
-const STATUS: Record<AvatarRing, string> = {
+export const STATUS: Record<AvatarRing, string> = {
     idle: 'em repouso',
     running: 'em execução',
     queued: 'na fila',

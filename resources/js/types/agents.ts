@@ -19,5 +19,19 @@ export type AgentItem = {
     root_name: string;
 };
 
+/** An `Agent` of the open `Channel`, in `conversation.agents`. */
+export type ChannelAgent = {
+    id: number;
+    name: string;
+    kit: Kit;
+    paused: boolean;
+    activity: AgentActivity;
+    device: { name: string; state: DeviceState };
+    owner_name: string;
+};
+
+/** An active `Agent` of the `Workspace` outside the open `Channel`, in `conversation.addable_agents`. */
+export type AddableAgent = { id: number; name: string; kit: Kit; device_name: string; owner_name: string };
+
 /** The `agent.updated` event of the stream. */
 export type AgentUpdate = { id: number; paused: boolean; activity: AgentActivity };
