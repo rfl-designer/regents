@@ -1,0 +1,241 @@
+use std::time::Duration;
+
+use laravel::container::Inject;
+use laravel::db::{self, Json};
+use laravel::model::update;
+use laravel::time::Timestamp;
+use regents_protocol::PROTOCOL_VERSION;
+use regents_protocol::channel::{DaemonMessage, DeviceRef, Hello, ServerMessage};
+use tokio::sync::mpsc;
+use tokio::time::{Instant, MissedTickBehavior, interval_at, timeout};
+
+use crate::actions::devices::device_recipients;
+use crate::events::DeviceUpdated;
+use crate::models::{Device, DeviceState};
+use crate::services::device_hub::{DeviceHub, HubConnection};
+
+pub struct Presence {
+    pub ping_every: Duration,
+    pub pong_timeout: Duration,
+    pub hello_timeout: Duration,
+}
+
+impl Default for Presence {
+    fn default() -> Self {
+        Self {
+            ping_every: Duration::from_secs(15),
+            pong_timeout: Duration::from_secs(45),
+            hello_timeout: Duration::from_secs(10),
+        }
+    }
+}
+
+/// The two ends of the daemon connection. The socket task of the handler (or the fake daemon of the tests) holds the other ends.
+pub struct DaemonLink {
+    pub incoming: mpsc::Receiver<DaemonMessage>,
+    pub outgoing: mpsc::Sender<ServerMessage>,
+}
+
+/// Runs the connection of one daemon until either side ends it. Ending the function closes the link.
+pub async fn serve(device: Device, mut link: DaemonLink, presence: Presence) -> laravel::Result<()> {
+    let Some(hello) = receive_hello(&mut link, presence.hello_timeout).await else {
+        return Ok(());
+    };
+
+    if !hello.protocol.is_compatible_with(&PROTOCOL_VERSION) {
+        mark_outdated(device.id).await?;
+        let _ = link.outgoing.try_send(ServerMessage::Incompatible {
+            expected: PROTOCOL_VERSION,
+        });
+
+        return Ok(());
+    }
+
+    let hub = laravel::resolve::<DeviceHub>().await?;
+    // The hub knows the connection before the `Device` is `Online`, so the presence tick never sees an `Online` `Device` without one.
+    let mut connection = hub.connect(device.id);
+    let connection_id = connection.id;
+
+    let outcome = converse(device.id, hello, &mut connection, &mut link, &presence).await;
+    let closing = disconnected(&hub, device.id, connection_id).await;
+
+    outcome.and(closing)
+}
+
+/// Takes every `Online` `Device` that has no connection in this process `Offline`.
+pub async fn device_presence(hub: Inject<DeviceHub>) -> laravel::Result<()> {
+    let started: Timestamp = laravel::now().into();
+    let connected = hub.connected_device_ids();
+    let online = Device::query()
+        .filter(Device::state.eq(DeviceState::Online))
+        .order_by(Device::id)
+        .get()
+        .await?;
+
+    for device in online.into_iter().filter(|device| !connected.contains(&device.id)) {
+        db::transaction(async |_| {
+            let mut device = lock(device.id).await?;
+            let reconnected = device.last_connected_at.is_some_and(|at| at >= started);
+            if device.state != DeviceState::Online || reconnected {
+                return Ok(());
+            }
+            update!(device {
+                state: DeviceState::Offline,
+                offline_since: laravel::now(),
+            })
+            .await?;
+
+            publish(&device).await
+        })
+        .await?;
+    }
+
+    Ok(())
+}
+
+async fn receive_hello(link: &mut DaemonLink, limit: Duration) -> Option<Hello> {
+    match timeout(limit, link.incoming.recv()).await {
+        Ok(Some(DaemonMessage::Hello(hello))) => Some(hello),
+        Ok(Some(other)) => {
+            tracing::warn!(?other, "the daemon sent a message before its hello");
+            None
+        }
+        Ok(None) => None,
+        Err(_) => {
+            tracing::warn!("the daemon sent no hello in time");
+            None
+        }
+    }
+}
+
+async fn converse(
+    device_id: i64,
+    hello: Hello,
+    connection: &mut HubConnection,
+    link: &mut DaemonLink,
+    presence: &Presence,
+) -> laravel::Result<()> {
+    let Some(device) = admit(device_id, hello).await? else {
+        let _ = link.outgoing.try_send(ServerMessage::Revoked);
+
+        return Ok(());
+    };
+    let welcome = ServerMessage::Welcome {
+        device,
+        runs: Vec::new(),
+    };
+    if link.outgoing.try_send(welcome).is_err() {
+        return Ok(());
+    }
+
+    let mut ping = interval_at(Instant::now() + presence.ping_every, presence.ping_every);
+    ping.set_missed_tick_behavior(MissedTickBehavior::Delay);
+    let mut last_pong = Instant::now();
+
+    loop {
+        tokio::select! {
+            message = link.incoming.recv() => match message {
+                None => return Ok(()),
+                Some(DaemonMessage::Pong) => last_pong = Instant::now(),
+                Some(other) => tracing::warn!(?other, "the daemon sent a message the server ignores"),
+            },
+            message = connection.receiver.recv() => match message {
+                Some(message) => {
+                    if link.outgoing.try_send(message).is_err() {
+                        return Ok(());
+                    }
+                }
+                None => return Ok(()),
+            },
+            _ = ping.tick() => {
+                if last_pong.elapsed() > presence.pong_timeout || link.outgoing.try_send(ServerMessage::Ping).is_err() {
+                    return Ok(());
+                }
+            }
+        }
+    }
+}
+
+/// `None` when the `Device` is `Revoked`.
+async fn admit(device_id: i64, hello: Hello) -> laravel::Result<Option<DeviceRef>> {
+    let hello_at = laravel::now();
+
+    db::transaction(async |_| {
+        let mut device = lock(device_id).await?;
+        if device.state == DeviceState::Revoked {
+            return Ok(None);
+        }
+        update!(device {
+            roots: Json(hello.roots.clone()),
+            inventory: Json(hello.inventory.clone()),
+            daemon_version: hello.daemon_version.clone(),
+            outdated: false,
+            state: DeviceState::Online,
+            last_connected_at: hello_at.clone(),
+            offline_since: None::<Timestamp>,
+        })
+        .await?;
+        publish(&device).await?;
+
+        Ok(Some(DeviceRef {
+            id: device.id,
+            name: device.name,
+        }))
+    })
+    .await
+}
+
+async fn mark_outdated(device_id: i64) -> laravel::Result<()> {
+    db::transaction(async |_| {
+        let mut device = lock(device_id).await?;
+        if device.state == DeviceState::Revoked {
+            return Ok(());
+        }
+        update!(device { outdated: true }).await?;
+
+        publish(&device).await
+    })
+    .await
+}
+
+/// A connection that the hub already replaced changes nothing: the newer one owns the state of the `Device`.
+async fn disconnected(hub: &DeviceHub, device_id: i64, connection_id: u64) -> laravel::Result<()> {
+    if !hub.remove(device_id, connection_id) {
+        return Ok(());
+    }
+
+    db::transaction(async |_| {
+        let mut device = lock(device_id).await?;
+        if device.state != DeviceState::Online || hub.connected_device_ids().contains(&device_id) {
+            return Ok(());
+        }
+        update!(device {
+            state: DeviceState::Offline,
+            offline_since: laravel::now(),
+        })
+        .await?;
+
+        publish(&device).await
+    })
+    .await
+}
+
+async fn lock(device_id: i64) -> laravel::Result<Device> {
+    Device::query()
+        .filter(Device::id.eq(device_id))
+        .lock_for_update()
+        .first_or_fail()
+        .await
+}
+
+/// Inside a transaction, the event waits for the commit.
+async fn publish(device: &Device) -> laravel::Result<()> {
+    let updated = DeviceUpdated {
+        device_id: device.id,
+        state: device.state,
+        outdated: device.outdated,
+        recipients: device_recipients(device).await?,
+    };
+
+    updated.dispatch().await
+}

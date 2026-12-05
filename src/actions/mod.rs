@@ -1,4 +1,5 @@
 pub mod channels;
+pub mod device_channel;
 pub mod devices;
 pub mod invitations;
 pub mod members;

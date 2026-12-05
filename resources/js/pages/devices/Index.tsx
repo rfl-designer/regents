@@ -1,9 +1,10 @@
-import { Form, Head, usePage } from '@inertiajs/react';
+import { Form, Head, router, usePage } from '@inertiajs/react';
 import { type ReactNode } from 'react';
 
 import PairingNotice from '@/components/PairingNotice';
+import { useStreamEvent } from '@/hooks/useWorkspaceStream';
 import ShellLayout, { useShowChannelList } from '@/layouts/ShellLayout';
-import type { DeviceCard, DeviceState } from '@/types/devices';
+import type { DeviceCard, DeviceState, Inventory } from '@/types/devices';
 import type { Shell } from '@/types/shell';
 
 type Props = { pair_command: string; devices: DeviceCard[] };
@@ -17,6 +18,7 @@ const field =
 
 export default function Index({ pair_command, devices }: Props) {
     const showChannelList = useShowChannelList();
+    useStreamEvent('device.updated', () => router.reload({ only: ['devices'] }));
     const active = devices.filter((device) => device.state !== 'revoked');
     const revoked = devices.filter((device) => device.state === 'revoked');
 
@@ -114,9 +116,16 @@ function Card({ device }: { device: DeviceCard }) {
                 {device.daemon_version && ` · daemon ${device.daemon_version}`}
                 {' · '}
                 <span className="font-medium text-ink">{STATES[device.state]}</span>
-                {device.last_connected_at && ` · última conexão ${formatDate(device.last_connected_at)}`}
+                {device.last_connected_at && ` · última conexão ${formatRelative(device.last_connected_at)}`}
             </p>
-            {device.outdated && <p className="text-sm text-danger">Daemon desatualizado.</p>}
+            {device.outdated && (
+                <p className="text-sm text-danger">
+                    daemon desatualizado — atualize o <code className="font-mono">regents-device</code> na máquina e
+                    rode <code className="font-mono">regents-device run</code> de novo
+                </p>
+            )}
+            {!revoked && <InventoryLine inventory={device.inventory} />}
+            {!revoked && <Roots roots={device.roots} />}
             {!revoked && (
                 <Form
                     action={base}
@@ -142,8 +151,58 @@ function Card({ device }: { device: DeviceCard }) {
     );
 }
 
-function formatDate(value: string): string {
-    return new Date(value).toLocaleString('pt-BR');
+function InventoryLine({ inventory }: { inventory: Inventory | null }) {
+    if (!inventory) {
+        return null;
+    }
+    const { installed, version, logged_in } = inventory.claude;
+
+    return (
+        <p className="text-sm text-muted">
+            {!installed && 'claude não instalado'}
+            {installed && logged_in && `claude ${version ?? ''} — com login`}
+            {installed && !logged_in && (
+                <>
+                    claude sem login — rode <code className="font-mono">claude</code> e faça login na máquina
+                </>
+            )}
+        </p>
+    );
+}
+
+function Roots({ roots }: { roots: string[] }) {
+    return (
+        <div className="flex flex-col gap-1 text-sm">
+            <p className="font-medium">DeviceRoots</p>
+            {roots.length === 0 ? (
+                <p className="text-muted">Nenhum DeviceRoot informado ainda.</p>
+            ) : (
+                <ul className="font-mono text-muted">
+                    {roots.map((root) => (
+                        <li key={root}>{root}</li>
+                    ))}
+                </ul>
+            )}
+            <p className="text-muted">
+                edite na máquina com <code className="font-mono">regents-device roots add &lt;pasta&gt;</code> e
+                reinicie <code className="font-mono">regents-device run</code>
+            </p>
+        </div>
+    );
+}
+
+const UNITS: [Intl.RelativeTimeFormatUnit, number][] = [
+    ['day', 86_400],
+    ['hour', 3_600],
+    ['minute', 60],
+];
+
+function formatRelative(value: string): string {
+    const seconds = Math.round((new Date(value).getTime() - Date.now()) / 1000);
+    const formatter = new Intl.RelativeTimeFormat('pt-BR', { numeric: 'auto' });
+    const [unit, size] = UNITS.find(([, size]) => Math.abs(seconds) >= size) ?? ['second', 1];
+
+    return formatter.format(Math.round(seconds / size), unit);
 }
 
 Index.layout = (page: ReactNode) => <ShellLayout>{page}</ShellLayout>;

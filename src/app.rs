@@ -1,11 +1,14 @@
 use laravel::foundation::ApplicationBuilder;
 use laravel::http::middleware::TrimStrings;
+use laravel::time::ToSpan;
 use laravel::{Application, inertia, model};
 
+use crate::actions::device_channel::device_presence;
 use crate::features::Features;
 use crate::http::middleware::{HandleInertiaRequests, example_middleware};
 use crate::models::User;
 use crate::routes;
+use crate::services::device_hub::DeviceHub;
 use crate::services::workspace_stream::WorkspaceStream;
 
 laravel::db::migrations!(fn migrations = "database/migrations");
@@ -19,6 +22,15 @@ pub fn configure() -> ApplicationBuilder {
         })
         .with_services(|app| {
             app.singleton::<WorkspaceStream, _, _>(async |_| Ok(WorkspaceStream::subscribed().await));
+            app.singleton::<DeviceHub, _, _>(async |_| Ok(DeviceHub::default()));
+        })
+        .with_ticks(|ticks, _| {
+            // The hub starts empty, so the first run takes every `Online` `Device` offline when the server boots.
+            ticks
+                .every(1.minutes(), device_presence)
+                .name("device-presence")
+                .immediately()
+                .when(|host| host.is_server());
         })
         .with_routing(|routing, config| {
             if config.section::<Features>().workspace {

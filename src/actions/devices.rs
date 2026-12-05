@@ -1,10 +1,12 @@
 use laravel::db;
 use laravel::model::{create, update};
 use laravel::prelude::*;
+use regents_protocol::channel::ServerMessage;
 use regents_protocol::pairing::{PairingStarted, StartPairing, TokenStatus};
 
 use crate::events::DeviceUpdated;
 use crate::models::{Device, DevicePlatform, DeviceState, Member, PairingRequest, PairingState, User};
+use crate::services::device_hub::DeviceHub;
 use crate::support::tokens::{format_user_code, normalize_user_code, token_hash, user_code};
 
 const NAME_LIMIT: usize = 80;
@@ -198,7 +200,13 @@ pub async fn revoke_device(device: &Device) -> laravel::Result<()> {
 
         tx.after_commit(|| async move { updated.dispatch().await }).await
     })
-    .await
+    .await?;
+
+    let hub = laravel::resolve::<DeviceHub>().await?;
+    hub.send(device.id, ServerMessage::Revoked);
+    hub.close(device.id);
+
+    Ok(())
 }
 
 /// The (`Workspace`, `User`s) pairs that see the `Device`: its owner, in each `Workspace` where they are an active `Member`.
