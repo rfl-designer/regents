@@ -139,7 +139,7 @@ async fn a_folder_that_only_shares_a_text_prefix_with_the_root_is_refused_and_a_
 
     assert_eq!(
         refusal(create_grant(&owner_member, &device, &folders(&["/a/bc"])).await),
-        "/a/bc está fora dos `DeviceRoot`s do `Device`."
+        "/a/bc está fora dos DeviceRoots do Device."
     );
     assert!(grants_of(&device).await?.is_empty());
 
@@ -196,7 +196,7 @@ async fn dotted_repeated_and_too_many_folders_are_refused_and_a_device_without_r
     let bare = device_of(&owner, &[]).await?;
     assert_eq!(
         refusal(create_grant(&owner_member, &bare, &folders(&["/a"])).await),
-        "Defina um `DeviceRoot` na máquina com `regents-device roots add <pasta>`."
+        "Defina um DeviceRoot na máquina com regents-device roots add <pasta>."
     );
     assert!(grants_of(&bare).await?.is_empty());
 
@@ -213,7 +213,7 @@ async fn a_revoked_device_gets_no_new_grant(_app: Application) -> laravel::Resul
 
     assert_eq!(
         refusal(create_grant(&owner_member, &device, &folders(&["/a"])).await),
-        "Este `Device` foi revogado."
+        "Este Device foi revogado."
     );
     assert!(grants_of(&device).await?.is_empty());
 
@@ -257,7 +257,7 @@ async fn a_refused_folder_list_is_a_validation_error_on_the_folders_field_and_st
 
     post(&device, json!({ "folders": ["/a/bc"] }))
         .await
-        .assert_invalid_messages(&[("folders", "/a/bc está fora dos `DeviceRoot`s do `Device`.")]);
+        .assert_invalid_messages(&[("folders", "/a/bc está fora dos DeviceRoots do Device.")]);
     post(&device, json!({ "folders": ["/a/b/.."] }))
         .await
         .assert_invalid_messages(&[("folders", "Caminho inválido: /a/b/..")]);
@@ -271,7 +271,7 @@ async fn a_refused_folder_list_is_a_validation_error_on_the_folders_field_and_st
         .await
         .assert_invalid_messages(&[(
             "folders",
-            "Defina um `DeviceRoot` na máquina com `regents-device roots add <pasta>`.",
+            "Defina um DeviceRoot na máquina com regents-device roots add <pasta>.",
         )]);
     assert!(grants_of(&device).await?.is_empty() && grants_of(&bare).await?.is_empty());
 
@@ -290,7 +290,7 @@ async fn creating_for_a_revoked_device_shows_the_revocation_on_the_folders_field
         .acting_as(&owner)
         .json(json!({ "folders": ["/a"] }))
         .await
-        .assert_invalid_messages(&[("folders", "Este `Device` foi revogado.")]);
+        .assert_invalid_messages(&[("folders", "Este Device foi revogado.")]);
     assert!(grants_of(&device).await?.is_empty());
 
     Ok(())

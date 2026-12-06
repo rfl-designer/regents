@@ -1,3 +1,5 @@
+import type { AgentItem } from '@/types/agents';
+
 export type MemberRole = 'owner' | 'admin' | 'member';
 
 export type ChannelVisibility = 'public' | 'private';
@@ -11,4 +13,5 @@ export type Shell = {
     workspaces: WorkspaceItem[];
     member: { id: number; name: string; role: MemberRole };
     channels: ChannelItem[];
+    agents: AgentItem[];
 };

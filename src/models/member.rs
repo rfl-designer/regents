@@ -38,6 +38,10 @@ impl Member {
         matches!(self.role, MemberRole::Owner | MemberRole::Admin)
     }
 
+    pub fn can_manage_agents(&self) -> bool {
+        matches!(self.role, MemberRole::Owner | MemberRole::Admin)
+    }
+
     pub fn can_invite_as(&self, role: InvitationRole) -> bool {
         match self.role {
             MemberRole::Owner => true,

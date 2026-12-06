@@ -14,7 +14,7 @@ use regents_protocol::channel::Platform;
 use regents_protocol::pairing::{StartPairing, TokenStatus};
 
 const UNKNOWN: &str = "O código não confere.";
-const EXPIRED: &str = "O código expirou. Rode `regents-device pair` de novo.";
+const EXPIRED: &str = "O código expirou. Rode regents-device pair de novo.";
 
 struct Setup {
     user: User,

@@ -3,7 +3,7 @@ use laravel::axum::http::request::Parts;
 use laravel::prelude::*;
 use laravel::routing::Bound;
 
-use crate::models::{Channel, ChannelParticipant, ChannelVisibility, Member, User, Workspace};
+use crate::models::{Agent, Channel, ChannelParticipant, ChannelVisibility, DeviceGrant, Member, User, Workspace};
 
 /// The session's active `Member` in the `{workspace}` of the URL. Without one, the request gets a
 /// 404, so a stranger can't tell whether the `Workspace` exists.
@@ -59,5 +59,27 @@ impl CurrentMember {
             .filter(ChannelParticipant::channel_id.eq(channel_id) & ChannelParticipant::member_id.eq(self.member.id))
             .exists()
             .await
+    }
+
+    /// An `Agent` of this `Workspace`, active or paused.
+    pub async fn agent(&self, id: i64) -> laravel::Result<Agent> {
+        Agent::query()
+            .filter(Agent::id.eq(id) & Agent::workspace_id.eq(self.workspace.id))
+            .first()
+            .await?
+            .or_abort(404)
+    }
+
+    /// An active `DeviceGrant` of this `Workspace`.
+    pub async fn active_grant(&self, id: i64) -> laravel::Result<DeviceGrant> {
+        DeviceGrant::query()
+            .filter(
+                DeviceGrant::id.eq(id)
+                    & DeviceGrant::workspace_id.eq(self.workspace.id)
+                    & DeviceGrant::revoked_at.is_null(),
+            )
+            .first()
+            .await?
+            .or_abort(404)
     }
 }

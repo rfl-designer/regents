@@ -2,8 +2,11 @@ use std::collections::HashMap;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 
+use std::time::Duration;
+
 use regents_protocol::channel::ServerMessage;
-use tokio::sync::mpsc;
+use regents_protocol::inventory::Inventory;
+use tokio::sync::{mpsc, oneshot};
 
 const BUFFER: usize = 256;
 
@@ -12,6 +15,7 @@ const BUFFER: usize = 256;
 pub struct DeviceHub {
     entries: Arc<Mutex<HashMap<i64, HubEntry>>>,
     next_id: Arc<AtomicU64>,
+    inventory_waiters: Arc<Mutex<HashMap<i64, Vec<oneshot::Sender<Inventory>>>>>,
 }
 
 struct HubEntry {
@@ -57,8 +61,39 @@ impl DeviceHub {
         current
     }
 
+    /// Asks the daemon for a fresh inventory and waits up to `timeout` for the answer. `None` at once without a
+    /// connection, and after the timeout without an answer.
+    pub async fn refresh_inventory(&self, device_id: i64, timeout: Duration) -> Option<Inventory> {
+        let (sender, answer) = oneshot::channel();
+        {
+            let mut waiters = self.waiters();
+            let queue = waiters.entry(device_id).or_default();
+            queue.retain(|waiter| !waiter.is_closed());
+            queue.push(sender);
+        }
+        if !self.send(device_id, ServerMessage::InventoryRefresh) {
+            return None;
+        }
+
+        tokio::time::timeout(timeout, answer).await.ok()?.ok()
+    }
+
+    /// Wakes every `refresh_inventory` that waits for this `Device`.
+    pub fn inventory_received(&self, device_id: i64, inventory: &Inventory) {
+        let waiting = self.waiters().remove(&device_id).unwrap_or_default();
+        for waiter in waiting {
+            let _ = waiter.send(inventory.clone());
+        }
+    }
+
     pub fn connected_device_ids(&self) -> Vec<i64> {
         self.entries().keys().copied().collect()
+    }
+
+    fn waiters(&self) -> std::sync::MutexGuard<'_, HashMap<i64, Vec<oneshot::Sender<Inventory>>>> {
+        self.inventory_waiters
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
     }
 
     fn entries(&self) -> std::sync::MutexGuard<'_, HashMap<i64, HubEntry>> {

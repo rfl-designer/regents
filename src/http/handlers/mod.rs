@@ -1,3 +1,4 @@
+pub mod agents;
 pub mod channel_participants;
 pub mod channel_participations;
 pub mod channels;
@@ -8,6 +9,7 @@ pub mod device_pairing_tokens;
 pub mod device_pairings;
 pub mod devices;
 pub mod home;
+pub mod inventory_checks;
 pub mod invitation_acceptances;
 pub mod invitations;
 pub mod members;

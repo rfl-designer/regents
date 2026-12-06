@@ -1,3 +1,4 @@
+pub mod agents;
 pub mod channels;
 pub mod device_channel;
 pub mod device_grants;

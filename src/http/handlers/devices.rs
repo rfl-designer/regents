@@ -7,7 +7,7 @@ use serde::Serialize;
 use crate::actions::devices::revoke_device;
 use crate::http::current_member::CurrentMember;
 use crate::http::shell::shell_props;
-use crate::models::{Device, DeviceGrant, DevicePlatform, DeviceState};
+use crate::models::{Agent, Device, DeviceGrant, DevicePlatform, DeviceState};
 
 #[laravel::input]
 #[validate(authenticated)]
@@ -37,8 +37,13 @@ struct DeviceCard {
 struct GrantCard {
     id: i64,
     folders: Vec<String>,
-    // The `Agent`s of the grant come with the `Agent` ticket.
-    agents: Vec<()>,
+    agents: Vec<GrantAgent>,
+}
+
+#[derive(Serialize)]
+struct GrantAgent {
+    id: i64,
+    name: String,
 }
 
 impl DeviceCard {
@@ -74,6 +79,14 @@ pub async fn index(current: CurrentMember) -> laravel::Result<Page> {
         .order_by(DeviceGrant::id)
         .get()
         .await?;
+    let agents = Agent::query()
+        .filter(
+            Agent::device_grant_id.is_in(grants.iter().map(|grant| grant.id).collect::<Vec<_>>())
+                & Agent::paused_at.is_null(),
+        )
+        .order_by(Agent::name)
+        .get()
+        .await?;
     let devices: Vec<DeviceCard> = devices
         .into_iter()
         .map(|device| {
@@ -83,7 +96,14 @@ pub async fn index(current: CurrentMember) -> laravel::Result<Page> {
                 .map(|grant| GrantCard {
                     id: grant.id,
                     folders: grant.folders.0.clone(),
-                    agents: Vec::new(),
+                    agents: agents
+                        .iter()
+                        .filter(|agent| agent.device_grant_id == grant.id)
+                        .map(|agent| GrantAgent {
+                            id: agent.id,
+                            name: agent.name.clone(),
+                        })
+                        .collect(),
                 })
                 .collect();
 

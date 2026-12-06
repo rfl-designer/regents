@@ -1,0 +1,119 @@
+use std::collections::HashSet;
+
+use laravel::inertia::{self, Page, props};
+use laravel::prelude::*;
+use laravel::validation::InvalidInput;
+use serde_json::json;
+
+use crate::actions::agents::{AgentError, NewAgent, create_agent};
+use crate::http::current_member::CurrentMember;
+use crate::http::shell::shell_props;
+use crate::models::{Agent, Channel, Device, DeviceGrant, Kit, Workspace};
+
+#[laravel::input]
+#[validate(authenticated)]
+pub struct StoreAgent {
+    pub name: String,
+    pub device_grant_id: i64,
+    pub root: String,
+    pub model: Option<String>,
+    pub kit: Kit,
+    pub invite_default: bool,
+}
+
+pub async fn create(current: CurrentMember) -> laravel::Result<Response> {
+    laravel::abort_unless(current.member.can_manage_agents(), 403)?;
+    let used: Vec<Kit> = agents_of(&current.workspace).await?.iter().map(Agent::kit).collect();
+    let form_id = laravel::str::random(16);
+    let suggested_kit = Kit::seeded(&form_id, &used.iter().copied().collect::<HashSet<_>>());
+    let default_channel = match current.workspace.default_channel_id {
+        Some(id) => Channel::find(id).await?,
+        None => None,
+    };
+    let grants = DeviceGrant::query()
+        .with(DeviceGrant::device.with(Device::user))
+        .filter(DeviceGrant::workspace_id.eq(current.workspace.id) & DeviceGrant::revoked_at.is_null())
+        .order_by(DeviceGrant::id)
+        .get()
+        .await?;
+
+    Ok(Json(json!({
+        "form_id": form_id,
+        "suggested_kit": suggested_kit,
+        "used_kits": used,
+        "default_channel": default_channel.map(|channel| json!({ "id": channel.id, "name": channel.name })),
+        "grants": grants.iter().map(|grant| json!({
+            "id": grant.id,
+            "owner_name": grant.device.user.name,
+            "folders": grant.folders.0,
+            "device": { "id": grant.device.id, "name": grant.device.name, "state": grant.device.state },
+            "inventory": grant.device.inventory.as_ref().map(|inventory| &inventory.0),
+        })).collect::<Vec<_>>(),
+    }))
+    .into_response())
+}
+
+pub async fn store(current: CurrentMember, Valid(form): Valid<StoreAgent>) -> laravel::Result<Redirect> {
+    laravel::abort_unless(current.member.can_manage_agents(), 403)?;
+    let input = NewAgent {
+        name: form.name,
+        device_grant_id: form.device_grant_id,
+        root: form.root,
+        model: form
+            .model
+            .map(|model| model.trim().to_owned())
+            .filter(|model| !model.is_empty()),
+        kit: form.kit,
+        invite_default: form.invite_default,
+    };
+
+    match create_agent(&current.member, input).await {
+        Ok(agent) => Ok(Redirect::to(format!(
+            "/workspaces/{}/agents/{}",
+            current.workspace.id, agent.id
+        ))),
+        Err(AgentError::Database(error)) => Err(error),
+        Err(refusal) => Err(InvalidInput::new().with(field_of(&refusal), refusal.to_string()).into()),
+    }
+}
+
+pub async fn show(current: CurrentMember, Params((_, id)): Params<(i64, i64)>) -> laravel::Result<Page> {
+    let agent = current.agent(id).await?;
+    let grant = DeviceGrant::query()
+        .with(DeviceGrant::device)
+        .filter(DeviceGrant::id.eq(agent.device_grant_id))
+        .first_or_fail()
+        .await?;
+
+    Ok(inertia::render(
+        "agents/Show",
+        props! {
+            shell => shell_props(&current).await?,
+            agent => json!({
+                "id": agent.id,
+                "name": agent.name,
+                "cli": agent.cli,
+                "model": agent.model,
+                "kit": agent.kit(),
+                "paused": agent.is_paused(),
+                "paused_reason": agent.is_paused().then_some("DeviceGrant revogado"),
+                "root": agent.root,
+                "device": { "name": grant.device.name, "state": grant.device.state },
+            }),
+        },
+    ))
+}
+
+async fn agents_of(workspace: &Workspace) -> laravel::Result<Vec<Agent>> {
+    Agent::query().filter(Agent::workspace_id.eq(workspace.id)).get().await
+}
+
+fn field_of(refusal: &AgentError) -> &'static str {
+    match refusal {
+        AgentError::InvalidName | AgentError::NameTaken => "name",
+        AgentError::KitTaken => "kit",
+        AgentError::RootOutside => "root",
+        AgentError::InvalidModel => "model",
+        _ => "form",
+    }
+}
