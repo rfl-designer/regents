@@ -15,11 +15,10 @@ use tempfile::TempDir;
 use tokio::sync::mpsc::{UnboundedReceiver, UnboundedSender, unbounded_channel};
 
 const TOKEN: &str = "token-secreto-do-device";
-const DENIAL: &str = "human approval is not available yet";
 
 struct Shared {
     inbox: Mutex<Vec<Value>>,
-    outbox: Mutex<Option<UnboundedReceiver<Value>>>,
+    outbox: tokio::sync::Mutex<UnboundedReceiver<Value>>,
 }
 
 struct Instance {
@@ -33,7 +32,7 @@ impl Instance {
         let (push, outbox) = unbounded_channel();
         let shared = Arc::new(Shared {
             inbox: Mutex::default(),
-            outbox: Mutex::new(Some(outbox)),
+            outbox: tokio::sync::Mutex::new(outbox),
         });
         let listener = TcpListener::bind("127.0.0.1:0").unwrap();
         listener.set_nonblocking(true).unwrap();
@@ -87,6 +86,39 @@ impl Instance {
             .collect()
     }
 
+    fn wait_for_hellos(&self, count: usize) -> Vec<Value> {
+        let inbox = self.wait_until("os hellos", |inbox| {
+            inbox.iter().filter(|m| m["type"] == "hello").count() >= count
+        });
+        inbox.into_iter().filter(|m| m["type"] == "hello").collect()
+    }
+
+    fn drop_connection(&self) {
+        self.send(json!({ "type": "test.close" }));
+    }
+
+    fn approvals(&self, run_id: i64, count: usize) -> Vec<Value> {
+        let events = |inbox: &[Value]| -> Vec<Value> {
+            inbox
+                .iter()
+                .filter(|m| m["type"] == "run.event" && m["run_id"] == run_id)
+                .map(|m| m["event"].clone())
+                .filter(|event| event["kind"] == "approval.requested")
+                .collect()
+        };
+        let inbox = self.wait_until(&format!("{count} approval.requested"), |inbox| {
+            events(inbox).len() >= count
+        });
+        events(&inbox)
+    }
+
+    fn decide(&self, run_id: i64, key: &Value, decision: &str, message: Option<&str>) {
+        self.send(json!({
+            "type": "approval.decided", "run_id": run_id, "key": key,
+            "decision": decision, "message": message,
+        }));
+    }
+
     fn run_events(&self, run_id: i64) -> Vec<(i64, Value)> {
         self.wait_for_end(run_id);
         self.events(run_id)
@@ -114,12 +146,7 @@ async fn channel(State(shared): State<Arc<Shared>>, upgrade: WebSocketUpgrade) -
 
 async fn serve(shared: Arc<Shared>, socket: WebSocket) {
     let (mut tx, mut rx) = socket.split();
-    let mut outbox = shared
-        .outbox
-        .lock()
-        .unwrap()
-        .take()
-        .expect("só a primeira conexão fala");
+    let mut outbox = shared.outbox.lock().await;
     loop {
         tokio::select! {
             frame = rx.next() => match frame {
@@ -136,6 +163,9 @@ async fn serve(shared: Arc<Shared>, socket: WebSocket) {
                 _ => return,
             },
             Some(message) = outbox.recv() => {
+                if message["type"] == "test.close" {
+                    return;
+                }
                 tx.send(Message::text(message.to_string())).await.unwrap();
             }
         }
@@ -203,6 +233,15 @@ impl Setup {
 
     fn play(&self, script: &Path) {
         self.play_with(script, &[]);
+    }
+
+    fn play_in_root(&self, fixture: &Path) {
+        let text = std::fs::read_to_string(fixture)
+            .unwrap()
+            .replace("__ROOT__", &real(self.roots.path()));
+        let path = self.logs.path().join(fixture.file_name().unwrap());
+        std::fs::write(&path, text).unwrap();
+        self.play(&path);
     }
 
     fn play_lines(&self, lines: &[Value]) {
@@ -357,7 +396,7 @@ fn control_responses(setup: &Setup) -> Vec<Value> {
 }
 
 #[test]
-fn the_full_fixture_becomes_numbered_events_and_every_permission_is_denied() {
+fn the_full_fixture_becomes_numbered_events_and_every_permission_waits_for_the_server() {
     let instance = Instance::start();
     let setup = Setup::new(&instance);
     setup.play(&fixture("denied"));
@@ -365,6 +404,10 @@ fn the_full_fixture_becomes_numbered_events_and_every_permission_is_denied() {
     instance.wait_for_hello();
 
     instance.send(run_start(5, &setup.dir("projeto")));
+    for asked in 1..=5 {
+        let approvals = instance.approvals(5, asked);
+        instance.decide(5, &approvals[asked - 1]["key"], "reject", Some("nope"));
+    }
     let events = instance.run_events(5);
 
     assert_numbered_from_one(&events);
@@ -379,6 +422,7 @@ fn the_full_fixture_becomes_numbered_events_and_every_permission_is_denied() {
             "opened reasoning",
             "closed reasoning",
             "opened tool Read",
+            "approval.requested",
             "opened tool ToolSearch",
             "closed tool Read failed",
             "closed tool ToolSearch completed",
@@ -387,6 +431,7 @@ fn the_full_fixture_becomes_numbered_events_and_every_permission_is_denied() {
             "opened text",
             "closed text",
             "opened tool Read",
+            "approval.requested",
             "closed tool Read failed",
             "opened reasoning",
             "closed reasoning",
@@ -395,7 +440,10 @@ fn the_full_fixture_becomes_numbered_events_and_every_permission_is_denied() {
             "opened plan",
             "opened tool Agent",
             "opened tool Bash",
+            "approval.requested",
             "closed tool Bash failed",
+            "approval.requested",
+            "approval.requested",
             "closed tool Agent completed",
             "opened reasoning",
             "closed reasoning",
@@ -412,24 +460,22 @@ fn the_full_fixture_becomes_numbered_events_and_every_permission_is_denied() {
             "tokens": { "input": 10, "cache_write": 45264, "cache_read": 173675, "output": 2038 },
         })
     );
-    let bash = events
-        .iter()
-        .map(|(_, event)| event)
-        .find(|event| event["kind"] == "part.closed" && event["part"]["name"] == "Bash")
-        .unwrap();
-    assert_eq!(bash["part"]["output"], DENIAL);
-    assert_eq!(
-        bash["part"]["input"]["command"]
-            .as_str()
-            .unwrap()
-            .split_whitespace()
-            .next(),
-        Some("ls")
-    );
     let tools_read = events
         .iter()
         .filter(|(_, e)| e["kind"] == "part.opened" && e["part"]["name"] == "Read");
     assert_eq!(tools_read.count(), 2, "as leituras do subagente ficam de fora");
+
+    let outside = events
+        .iter()
+        .map(|(_, event)| event)
+        .find(|event| event["kind"] == "approval.requested")
+        .unwrap();
+    assert_eq!(outside["part"], 1);
+    assert_eq!(
+        outside["action"],
+        json!({ "kind": "tool", "name": "Read", "input": { "file_path": "/tmp/projeto/notas.txt" } })
+    );
+    assert_eq!(outside["reason"], "Path is outside allowed working directories");
 
     let responses = control_responses(&setup);
     assert_eq!(responses.len(), 5);
@@ -439,9 +485,214 @@ fn the_full_fixture_becomes_numbered_events_and_every_permission_is_denied() {
         assert!(response["response"]["request_id"].as_str().is_some());
         assert_eq!(
             response["response"]["response"],
-            json!({ "behavior": "deny", "message": DENIAL })
+            json!({ "behavior": "deny", "message": "nope" })
         );
     }
+}
+
+fn ask_bash(decision: &str, message: Option<&str>) -> (Value, Value, Vec<(i64, Value)>, Setup) {
+    let instance = Instance::start();
+    let setup = Setup::new(&instance);
+    setup.play(&fixture("approval"));
+    let _daemon = setup.spawn();
+    instance.wait_for_hello();
+    instance.send(run_start(6, &setup.dir("projeto")));
+
+    let requested = instance.approvals(6, 1).remove(0);
+    std::thread::sleep(Duration::from_millis(300));
+    assert!(control_responses(&setup).is_empty(), "o `claude` espera a decisão");
+    instance.decide(6, &requested["key"], decision, message);
+    let events = instance.run_events(6);
+    let response = control_responses(&setup).remove(0);
+    (requested, response, events, setup)
+}
+
+#[test]
+fn a_bash_request_is_asked_with_its_part_command_and_only_the_bash_session_rule() {
+    let (requested, _, _, _) = ask_bash("approve_once", None);
+
+    assert_eq!(requested["key"], "c7e1b2bc-a251-4f5a-baeb-477fee236fd4");
+    assert_eq!(requested["part"], 0);
+    assert_eq!(
+        requested["action"],
+        json!({ "kind": "command", "command": "ls -la /tmp/projeto/" })
+    );
+    assert_eq!(requested["reason"], "Listar arquivos do diretório de trabalho");
+    assert_eq!(requested["session_rules"], json!(["Bash(ls -la /tmp/projeto/)"]));
+}
+
+#[test]
+fn approve_once_allows_with_the_original_input() {
+    let (_, response, events, _) = ask_bash("approve_once", None);
+
+    assert_eq!(
+        response["response"]["response"],
+        json!({
+            "behavior": "allow",
+            "updatedInput": { "command": "ls -la /tmp/projeto/", "description": "Listar arquivos do diretório de trabalho" },
+        })
+    );
+    assert_eq!(finished(&events)["result"], "completed");
+}
+
+#[test]
+fn approve_run_adds_only_the_bash_rule_to_the_session_and_writes_no_settings_file() {
+    let (_, response, _, setup) = ask_bash("approve_run", None);
+
+    let reply = &response["response"]["response"];
+    assert_eq!(reply["behavior"], "allow");
+    assert_eq!(
+        reply["updatedPermissions"],
+        json!([{
+            "type": "addRules", "behavior": "allow", "destination": "session",
+            "rules": [{ "toolName": "Bash", "ruleContent": "ls -la /tmp/projeto/" }],
+        }])
+    );
+    for dir in [
+        setup.roots.path().join("projeto"),
+        setup.roots.path().to_path_buf(),
+        setup.home.path().to_path_buf(),
+    ] {
+        assert!(!dir.join(".claude").exists(), "{dir:?} ganhou um `.claude`");
+    }
+}
+
+#[test]
+fn reject_denies_with_the_server_message_and_the_run_completes() {
+    let (_, response, events, _) = ask_bash("reject", Some("não rode isso"));
+
+    assert_eq!(
+        response["response"]["response"],
+        json!({ "behavior": "deny", "message": "não rode isso" })
+    );
+    assert_eq!(finished(&events)["result"], "completed");
+}
+
+#[test]
+fn an_edit_carries_a_unified_diff_and_a_new_file_is_all_additions() {
+    let instance = Instance::start();
+    let setup = Setup::new(&instance);
+    let project = setup.dir("projeto");
+    std::fs::write(project.join("notas.txt"), "um\ndois\ntres\n").unwrap();
+    setup.play_in_root(&fixture("approval_edit"));
+    let _daemon = setup.spawn();
+    instance.wait_for_hello();
+    instance.send(run_start(7, &project));
+
+    let edit = instance.approvals(7, 1).remove(0);
+    instance.decide(7, &edit["key"], "approve_once", None);
+    let write = instance.approvals(7, 2).remove(1);
+    instance.decide(7, &write["key"], "approve_once", None);
+    instance.run_events(7);
+
+    let path = format!("{}/projeto/notas.txt", real(setup.roots.path()));
+    assert_eq!(
+        edit["action"],
+        json!({
+            "kind": "edit", "path": path, "input": null,
+            "diff": format!("--- {path}\n+++ {path}\n@@ -1,3 +1,3 @@\n um\n-dois\n+DOIS\n tres\n"),
+        })
+    );
+    let path = format!("{}/projeto/novo.txt", real(setup.roots.path()));
+    assert_eq!(
+        write["action"],
+        json!({
+            "kind": "edit", "path": path, "input": null,
+            "diff": format!("--- {path}\n+++ {path}\n@@ -0,0 +1,2 @@\n+a\n+b\n"),
+        })
+    );
+}
+
+#[test]
+fn two_open_requests_are_decided_by_key() {
+    let instance = Instance::start();
+    let setup = Setup::new(&instance);
+    setup.play(&fixture("approval_two"));
+    let _daemon = setup.spawn();
+    instance.wait_for_hello();
+    instance.send(run_start(8, &setup.dir("projeto")));
+
+    let asked = instance.approvals(8, 2);
+    assert_eq!(asked[0]["session_rules"], json!([]), "`setMode` fica fora do alcance");
+    instance.decide(8, &asked[1]["key"], "reject", Some("só o segundo"));
+    instance.decide(8, &asked[0]["key"], "approve_once", None);
+    instance.run_events(8);
+
+    let replies: Vec<(Value, Value)> = control_responses(&setup)
+        .into_iter()
+        .map(|response| {
+            let reply = response["response"].clone();
+            (reply["request_id"].clone(), reply["response"]["behavior"].clone())
+        })
+        .collect();
+    assert_eq!(
+        replies,
+        [(json!("req-b"), json!("deny")), (json!("req-a"), json!("allow"))]
+    );
+}
+
+#[test]
+fn a_decision_for_an_unknown_key_is_ignored() {
+    let instance = Instance::start();
+    let setup = Setup::new(&instance);
+    setup.play(&fixture("approval"));
+    let _daemon = setup.spawn();
+    instance.wait_for_hello();
+    instance.send(run_start(9, &setup.dir("projeto")));
+
+    let asked = instance.approvals(9, 1).remove(0);
+    instance.decide(9, &json!("outra-chave"), "approve_once", None);
+    instance.decide(99, &asked["key"], "approve_once", None);
+    std::thread::sleep(Duration::from_millis(300));
+    assert!(control_responses(&setup).is_empty());
+    instance.decide(9, &asked["key"], "reject", Some("agora sim"));
+    instance.run_events(9);
+
+    assert_eq!(control_responses(&setup).len(), 1);
+}
+
+#[test]
+fn stopping_the_run_rejects_the_open_request_and_finishes_stopped() {
+    let instance = Instance::start();
+    let setup = Setup::new(&instance);
+    setup.play(&fixture("approval"));
+    let _daemon = setup.spawn();
+    instance.wait_for_hello();
+    instance.send(run_start(10, &setup.dir("projeto")));
+
+    instance.approvals(10, 1);
+    instance.send(json!({ "type": "run.stop", "run_id": 10 }));
+    let events = instance.run_events(10);
+
+    assert_eq!(
+        control_responses(&setup)[0]["response"]["response"],
+        json!({ "behavior": "deny", "message": "the Run was stopped" })
+    );
+    assert_eq!(finished(&events)["result"], "stopped");
+}
+
+#[test]
+fn after_a_dropped_connection_hello_lists_the_open_key_and_the_late_decision_frees_claude() {
+    let instance = Instance::start();
+    let setup = Setup::new(&instance);
+    setup.play(&fixture("approval"));
+    let _daemon = setup.spawn();
+    instance.wait_for_hello();
+    instance.send(run_start(11, &setup.dir("projeto")));
+    let asked = instance.approvals(11, 1).remove(0);
+
+    instance.drop_connection();
+    let hellos = instance.wait_for_hellos(2);
+
+    assert_eq!(hellos[0]["approvals"], json!([]));
+    assert_eq!(hellos[1]["approvals"], json!([{ "run_id": 11, "key": asked["key"] }]));
+    instance.decide(11, &asked["key"], "approve_once", None);
+    let events = instance.run_events(11);
+    assert_eq!(finished(&events)["result"], "completed");
+    assert_eq!(
+        control_responses(&setup)[0]["response"]["response"]["behavior"],
+        "allow"
+    );
 }
 
 #[test]
@@ -453,6 +704,8 @@ fn a_todo_list_opens_one_plan_and_updates_it_with_the_tool_results_kept() {
     instance.wait_for_hello();
 
     instance.send(run_start(6, &setup.dir("projeto")));
+    let asked = instance.approvals(6, 1);
+    instance.decide(6, &asked[0]["key"], "reject", None);
     let events = instance.run_events(6);
 
     assert_numbered_from_one(&events);
@@ -463,6 +716,7 @@ fn a_todo_list_opens_one_plan_and_updates_it_with_the_tool_results_kept() {
             "opened reasoning",
             "closed reasoning",
             "opened tool Read",
+            "approval.requested",
             "closed tool Read failed",
             "opened tool ToolSearch",
             "closed tool ToolSearch completed",
