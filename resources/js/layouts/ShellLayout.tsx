@@ -11,7 +11,7 @@ import type { Shell } from '@/types/shell';
 const ShowChannelList = createContext<() => void>(() => {});
 
 /** Pages that fill the mobile screen; on the others, mobile shows the channel list. */
-const MAIN_PAGES = ['channels/Show', 'channels/Index', 'members/Index'];
+const MAIN_PAGES = ['channels/Show', 'channels/Index', 'members/Index', 'devices/Index'];
 
 /** On mobile, the "Voltar" button of a page in `MAIN_PAGES` shows the channel list without changing the URL. */
 export function useShowChannelList(): () => void {
@@ -144,6 +144,7 @@ type SidebarProps = { shell: Shell; url: string; className: string; onOpen: () =
 
 function Sidebar({ shell, url, className, onOpen }: SidebarProps) {
     const base = `/workspaces/${shell.workspace.id}/channels`;
+    const devices = `/workspaces/${shell.workspace.id}/devices`;
     const unread = useUnreadCounts(shell);
 
     return (
@@ -190,6 +191,14 @@ function Sidebar({ shell, url, className, onOpen }: SidebarProps) {
                     Explorar canais
                 </Link>
                 <CreateChannel action={base} />
+                <Link
+                    href={devices}
+                    onClick={onOpen}
+                    aria-current={url === devices ? 'page' : undefined}
+                    className="flex min-h-11 items-center rounded-lg px-3 text-sm text-muted hover:bg-canvas hover:text-ink aria-[current=page]:bg-canvas aria-[current=page]:font-medium aria-[current=page]:text-ink"
+                >
+                    Meus Devices
+                </Link>
             </div>
         </aside>
     );
