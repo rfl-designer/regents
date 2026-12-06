@@ -41,6 +41,7 @@ export type RunEvent =
     | { kind: 'part.delta'; index: number; text: string }
     | { kind: 'part.closed'; index: number; part: Part }
     | { kind: 'plan.updated'; index: number; items: PlanItem[] }
+    | { kind: 'approval.requested'; key: string }
     | { kind: 'finished'; result: 'completed' | 'failed' | 'stopped'; exit_code: number | null; error: string | null }
     | { kind: 'unknown' };
 

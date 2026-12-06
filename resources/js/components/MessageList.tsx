@@ -4,6 +4,7 @@ import { Fragment, memo, type RefObject, useLayoutEffect, useRef, useState } fro
 import AgentMessage from '@/components/AgentMessage';
 import MemberAvatar from '@/components/MemberAvatar';
 import MessageBody from '@/components/MessageBody';
+import { approvalStore } from '@/hooks/useApprovals';
 import type { MessagePayload, PendingMessage } from '@/types/messages';
 import type { RunPayload } from '@/types/runs';
 
@@ -65,6 +66,7 @@ export default function MessageList({
     const loadOlder = () => {
         http.transform(() => ({ before: loaded[0].sequence }));
         void http.get(url).then((page) => {
+            approvalStore.rebase(page.messages);
             setOlder((current) => [...page.messages, ...current]);
             setHasOlder(page.has_older);
         });

@@ -5,10 +5,12 @@ import AgentAvatar from '@/components/AgentAvatar';
 import Composer from '@/components/Composer';
 import MessageList from '@/components/MessageList';
 import { useReadMarker } from '@/hooks/useReadMarker';
+import { approvalStore } from '@/hooks/useApprovals';
 import { runStore } from '@/hooks/useRunParts';
 import { useStreamEvent } from '@/hooks/useWorkspaceStream';
 import ShellLayout, { LockIcon, ringOf, useShowChannelList } from '@/layouts/ShellLayout';
 import type { AddableAgent, AgentUpdate, ChannelAgent } from '@/types/agents';
+import type { ApprovalPayload } from '@/types/approvals';
 import type { MessagePayload, PendingMessage } from '@/types/messages';
 import type { RunPayload } from '@/types/runs';
 import type { ChannelVisibility, Shell } from '@/types/shell';
@@ -339,6 +341,7 @@ function Messages({ conversation, agents }: { conversation: Conversation; agents
     // The saved projection of each `Run` replaces what the tab held, and the events that waited then apply on top of it.
     useEffect(() => {
         runStore.rebase(conversation.messages);
+        approvalStore.rebase(conversation.messages);
     }, [conversation.messages]);
 
     const confirm = useCallback((message: MessagePayload) => {
@@ -365,6 +368,7 @@ function Messages({ conversation, agents }: { conversation: Conversation; agents
             updateRun(run);
         }
     });
+    useStreamEvent<ApprovalPayload>('approval.updated', (approval) => approvalStore.apply(approval));
 
     const publish = useCallback(
         ({ client_id, body }: { client_id: string; body: string }) => {

@@ -1,6 +1,7 @@
 import { Link, router, usePage } from '@inertiajs/react';
 import { createContext, type ReactNode, useContext, useEffect, useRef, useState } from 'react';
 
+import { approvalStore } from '@/hooks/useApprovals';
 import { runStore } from '@/hooks/useRunParts';
 import type { MessagePayload } from '@/types/messages';
 import type { RunDelta } from '@/types/runs';
@@ -12,7 +13,8 @@ export type StreamKind =
     | 'device.updated'
     | 'agent.updated'
     | 'run.updated'
-    | 'run.delta';
+    | 'run.delta'
+    | 'approval.updated';
 
 type Handler = (data: unknown) => void;
 
@@ -27,6 +29,7 @@ const KINDS: StreamKind[] = [
     'agent.updated',
     'run.updated',
     'run.delta',
+    'approval.updated',
 ];
 
 /** Owns the `Workspace`'s one `EventSource` and passes each event to the handlers of its kind. */
@@ -67,6 +70,7 @@ export function WorkspaceStreamProvider({ workspaceId, children }: { workspaceId
                     onSuccess: (page) => {
                         const conversation = page.props.conversation as { messages: MessagePayload[] } | undefined;
                         runStore.rebase(conversation?.messages ?? []);
+                        approvalStore.rebase(conversation?.messages ?? []);
                     },
                     onFinish: () => runStore.endRebase(),
                 });

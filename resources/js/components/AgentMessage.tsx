@@ -1,8 +1,11 @@
 import { useHttp } from '@inertiajs/react';
-import { memo, useState } from 'react';
+import { Fragment, memo } from 'react';
 
 import AgentAvatar, { type AvatarRing } from '@/components/AgentAvatar';
+import ApprovalCard from '@/components/ApprovalCard';
 import MessageBody from '@/components/MessageBody';
+import Preview from '@/components/Preview';
+import { useApprovals } from '@/hooks/useApprovals';
 import { useRunParts } from '@/hooks/useRunParts';
 import type { AgentAuthor, MessagePayload } from '@/types/messages';
 import type { PlanItem, ProjectedPart, RunPayload, ToolState } from '@/types/runs';
@@ -68,33 +71,8 @@ function footer(run: RunPayload): string | null {
     }
 }
 
-const PREVIEW = 2000;
 const TOOL_STATES: Record<ToolState, string> = { running: 'em execução', completed: 'concluída', failed: 'falhou' };
 const PLAN_MARKS: Record<PlanItem['state'], string> = { pending: '☐', in_progress: '◐', completed: '☑' };
-
-/** Shows the first 2 000 characters of a long text; "Mostrar tudo" shows the rest. */
-function Preview({ label, text }: { label: string; text: string }) {
-    const [all, setAll] = useState(false);
-    const cut = !all && text.length > PREVIEW;
-
-    return (
-        <div>
-            <p className="text-xs text-muted">{label}</p>
-            <pre className="overflow-x-auto whitespace-pre-wrap break-words text-xs">
-                {cut ? text.slice(0, PREVIEW) : text}
-            </pre>
-            {cut && (
-                <button
-                    type="button"
-                    onClick={() => setAll(true)}
-                    className="min-h-11 rounded-lg px-2 text-xs text-accent hover:underline"
-                >
-                    Mostrar tudo
-                </button>
-            )}
-        </div>
-    );
-}
 
 function PartView({ part }: { part: ProjectedPart }) {
     switch (part.type) {
@@ -143,6 +121,7 @@ function PartView({ part }: { part: ProjectedPart }) {
 function AgentMessage({ message, author, runsUrl, onRun, onMarkUnread }: Props) {
     const run = message.run;
     const parts = useRunParts(run?.id, message.parts ?? []);
+    const approvals = useApprovals(message.id, message.approvals ?? []);
     const http = useHttp<object, { run: RunPayload }>();
     const status = run && statusLine(run);
     const end = run && footer(run);
@@ -161,8 +140,22 @@ function AgentMessage({ message, author, runsUrl, onRun, onMarkUnread }: Props) 
                     {author.name} <span className="font-normal text-muted">claude</span>
                 </p>
                 {parts.length > 0
-                    ? parts.map((part, index) => <PartView key={index} part={part} />)
+                    ? parts.map((part, index) => (
+                          <Fragment key={index}>
+                              <PartView part={part} />
+                              {approvals
+                                  .filter((approval) => approval.part_index === index)
+                                  .map((approval) => (
+                                      <ApprovalCard key={approval.id} approval={approval} />
+                                  ))}
+                          </Fragment>
+                      ))
                     : message.body !== '' && <MessageBody body={message.body} />}
+                {approvals
+                    .filter((approval) => approval.part_index === null || approval.part_index >= parts.length)
+                    .map((approval) => (
+                        <ApprovalCard key={approval.id} approval={approval} />
+                    ))}
                 {status && (
                     <p role="status" className="text-sm text-muted">
                         {status}
