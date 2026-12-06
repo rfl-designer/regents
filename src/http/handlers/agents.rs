@@ -8,7 +8,10 @@ use serde_json::json;
 use crate::actions::agents::{AgentError, NewAgent, create_agent};
 use crate::http::current_member::CurrentMember;
 use crate::http::shell::shell_props;
-use crate::models::{Agent, AgentChannelParticipant, Channel, ChannelVisibility, Device, DeviceGrant, Kit, Workspace};
+use crate::models::{
+    Agent, AgentChannelParticipant, Channel, ChannelVisibility, Device, DeviceGrant, Kit, Run, RunPayload, RunStatus,
+    Workspace,
+};
 
 #[laravel::input]
 #[validate(authenticated)]
@@ -79,6 +82,7 @@ pub async fn store(current: CurrentMember, Valid(form): Valid<StoreAgent>) -> la
 
 pub async fn show(current: CurrentMember, Params((_, id)): Params<(i64, i64)>) -> laravel::Result<Page> {
     let agent = current.agent(id).await?;
+    let (queue, hidden_count) = queue_of(&current, &agent).await?;
     let grant = DeviceGrant::query()
         .with(DeviceGrant::device)
         .filter(DeviceGrant::id.eq(agent.device_grant_id))
@@ -101,8 +105,35 @@ pub async fn show(current: CurrentMember, Params((_, id)): Params<(i64, i64)>) -
                 "device": { "name": grant.device.name, "state": grant.device.state },
             }),
             channels => visible_channels(&current, &agent).await?,
+            queue => queue,
+            hidden_count => hidden_count,
         },
     ))
+}
+
+/// The `Running` and `Queued` `Run`s of the `Agent` in the `Channel`s where the viewer participates, by trigger time, and
+/// how many others there are. Only an `Owner` or `Admin` gets that count.
+async fn queue_of(current: &CurrentMember, agent: &Agent) -> laravel::Result<(Vec<serde_json::Value>, Option<usize>)> {
+    let runs = Run::query()
+        .with(Run::channel)
+        .filter(Run::agent_id.eq(agent.id) & Run::status.is_in([RunStatus::Queued, RunStatus::Running]))
+        .order_by(Run::triggered_at)
+        .order_by(Run::id)
+        .get()
+        .await?;
+    let mut queue = Vec::new();
+    let mut hidden = 0;
+    for run in runs {
+        if !current.participates(run.channel_id).await? {
+            hidden += 1;
+            continue;
+        }
+        let mut payload = serde_json::to_value(RunPayload::new(&run))?;
+        payload["channel_name"] = json!(run.channel.name);
+        queue.push(payload);
+    }
+
+    Ok((queue, current.member.can_manage_agents().then_some(hidden)))
 }
 
 /// The `Channel`s of the `Agent` that the viewer may see: `Public`, or `Private` with the viewer in it.

@@ -2,7 +2,8 @@ use laravel::db::{self, AnyTransaction, Json};
 use laravel::model::{create, update};
 
 use crate::actions::agents::pause_agents;
-use crate::models::{Device, DeviceGrant, DeviceState, Member, Workspace};
+use crate::actions::runs::{stop_for_revocation, stop_in_daemons};
+use crate::models::{Device, DeviceGrant, DeviceState, Member, Run, Workspace};
 use crate::support::paths::{contains, normalize_absolute};
 
 const MAX_FOLDERS: usize = 20;
@@ -94,20 +95,25 @@ pub async fn revoke_grant(grant: &DeviceGrant) -> laravel::Result<()> {
         lock_device(grant.device_id).await?;
         let grant = DeviceGrant::find_or_fail(grant.id).await?;
 
-        revoke_grants(tx, &[grant]).await
+        let running = revoke_grants(tx, &[grant]).await?;
+
+        stop_in_daemons(tx, &running).await
     })
     .await
 }
 
-/// The caller holds the lock of each grant's `Device`. A grant that is already revoked keeps its `revoked_at`.
-pub(crate) async fn revoke_grants(tx: &mut AnyTransaction<'_>, grants: &[DeviceGrant]) -> laravel::Result<()> {
+/// The caller holds the lock of each grant's `Device`. A grant that is already revoked keeps its `revoked_at`. Returns the
+/// `Run`s that were `Running`: the caller tells the daemon, unless it is dropping the whole `Device`.
+pub(crate) async fn revoke_grants(tx: &mut AnyTransaction<'_>, grants: &[DeviceGrant]) -> laravel::Result<Vec<Run>> {
     let ids: Vec<i64> = grants.iter().map(|grant| grant.id).collect();
     update!(DeviceGrant::query().filter(DeviceGrant::id.is_in(&ids) & DeviceGrant::revoked_at.is_null()) {
         revoked_at: laravel::now(),
     })
     .await?;
 
-    pause_agents(tx, &ids).await
+    let paused = pause_agents(tx, &ids).await?;
+
+    stop_for_revocation(&paused).await
 }
 
 /// Runs inside the removal of `member`, after `remove_member` locked the `Workspace`.
@@ -135,7 +141,9 @@ pub(crate) async fn revoke_member_grants(tx: &mut AnyTransaction<'_>, member: &M
         .get()
         .await?;
 
-    revoke_grants(tx, &grants).await
+    let running = revoke_grants(tx, &grants).await?;
+
+    stop_in_daemons(tx, &running).await
 }
 
 /// The `Workspace`s where the `Device` has an active grant.

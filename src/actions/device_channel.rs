@@ -14,7 +14,9 @@ use tokio::time::{Instant, MissedTickBehavior, interval_at, timeout};
 use crate::actions::device_grants::active_workspace_ids;
 use crate::actions::devices::device_recipients;
 use crate::actions::messages::recipient_user_ids;
-use crate::actions::runs::{LiveRuns, apply, dispatch, flush, reject, release_held_and_dispatch, saved_sequences};
+use crate::actions::runs::{
+    LiveRuns, apply, dispatch, flush, interrupt_away, reconcile, reject, release_held_and_dispatch, saved_sequences,
+};
 use crate::events::DeviceUpdated;
 use crate::models::{Channel, Device, DeviceState, Run};
 use crate::services::device_hub::{DeviceHub, HubConnection};
@@ -59,12 +61,14 @@ pub async fn serve(device: Device, mut link: DaemonLink, presence: Presence) -> 
         return Ok(());
     }
 
+    // A `Run` that a `dispatch` starts after this instant already went to the new connection, so `reconcile` leaves it out.
+    let hello_at: Timestamp = laravel::now().into();
     let hub = laravel::resolve::<DeviceHub>().await?;
     // The hub knows the connection before the `Device` is `Online`, so the presence tick never sees an `Online` `Device` without one.
     let mut connection = hub.connect(device.id);
     let connection_id = connection.id;
 
-    let outcome = converse(&device, hello, &hub, &mut connection, &mut link, &presence).await;
+    let outcome = converse(&device, hello, hello_at, &hub, &mut connection, &mut link, &presence).await;
     let closing = disconnected(&hub, device.id, connection_id).await;
 
     outcome.and(closing)
@@ -102,7 +106,7 @@ pub async fn device_presence(hub: Inject<DeviceHub>) -> laravel::Result<()> {
         }
     }
 
-    Ok(())
+    interrupt_away().await
 }
 
 async fn receive_hello(link: &mut DaemonLink, limit: Duration) -> Option<Hello> {
@@ -123,6 +127,7 @@ async fn receive_hello(link: &mut DaemonLink, limit: Duration) -> Option<Hello> 
 async fn converse(
     device: &Device,
     hello: Hello,
+    hello_at: Timestamp,
     hub: &DeviceHub,
     connection: &mut HubConnection,
     link: &mut DaemonLink,
@@ -130,7 +135,7 @@ async fn converse(
 ) -> laravel::Result<()> {
     let device_id = device.id;
     let claimed = hello.runs.clone();
-    let Some(device_ref) = admit(device_id, hello).await? else {
+    let Some((device_ref, lost)) = admit(device_id, hello, hello_at).await? else {
         let _ = link.outgoing.try_send(ServerMessage::Revoked);
 
         return Ok(());
@@ -141,6 +146,11 @@ async fn converse(
     };
     if link.outgoing.try_send(welcome).is_err() {
         return Ok(());
+    }
+    for run_id in lost {
+        if link.outgoing.try_send(ServerMessage::RunStop { run_id }).is_err() {
+            return Ok(());
+        }
     }
     release_held_and_dispatch(device_id).await?;
 
@@ -236,10 +246,9 @@ async fn delta_envelope(run: &Run, data: serde_json::Value) -> laravel::Result<S
     })
 }
 
-/// `None` when the `Device` is `Revoked`.
-async fn admit(device_id: i64, hello: Hello) -> laravel::Result<Option<DeviceRef>> {
-    let hello_at = laravel::now();
-
+/// Records the `hello` and reconciles the `Run`s of the `Device`. Returns the `Run`s the daemon reports that the server
+/// does not run, which get `run.stop`. `None` when the `Device` is `Revoked`.
+async fn admit(device_id: i64, hello: Hello, hello_at: Timestamp) -> laravel::Result<Option<(DeviceRef, Vec<i64>)>> {
     db::transaction(async |_| {
         let mut device = lock(device_id).await?;
         if device.state == DeviceState::Revoked {
@@ -251,16 +260,20 @@ async fn admit(device_id: i64, hello: Hello) -> laravel::Result<Option<DeviceRef
             daemon_version: hello.daemon_version.clone(),
             outdated: false,
             state: DeviceState::Online,
-            last_connected_at: hello_at.clone(),
+            last_connected_at: laravel::now(),
             offline_since: None::<Timestamp>,
         })
         .await?;
         publish(&device).await?;
+        let not_running = reconcile(&device, &hello.runs, hello_at).await?;
 
-        Ok(Some(DeviceRef {
-            id: device.id,
-            name: device.name,
-        }))
+        Ok(Some((
+            DeviceRef {
+                id: device.id,
+                name: device.name,
+            },
+            not_running,
+        )))
     })
     .await
 }

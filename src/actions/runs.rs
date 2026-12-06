@@ -4,7 +4,7 @@ use std::time::{Duration, Instant};
 
 use laravel::db::{self, AnyTransaction, Json};
 use laravel::model::{create, update};
-use laravel::time::Timestamp;
+use laravel::time::{Timestamp, ToSpan};
 use regents_protocol::channel::{LiveRun, RejectReason, ServerMessage};
 use regents_protocol::run::{FinishResult, Part, PlanState, RunEvent, ToolState};
 use serde_json::json;
@@ -843,4 +843,173 @@ async fn publish_activity(agent: &Agent, before: AgentActivity) -> laravel::Resu
     }
     .dispatch()
     .await
+}
+
+const AWAY_AFTER_MINUTES: i64 = 10;
+
+/// Runs inside the `hello` transaction, which holds the lock of `device`. A `Running` `Run` of the `Device` that the daemon
+/// does not report, and that started before the `hello` arrived, lost its process. Returns the reported `Run`s that are not
+/// `Running` on the server: the caller sends them `run.stop` after the commit.
+pub(crate) async fn reconcile(device: &Device, live: &[LiveRun], hello_at: Timestamp) -> laravel::Result<Vec<i64>> {
+    let owned = agent_ids_of(device.id).await?;
+    let running = Run::query()
+        .filter(Run::status.eq(RunStatus::Running) & Run::agent_id.is_in(&owned))
+        .order_by(Run::id)
+        .lock_for_update()
+        .get()
+        .await?;
+    let reported: HashSet<i64> = live.iter().map(|live| live.run_id).collect();
+    let running_ids: HashSet<i64> = running.iter().map(|run| run.id).collect();
+    let lost: Vec<Run> = running
+        .into_iter()
+        .filter(|run| !reported.contains(&run.id) && run.started_at.is_some_and(|at| at < hello_at))
+        .collect();
+    end_runs(lost, RunStatus::Interrupted, Some(RunCause::ProcessLost)).await?;
+
+    Ok(live
+        .iter()
+        .map(|live| live.run_id)
+        .filter(|run_id| !running_ids.contains(run_id))
+        .collect())
+}
+
+/// Interrupts the `Running` `Run`s of the `Device`s that have been `Offline` for more than 10 minutes.
+pub async fn interrupt_away() -> laravel::Result<()> {
+    let cutoff = Timestamp::from(laravel::now() - AWAY_AFTER_MINUTES.minutes());
+    let away = Device::query()
+        .filter(Device::state.eq(DeviceState::Offline) & Device::offline_since.lt(cutoff))
+        .order_by(Device::id)
+        .get()
+        .await?;
+
+    for device in away {
+        let interrupted = db::transaction(async |_| {
+            let device = Device::query()
+                .filter(Device::id.eq(device.id))
+                .lock_for_update()
+                .first_or_fail()
+                .await?;
+            if device.state != DeviceState::Offline || device.offline_since.is_none_or(|since| since >= cutoff) {
+                return Ok(false);
+            }
+            let owned = agent_ids_of(device.id).await?;
+            let running = Run::query()
+                .filter(Run::status.eq(RunStatus::Running) & Run::agent_id.is_in(&owned))
+                .order_by(Run::id)
+                .lock_for_update()
+                .get()
+                .await?;
+            let any = !running.is_empty();
+            end_runs(running, RunStatus::Interrupted, Some(RunCause::DeviceAway)).await?;
+
+            Ok(any)
+        })
+        .await?;
+        if interrupted {
+            dispatch(device.id).await?;
+        }
+    }
+
+    Ok(())
+}
+
+/// The `DeviceGrant` of these `Agent`s ended and the `Agent`s are paused. Every `Queued` or `Running` `Run` of theirs stops
+/// now, with no `stopping` step. The caller holds the lock of the `Device`. Returns the `Run`s that were `Running`: the
+/// daemon still has their processes.
+pub(crate) async fn stop_for_revocation(agent_ids: &[i64]) -> laravel::Result<Vec<Run>> {
+    let active = Run::query()
+        .filter(Run::agent_id.is_in(agent_ids) & Run::status.is_in(ACTIVE))
+        .order_by(Run::id)
+        .lock_for_update()
+        .get()
+        .await?;
+    let was_running = active
+        .iter()
+        .filter(|run| run.status == RunStatus::Running)
+        .cloned()
+        .collect();
+    end_runs(active, RunStatus::Stopped, Some(RunCause::Member)).await?;
+
+    Ok(was_running)
+}
+
+/// Tells the daemons, after the commit, to kill the processes of these `Run`s.
+pub(crate) async fn stop_in_daemons(tx: &mut AnyTransaction<'_>, runs: &[Run]) -> laravel::Result<()> {
+    let mut targets = Vec::with_capacity(runs.len());
+    for run in runs {
+        let agent = Agent::query()
+            .with(Agent::device_grant)
+            .filter(Agent::id.eq(run.agent_id))
+            .first_or_fail()
+            .await?;
+        targets.push((agent.device_grant.device_id, run.id));
+    }
+    if targets.is_empty() {
+        return Ok(());
+    }
+
+    tx.after_commit(|| async move {
+        let hub = laravel::resolve::<DeviceHub>().await?;
+        for (device_id, run_id) in targets {
+            hub.send(device_id, ServerMessage::RunStop { run_id });
+        }
+
+        Ok(())
+    })
+    .await
+}
+
+/// Stops every `Queued` or `Running` `Run` of the `Agent`, in every `Channel`.
+pub async fn stop_all(agent: &Agent) -> laravel::Result<()> {
+    let active = Run::query()
+        .filter(Run::agent_id.eq(agent.id) & Run::status.is_in(ACTIVE))
+        .order_by(Run::id)
+        .get()
+        .await?;
+    for run in active {
+        stop(&run).await?;
+    }
+
+    Ok(())
+}
+
+/// Ends each `Run` with `status` and `cause`, and tells the `Workspace` about the `Run`s and the activity of their `Agent`s.
+/// The caller holds the lock of the `Run`s, and each `Run` is `Queued` or `Running`.
+async fn end_runs(runs: Vec<Run>, status: RunStatus, cause: Option<RunCause>) -> laravel::Result<()> {
+    let mut before = HashMap::new();
+    for run in &runs {
+        if let Entry::Vacant(slot) = before.entry(run.agent_id) {
+            slot.insert(activity(run.agent_id).await?);
+        }
+    }
+
+    for mut run in runs {
+        let agent = Agent::find_or_fail(run.agent_id).await?;
+        update!(run {
+            status: status,
+            cause: cause,
+            finished_at: laravel::now(),
+            wait_reason: None::<WaitReason>,
+            stopping: false,
+        })
+        .await?;
+        publish_run(&agent, &run).await?;
+    }
+
+    for (agent_id, before) in before {
+        publish_activity(&Agent::find_or_fail(agent_id).await?, before).await?;
+    }
+
+    Ok(())
+}
+
+async fn agent_ids_of(device_id: i64) -> laravel::Result<Vec<i64>> {
+    Ok(Agent::query()
+        .has_where(Agent::device_grant, DeviceGrant::device_id.eq(device_id))
+        .order_by(Agent::id)
+        .get()
+        .await?
+        .into_iter()
+        .map(|agent| agent.id)
+        .collect())
 }
