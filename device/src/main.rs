@@ -1,4 +1,8 @@
 mod config;
+mod connection;
+mod environment;
+mod inventory;
+mod logging;
 mod pairing;
 mod status;
 
@@ -26,6 +30,10 @@ fn main() -> ExitCode {
     let args: Vec<String> = std::env::args().skip(1).collect();
     let args: Vec<&str> = args.iter().map(String::as_str).collect();
 
+    if args == ["run"] {
+        return run_daemon();
+    }
+
     let outcome = match args[..] {
         ["--version"] => {
             println!(
@@ -48,6 +56,24 @@ fn main() -> ExitCode {
 
     match outcome {
         Ok(()) => ExitCode::SUCCESS,
+        Err(error) => {
+            eprintln!("{error}");
+            ExitCode::FAILURE
+        }
+    }
+}
+
+fn run_daemon() -> ExitCode {
+    let paths = match Paths::from_env() {
+        Ok(paths) => paths,
+        Err(error) => {
+            eprintln!("{error}");
+            return ExitCode::FAILURE;
+        }
+    };
+    let _log_guard = logging::init();
+    match tokio::runtime::Builder::new_current_thread().enable_all().build() {
+        Ok(runtime) => runtime.block_on(connection::run(&paths)),
         Err(error) => {
             eprintln!("{error}");
             ExitCode::FAILURE
