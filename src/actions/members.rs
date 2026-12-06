@@ -1,6 +1,7 @@
 use laravel::db::{self, AnyTransaction};
 use laravel::model::update;
 
+use crate::actions::device_grants::revoke_member_grants;
 use crate::events::MembershipChanged;
 use crate::models::{ChannelParticipant, Member, MemberRole, ReadMarker, Workspace};
 
@@ -53,6 +54,7 @@ pub async fn remove_member(target: &Member) -> Result<(), MemberError> {
             .filter(ReadMarker::member_id.eq(target.id))
             .delete()
             .await?;
+        revoke_member_grants(tx, &target).await?;
         membership_changed(tx, &target).await?;
 
         Ok(true)

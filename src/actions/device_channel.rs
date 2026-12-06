@@ -9,6 +9,7 @@ use regents_protocol::channel::{DaemonMessage, DeviceRef, Hello, ServerMessage};
 use tokio::sync::mpsc;
 use tokio::time::{Instant, MissedTickBehavior, interval_at, timeout};
 
+use crate::actions::device_grants::active_workspace_ids;
 use crate::actions::devices::device_recipients;
 use crate::events::DeviceUpdated;
 use crate::models::{Device, DeviceState};
@@ -234,7 +235,7 @@ async fn publish(device: &Device) -> laravel::Result<()> {
         device_id: device.id,
         state: device.state,
         outdated: device.outdated,
-        recipients: device_recipients(device).await?,
+        recipients: device_recipients(device, &active_workspace_ids(device.id).await?).await?,
     };
 
     updated.dispatch().await

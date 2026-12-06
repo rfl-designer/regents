@@ -1,5 +1,6 @@
 mod channel;
 mod device;
+mod device_grant;
 mod invitation;
 mod member;
 mod message;
@@ -11,6 +12,7 @@ mod workspace;
 
 pub use channel::{Channel, ChannelFactory, ChannelParticipant, ChannelVisibility, is_valid_name, normalize_name};
 pub use device::{Device, DeviceFactory, DevicePlatform, DeviceState};
+pub use device_grant::{DeviceGrant, DeviceGrantFactory};
 pub use invitation::{Invitation, InvitationFactory, InvitationRole, InvitationStatus};
 pub use member::{Member, MemberFactory, MemberRole};
 pub use message::{Author, Message, MessageFactory, MessagePage, MessagePayload};
