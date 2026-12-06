@@ -1,5 +1,6 @@
 use crate::config::{Paths, Result};
 use serde::Deserialize;
+use std::time::{SystemTime, UNIX_EPOCH};
 
 #[derive(Deserialize)]
 struct State {
@@ -7,7 +8,14 @@ struct State {
     instance_url: String,
     connected: bool,
     #[serde(default)]
-    runs: Vec<i64>,
+    runs: Vec<LiveRun>,
+}
+
+#[derive(Deserialize)]
+struct LiveRun {
+    id: i64,
+    root: String,
+    since: u64,
 }
 
 pub fn status(paths: &Paths) -> Result<()> {
@@ -29,19 +37,27 @@ pub fn status(paths: &Paths) -> Result<()> {
                 "Conexão: {}",
                 if state.connected { "conectado" } else { "desconectado" }
             );
-            let runs: Vec<String> = state.runs.iter().map(|id| format!("#{id}")).collect();
-            println!(
-                "Runs: {}",
-                if runs.is_empty() {
-                    "nenhum".to_owned()
-                } else {
-                    runs.join(", ")
-                }
-            );
+            if state.runs.is_empty() {
+                println!("Runs: nenhum");
+            }
+            for run in &state.runs {
+                println!("Run #{} em {}, há {}", run.id, run.root, elapsed(run.since));
+            }
         }
         None => println!("O `regents-device run` não está em execução."),
     }
     Ok(())
+}
+
+fn elapsed(since: u64) -> String {
+    let now = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map_or(0, |elapsed| elapsed.as_secs());
+    match now.saturating_sub(since) {
+        seconds if seconds < 60 => format!("{seconds} s"),
+        seconds if seconds < 3600 => format!("{} min", seconds / 60),
+        seconds => format!("{} h", seconds / 3600),
+    }
 }
 
 fn running_state(paths: &Paths) -> Option<State> {

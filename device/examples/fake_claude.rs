@@ -1,6 +1,6 @@
 //! `claude` falso dos testes. `$FAKE_CLAUDE_SCRIPT` é um NDJSON: cada linha vai ao `stdout`,
-//! exceto `{"await":"control_response"}`, `{"sleep_ms":N}`, `{"stderr":"…"}` e `{"exit":N}`.
-//! Argumentos, ambiente e entrada vão para `$FAKE_CLAUDE_LOG`.
+//! exceto `{"await":"control_response"}`, `{"sleep_ms":N}`, `{"grandchild_sleep_s":N}` (um `sleep` que o `claude` deixa vivo), `{"stderr":"…"}` e `{"exit":N}`.
+//! Argumentos, ambiente, `pid` e entrada vão para `$FAKE_CLAUDE_LOG`.
 
 use serde_json::{Value, json};
 use std::fs::OpenOptions;
@@ -17,7 +17,7 @@ fn main() {
     let mut record = |entry: Value| writeln!(log, "{entry}").unwrap();
     let args: Vec<String> = std::env::args().skip(1).collect();
     let cwd = std::env::current_dir().unwrap();
-    record(json!({ "args": args, "cwd": cwd, "foo": std::env::var("FOO").ok() }));
+    record(json!({ "args": args, "cwd": cwd, "foo": std::env::var("FOO").ok(), "pid": std::process::id() }));
 
     let mut stdin = std::io::stdin().lock();
     let mut input = String::new();
@@ -37,6 +37,13 @@ fn main() {
             let mut reply = String::new();
             stdin.read_line(&mut reply).unwrap();
             record(json!({ "control_response": serde_json::from_str::<Value>(&reply).unwrap_or(Value::Null) }));
+        } else if let Some(seconds) = command["grandchild_sleep_s"].as_u64() {
+            let child = std::process::Command::new("/bin/sleep")
+                .arg(seconds.to_string())
+                .spawn()
+                .unwrap();
+            record(json!({ "grandchild": child.id() }));
+            std::mem::forget(child);
         } else if let Some(millis) = command["sleep_ms"].as_u64() {
             std::thread::sleep(Duration::from_millis(millis));
         } else if let Some(text) = command["stderr"].as_str() {

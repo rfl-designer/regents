@@ -65,6 +65,11 @@ pub fn user_message(input: &str) -> String {
     json!({ "type": "user", "message": { "role": "user", "content": input } }).to_string()
 }
 
+pub fn interrupt() -> String {
+    json!({ "type": "control_request", "request_id": "regents-interrupt", "request": { "subtype": "interrupt" } })
+        .to_string()
+}
+
 pub enum Step {
     Event(RunEvent),
     Reply(String),
@@ -146,7 +151,7 @@ impl Translator {
         steps
     }
 
-    pub fn finish(&mut self, exit_code: Option<i32>, stderr: &str) -> Vec<RunEvent> {
+    pub fn finish(&mut self, exit_code: Option<i32>, stderr: &str, stopped: bool) -> Vec<RunEvent> {
         let mut events: Vec<RunEvent> = self.flush().into_iter().collect();
         if let Some(plan) = self.plan.take() {
             events.push(RunEvent::PartClosed {
@@ -155,6 +160,11 @@ impl Translator {
             });
         }
         let (result, error, tokens) = match self.outcome.take() {
+            outcome if stopped => (
+                FinishResult::Stopped,
+                None,
+                outcome.map_or(NO_TOKENS, |outcome| outcome.tokens),
+            ),
             Some(outcome) if outcome.success => (FinishResult::Completed, None, outcome.tokens),
             Some(outcome) => (FinishResult::Failed, Some(outcome.error), outcome.tokens),
             None => {
