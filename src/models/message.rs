@@ -1,9 +1,13 @@
+use std::collections::HashMap;
+
 use laravel::model::{BelongsTo, Faker, HasOne, IntoCreate, Relation as _, create, factory, model};
 use laravel::str::Uuid;
 use laravel::time::Timestamp;
 use serde::Serialize;
 
-use crate::models::{Agent, Channel, Kit, Member, ProjectedPart, Run, RunPayload};
+use crate::models::{
+    Agent, ApprovalContext, ApprovalPayload, ApprovalRequest, Channel, Kit, Member, ProjectedPart, Run, RunPayload,
+};
 
 const PAGE_SIZE: u64 = 50;
 
@@ -42,6 +46,8 @@ pub struct MessagePayload {
     /// The projection of the `Run`, only in a `Message` of an `Agent`.
     pub parts: Option<Vec<ProjectedPart>>,
     pub last_event_sequence: Option<i64>,
+    /// The `ApprovalRequest`s of the `Run`, only in a `Message` of an `Agent`.
+    pub approvals: Option<Vec<ApprovalPayload>>,
 }
 
 /// A `Message` has exactly one author: the database enforces it (`messages_one_author`).
@@ -70,7 +76,7 @@ impl Author {
 }
 
 impl MessagePayload {
-    pub fn new(message: &Message, author: Author, run: Option<&Run>) -> Self {
+    pub fn new(message: &Message, author: Author, run: Option<&Run>, approvals: Option<Vec<ApprovalPayload>>) -> Self {
         Self {
             id: message.id,
             channel_id: message.channel_id,
@@ -82,6 +88,7 @@ impl MessagePayload {
             run: run.map(RunPayload::new),
             parts: run.map(|run| run.parts.0.clone()),
             last_event_sequence: run.map(|run| run.last_event_sequence),
+            approvals,
         }
     }
 }
@@ -94,7 +101,8 @@ pub struct MessagePage {
 }
 
 impl MessagePage {
-    pub async fn before(channel_id: i64, before: Option<i64>) -> laravel::Result<Self> {
+    /// The `ApprovalRequest`s are the ones `viewer` sees, who participates in the `Channel`.
+    pub async fn before(channel_id: i64, before: Option<i64>, viewer: &Member) -> laravel::Result<Self> {
         let mut messages = Message::query()
             .with((Message::member.with(Member::user), Message::agent, Message::run))
             .filter(Message::channel_id.eq(channel_id) & Message::sequence.lt(before.unwrap_or(i64::MAX)))
@@ -105,22 +113,57 @@ impl MessagePage {
         let has_older = messages.len() as u64 > PAGE_SIZE;
         messages.truncate(PAGE_SIZE as usize);
 
+        let mut approvals = approvals_of(&messages, viewer).await?;
+
         Ok(Self {
-            messages: messages.iter().rev().map(loaded_payload).collect(),
+            messages: messages
+                .iter()
+                .rev()
+                .map(|message| loaded_payload(message, approvals.remove(&message.id)))
+                .collect(),
             has_older,
         })
     }
 }
 
+/// The `ApprovalRequest`s of the `Run`s of `messages`, by `Message` id and in order of creation.
+async fn approvals_of(messages: &[Message], viewer: &Member) -> laravel::Result<HashMap<i64, Vec<ApprovalPayload>>> {
+    let runs: Vec<&Run> = messages.iter().filter_map(|message| message.run.as_ref()).collect();
+    let run_ids: Vec<i64> = runs.iter().map(|run| run.id).collect();
+    let requests = ApprovalRequest::query()
+        .filter(ApprovalRequest::run_id.is_in(&run_ids))
+        .order_by(ApprovalRequest::id)
+        .get()
+        .await?;
+
+    let mut by_message: HashMap<i64, Vec<ApprovalPayload>> = HashMap::new();
+    for run in runs
+        .into_iter()
+        .filter(|run| requests.iter().any(|request| request.run_id == run.id))
+    {
+        let context = ApprovalContext::of_run(run).await?;
+        let payloads = requests
+            .iter()
+            .filter(|request| request.run_id == run.id)
+            .map(|request| ApprovalPayload::for_viewer(request, &context, viewer.user_id, true))
+            .collect();
+        by_message.insert(run.message_id, payloads);
+    }
+
+    Ok(by_message)
+}
+
 /// The payload of a `Message` whose `member` (with its `user`), `agent` and `run` are loaded.
-fn loaded_payload(message: &Message) -> MessagePayload {
+fn loaded_payload(message: &Message, approvals: Option<Vec<ApprovalPayload>>) -> MessagePayload {
     let author = match (message.member.as_ref(), message.agent.as_ref()) {
         (Some(member), _) => Author::member(member, &member.user.name),
         (None, Some(agent)) => Author::agent(agent),
         (None, None) => unreachable!("messages_one_author gives every message an author"),
     };
 
-    MessagePayload::new(message, author, message.run.as_ref())
+    let approvals = message.agent.as_ref().map(|_| approvals.unwrap_or_default());
+
+    MessagePayload::new(message, author, message.run.as_ref(), approvals)
 }
 
 #[factory(Message)]

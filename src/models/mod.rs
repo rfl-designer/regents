@@ -1,5 +1,6 @@
 mod agent;
 mod agent_session;
+mod approval_request;
 mod channel;
 mod device;
 mod device_grant;
@@ -18,6 +19,10 @@ pub use agent::{
     AutonomyLevel, Kit, is_valid_model,
 };
 pub use agent_session::AgentSession;
+pub use approval_request::{
+    ApprovalAgent, ApprovalChannel, ApprovalContext, ApprovalKind, ApprovalPayload, ApprovalRequest, ApprovalScope,
+    ApprovalState,
+};
 pub use channel::{Channel, ChannelFactory, ChannelParticipant, ChannelVisibility, is_valid_name, normalize_name};
 pub use device::{Device, DeviceFactory, DevicePlatform, DeviceState};
 pub use device_grant::{DeviceGrant, DeviceGrantFactory};

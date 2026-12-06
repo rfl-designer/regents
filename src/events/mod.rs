@@ -1,6 +1,6 @@
 use laravel::event::Event;
 
-use crate::models::{AgentActivity, DeviceState, Kit, MessagePayload, RunPayload};
+use crate::models::{AgentActivity, ApprovalPayload, DeviceState, Kit, MessagePayload, RunPayload};
 
 #[derive(Event)]
 pub struct ExampleEvent {
@@ -54,4 +54,11 @@ pub struct RunUpdated {
     pub workspace_id: i64,
     pub payload: RunPayload,
     pub recipient_user_ids: Vec<i64>,
+}
+
+/// Each group is the user ids that get one payload.
+#[derive(Event)]
+pub struct ApprovalUpdated {
+    pub workspace_id: i64,
+    pub groups: Vec<(Vec<i64>, ApprovalPayload)>,
 }

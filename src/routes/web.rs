@@ -4,9 +4,9 @@ use laravel::prelude::*;
 use crate::http::handlers::messages;
 use crate::http::handlers::setup;
 use crate::http::handlers::{
-    agent_runs, agents, channel_agents, channel_participants, channel_participations, channel_runs, channels,
-    device_approvals, device_grants, devices, home, inventory_checks, members, memberships, sessions, streams,
-    workspaces,
+    agent_runs, agents, approval_decisions, channel_agents, channel_participants, channel_participations, channel_runs,
+    channels, device_approvals, device_grants, devices, home, inventory_checks, members, memberships, sessions,
+    streams, workspaces,
 };
 use crate::http::handlers::{invitation_acceptances, invitations};
 use crate::http::handlers::{read_markers, unread_marks};
@@ -58,6 +58,10 @@ pub fn routes(route: &mut Router) {
         route.post(
             "/workspaces/{workspace}/device-grants/{grant}/inventory",
             inventory_checks::store,
+        );
+        route.post(
+            "/workspaces/{workspace}/approvals/{approval}/decision",
+            approval_decisions::store,
         );
         route.get("/workspaces/{workspace}/channels", channels::index);
         route.post("/workspaces/{workspace}/channels", channels::store);

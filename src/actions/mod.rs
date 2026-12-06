@@ -1,4 +1,5 @@
 pub mod agents;
+pub mod approvals;
 pub mod channel_agents;
 pub mod channels;
 pub mod device_channel;
