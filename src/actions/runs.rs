@@ -1,17 +1,21 @@
 use std::collections::hash_map::Entry;
 use std::collections::{HashMap, HashSet};
+use std::time::{Duration, Instant};
 
-use laravel::db::{self, AnyTransaction};
+use laravel::db::{self, AnyTransaction, Json};
 use laravel::model::{create, update};
-use regents_protocol::channel::ServerMessage;
+use laravel::time::Timestamp;
+use regents_protocol::channel::{LiveRun, RejectReason, ServerMessage};
+use regents_protocol::run::{FinishResult, Part, PlanState, RunEvent, ToolState};
+use serde_json::json;
 
 use crate::actions::agents::active_user_ids;
 use crate::actions::messages::recipient_user_ids;
 use crate::actions::run_input;
 use crate::events::{AgentUpdated, MessageCreated, RunUpdated};
 use crate::models::{
-    Agent, AgentActivity, Author, Channel, Device, DeviceGrant, DeviceState, Message, MessagePayload, Run, RunCause,
-    RunPayload, RunStatus, WaitReason,
+    Agent, AgentActivity, Author, Channel, Device, DeviceGrant, DeviceState, Message, MessagePayload, ProjectedPart,
+    Run, RunCause, RunPayload, RunStatus, WaitReason,
 };
 use crate::services::device_hub::DeviceHub;
 
@@ -85,7 +89,17 @@ pub async fn enqueue(
 
 /// Starts every `Run` of the `Device` that may start and tells the daemon, after the commit.
 pub async fn dispatch(device_id: i64) -> laravel::Result<()> {
-    let starts = db::transaction(async |_| start_runs(device_id).await).await?;
+    start(device_id, false).await
+}
+
+/// Like [`dispatch`], after the `Run`s of the `Device` that the daemon refused with `root_busy` stop being held. Call it
+/// when a `Run` of the `Device` ends, and when the daemon connects.
+pub async fn release_held_and_dispatch(device_id: i64) -> laravel::Result<()> {
+    start(device_id, true).await
+}
+
+async fn start(device_id: i64, release: bool) -> laravel::Result<()> {
+    let starts = db::transaction(async |_| start_runs(device_id, release).await).await?;
     if starts.is_empty() {
         return Ok(());
     }
@@ -100,15 +114,17 @@ pub async fn dispatch(device_id: i64) -> laravel::Result<()> {
     Ok(())
 }
 
-/// A `Run` that is `Queued` stops now, caused by a `Member`. Any other `Run` stays as it is.
+/// A `Queued` `Run` stops now, caused by a `Member`. A `Running` one stops now when the daemon is gone, and otherwise
+/// asks the daemon to stop it. Any other `Run` stays as it is.
 pub async fn stop(run: &Run) -> laravel::Result<Run> {
+    let hub = laravel::resolve::<DeviceHub>().await?;
     let (run, device_id) = db::transaction(async |_| {
         let mut run = Run::query()
             .filter(Run::id.eq(run.id))
             .lock_for_update()
             .first_or_fail()
             .await?;
-        if run.status != RunStatus::Queued {
+        if !matches!(run.status, RunStatus::Queued | RunStatus::Running) || run.stopping {
             return Ok((run, None));
         }
 
@@ -117,18 +133,20 @@ pub async fn stop(run: &Run) -> laravel::Result<Run> {
             .filter(Agent::id.eq(run.agent_id))
             .first_or_fail()
             .await?;
+        let device_id = agent.device_grant.device_id;
+        if run.status == RunStatus::Running && hub.send(device_id, ServerMessage::RunStop { run_id: run.id }) {
+            update!(run { stopping: true }).await?;
+            publish_run(&agent, &run).await?;
+
+            return Ok((run, None));
+        }
+
         let before = activity(agent.id).await?;
-        update!(run {
-            status: RunStatus::Stopped,
-            cause: RunCause::Member,
-            finished_at: laravel::now(),
-            wait_reason: None::<WaitReason>,
-        })
-        .await?;
+        stop_now(&mut run).await?;
         publish_run(&agent, &run).await?;
         publish_activity(&agent, before).await?;
 
-        Ok((run, Some(agent.device_grant.device_id)))
+        Ok((run, Some(device_id)))
     })
     .await?;
 
@@ -137,6 +155,435 @@ pub async fn stop(run: &Run) -> laravel::Result<Run> {
     }
 
     Ok(run)
+}
+
+async fn stop_now(run: &mut Run) -> laravel::Result<()> {
+    update!(run {
+        status: RunStatus::Stopped,
+        cause: RunCause::Member,
+        finished_at: laravel::now(),
+        wait_reason: None::<WaitReason>,
+        stopping: false,
+    })
+    .await?;
+
+    Ok(())
+}
+
+const SAVE_EVERY: Duration = Duration::from_secs(1);
+
+/// What one daemon connection holds in memory about the `Run`s that sent events: the projection and how far it is saved.
+/// The connection drops it when it ends, and the daemon resends what the database does not have.
+#[derive(Default)]
+pub struct LiveRuns(HashMap<i64, Live>);
+
+struct Live {
+    run: Run,
+    parts: Vec<ProjectedPart>,
+    applied: i64,
+    saved: i64,
+    saved_at: Instant,
+    dirty: bool,
+}
+
+impl LiveRuns {
+    /// Forgets a `Run` whose projection restarts, so the next event loads it again.
+    pub fn forget(&mut self, run_id: i64) {
+        self.0.remove(&run_id);
+    }
+}
+
+#[derive(Default)]
+pub struct Applied {
+    /// The `Run` and the `run.delta` data to publish.
+    pub delta: Option<(Run, serde_json::Value)>,
+    /// The sequence the daemon may drop.
+    pub ack: Option<i64>,
+}
+
+/// Applies one event of the daemon to the `Run`, and saves the projection when a part closes, when the `Run` finishes and
+/// once per second.
+pub async fn apply(
+    device: &Device,
+    live: &mut LiveRuns,
+    run_id: i64,
+    sequence: i64,
+    event: RunEvent,
+) -> laravel::Result<Applied> {
+    let finished = matches!(event, RunEvent::Finished { .. });
+    let Some(entry) = load(device, live, run_id).await? else {
+        return Ok(Applied::default());
+    };
+
+    if entry.run.status.is_terminal() {
+        return gone(device, sequence, finished).await;
+    }
+    if entry.run.status != RunStatus::Running {
+        tracing::warn!(run_id, "the daemon sent an event of a Run that is not running");
+
+        return Ok(Applied::default());
+    }
+    if sequence != entry.applied + 1 {
+        return Ok(Applied {
+            delta: None,
+            ack: Some(entry.saved),
+        });
+    }
+
+    entry.applied = sequence;
+    entry.dirty = true;
+    project(&mut entry.parts, &event);
+    let data = json!({ "run_id": run_id, "message_id": entry.run.message_id, "sequence": sequence, "event": event });
+    let closes = matches!(event, RunEvent::PartClosed { .. });
+    if !finished && !closes && entry.saved_at.elapsed() < SAVE_EVERY {
+        return Ok(Applied {
+            delta: Some((entry.run.clone(), data)),
+            ack: None,
+        });
+    }
+
+    if !save(entry, finished.then_some(&event)).await? {
+        live.forget(run_id);
+
+        return gone(device, sequence, finished).await;
+    }
+    let (run, ack) = (entry.run.clone(), entry.applied);
+    if finished {
+        live.forget(run_id);
+        release_held_and_dispatch(device.id).await?;
+    }
+
+    Ok(Applied {
+        delta: Some((run, data)),
+        ack: Some(ack),
+    })
+}
+
+/// Saves the `Run`s that have unsaved events older than a second. Returns the `ack` of each.
+pub async fn flush(live: &mut LiveRuns) -> laravel::Result<Vec<(i64, i64)>> {
+    let due: Vec<i64> = live
+        .0
+        .iter()
+        .filter(|(_, entry)| entry.dirty && entry.saved_at.elapsed() >= SAVE_EVERY)
+        .map(|(run_id, _)| *run_id)
+        .collect();
+
+    let mut acks = Vec::new();
+    for run_id in due {
+        let Some(entry) = live.0.get_mut(&run_id) else { continue };
+        let ack = entry.applied;
+        if !save(entry, None).await? {
+            live.forget(run_id);
+        }
+        acks.push((run_id, ack));
+    }
+
+    Ok(acks)
+}
+
+/// The daemon refused the `Run`.
+pub async fn reject(device: &Device, run_id: i64, reason: RejectReason) -> laravel::Result<()> {
+    let device_id = db::transaction(async |_| {
+        let Some(mut run) = Run::query()
+            .filter(Run::id.eq(run_id))
+            .lock_for_update()
+            .first()
+            .await?
+        else {
+            tracing::warn!(run_id, "the daemon rejected a Run that does not exist");
+            return Ok(None);
+        };
+        let Some(agent) = agent_of(device, &run).await? else {
+            tracing::warn!(
+                run_id,
+                device_id = device.id,
+                "the daemon rejected a Run of another Device"
+            );
+            return Ok(None);
+        };
+        if run.status != RunStatus::Running {
+            return Ok(None);
+        }
+
+        let before = activity(agent.id).await?;
+        if run.stopping {
+            stop_now(&mut run).await?;
+        } else if reason == RejectReason::RootBusy {
+            update!(run {
+                status: RunStatus::Queued,
+                wait_reason: WaitReason::RootBusy,
+                held: true,
+                started_at: None::<Timestamp>,
+                root: None::<String>,
+                parts: Json(Vec::<ProjectedPart>::new()),
+                last_event_sequence: 0,
+            })
+            .await?;
+        } else {
+            let root = run.root.clone().unwrap_or_else(|| agent.root.clone());
+            update!(run {
+                status: RunStatus::Failed,
+                error: rejection_error(reason, &root),
+                finished_at: laravel::now(),
+            })
+            .await?;
+        }
+        publish_run(&agent, &run).await?;
+        publish_activity(&agent, before).await?;
+
+        Ok((run.status != RunStatus::Queued).then_some(device.id))
+    })
+    .await?;
+
+    if let Some(device_id) = device_id {
+        dispatch(device_id).await?;
+    }
+
+    Ok(())
+}
+
+/// For each `Run` the daemon says it holds, the last event sequence that the database has. `Run`s of other `Device`s are left out.
+pub async fn saved_sequences(device_id: i64, claimed: &[LiveRun]) -> laravel::Result<Vec<LiveRun>> {
+    let ids: Vec<i64> = claimed.iter().map(|live| live.run_id).collect();
+    let runs = Run::query().filter(Run::id.is_in(&ids)).get().await?;
+    let agent_ids: Vec<i64> = runs.iter().map(|run| run.agent_id).collect();
+    let owned: HashSet<i64> = Agent::query()
+        .with(Agent::device_grant)
+        .filter(Agent::id.is_in(&agent_ids))
+        .get()
+        .await?
+        .into_iter()
+        .filter(|agent| agent.device_grant.device_id == device_id)
+        .map(|agent| agent.id)
+        .collect();
+
+    Ok(runs
+        .into_iter()
+        .filter(|run| owned.contains(&run.agent_id))
+        .map(|run| LiveRun {
+            run_id: run.id,
+            last_sequence: run.last_event_sequence,
+        })
+        .collect())
+}
+
+fn rejection_error(reason: RejectReason, root: &str) -> String {
+    match reason {
+        RejectReason::RootOutside => format!("a pasta {root} está fora dos DeviceRoots do Device"),
+        RejectReason::RootMissing => format!("a pasta {root} não existe no Device"),
+        RejectReason::CliUnavailable => "o claude não está disponível no Device".to_owned(),
+        RejectReason::RootBusy | RejectReason::Unknown => "o Device recusou o Run".to_owned(),
+    }
+}
+
+/// The entry of the `Run`, loaded on its first event. `None` when the `Run` is not of this `Device`.
+async fn load<'a>(device: &Device, live: &'a mut LiveRuns, run_id: i64) -> laravel::Result<Option<&'a mut Live>> {
+    if let Entry::Vacant(slot) = live.0.entry(run_id) {
+        let Some(run) = Run::find(run_id).await? else {
+            tracing::warn!(run_id, "the daemon sent an event of a Run that does not exist");
+            return Ok(None);
+        };
+        if agent_of(device, &run).await?.is_none() {
+            tracing::warn!(
+                run_id,
+                device_id = device.id,
+                "the daemon sent an event of a Run of another Device"
+            );
+            return Ok(None);
+        }
+        slot.insert(Live {
+            parts: run.parts.0.clone(),
+            applied: run.last_event_sequence,
+            saved: run.last_event_sequence,
+            saved_at: Instant::now(),
+            dirty: false,
+            run,
+        });
+    }
+
+    Ok(live.0.get_mut(&run_id))
+}
+
+/// The `Agent` of the `Run`, when its `DeviceGrant` is on `device`.
+async fn agent_of(device: &Device, run: &Run) -> laravel::Result<Option<Agent>> {
+    let agent = Agent::query()
+        .with(Agent::device_grant)
+        .filter(Agent::id.eq(run.agent_id))
+        .first_or_fail()
+        .await?;
+
+    Ok((agent.device_grant.device_id == device.id).then_some(agent))
+}
+
+/// The `Run` already ended on the server: the daemon may drop the event. A `finished` still frees the `Device`.
+async fn gone(device: &Device, sequence: i64, finished: bool) -> laravel::Result<Applied> {
+    if finished {
+        release_held_and_dispatch(device.id).await?;
+    }
+
+    Ok(Applied {
+        delta: None,
+        ack: Some(sequence),
+    })
+}
+
+/// Writes the projection and, for a `finished` event, ends the `Run`. `false` when the `Run` is no longer `Running` on the
+/// server; then nothing is written.
+async fn save(entry: &mut Live, finish: Option<&RunEvent>) -> laravel::Result<bool> {
+    let saved = db::transaction(async |_| {
+        let mut run = Run::query()
+            .filter(Run::id.eq(entry.run.id))
+            .lock_for_update()
+            .first_or_fail()
+            .await?;
+        if run.status != RunStatus::Running {
+            return Ok(None);
+        }
+
+        update!(run {
+            parts: Json(entry.parts.clone()),
+            last_event_sequence: entry.applied,
+        })
+        .await?;
+        let mut message = Message::find_or_fail(run.message_id).await?;
+        update!(message {
+            body: joined_text(&entry.parts)
+        })
+        .await?;
+
+        if let Some(RunEvent::Finished {
+            result,
+            exit_code,
+            error,
+            tokens,
+        }) = finish
+        {
+            let agent = Agent::find_or_fail(run.agent_id).await?;
+            let before = activity(agent.id).await?;
+            let (status, cause, error) = match result {
+                FinishResult::Completed => (RunStatus::Completed, None, None),
+                FinishResult::Stopped => (RunStatus::Stopped, Some(RunCause::Member), None),
+                FinishResult::Failed => (RunStatus::Failed, None, error.as_ref().map(|error| truncated(error))),
+                FinishResult::Unknown => (
+                    RunStatus::Failed,
+                    None,
+                    Some("resultado desconhecido do daemon".to_owned()),
+                ),
+            };
+            update!(run {
+                status: status,
+                cause: cause,
+                error: error,
+                exit_code: *exit_code,
+                input_tokens: count(tokens.input),
+                cache_write_tokens: count(tokens.cache_write),
+                cache_read_tokens: count(tokens.cache_read),
+                output_tokens: count(tokens.output),
+                finished_at: laravel::now(),
+                stopping: false,
+            })
+            .await?;
+            publish_run(&agent, &run).await?;
+            publish_activity(&agent, before).await?;
+        }
+
+        Ok(Some(run))
+    })
+    .await?;
+
+    let Some(run) = saved else { return Ok(false) };
+    entry.run = run;
+    entry.saved = entry.applied;
+    entry.saved_at = Instant::now();
+    entry.dirty = false;
+
+    Ok(true)
+}
+
+fn count(tokens: u64) -> i64 {
+    i64::try_from(tokens).unwrap_or(i64::MAX)
+}
+
+fn truncated(error: &str) -> String {
+    error.chars().take(500).collect()
+}
+
+/// The `text` parts, in order, with an empty line between them.
+fn joined_text(parts: &[ProjectedPart]) -> String {
+    parts
+        .iter()
+        .filter_map(|projected| match &projected.part {
+            Part::Text { text } => Some(text.as_str()),
+            _ => None,
+        })
+        .collect::<Vec<_>>()
+        .join("\n\n")
+}
+
+fn project(parts: &mut Vec<ProjectedPart>, event: &RunEvent) {
+    match event {
+        RunEvent::PartOpened { index, part } => put(parts, *index, part, true),
+        RunEvent::PartClosed { index, part } => put(parts, *index, part, false),
+        RunEvent::PartDelta { index, text } => {
+            if let Some(ProjectedPart {
+                part: Part::Text { text: current } | Part::Reasoning { text: current },
+                ..
+            }) = parts.get_mut(*index as usize)
+            {
+                current.push_str(text);
+            }
+        }
+        RunEvent::PlanUpdated { index, items } => {
+            let items = Part::Plan { items: items.clone() };
+            match parts.get_mut(*index as usize) {
+                Some(
+                    projected @ ProjectedPart {
+                        part: Part::Plan { .. },
+                        ..
+                    },
+                ) => projected.part = items,
+                None => put(parts, *index, &items, true),
+                Some(_) => {}
+            }
+        }
+        RunEvent::Finished { .. } => {
+            for projected in parts {
+                projected.open = false;
+                if let Part::Tool { state, .. } = &mut projected.part
+                    && *state == ToolState::Running
+                {
+                    *state = ToolState::Failed;
+                }
+            }
+        }
+        RunEvent::Started { .. } | RunEvent::Unknown => {}
+    }
+}
+
+/// Puts the part at `index`. A gap in the indexes becomes `unknown` parts, so the later indexes stay aligned.
+fn put(parts: &mut Vec<ProjectedPart>, index: u32, part: &Part, open: bool) {
+    let index = index as usize;
+    while parts.len() < index {
+        parts.push(ProjectedPart {
+            part: Part::Unknown,
+            open: false,
+        });
+    }
+    let mut part = part.clone();
+    match &mut part {
+        Part::Tool { state, .. } if *state == ToolState::Unknown => *state = ToolState::Completed,
+        Part::Plan { items } => items
+            .iter_mut()
+            .filter(|item| item.state == PlanState::Unknown)
+            .for_each(|item| item.state = PlanState::Pending),
+        _ => {}
+    }
+    let projected = ProjectedPart { part, open };
+    if index < parts.len() {
+        parts[index] = projected;
+    } else {
+        parts.push(projected);
+    }
 }
 
 /// The activity of each `Agent` of the `Workspace` that has an active `Run`. Missing `Agent`s are idle.
@@ -202,12 +649,24 @@ async fn add_trigger(tx: &mut AnyTransaction<'_>, run: &Run, trigger: &Message) 
     Ok(())
 }
 
-async fn start_runs(device_id: i64) -> laravel::Result<Vec<ServerMessage>> {
+async fn start_runs(device_id: i64, release: bool) -> laravel::Result<Vec<ServerMessage>> {
     let device = Device::query()
         .filter(Device::id.eq(device_id))
         .lock_for_update()
         .first_or_fail()
         .await?;
+    if release {
+        db::query!(
+            "UPDATE runs SET held = false
+             WHERE held AND agent_id IN (
+                 SELECT agents.id FROM agents
+                 JOIN device_grants ON device_grants.id = agents.device_grant_id
+                 WHERE device_grants.device_id = {device_id}
+             )"
+        )
+        .update()
+        .await?;
+    }
     let owned = Agent::query()
         .with(Agent::device_grant)
         .has_where(Agent::device_grant, DeviceGrant::device_id.eq(device_id))

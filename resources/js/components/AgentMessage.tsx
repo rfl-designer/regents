@@ -1,10 +1,11 @@
 import { useHttp } from '@inertiajs/react';
-import { memo } from 'react';
+import { memo, useState } from 'react';
 
 import AgentAvatar, { type AvatarRing } from '@/components/AgentAvatar';
 import MessageBody from '@/components/MessageBody';
+import { useRunParts } from '@/hooks/useRunParts';
 import type { AgentAuthor, MessagePayload } from '@/types/messages';
-import type { RunPayload } from '@/types/runs';
+import type { PlanItem, ProjectedPart, RunPayload, ToolState } from '@/types/runs';
 
 type Props = {
     message: MessagePayload;
@@ -49,14 +50,10 @@ function footer(run: RunPayload): string | null {
 
     switch (run.status) {
         case 'completed': {
-            const { input, cache_write, cache_read, output } = run.tokens ?? {
-                input: 0,
-                cache_write: 0,
-                cache_read: 0,
-                output: 0,
-            };
+            // The read of the cache is not in the total (ADR 0011).
+            const { input, cache_write, output } = run.tokens ?? { input: 0, cache_write: 0, output: 0 };
 
-            return `Tokens: ${number.format(input)} de entrada, ${number.format(cache_write)} de cache gravado, ${number.format(cache_read)} de cache lido, ${number.format(output)} de saída`;
+            return `${number.format(input + cache_write + output)} tokens`;
         }
         case 'failed':
             return run.error ? `Falhou: ${run.error}` : 'Falhou';
@@ -71,9 +68,81 @@ function footer(run: RunPayload): string | null {
     }
 }
 
+const PREVIEW = 2000;
+const TOOL_STATES: Record<ToolState, string> = { running: 'em execução', completed: 'concluída', failed: 'falhou' };
+const PLAN_MARKS: Record<PlanItem['state'], string> = { pending: '☐', in_progress: '◐', completed: '☑' };
+
+/** Shows the first 2 000 characters of a long text; "Mostrar tudo" shows the rest. */
+function Preview({ label, text }: { label: string; text: string }) {
+    const [all, setAll] = useState(false);
+    const cut = !all && text.length > PREVIEW;
+
+    return (
+        <div>
+            <p className="text-xs text-muted">{label}</p>
+            <pre className="overflow-x-auto whitespace-pre-wrap break-words text-xs">
+                {cut ? text.slice(0, PREVIEW) : text}
+            </pre>
+            {cut && (
+                <button
+                    type="button"
+                    onClick={() => setAll(true)}
+                    className="min-h-11 rounded-lg px-2 text-xs text-accent hover:underline"
+                >
+                    Mostrar tudo
+                </button>
+            )}
+        </div>
+    );
+}
+
+function PartView({ part }: { part: ProjectedPart }) {
+    switch (part.type) {
+        case 'text':
+            return part.text === '' ? null : <MessageBody body={part.text} />;
+        case 'reasoning':
+            return (
+                <details className="text-sm text-muted">
+                    <summary className="min-h-11 cursor-pointer py-2">Raciocínio</summary>
+                    <p className="whitespace-pre-wrap break-words">{part.text}</p>
+                </details>
+            );
+        case 'tool': {
+            const input = typeof part.input === 'string' ? part.input : JSON.stringify(part.input, null, 2);
+
+            return (
+                <details className="text-sm">
+                    <summary className="min-h-11 cursor-pointer py-2">
+                        <span className="font-medium">{part.name}</span>{' '}
+                        <span className="text-muted">{TOOL_STATES[part.state]}</span>
+                    </summary>
+                    <Preview label="Entrada" text={input ?? ''} />
+                    {part.output !== null && <Preview label="Saída" text={part.output} />}
+                </details>
+            );
+        }
+        case 'plan':
+            return (
+                <ul className="text-sm">
+                    {part.items.map((item, index) => (
+                        <li key={index} className="flex gap-2">
+                            <span aria-hidden="true">{PLAN_MARKS[item.state]}</span>
+                            <span className={item.state === 'completed' ? 'text-muted line-through' : undefined}>
+                                {item.text}
+                            </span>
+                        </li>
+                    ))}
+                </ul>
+            );
+        default:
+            return null;
+    }
+}
+
 /** A `Message` of an `Agent`: the avatar with the ring of its `Run`, the status line and, once it ends, the footer. */
 function AgentMessage({ message, author, runsUrl, onRun, onMarkUnread }: Props) {
     const run = message.run;
+    const parts = useRunParts(run?.id, message.parts ?? []);
     const http = useHttp<object, { run: RunPayload }>();
     const status = run && statusLine(run);
     const end = run && footer(run);
@@ -91,32 +160,37 @@ function AgentMessage({ message, author, runsUrl, onRun, onMarkUnread }: Props) 
                 <p className="text-sm font-semibold">
                     {author.name} <span className="font-normal text-muted">claude</span>
                 </p>
-                {message.body !== '' && <MessageBody body={message.body} />}
+                {parts.length > 0
+                    ? parts.map((part, index) => <PartView key={index} part={part} />)
+                    : message.body !== '' && <MessageBody body={message.body} />}
                 {status && (
                     <p role="status" className="text-sm text-muted">
                         {status}
                     </p>
                 )}
                 {end && <p className="text-xs text-muted">{end}</p>}
+                {/* Below the content, so a long reply keeps the full width on a phone. */}
+                <div className="-ml-2 flex flex-wrap">
+                    {run && (run.status === 'queued' || run.status === 'running') && (
+                        <button
+                            type="button"
+                            onClick={stop}
+                            disabled={http.processing || run.stopping}
+                            aria-label={`Parar o Run de ${author.name}`}
+                            className="min-h-11 rounded-lg px-2 text-sm text-muted hover:text-ink disabled:opacity-60"
+                        >
+                            Parar
+                        </button>
+                    )}
+                    <button
+                        type="button"
+                        onClick={() => onMarkUnread(message.id)}
+                        className="min-h-11 rounded-lg px-2 text-xs text-muted hover:text-ink pointer-fine:opacity-0 group-hover:opacity-100 focus-visible:opacity-100"
+                    >
+                        Marcar como não lida
+                    </button>
+                </div>
             </div>
-            {run && (run.status === 'queued' || run.status === 'running') && (
-                <button
-                    type="button"
-                    onClick={stop}
-                    disabled={http.processing || run.stopping}
-                    aria-label={`Parar o Run de ${author.name}`}
-                    className="min-h-11 shrink-0 self-start rounded-lg px-3 text-sm text-muted hover:text-ink disabled:opacity-60"
-                >
-                    Parar
-                </button>
-            )}
-            <button
-                type="button"
-                onClick={() => onMarkUnread(message.id)}
-                className="min-h-11 shrink-0 self-start rounded-lg px-2 text-xs text-muted hover:text-ink pointer-fine:opacity-0 group-hover:opacity-100 focus-visible:opacity-100"
-            >
-                Marcar como não lida
-            </button>
         </li>
     );
 }

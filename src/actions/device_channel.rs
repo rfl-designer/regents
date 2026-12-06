@@ -3,7 +3,8 @@ use std::time::Duration;
 use laravel::container::Inject;
 use laravel::db::{self, Json};
 use laravel::model::update;
-use laravel::time::Timestamp;
+use laravel::task;
+use laravel::time::{Timestamp, ToSpan};
 use regents_protocol::PROTOCOL_VERSION;
 use regents_protocol::channel::{DaemonMessage, DeviceRef, Hello, ServerMessage};
 use regents_protocol::inventory::Inventory;
@@ -12,10 +13,14 @@ use tokio::time::{Instant, MissedTickBehavior, interval_at, timeout};
 
 use crate::actions::device_grants::active_workspace_ids;
 use crate::actions::devices::device_recipients;
-use crate::actions::runs::dispatch;
+use crate::actions::messages::recipient_user_ids;
+use crate::actions::runs::{LiveRuns, apply, dispatch, flush, reject, release_held_and_dispatch, saved_sequences};
 use crate::events::DeviceUpdated;
-use crate::models::{Device, DeviceState};
+use crate::models::{Channel, Device, DeviceState, Run};
 use crate::services::device_hub::{DeviceHub, HubConnection};
+use crate::services::workspace_stream::{StreamEnvelope, WorkspaceStream};
+
+const SAVE_TICK: Duration = Duration::from_secs(1);
 
 pub struct Presence {
     pub ping_every: Duration,
@@ -59,7 +64,7 @@ pub async fn serve(device: Device, mut link: DaemonLink, presence: Presence) -> 
     let mut connection = hub.connect(device.id);
     let connection_id = connection.id;
 
-    let outcome = converse(device.id, hello, &hub, &mut connection, &mut link, &presence).await;
+    let outcome = converse(&device, hello, &hub, &mut connection, &mut link, &presence).await;
     let closing = disconnected(&hub, device.id, connection_id).await;
 
     outcome.and(closing)
@@ -116,29 +121,35 @@ async fn receive_hello(link: &mut DaemonLink, limit: Duration) -> Option<Hello> 
 }
 
 async fn converse(
-    device_id: i64,
+    device: &Device,
     hello: Hello,
     hub: &DeviceHub,
     connection: &mut HubConnection,
     link: &mut DaemonLink,
     presence: &Presence,
 ) -> laravel::Result<()> {
-    let Some(device) = admit(device_id, hello).await? else {
+    let device_id = device.id;
+    let claimed = hello.runs.clone();
+    let Some(device_ref) = admit(device_id, hello).await? else {
         let _ = link.outgoing.try_send(ServerMessage::Revoked);
 
         return Ok(());
     };
     let welcome = ServerMessage::Welcome {
-        device,
-        runs: Vec::new(),
+        device: device_ref,
+        runs: saved_sequences(device_id, &claimed).await?,
     };
     if link.outgoing.try_send(welcome).is_err() {
         return Ok(());
     }
-    dispatch(device_id).await?;
+    release_held_and_dispatch(device_id).await?;
 
+    let stream = laravel::resolve::<WorkspaceStream>().await?;
+    let mut live = LiveRuns::default();
     let mut ping = interval_at(Instant::now() + presence.ping_every, presence.ping_every);
     ping.set_missed_tick_behavior(MissedTickBehavior::Delay);
+    let mut save = interval_at(Instant::now() + SAVE_TICK, SAVE_TICK);
+    save.set_missed_tick_behavior(MissedTickBehavior::Delay);
     let mut last_pong = Instant::now();
 
     loop {
@@ -150,6 +161,21 @@ async fn converse(
                     record_inventory(device_id, &inventory).await?;
                     hub.inventory_received(device_id, &inventory);
                 }
+                Some(DaemonMessage::Event { run_id, sequence, event }) => {
+                    let applied = apply(device, &mut live, run_id, sequence, event).await?;
+                    if let Some((run, data)) = applied.delta {
+                        publish_delta(&stream, &run, data).await;
+                    }
+                    if let Some(sequence) = applied.ack
+                        && link.outgoing.try_send(ServerMessage::Ack { run_id, sequence }).is_err()
+                    {
+                        return Ok(());
+                    }
+                }
+                Some(DaemonMessage::RunRejected { run_id, reason }) => {
+                    live.forget(run_id);
+                    reject(device, run_id, reason).await?;
+                }
                 Some(other) => tracing::warn!(?other, "the daemon sent a message the server ignores"),
             },
             message = connection.receiver.recv() => match message {
@@ -160,6 +186,13 @@ async fn converse(
                 }
                 None => return Ok(()),
             },
+            _ = save.tick() => {
+                for (run_id, sequence) in flush(&mut live).await? {
+                    if link.outgoing.try_send(ServerMessage::Ack { run_id, sequence }).is_err() {
+                        return Ok(());
+                    }
+                }
+            }
             _ = ping.tick() => {
                 if last_pong.elapsed() > presence.pong_timeout || link.outgoing.try_send(ServerMessage::Ping).is_err() {
                     return Ok(());
@@ -167,6 +200,40 @@ async fn converse(
             }
         }
     }
+}
+
+/// Publishes one event of a `Run` to the streams that have its `Channel` open. A failure or a slow Redis only closes those
+/// streams: they reconnect and reload the projection, and the `Run` goes on.
+async fn publish_delta(stream: &WorkspaceStream, run: &Run, data: serde_json::Value) {
+    let envelope = match delta_envelope(run, data).await {
+        Ok(envelope) => envelope,
+        Err(error) => {
+            tracing::error!(%error, run_id = run.id, "couldn't address run.delta");
+            return;
+        }
+    };
+
+    match task::timeout(300.milliseconds(), stream.publish(&envelope)).await {
+        Ok(Ok(())) => {}
+        Ok(Err(error)) => tracing::warn!(%error, run_id = run.id, "couldn't publish run.delta"),
+        Err(_) => {
+            tracing::warn!(run_id = run.id, "run.delta took too long to publish");
+            stream.drop_recipients(&envelope);
+        }
+    }
+}
+
+async fn delta_envelope(run: &Run, data: serde_json::Value) -> laravel::Result<StreamEnvelope> {
+    // shortcut: two queries per event to address it; cache the recipients per `Channel` if this shows in a profile.
+    let channel = Channel::find_or_fail(run.channel_id).await?;
+
+    Ok(StreamEnvelope {
+        workspace_id: channel.workspace_id,
+        kind: "run.delta".to_owned(),
+        data,
+        user_ids: recipient_user_ids(channel.id).await?,
+        open_channel_id: Some(channel.id),
+    })
 }
 
 /// `None` when the `Device` is `Revoked`.

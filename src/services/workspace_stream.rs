@@ -13,6 +13,19 @@ pub struct StreamEnvelope {
     pub kind: String,
     pub data: serde_json::Value,
     pub user_ids: Vec<i64>,
+    /// With a value, only the connections that have this `Channel` open receive the envelope.
+    #[serde(default)]
+    pub open_channel_id: Option<i64>,
+}
+
+impl StreamEnvelope {
+    fn addresses(&self, connection: &Connection) -> bool {
+        connection.workspace_id == self.workspace_id
+            && self.user_ids.contains(&connection.user_id)
+            && self
+                .open_channel_id
+                .is_none_or(|channel_id| connection.open_channel_id == Some(channel_id))
+    }
 }
 
 /// Fans the envelopes that any server process publishes on Redis out to this process's open
@@ -26,6 +39,7 @@ pub struct WorkspaceStream {
 struct Connection {
     workspace_id: i64,
     user_id: i64,
+    open_channel_id: Option<i64>,
     sender: mpsc::Sender<StreamEnvelope>,
 }
 
@@ -61,11 +75,12 @@ impl WorkspaceStream {
         self.connections.lock().unwrap().len()
     }
 
-    pub fn connect(&self, workspace_id: i64, user_id: i64) -> StreamConnection {
+    pub fn connect(&self, workspace_id: i64, user_id: i64, open_channel_id: Option<i64>) -> StreamConnection {
         let (sender, receiver) = mpsc::channel(256);
         self.connections.lock().unwrap().push(Connection {
             workspace_id,
             user_id,
+            open_channel_id,
             sender,
         });
 
@@ -78,10 +93,8 @@ impl WorkspaceStream {
     pub fn deliver(&self, envelope: &StreamEnvelope) {
         let closes = envelope.kind == "membership.changed";
         self.connections.lock().unwrap().retain(|connection| {
-            let addressed =
-                connection.workspace_id == envelope.workspace_id && envelope.user_ids.contains(&connection.user_id);
             // A full buffer closes the stream: the tab reconnects and reloads what it missed.
-            !addressed || (connection.sender.try_send(envelope.clone()).is_ok() && !closes)
+            !envelope.addresses(connection) || (connection.sender.try_send(envelope.clone()).is_ok() && !closes)
         });
     }
 
@@ -92,12 +105,18 @@ impl WorkspaceStream {
             // closing them makes them reconnect and reload it.
             // shortcut: with several processes, any other subscriber counts as delivered and a failed publish closes
             // only this process's tabs; upgrade when the app runs more than one process.
-            self.connections.lock().unwrap().retain(|connection| {
-                connection.workspace_id != envelope.workspace_id || !envelope.user_ids.contains(&connection.user_id)
-            });
+            self.drop_recipients(envelope);
         }
 
         published.map(|_| ())
+    }
+
+    /// Closes the connections of this process that would receive the envelope: they reconnect and reload.
+    pub fn drop_recipients(&self, envelope: &StreamEnvelope) {
+        self.connections
+            .lock()
+            .unwrap()
+            .retain(|connection| !envelope.addresses(connection));
     }
 
     async fn subscribe(&self) -> Option<Subscription> {

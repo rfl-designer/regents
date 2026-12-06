@@ -1,6 +1,7 @@
 use laravel::db::Json;
 use laravel::model::{BelongsTo, Faker, IntoCreate, create, factory, model};
 use laravel::time::Timestamp;
+use regents_protocol::run::Part;
 use serde::{Deserialize, Serialize};
 
 use crate::models::{Agent, AgentCli, Channel, Message};
@@ -29,7 +30,7 @@ pub struct Run {
     pub finished_at: Option<Timestamp>,
     pub input_sequence: Option<i64>,
     #[default]
-    pub parts: Json<Vec<serde_json::Value>>,
+    pub parts: Json<Vec<ProjectedPart>>,
     #[default]
     pub last_event_sequence: i64,
     #[default]
@@ -50,6 +51,14 @@ pub struct Run {
     pub channel: BelongsTo<Channel>,
     #[belongs_to]
     pub message: BelongsTo<Message>,
+}
+
+/// A `Part` of the protocol as the `Run` projection keeps it. `open` is `true` until the part closes or the `Run` ends.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ProjectedPart {
+    #[serde(flatten)]
+    pub part: Part,
+    pub open: bool,
 }
 
 /// A `Message` that triggered a `Run`.

@@ -285,7 +285,7 @@ async fn a_removed_members_stream_gets_membership_changed_ends_and_then_responds
     let Setup { workspace, .. } = setup().await?;
     let (target, target_member) = member_in(&workspace, MemberRole::Member, "Bia").await?;
     let stream = app.resolve::<WorkspaceStream>().await;
-    let mut connection = stream.connect(workspace.id, target.id);
+    let mut connection = stream.connect(workspace.id, target.id, None);
 
     remove_member(&target_member).await?;
 

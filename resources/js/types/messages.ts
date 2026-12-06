@@ -1,5 +1,5 @@
 import type { Kit } from '@/types/agents';
-import type { RunPayload } from '@/types/runs';
+import type { ProjectedPart, RunPayload } from '@/types/runs';
 
 export type MemberAuthor = { type: 'member'; member_id: number; name: string };
 export type AgentAuthor = { type: 'agent'; agent_id: number; name: string; kit: Kit };
@@ -13,6 +13,9 @@ export type MessagePayload = {
     client_id: string | null;
     created_at: string;
     run: RunPayload | null;
+    /** The projection of the `Run`, only in a `Message` of an `Agent`. */
+    parts: ProjectedPart[] | null;
+    last_event_sequence: number | null;
 };
 
 /** A `Message` the server hasn't confirmed yet. */

@@ -67,6 +67,7 @@ fn envelope(workspace_id: i64, kind: &str, user_ids: Vec<i64>) -> StreamEnvelope
         kind: kind.to_owned(),
         data: json!({}),
         user_ids,
+        open_channel_id: None,
     }
 }
 
@@ -82,7 +83,7 @@ async fn a_member_receives_message_created_from_their_channels_but_not_from_a_pr
     } = setup().await?;
     let (other, private) = private_channel_of_another_member(&workspace).await?;
     let stream = app.resolve::<WorkspaceStream>().await;
-    let mut connection = stream.connect(workspace.id, user.id);
+    let mut connection = stream.connect(workspace.id, user.id, None);
 
     publish_message(&other, &private, "segredo", laravel::str::uuid()).await?;
     publish_message(&member, &general, "Olá, orquestra", laravel::str::uuid()).await?;
@@ -112,7 +113,7 @@ async fn a_second_application_in_the_same_file_also_receives_events(app: Applica
         ..
     } = setup().await?;
     let stream = app.resolve::<WorkspaceStream>().await;
-    let mut connection = stream.connect(workspace.id, user.id);
+    let mut connection = stream.connect(workspace.id, user.id, None);
 
     app.post(format!("/workspaces/{}/channels/{}/messages", workspace.id, general.id))
         .acting_as(&user)
@@ -130,7 +131,7 @@ async fn a_second_application_in_the_same_file_also_receives_events(app: Applica
 #[laravel::test]
 async fn membership_changed_arrives_and_then_the_connection_ends(app: Application) -> laravel::Result<()> {
     let stream = app.resolve::<WorkspaceStream>().await;
-    let mut connection = stream.connect(1, 7);
+    let mut connection = stream.connect(1, 7, None);
 
     stream.deliver(&envelope(1, "membership.changed", vec![7]));
 
@@ -146,7 +147,7 @@ async fn membership_changed_arrives_and_then_the_connection_ends(app: Applicatio
 #[laravel::test]
 async fn a_connection_with_a_full_buffer_is_removed(app: Application) -> laravel::Result<()> {
     let stream = app.resolve::<WorkspaceStream>().await;
-    let mut connection = stream.connect(1, 7);
+    let mut connection = stream.connect(1, 7, None);
 
     for _ in 0..257 {
         stream.deliver(&envelope(1, "message.created", vec![7]));
@@ -267,6 +268,91 @@ async fn the_membership_probe_tells_whether_the_channel_is_visible(app: Applicat
     Ok(())
 }
 
+fn delta(workspace_id: i64, user_ids: Vec<i64>, channel_id: i64) -> StreamEnvelope {
+    StreamEnvelope {
+        open_channel_id: Some(channel_id),
+        ..envelope(workspace_id, "run.delta", user_ids)
+    }
+}
+
+#[laravel::test]
+async fn an_envelope_with_an_open_channel_reaches_only_the_connections_with_that_channel_open(
+    app: Application,
+) -> laravel::Result<()> {
+    let stream = app.resolve::<WorkspaceStream>().await;
+    let mut same = stream.connect(1, 7, Some(10));
+    let mut other_channel = stream.connect(1, 7, Some(11));
+    let mut none_open = stream.connect(1, 7, None);
+    let mut other_user = stream.connect(1, 8, Some(10));
+
+    stream.deliver(&delta(1, vec![7], 10));
+    stream.deliver(&envelope(1, "run.updated", vec![7]));
+
+    assert_eq!(next(&mut same).await.expect("the delta").kind, "run.delta");
+    assert_eq!(next(&mut same).await.expect("the update").kind, "run.updated");
+    for connection in [&mut other_channel, &mut none_open] {
+        assert_eq!(next(connection).await.expect("only the update").kind, "run.updated");
+        assert!(connection.receiver.try_recv().is_err());
+    }
+    assert!(other_user.receiver.try_recv().is_err());
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn dropping_the_recipients_closes_only_the_connections_that_would_receive_the_envelope(
+    app: Application,
+) -> laravel::Result<()> {
+    let stream = app.resolve::<WorkspaceStream>().await;
+    let mut receives = stream.connect(1, 7, Some(10));
+    let _other_channel = stream.connect(1, 7, Some(11));
+    let _other_user = stream.connect(1, 8, Some(10));
+    assert_eq!(stream.open_connections(), 3);
+
+    stream.drop_recipients(&delta(1, vec![7], 10));
+
+    assert_eq!(stream.open_connections(), 2);
+    assert!(next(&mut receives).await.is_none());
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn the_stream_uses_the_channel_of_the_query_only_when_the_member_participates(
+    app: Application,
+) -> laravel::Result<()> {
+    let Setup {
+        user,
+        workspace,
+        general,
+        ..
+    } = setup().await?;
+    let (_, private) = private_channel_of_another_member(&workspace).await?;
+    let stream = app.resolve::<WorkspaceStream>().await;
+
+    for (channel, receives) in [(general.id, true), (private.id, false)] {
+        let (stream, user_id, workspace_id) = (stream.clone(), user.id, workspace.id);
+        task::spawn(async move {
+            task::sleep(200.milliseconds()).await;
+            stream.deliver(&delta(workspace_id, vec![user_id], channel));
+            stream.deliver(&envelope(workspace_id, "membership.changed", vec![user_id]));
+        });
+
+        let response = app
+            .get(format!("/workspaces/{}/stream?channel={channel}", workspace.id))
+            .acting_as(&user)
+            .await;
+        let response = response.assert_ok();
+        if receives {
+            response.assert_see("event: run.delta");
+        } else {
+            response.assert_dont_see("event: run.delta");
+        }
+    }
+
+    Ok(())
+}
+
 fn redis_down() -> Application {
     app::testing::configure()
         .with_envs([("REDIS_URL", "redis://127.0.0.1:1")])
@@ -358,7 +444,7 @@ async fn streams_close_when_the_subscription_comes_back_so_tabs_reload_what_they
     app: Application,
 ) -> laravel::Result<()> {
     let stream = app.resolve::<WorkspaceStream>().await;
-    let mut connection = stream.connect(1, 7);
+    let mut connection = stream.connect(1, 7, None);
 
     let port = *REDIS_COMING_BACK.get().expect("the application picked a port");
     forward_to_redis(TcpListener::bind(("127.0.0.1", port)).expect("the port is still free"));
@@ -507,8 +593,8 @@ fn redis_subscription_cut_later() -> Application {
 async fn a_publish_no_subscriber_receives_closes_the_recipients_streams(app: Application) -> laravel::Result<()> {
     let stream = app.resolve::<WorkspaceStream>().await;
     stream.publish(&envelope(1, "message.created", vec![9])).await?;
-    let mut recipient = stream.connect(1, 7);
-    let _other = stream.connect(1, 8);
+    let mut recipient = stream.connect(1, 7, None);
+    let _other = stream.connect(1, 8, None);
 
     CUT.get().expect("the application started the proxy").cut_subscription();
 
