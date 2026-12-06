@@ -386,11 +386,7 @@ function useAgents(shell: Shell): AgentItem[] {
 
     useStreamEvent<AgentUpdate>('agent.updated', (update) =>
         setAgents((current) =>
-            sortAgents(
-                current.map((agent) =>
-                    agent.id === update.id ? { ...agent, paused: update.paused, activity: update.activity } : agent,
-                ),
-            ),
+            sortAgents(current.map((agent) => (agent.id === update.id ? { ...agent, ...update } : agent))),
         ),
     );
     useStreamEvent<{ id: number; state: DeviceState }>('device.updated', (update) =>

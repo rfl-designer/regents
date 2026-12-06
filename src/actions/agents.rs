@@ -2,7 +2,7 @@ use laravel::db::{self, AnyTransaction};
 use laravel::model::{create, update};
 
 use crate::actions::device_grants::{lock_device, lock_workspace};
-use crate::actions::runs::dispatch;
+use crate::actions::runs::{activity, dispatch};
 use crate::events::AgentUpdated;
 use crate::models::{
     Agent, AgentActivity, AgentChannelParticipant, AgentCli, AgentSession, Channel, DeviceGrant, DeviceState, Kit,
@@ -201,6 +201,17 @@ pub async fn update_agent(agent: &Agent, input: AgentChanges) -> Result<Agent, A
     .await??;
 
     let (updated, root_changed) = outcome;
+    AgentUpdated {
+        workspace_id: updated.workspace_id,
+        agent_id: updated.id,
+        name: updated.name.clone(),
+        kit: updated.kit(),
+        paused: updated.is_paused(),
+        activity: activity(updated.id).await?,
+        recipient_user_ids: active_user_ids(updated.workspace_id).await?,
+    }
+    .dispatch()
+    .await?;
     if root_changed {
         let grant = DeviceGrant::find_or_fail(updated.device_grant_id).await?;
         dispatch(grant.device_id).await?;
@@ -241,6 +252,8 @@ pub(crate) async fn pause_agents(tx: &mut AnyTransaction<'_>, grant_ids: &[i64])
         let updated = AgentUpdated {
             workspace_id: agent.workspace_id,
             agent_id: agent.id,
+            name: agent.name.clone(),
+            kit: agent.kit(),
             paused: true,
             activity: AgentActivity::Idle,
             recipient_user_ids: active_user_ids(agent.workspace_id).await?,

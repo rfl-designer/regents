@@ -66,7 +66,7 @@ async fn stream_device_updated(event: Event<DeviceUpdated>, stream: Inject<Works
 
 #[listener]
 async fn stream_agent_updated(event: Event<AgentUpdated>, stream: Inject<WorkspaceStream>) {
-    let data = json!({ "id": event.agent_id, "paused": event.paused, "activity": event.activity });
+    let data = json!({ "id": event.agent_id, "name": event.name, "kit": event.kit, "paused": event.paused, "activity": event.activity });
     publish(
         &stream,
         event.workspace_id,

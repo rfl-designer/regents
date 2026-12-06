@@ -1026,6 +1026,35 @@ async fn editing_the_name_works_with_the_device_offline_and_keeps_a_paused_agent
 }
 
 #[laravel::test]
+async fn editing_tells_the_active_members_the_new_name_and_kit(app: Application) -> laravel::Result<()> {
+    let world = world().await?;
+    let agent = world.agent("revisor", "/r").await?;
+    let kit = Kit {
+        shape: AgentShape::Diamond,
+        color: AgentColor::Lime,
+        eyes: AgentEyes::Moon,
+    };
+    let events = event::fake();
+
+    app.put(agent_url(&world.workspace, &agent))
+        .acting_as(&world.owner)
+        .json(edit_body(&AgentChanges {
+            name: "Outro Nome".to_owned(),
+            kit,
+            ..changes(&agent)
+        }))
+        .await
+        .assert_redirect_to(agent_url(&world.workspace, &agent));
+
+    events.assert_dispatched_where::<AgentUpdated>(|event| {
+        (event.agent_id, event.name.as_str(), event.kit, event.paused) == (agent.id, "outro-nome", kit, false)
+            && event.recipient_user_ids.contains(&world.owner.id)
+    });
+
+    Ok(())
+}
+
+#[laravel::test]
 async fn changing_the_model_keeps_the_native_session(app: Application) -> laravel::Result<()> {
     let world = world().await?;
     let mut daemon = connected_daemon(&world).await;
@@ -1090,6 +1119,74 @@ async fn changing_the_root_clears_every_native_session_and_the_next_start_has_th
     assert!(sessions.iter().all(|session| session.native_session_id.is_none()));
     world
         .say(&app, &world.general, "@revisor de novo")
+        .await
+        .assert_status(201);
+    let Some(ServerMessage::RunStart {
+        native_session_id,
+        root,
+        ..
+    }) = daemon.recv().await
+    else {
+        panic!("expected run.start");
+    };
+    assert_eq!((native_session_id, root.as_str()), (None, "/r/novo"));
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn a_late_start_of_a_run_in_the_old_root_does_not_bring_back_its_session(
+    app: Application,
+) -> laravel::Result<()> {
+    let world = world().await?;
+    let mut daemon = connected_daemon(&world).await;
+    let agent = agent_with_session(&world, &app, &mut daemon, "sessao-1").await?;
+    world
+        .say(&app, &world.general, "@revisor de novo")
+        .await
+        .assert_status(201);
+    let Some(ServerMessage::RunStart { run_id, .. }) = daemon.recv().await else {
+        panic!("expected run.start");
+    };
+
+    app.put(agent_url(&world.workspace, &agent))
+        .acting_as(&world.owner)
+        .json(edit_body(&AgentChanges {
+            root: "/r/novo".to_owned(),
+            ..changes(&agent)
+        }))
+        .await
+        .assert_redirect_to(agent_url(&world.workspace, &agent));
+    daemon
+        .send(DaemonMessage::Event {
+            run_id,
+            sequence: 1,
+            event: RunEvent::Started {
+                native_session_id: "sessao-antiga".to_owned(),
+            },
+        })
+        .await;
+    daemon
+        .send(DaemonMessage::Event {
+            run_id,
+            sequence: 2,
+            event: RunEvent::Finished {
+                result: FinishResult::Completed,
+                exit_code: Some(0),
+                error: None,
+                tokens: Tokens {
+                    input: 1,
+                    cache_write: 1,
+                    cache_read: 1,
+                    output: 1,
+                },
+            },
+        })
+        .await;
+    assert_eq!(daemon.recv().await, Some(ServerMessage::Ack { run_id, sequence: 2 }));
+
+    world
+        .say(&app, &world.general, "@revisor e agora")
         .await
         .assert_status(201);
     let Some(ServerMessage::RunStart {
