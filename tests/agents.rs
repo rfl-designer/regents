@@ -7,8 +7,8 @@ use app::actions::device_grants::revoke_grant;
 use app::actions::workspaces::create_workspace;
 use app::events::AgentUpdated;
 use app::models::{
-    Agent, AgentActivity, AgentChannelParticipant, AgentColor, AgentEyes, AgentSession, AgentShape, Device,
-    DeviceGrant, DeviceState, Kit, Member, MemberRole, User, Workspace, is_valid_model,
+    Agent, AgentActivity, AgentChannelParticipant, AgentColor, AgentEyes, AgentSession, AgentShape, AutonomyLevel,
+    Device, DeviceGrant, DeviceState, Kit, Member, MemberRole, User, Workspace, is_valid_model,
 };
 use laravel::db::{self, Json};
 use laravel::event;
@@ -114,6 +114,7 @@ fn new_agent(grant: &DeviceGrant, name: &str, kit: Kit) -> NewAgent {
         model: None,
         kit,
         invite_default: false,
+        autonomy: None,
     }
 }
 
@@ -243,6 +244,7 @@ async fn the_form_lists_the_active_grants_the_used_kits_and_a_free_suggestion(ap
             "id": grant.id,
             "owner_name": owner.name,
             "folders": ["/srv/api", "/srv/web"],
+            "autonomy_cap": "edits_allowed",
             "device": { "id": device.id, "name": device.name, "state": "online" },
             "inventory": { "claude": { "installed": true, "version": "2.0.1", "logged_in": true } },
         }])
@@ -718,7 +720,7 @@ async fn the_devices_page_lists_the_active_agents_of_each_grant(app: Application
         .assert_inertia()
         .equals(
             "devices.0.grants.0.agents",
-            json!([{ "id": agent.id, "name": agent.name }]),
+            json!([{ "id": agent.id, "name": agent.name, "autonomy": "edits_allowed" }]),
         );
 
     Ok(())
@@ -764,11 +766,18 @@ fn changes(agent: &Agent) -> AgentChanges {
         model: agent.model.clone(),
         kit: agent.kit(),
         root: agent.root.clone(),
+        autonomy: agent.autonomy,
     }
 }
 
 fn edit_body(changes: &AgentChanges) -> serde_json::Value {
-    json!({ "name": changes.name, "model": changes.model, "kit": changes.kit, "root": changes.root })
+    json!({
+        "name": changes.name,
+        "model": changes.model,
+        "kit": changes.kit,
+        "root": changes.root,
+        "autonomy": changes.autonomy,
+    })
 }
 
 async fn reloaded(agent: &Agent) -> laravel::Result<Agent> {
@@ -1225,6 +1234,195 @@ async fn the_agent_page_gives_the_folders_of_the_grant_to_an_admin_and_nothing_t
         .await
         .assert_inertia()
         .equals("edit", json!(null));
+
+    Ok(())
+}
+
+async fn grant_with_cap(workspace: &Workspace, device: &Device, cap: AutonomyLevel) -> laravel::Result<DeviceGrant> {
+    let mut grant = grant_in(device, workspace, &["/srv/api", "/srv/web"]).await?;
+    update!(grant { autonomy_cap: cap }).await?;
+
+    Ok(grant)
+}
+
+fn body_with(grant: &DeviceGrant, name: &str, kit: &Kit, autonomy: Option<&str>) -> serde_json::Value {
+    let mut body = body(grant, name, kit);
+    if let Some(autonomy) = autonomy {
+        body["autonomy"] = json!(autonomy);
+    }
+
+    body
+}
+
+#[laravel::test]
+async fn creating_above_the_cap_is_refused_on_the_autonomy_field_and_without_a_level_it_follows_the_cap(
+    app: Application,
+) -> laravel::Result<()> {
+    let Setup {
+        owner,
+        workspace,
+        device,
+        ..
+    } = setup().await?;
+    let edits = grant_with_cap(&workspace, &device, AutonomyLevel::EditsAllowed).await?;
+    let strict = grant_with_cap(&workspace, &device, AutonomyLevel::Supervised).await?;
+
+    app.post(agents_url(&workspace))
+        .acting_as(&owner)
+        .json(body_with(&edits, "revisor", &first_kit(), Some("autonomous")))
+        .await
+        .assert_invalid_messages(&[("autonomy", "O teto do DeviceGrant é Edições permitidas.")]);
+    assert!(agents_of(&workspace).await?.is_empty());
+
+    app.post(agents_url(&workspace))
+        .acting_as(&owner)
+        .json(body_with(&strict, "revisor", &first_kit(), None))
+        .await
+        .assert_status(302);
+    app.post(agents_url(&workspace))
+        .acting_as(&owner)
+        .json(body_with(&edits, "tester", &second_kit(), Some("supervised")))
+        .await
+        .assert_status(302);
+
+    let levels: Vec<_> = agents_of(&workspace)
+        .await?
+        .iter()
+        .map(|agent| agent.autonomy)
+        .collect();
+    assert_eq!(levels, vec![AutonomyLevel::Supervised, AutonomyLevel::Supervised]);
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn a_plain_member_cannot_store_any_level(app: Application) -> laravel::Result<()> {
+    let Setup { workspace, device, .. } = setup().await?;
+    let grant = grant_with_cap(&workspace, &device, AutonomyLevel::Autonomous).await?;
+    let (plain, _) = member_in(&workspace, MemberRole::Member).await?;
+
+    for level in ["supervised", "edits_allowed", "autonomous"] {
+        app.post(agents_url(&workspace))
+            .acting_as(&plain)
+            .json(body_with(&grant, "revisor", &first_kit(), Some(level)))
+            .await
+            .assert_forbidden();
+        app.put(agent_url(&workspace, &agent_in(&workspace, &grant).await?))
+            .acting_as(&plain)
+            .json(json!({ "name": "x", "model": null, "kit": second_kit(), "root": "/srv/api", "autonomy": level }))
+            .await
+            .assert_forbidden();
+    }
+    assert!(
+        agents_of(&workspace)
+            .await?
+            .iter()
+            .all(|agent| agent.autonomy == AutonomyLevel::EditsAllowed)
+    );
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn editing_keeps_a_level_above_the_cap_but_raising_above_it_is_refused(app: Application) -> laravel::Result<()> {
+    let Setup {
+        owner,
+        workspace,
+        device,
+        ..
+    } = setup().await?;
+    let grant = grant_with_cap(&workspace, &device, AutonomyLevel::EditsAllowed).await?;
+    let mut high = agent_in(&workspace, &grant).await?;
+    update!(high {
+        autonomy: AutonomyLevel::Autonomous
+    })
+    .await?;
+    let mut low = agent_in(&workspace, &grant).await?;
+    update!(low {
+        autonomy: AutonomyLevel::Supervised
+    })
+    .await?;
+    let edit = |agent: &Agent, name: &str, autonomy: &str| {
+        app.put(agent_url(&workspace, agent)).acting_as(&owner).json(json!({
+            "name": name, "model": null, "kit": agent.kit(), "root": "/srv/api", "autonomy": autonomy,
+        }))
+    };
+
+    edit(&high, "renomeado", "autonomous")
+        .await
+        .assert_redirect_to(agent_url(&workspace, &high));
+    let renamed = reloaded(&high).await?;
+    assert_eq!(
+        (renamed.name.as_str(), renamed.autonomy),
+        ("renomeado", AutonomyLevel::Autonomous)
+    );
+
+    edit(&low, &low.name, "autonomous")
+        .await
+        .assert_invalid_messages(&[("autonomy", "O teto do DeviceGrant é Edições permitidas.")]);
+    assert_eq!(reloaded(&low).await?.autonomy, AutonomyLevel::Supervised);
+
+    edit(&low, &low.name, "edits_allowed")
+        .await
+        .assert_redirect_to(agent_url(&workspace, &low));
+    assert_eq!(reloaded(&low).await?.autonomy, AutonomyLevel::EditsAllowed);
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn the_show_props_carry_the_effective_level_with_the_cap_right_after_it_changes(
+    app: Application,
+) -> laravel::Result<()> {
+    let Setup {
+        owner,
+        workspace,
+        device,
+        ..
+    } = setup().await?;
+    let grant = grant_with_cap(&workspace, &device, AutonomyLevel::Autonomous).await?;
+    let mut agent = agent_in(&workspace, &grant).await?;
+    update!(agent {
+        autonomy: AutonomyLevel::Autonomous
+    })
+    .await?;
+
+    app.get(agent_url(&workspace, &agent))
+        .acting_as(&owner)
+        .await
+        .assert_inertia()
+        .equals("agent.autonomy", "autonomous")
+        .equals("agent.effective", "autonomous")
+        .equals("agent.autonomy_cap", "autonomous");
+
+    app.put(format!(
+        "/workspaces/{}/devices/{}/grants/{}",
+        workspace.id, device.id, grant.id
+    ))
+    .acting_as(&owner)
+    .json(json!({ "autonomy_cap": "supervised", "approvals_locked": true }))
+    .await
+    .assert_status(302);
+
+    app.get(agent_url(&workspace, &agent))
+        .acting_as(&owner)
+        .await
+        .assert_inertia()
+        .equals("agent.autonomy", "autonomous")
+        .equals("agent.effective", "supervised")
+        .equals("agent.autonomy_cap", "supervised");
+
+    let form = app
+        .get(format!("{}/create", agents_url(&workspace)))
+        .acting_as(&owner)
+        .await
+        .json();
+    let listed = form["grants"]
+        .as_array()
+        .expect("grants")
+        .iter()
+        .find(|row| row["id"] == json!(grant.id));
+    assert_eq!(listed.map(|row| &row["autonomy_cap"]), Some(&json!("supervised")));
 
     Ok(())
 }

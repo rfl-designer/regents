@@ -2,7 +2,7 @@ use std::time::Duration;
 
 use app::actions::device_grants::{GrantError, create_grant};
 use app::actions::members::remove_member;
-use app::models::{Device, DeviceGrant, Member, User, Workspace};
+use app::models::{AutonomyLevel, Device, DeviceGrant, Member, User, Workspace};
 use laravel::testing::prelude::*;
 use laravel::{db, event};
 
@@ -104,8 +104,16 @@ async fn a_grant_for_a_member_removed_meanwhile_is_refused_after_waiting_for_the
         .update()
         .await?;
 
-        let mut creation =
-            laravel::task::spawn(async move { create_grant(&target, &device, &["/a/b".to_owned()]).await });
+        let mut creation = laravel::task::spawn(async move {
+            create_grant(
+                &target,
+                &device,
+                &["/a/b".to_owned()],
+                AutonomyLevel::EditsAllowed,
+                true,
+            )
+            .await
+        });
         let early = tokio::time::timeout(Duration::from_millis(300), &mut creation).await;
         assert!(
             early.is_err(),
@@ -138,7 +146,10 @@ async fn a_removal_and_a_grant_at_once_never_deadlock_and_leave_no_active_grant(
         warm_a?;
         warm_b?;
         let folders = ["/a/b".to_owned()];
-        let (removed, created) = tokio::join!(remove_member(&target), create_grant(&target, &device, &folders));
+        let (removed, created) = tokio::join!(
+            remove_member(&target),
+            create_grant(&target, &device, &folders, AutonomyLevel::EditsAllowed, true)
+        );
         assert!(removed.is_ok(), "{removed:?}");
         assert!(matches!(created, Ok(_) | Err(GrantError::NotMember)), "{created:?}");
         assert_eq!(active_grants(workspace_id).await?, 0);

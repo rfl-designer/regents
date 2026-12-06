@@ -87,6 +87,7 @@ fn attempt(grant: &DeviceGrant, name: &str, eyes: AgentEyes) -> NewAgent {
             eyes,
         },
         invite_default: false,
+        autonomy: None,
     }
 }
 

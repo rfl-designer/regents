@@ -7,7 +7,7 @@ use serde::Serialize;
 use crate::actions::devices::revoke_device;
 use crate::http::current_member::CurrentMember;
 use crate::http::shell::shell_props;
-use crate::models::{Agent, Device, DeviceGrant, DevicePlatform, DeviceState};
+use crate::models::{Agent, AutonomyLevel, Device, DeviceGrant, DevicePlatform, DeviceState};
 
 #[laravel::input]
 #[validate(authenticated)]
@@ -37,6 +37,8 @@ struct DeviceCard {
 struct GrantCard {
     id: i64,
     folders: Vec<String>,
+    autonomy_cap: AutonomyLevel,
+    approvals_locked: bool,
     agents: Vec<GrantAgent>,
 }
 
@@ -44,6 +46,7 @@ struct GrantCard {
 struct GrantAgent {
     id: i64,
     name: String,
+    autonomy: AutonomyLevel,
 }
 
 impl DeviceCard {
@@ -96,12 +99,15 @@ pub async fn index(current: CurrentMember) -> laravel::Result<Page> {
                 .map(|grant| GrantCard {
                     id: grant.id,
                     folders: grant.folders.0.clone(),
+                    autonomy_cap: grant.autonomy_cap,
+                    approvals_locked: grant.approvals_locked,
                     agents: agents
                         .iter()
                         .filter(|agent| agent.device_grant_id == grant.id)
                         .map(|agent| GrantAgent {
                             id: agent.id,
                             name: agent.name.clone(),
+                            autonomy: agent.autonomy,
                         })
                         .collect(),
                 })

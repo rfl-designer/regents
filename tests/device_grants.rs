@@ -3,7 +3,7 @@ use app::actions::devices::revoke_device;
 use app::actions::members::remove_member;
 use app::actions::workspaces::create_workspace;
 use app::events::DeviceUpdated;
-use app::models::{Device, DeviceGrant, Member, MemberRole, User, Workspace};
+use app::models::{AutonomyLevel, Device, DeviceGrant, Member, MemberRole, User, Workspace};
 use app::support::paths::{contains, normalize_absolute, overlaps};
 use laravel::db;
 use laravel::event;
@@ -138,12 +138,28 @@ async fn a_folder_that_only_shares_a_text_prefix_with_the_root_is_refused_and_a_
     let device = device_of(&owner, &["/a/b"]).await?;
 
     assert_eq!(
-        refusal(create_grant(&owner_member, &device, &folders(&["/a/bc"])).await),
+        refusal(
+            create_grant(
+                &owner_member,
+                &device,
+                &folders(&["/a/bc"]),
+                AutonomyLevel::EditsAllowed,
+                true
+            )
+            .await
+        ),
         "/a/bc está fora dos DeviceRoots do Device."
     );
     assert!(grants_of(&device).await?.is_empty());
 
-    let grant = create_grant(&owner_member, &device, &folders(&["/a/b/c", "  /a/b  "])).await?;
+    let grant = create_grant(
+        &owner_member,
+        &device,
+        &folders(&["/a/b/c", "  /a/b  "]),
+        AutonomyLevel::EditsAllowed,
+        true,
+    )
+    .await?;
 
     let stored = DeviceGrant::find_or_fail(grant.id).await?;
     assert_eq!(
@@ -171,31 +187,67 @@ async fn dotted_repeated_and_too_many_folders_are_refused_and_a_device_without_r
     let twenty: Vec<String> = (0..20).map(|index| format!("/a/b/{index}")).collect();
 
     assert_eq!(
-        refusal(create_grant(&owner_member, &device, &folders(&["/a/b/../c"])).await),
+        refusal(
+            create_grant(
+                &owner_member,
+                &device,
+                &folders(&["/a/b/../c"]),
+                AutonomyLevel::EditsAllowed,
+                true
+            )
+            .await
+        ),
         "Caminho inválido: /a/b/../c"
     );
     assert_eq!(
-        refusal(create_grant(&owner_member, &device, &folders(&["relativa"])).await),
+        refusal(
+            create_grant(
+                &owner_member,
+                &device,
+                &folders(&["relativa"]),
+                AutonomyLevel::EditsAllowed,
+                true
+            )
+            .await
+        ),
         "Caminho inválido: relativa"
     );
     assert_eq!(
-        refusal(create_grant(&owner_member, &device, &folders(&["/a/b/c", " /a/b/c"])).await),
+        refusal(
+            create_grant(
+                &owner_member,
+                &device,
+                &folders(&["/a/b/c", " /a/b/c"]),
+                AutonomyLevel::EditsAllowed,
+                true
+            )
+            .await
+        ),
         "/a/b/c está repetida."
     );
     assert_eq!(
-        refusal(create_grant(&owner_member, &device, &many).await),
+        refusal(create_grant(&owner_member, &device, &many, AutonomyLevel::EditsAllowed, true).await),
         "Use de 1 a 20 pastas."
     );
     assert_eq!(
-        refusal(create_grant(&owner_member, &device, &[]).await),
+        refusal(create_grant(&owner_member, &device, &[], AutonomyLevel::EditsAllowed, true).await),
         "Use de 1 a 20 pastas."
     );
     assert!(grants_of(&device).await?.is_empty());
-    create_grant(&owner_member, &device, &twenty).await?;
+    create_grant(&owner_member, &device, &twenty, AutonomyLevel::EditsAllowed, true).await?;
 
     let bare = device_of(&owner, &[]).await?;
     assert_eq!(
-        refusal(create_grant(&owner_member, &bare, &folders(&["/a"])).await),
+        refusal(
+            create_grant(
+                &owner_member,
+                &bare,
+                &folders(&["/a"]),
+                AutonomyLevel::EditsAllowed,
+                true
+            )
+            .await
+        ),
         "Defina um DeviceRoot na máquina com regents-device roots add <pasta>."
     );
     assert!(grants_of(&bare).await?.is_empty());
@@ -212,7 +264,16 @@ async fn a_revoked_device_gets_no_new_grant(_app: Application) -> laravel::Resul
     revoke_device(&device).await?;
 
     assert_eq!(
-        refusal(create_grant(&owner_member, &device, &folders(&["/a"])).await),
+        refusal(
+            create_grant(
+                &owner_member,
+                &device,
+                &folders(&["/a"]),
+                AutonomyLevel::EditsAllowed,
+                true
+            )
+            .await
+        ),
         "Este Device foi revogado."
     );
     assert!(grants_of(&device).await?.is_empty());
@@ -563,8 +624,106 @@ async fn the_devices_page_lists_this_workspaces_active_grants_with_no_agents_yet
         .component("devices/Index")
         .equals(
             "devices.0.grants",
-            json!([{ "id": active.id, "folders": ["/a/x", "/a/y"], "agents": [] }]),
+            json!([{
+                "id": active.id,
+                "folders": ["/a/x", "/a/y"],
+                "autonomy_cap": "edits_allowed",
+                "approvals_locked": true,
+                "agents": [],
+            }]),
         );
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn creating_without_the_autonomy_fields_stores_edits_allowed_with_the_lock_on(
+    app: Application,
+) -> laravel::Result<()> {
+    let Setup { owner, workspace, .. } = setup().await?;
+    let device = device_of(&owner, &["/a"]).await?;
+
+    app.post(grants_url(&workspace, &device))
+        .acting_as(&owner)
+        .json(json!({ "folders": ["/a"] }))
+        .await
+        .assert_redirect_to(devices_url(&workspace));
+
+    let grant = &grants_of(&device).await?[0];
+    assert_eq!(grant.autonomy_cap, AutonomyLevel::EditsAllowed);
+    assert!(grant.approvals_locked);
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn creating_with_supervised_and_the_lock_off_stores_both(app: Application) -> laravel::Result<()> {
+    let Setup { owner, workspace, .. } = setup().await?;
+    let device = device_of(&owner, &["/a"]).await?;
+
+    app.post(grants_url(&workspace, &device))
+        .acting_as(&owner)
+        .json(json!({ "folders": ["/a"], "autonomy_cap": "supervised", "approvals_locked": false }))
+        .await
+        .assert_redirect_to(devices_url(&workspace));
+
+    let grant = &grants_of(&device).await?[0];
+    assert_eq!(grant.autonomy_cap, AutonomyLevel::Supervised);
+    assert!(!grant.approvals_locked);
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn updating_changes_the_cap_and_the_lock_and_repeating_keeps_the_state(app: Application) -> laravel::Result<()> {
+    let Setup { owner, workspace, .. } = setup().await?;
+    let device = device_of(&owner, &["/a"]).await?;
+    let grant = grant_in(&device, &workspace, &["/a"]).await?;
+    let body = json!({ "autonomy_cap": "autonomous", "approvals_locked": false });
+
+    for _ in 0..2 {
+        app.put(grant_url(&workspace, &device, &grant))
+            .acting_as(&owner)
+            .json(&body)
+            .await
+            .assert_redirect_to(devices_url(&workspace));
+
+        let stored = DeviceGrant::find_or_fail(grant.id).await?;
+        assert_eq!(stored.autonomy_cap, AutonomyLevel::Autonomous);
+        assert!(!stored.approvals_locked);
+        assert_eq!(stored.folders.0, grant.folders.0);
+    }
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn another_user_gets_404_on_update_and_a_revoked_grant_gets_404(app: Application) -> laravel::Result<()> {
+    let Setup { owner, workspace, .. } = setup().await?;
+    let (neighbour, _) = member_in(&workspace, MemberRole::Admin).await?;
+    let device = device_of(&owner, &["/a"]).await?;
+    let grant = grant_in(&device, &workspace, &["/a"]).await?;
+    let body = json!({ "autonomy_cap": "supervised", "approvals_locked": false });
+
+    app.put(grant_url(&workspace, &device, &grant))
+        .acting_as(&neighbour)
+        .json(&body)
+        .await
+        .assert_status(404);
+    let untouched = DeviceGrant::find_or_fail(grant.id).await?;
+    assert_eq!(untouched.autonomy_cap, AutonomyLevel::EditsAllowed);
+    assert!(untouched.approvals_locked);
+
+    revoke_grant(&grant).await?;
+    app.put(grant_url(&workspace, &device, &grant))
+        .acting_as(&owner)
+        .json(&body)
+        .await
+        .assert_status(404);
+    assert_eq!(
+        DeviceGrant::find_or_fail(grant.id).await?.autonomy_cap,
+        AutonomyLevel::EditsAllowed
+    );
 
     Ok(())
 }

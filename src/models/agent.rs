@@ -99,6 +99,15 @@ impl AutonomyLevel {
     pub fn effective(self, cap: Self) -> Self {
         self.min(cap)
     }
+
+    /// The name the interface shows.
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::Supervised => "Supervisionado",
+            Self::EditsAllowed => "Edições permitidas",
+            Self::Autonomous => "Autônomo",
+        }
+    }
 }
 
 impl From<AutonomyLevel> for Autonomy {

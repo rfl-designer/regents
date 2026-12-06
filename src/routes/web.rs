@@ -42,6 +42,10 @@ pub fn routes(route: &mut Router) {
         route.put("/workspaces/{workspace}/devices/{device}", devices::update);
         route.delete("/workspaces/{workspace}/devices/{device}", devices::destroy);
         route.post("/workspaces/{workspace}/devices/{device}/grants", device_grants::store);
+        route.put(
+            "/workspaces/{workspace}/devices/{device}/grants/{grant}",
+            device_grants::update,
+        );
         route.delete(
             "/workspaces/{workspace}/devices/{device}/grants/{grant}",
             device_grants::destroy,
