@@ -36,4 +36,4 @@ export type ChannelAgent = {
 export type AddableAgent = { id: number; name: string; kit: Kit; device_name: string; owner_name: string };
 
 /** The `agent.updated` event of the stream. */
-export type AgentUpdate = { id: number; paused: boolean; activity: AgentActivity };
+export type AgentUpdate = { id: number; name: string; kit: Kit; paused: boolean; activity: AgentActivity };

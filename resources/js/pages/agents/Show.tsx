@@ -2,6 +2,7 @@ import { Form, Head, Link, router, useHttp, usePage } from '@inertiajs/react';
 import { type ReactNode, useState } from 'react';
 
 import AgentAvatar from '@/components/AgentAvatar';
+import EditAgentDrawer from '@/components/EditAgentDrawer';
 import { useStreamEvent } from '@/hooks/useWorkspaceStream';
 import ShellLayout, { LockIcon, ringOf, useShowChannelList } from '@/layouts/ShellLayout';
 import type { AgentActivity, AgentUpdate, Kit } from '@/types/agents';
@@ -43,11 +44,17 @@ const TRIGGERED = new Intl.DateTimeFormat('pt-BR', { dateStyle: 'short', timeSty
 
 const DEVICE_STATES: Record<DeviceState, string> = { online: 'Online', offline: 'Offline', revoked: 'Revogado' };
 
-type Props = { agent: Agent; channels: AgentChannel[]; queue: QueueRun[]; hidden_count: number | null };
+type Props = {
+    agent: Agent;
+    edit: { folders: string[] } | null;
+    channels: AgentChannel[];
+    queue: QueueRun[];
+    hidden_count: number | null;
+};
 
 const QUEUE_PROPS = { only: ['queue', 'hidden_count'], preserveScroll: true };
 
-export default function Show({ agent, channels, queue, hidden_count }: Props) {
+export default function Show({ agent, edit, channels, queue, hidden_count }: Props) {
     const { shell } = usePage<{ shell: Shell }>().props;
     const http = useHttp<object, unknown>();
     const canStopAll = shell.member.role !== 'member';
@@ -110,6 +117,15 @@ export default function Show({ agent, channels, queue, hidden_count }: Props) {
                         <p className="break-all font-mono text-sm text-muted">{agent.root}</p>
                         {paused && agent.paused_reason && <p className="text-sm">{agent.paused_reason}</p>}
                     </div>
+                    {edit && (
+                        <EditAgentDrawer
+                            workspaceId={shell.workspace.id}
+                            agent={agent}
+                            folders={edit.folders}
+                            usedKits={shell.agents.filter((other) => other.id !== agent.id).map((other) => other.kit)}
+                            className="ml-auto flex min-h-11 shrink-0 items-center rounded-lg border border-line px-4 text-sm font-medium hover:bg-canvas"
+                        />
+                    )}
                 </section>
                 <section className="flex flex-col gap-1">
                     <div className="flex items-center justify-between gap-2">

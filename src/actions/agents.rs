@@ -2,10 +2,11 @@ use laravel::db::{self, AnyTransaction};
 use laravel::model::{create, update};
 
 use crate::actions::device_grants::{lock_device, lock_workspace};
+use crate::actions::runs::{activity, dispatch};
 use crate::events::AgentUpdated;
 use crate::models::{
-    Agent, AgentActivity, AgentChannelParticipant, AgentCli, Channel, DeviceGrant, DeviceState, Kit, Member,
-    is_valid_model, is_valid_name, normalize_name,
+    Agent, AgentActivity, AgentChannelParticipant, AgentCli, AgentSession, Channel, DeviceGrant, DeviceState, Kit,
+    Member, is_valid_model, is_valid_name, normalize_name,
 };
 use crate::support::paths::{contains, normalize_absolute};
 
@@ -53,13 +54,7 @@ impl From<laravel::Error> for AgentError {
 /// and `remove_member` and `revoke_device` hold them in this order. The `Workspace` lock also makes the name and kit
 /// checks safe against a concurrent creation.
 pub async fn create_agent(member: &Member, input: NewAgent) -> Result<Agent, AgentError> {
-    let name = normalize_name(&input.name);
-    if !is_valid_name(&name) {
-        return Err(AgentError::InvalidName);
-    }
-    if input.model.as_deref().is_some_and(|model| !is_valid_model(model)) {
-        return Err(AgentError::InvalidModel);
-    }
+    let name = checked_name_and_model(&input.name, input.model.as_deref())?;
     let Some(device_id) = grant_device_id(member.workspace_id, input.device_grant_id).await? else {
         return Err(AgentError::GrantUnavailable);
     };
@@ -135,6 +130,96 @@ pub async fn create_agent(member: &Member, input: NewAgent) -> Result<Agent, Age
     .await?
 }
 
+fn checked_name_and_model(raw_name: &str, model: Option<&str>) -> Result<String, AgentError> {
+    let name = normalize_name(raw_name);
+    if !is_valid_name(&name) {
+        return Err(AgentError::InvalidName);
+    }
+    if model.is_some_and(|model| !is_valid_model(model)) {
+        return Err(AgentError::InvalidModel);
+    }
+
+    Ok(name)
+}
+
+pub struct AgentChanges {
+    pub name: String,
+    pub model: Option<String>,
+    pub kit: Kit,
+    pub root: String,
+}
+
+/// Edits the fields of the `Agent`. It does not look at the `Device`, the inventory or the pause: editing never
+/// reactivates a paused `Agent`. A new root clears the `claude` session of every `AgentSession`, because the session
+/// belongs to the old folder, and then tells the `Device` to start what the new root changes. The `Workspace` lock makes
+/// the name and kit checks safe against a concurrent creation, and comes before the `Agent` lock.
+pub async fn update_agent(agent: &Agent, input: AgentChanges) -> Result<Agent, AgentError> {
+    let name = checked_name_and_model(&input.name, input.model.as_deref())?;
+
+    let outcome = db::transaction(async |_| {
+        lock_workspace(agent.workspace_id).await?;
+        let mut current = Agent::query()
+            .filter(Agent::id.eq(agent.id))
+            .lock_for_update()
+            .first_or_fail()
+            .await?;
+        let grant = DeviceGrant::find_or_fail(current.device_grant_id).await?;
+        let root = match normalize_absolute(&input.root) {
+            Some(root) if grant.folders.0.iter().any(|folder| contains(folder, &root)) => root,
+            _ => return Ok(Err(AgentError::RootOutside)),
+        };
+        let others = Agent::query()
+            .filter(Agent::workspace_id.eq(current.workspace_id) & Agent::id.ne(current.id))
+            .get()
+            .await?;
+        if others.iter().any(|other| other.name == name) {
+            return Ok(Err(AgentError::NameTaken));
+        }
+        if others.iter().any(|other| other.kit() == input.kit) {
+            return Ok(Err(AgentError::KitTaken));
+        }
+
+        let root_changed = root != current.root;
+        update!(current {
+            name: name.as_str(),
+            model: input.model.clone(),
+            kit_shape: input.kit.shape,
+            kit_color: input.kit.color,
+            kit_eyes: input.kit.eyes,
+            root: root,
+        })
+        .await?;
+        if root_changed {
+            update!(AgentSession::query().filter(AgentSession::agent_id.eq(current.id)) {
+                native_session_id: None::<String>,
+            })
+            .await?;
+        }
+
+        Ok(Ok((current, root_changed)))
+    })
+    .await??;
+
+    let (updated, root_changed) = outcome;
+    AgentUpdated {
+        workspace_id: updated.workspace_id,
+        agent_id: updated.id,
+        name: updated.name.clone(),
+        kit: updated.kit(),
+        paused: updated.is_paused(),
+        activity: activity(updated.id).await?,
+        recipient_user_ids: active_user_ids(updated.workspace_id).await?,
+    }
+    .dispatch()
+    .await?;
+    if root_changed {
+        let grant = DeviceGrant::find_or_fail(updated.device_grant_id).await?;
+        dispatch(grant.device_id).await?;
+    }
+
+    Ok(updated)
+}
+
 /// The `Device` of an active grant of the `Workspace`, read before the locks to know which `Device` to lock.
 async fn grant_device_id(workspace_id: i64, grant_id: i64) -> laravel::Result<Option<i64>> {
     Ok(DeviceGrant::query()
@@ -167,6 +252,8 @@ pub(crate) async fn pause_agents(tx: &mut AnyTransaction<'_>, grant_ids: &[i64])
         let updated = AgentUpdated {
             workspace_id: agent.workspace_id,
             agent_id: agent.id,
+            name: agent.name.clone(),
+            kit: agent.kit(),
             paused: true,
             activity: AgentActivity::Idle,
             recipient_user_ids: active_user_ids(agent.workspace_id).await?,

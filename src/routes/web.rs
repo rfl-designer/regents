@@ -49,6 +49,7 @@ pub fn routes(route: &mut Router) {
         route.get("/workspaces/{workspace}/agents/create", agents::create);
         route.post("/workspaces/{workspace}/agents", agents::store);
         route.get("/workspaces/{workspace}/agents/{agent}", agents::show);
+        route.put("/workspaces/{workspace}/agents/{agent}", agents::update);
         route.delete("/workspaces/{workspace}/agents/{agent}/runs", agent_runs::destroy);
         route.post(
             "/workspaces/{workspace}/device-grants/{grant}/inventory",

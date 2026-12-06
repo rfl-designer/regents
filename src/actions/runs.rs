@@ -522,6 +522,11 @@ async fn record_session(run_id: i64, native_session_id: &str) -> laravel::Result
             .lock_for_update()
             .first_or_fail()
             .await?;
+        // A session of the old root cannot be resumed in the new one; `update_agent` waits for this session lock.
+        let agent = Agent::find_or_fail(run.agent_id).await?;
+        if run.root.as_deref() != Some(agent.root.as_str()) {
+            return Ok(());
+        }
         update!(session {
             native_session_id: native_session_id.to_owned(),
             last_sequence: sequence,
@@ -656,7 +661,7 @@ fn fold_activity(runs: &[Run]) -> HashMap<i64, AgentActivity> {
     activities
 }
 
-async fn activity(agent_id: i64) -> laravel::Result<AgentActivity> {
+pub(crate) async fn activity(agent_id: i64) -> laravel::Result<AgentActivity> {
     let runs = Run::query()
         .filter(Run::agent_id.eq(agent_id) & Run::status.is_in(ACTIVE))
         .get()
@@ -837,6 +842,8 @@ async fn publish_activity(agent: &Agent, before: AgentActivity) -> laravel::Resu
     AgentUpdated {
         workspace_id: agent.workspace_id,
         agent_id: agent.id,
+        name: agent.name.clone(),
+        kit: agent.kit(),
         paused: agent.is_paused(),
         activity,
         recipient_user_ids: active_user_ids(agent.workspace_id).await?,

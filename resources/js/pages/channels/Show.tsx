@@ -65,7 +65,7 @@ export default function Show({ conversation }: { conversation: Conversation }) {
                     </div>
                 )}
             </header>
-            <Messages key={channel.id} conversation={conversation} />
+            <Messages key={channel.id} conversation={conversation} agents={agents} />
             {!channel.is_participant && (
                 <div className="flex flex-col items-center gap-2 border-t border-line p-4 text-center">
                     <p className="text-sm text-muted">Você não participa deste canal.</p>
@@ -93,11 +93,7 @@ function useChannelAgents(conversation: Conversation): ChannelAgent[] {
     }
 
     useStreamEvent<AgentUpdate>('agent.updated', (update) =>
-        setAgents((current) =>
-            current.map((agent) =>
-                agent.id === update.id ? { ...agent, paused: update.paused, activity: update.activity } : agent,
-            ),
-        ),
+        setAgents((current) => current.map((agent) => (agent.id === update.id ? { ...agent, ...update } : agent))),
     );
     useStreamEvent<RunPayload>('run.updated', (run) => {
         if (run.channel_id === conversation.channel.id) {
@@ -324,7 +320,7 @@ function AddAgent({ url, agents }: { url: string; agents: AddableAgent[] }) {
 }
 
 /** Keyed by `Channel`, so the pending and loaded `Message`s never leak into another one. */
-function Messages({ conversation }: { conversation: Conversation }) {
+function Messages({ conversation, agents }: { conversation: Conversation; agents: ChannelAgent[] }) {
     const { shell } = usePage<{ shell: Shell }>().props;
     const { channel } = conversation;
     const channelUrl = `/workspaces/${shell.workspace.id}/channels/${channel.id}`;
@@ -444,12 +440,7 @@ function Messages({ conversation }: { conversation: Conversation }) {
                 onRun={updateRun}
             />
             {channel.is_participant && (
-                <Composer
-                    channelId={channel.id}
-                    channelName={channel.name}
-                    agents={conversation.agents}
-                    onSend={send}
-                />
+                <Composer channelId={channel.id} channelName={channel.name} agents={agents} onSend={send} />
             )}
         </>
     );

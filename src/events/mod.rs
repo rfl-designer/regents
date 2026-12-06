@@ -1,6 +1,6 @@
 use laravel::event::Event;
 
-use crate::models::{AgentActivity, DeviceState, MessagePayload, RunPayload};
+use crate::models::{AgentActivity, DeviceState, Kit, MessagePayload, RunPayload};
 
 #[derive(Event)]
 pub struct ExampleEvent {
@@ -42,6 +42,8 @@ pub struct DeviceUpdated {
 pub struct AgentUpdated {
     pub workspace_id: i64,
     pub agent_id: i64,
+    pub name: String,
+    pub kit: Kit,
     pub paused: bool,
     pub activity: AgentActivity,
     pub recipient_user_ids: Vec<i64>,

@@ -2,13 +2,13 @@ mod support;
 
 use std::collections::HashSet;
 
-use app::actions::agents::{AgentError, NewAgent, create_agent};
+use app::actions::agents::{AgentChanges, AgentError, NewAgent, create_agent, update_agent};
 use app::actions::device_grants::revoke_grant;
 use app::actions::workspaces::create_workspace;
 use app::events::AgentUpdated;
 use app::models::{
-    Agent, AgentActivity, AgentChannelParticipant, AgentColor, AgentEyes, AgentShape, Device, DeviceGrant, Kit, Member,
-    MemberRole, User, Workspace, is_valid_model,
+    Agent, AgentActivity, AgentChannelParticipant, AgentColor, AgentEyes, AgentSession, AgentShape, Device,
+    DeviceGrant, DeviceState, Kit, Member, MemberRole, User, Workspace, is_valid_model,
 };
 use laravel::db::{self, Json};
 use laravel::event;
@@ -16,7 +16,9 @@ use laravel::model::update;
 use laravel::testing::prelude::*;
 use regents_protocol::channel::{DaemonMessage, ServerMessage};
 use regents_protocol::inventory::{CliInventory, Inventory};
+use regents_protocol::run::{FinishResult, RunEvent, Tokens};
 use support::fake_daemon::FakeDaemon;
+use support::world::{World, world};
 
 struct Setup {
     owner: User,
@@ -754,4 +756,475 @@ fn the_seed_walks_eyes_then_color_then_shape_and_every_kit_is_reachable() {
 #[test]
 fn an_error_of_the_agent_action_is_not_a_database_error() {
     assert!(!matches!(AgentError::NameTaken, AgentError::Database(_)));
+}
+
+fn changes(agent: &Agent) -> AgentChanges {
+    AgentChanges {
+        name: agent.name.clone(),
+        model: agent.model.clone(),
+        kit: agent.kit(),
+        root: agent.root.clone(),
+    }
+}
+
+fn edit_body(changes: &AgentChanges) -> serde_json::Value {
+    json!({ "name": changes.name, "model": changes.model, "kit": changes.kit, "root": changes.root })
+}
+
+async fn reloaded(agent: &Agent) -> laravel::Result<Agent> {
+    Agent::find_or_fail(agent.id).await
+}
+
+async fn edit_refusal(agent: &Agent, input: AgentChanges) -> String {
+    update_agent(agent, input)
+        .await
+        .expect_err("the edit should be refused")
+        .to_string()
+}
+
+/// The `Agent` of the `World` in `general`, after one complete `Run` whose `claude` session is `native_session_id`.
+async fn agent_with_session(
+    world: &World,
+    app: &Application,
+    daemon: &mut FakeDaemon,
+    native_session_id: &str,
+) -> laravel::Result<Agent> {
+    let agent = world.agent("revisor", "/r").await?;
+    world.say(app, &world.general, "@revisor oi").await.assert_status(201);
+    let Some(ServerMessage::RunStart { run_id, .. }) = daemon.recv().await else {
+        panic!("expected run.start");
+    };
+    let event = |sequence, event| DaemonMessage::Event {
+        run_id,
+        sequence,
+        event,
+    };
+    daemon
+        .send(event(
+            1,
+            RunEvent::Started {
+                native_session_id: native_session_id.to_owned(),
+            },
+        ))
+        .await;
+    daemon
+        .send(event(
+            2,
+            RunEvent::Finished {
+                result: FinishResult::Completed,
+                exit_code: Some(0),
+                error: None,
+                tokens: Tokens {
+                    input: 1,
+                    cache_write: 1,
+                    cache_read: 1,
+                    output: 1,
+                },
+            },
+        ))
+        .await;
+    assert_eq!(daemon.recv().await, Some(ServerMessage::Ack { run_id, sequence: 2 }));
+    let session = AgentSession::query()
+        .filter(AgentSession::agent_id.eq(agent.id))
+        .first_or_fail()
+        .await?;
+    assert_eq!(session.native_session_id.as_deref(), Some(native_session_id));
+
+    Ok(agent)
+}
+
+async fn connected_daemon(world: &World) -> FakeDaemon {
+    let mut daemon = FakeDaemon::connect(&world.device, Default::default());
+    daemon.send(FakeDaemon::default_hello()).await;
+    daemon.recv().await.expect("the server welcomes the daemon");
+
+    daemon
+}
+
+#[laravel::test]
+async fn a_plain_member_gets_403_on_edit_and_an_admin_edits_and_goes_back_to_the_agent(
+    app: Application,
+) -> laravel::Result<()> {
+    let Setup { workspace, grant, .. } = setup().await?;
+    let agent = agent_in(&workspace, &grant).await?;
+    let (plain, _) = member_in(&workspace, MemberRole::Member).await?;
+    let (admin, _) = member_in(&workspace, MemberRole::Admin).await?;
+    let renamed = AgentChanges {
+        name: "  Novo Nome ".to_owned(),
+        root: "/srv/web".to_owned(),
+        ..changes(&agent)
+    };
+
+    app.put(agent_url(&workspace, &agent))
+        .acting_as(&plain)
+        .json(edit_body(&renamed))
+        .await
+        .assert_forbidden();
+    assert_eq!(reloaded(&agent).await?.name, agent.name);
+
+    app.put(agent_url(&workspace, &agent))
+        .acting_as(&admin)
+        .json(edit_body(&renamed))
+        .await
+        .assert_redirect_to(agent_url(&workspace, &agent));
+
+    let edited = reloaded(&agent).await?;
+    assert_eq!((edited.name.as_str(), edited.root.as_str()), ("novo-nome", "/srv/web"));
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn editing_an_agent_of_another_workspace_is_404(app: Application) -> laravel::Result<()> {
+    let Setup {
+        owner,
+        workspace,
+        device,
+        ..
+    } = setup().await?;
+    let other = db::transaction(async |tx| create_workspace(tx, &owner, "Outra").await).await?;
+    let foreign = agent_in(&other, &grant_in(&device, &other, &["/srv/api"]).await?).await?;
+
+    app.put(agent_url(&workspace, &foreign))
+        .acting_as(&owner)
+        .json(edit_body(&AgentChanges {
+            name: "invasor".to_owned(),
+            ..changes(&foreign)
+        }))
+        .await
+        .assert_status(404);
+    assert_ne!(reloaded(&foreign).await?.name, "invasor");
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn a_root_outside_the_grant_a_repeated_name_or_kit_and_a_bad_model_are_refused(
+    app: Application,
+) -> laravel::Result<()> {
+    let Setup {
+        owner,
+        workspace,
+        device,
+        grant,
+    } = setup().await?;
+    let member = member_row(&workspace, &owner).await?;
+    let first = create_agent(&member, new_agent(&grant, "revisor", first_kit()))
+        .await
+        .map_err(|error| laravel::Error::msg(error.to_string()))?;
+    let second = create_agent(&member, new_agent(&grant, "tester", second_kit()))
+        .await
+        .map_err(|error| laravel::Error::msg(error.to_string()))?;
+    let other_grant = grant_in(&device, &workspace, &["/outra"]).await?;
+    assert!(other_grant.id != grant.id);
+
+    for refused in ["/outra", "/outra/x", "/srv", "/srv/apis", "relativa", "/srv/api/../web"] {
+        let input = AgentChanges {
+            root: refused.to_owned(),
+            ..changes(&first)
+        };
+        assert_eq!(
+            edit_refusal(&first, input).await,
+            "A raiz precisa ficar dentro de uma pasta do DeviceGrant.",
+            "{refused:?}"
+        );
+    }
+    let taken_name = AgentChanges {
+        name: " TESTER ".to_owned(),
+        ..changes(&first)
+    };
+    assert_eq!(
+        edit_refusal(&first, taken_name).await,
+        "Já existe um Agent com este nome."
+    );
+    let taken_kit = AgentChanges {
+        kit: second.kit(),
+        ..changes(&first)
+    };
+    assert_eq!(
+        edit_refusal(&first, taken_kit).await,
+        "Já existe um Agent com este visual."
+    );
+    let bad_model = AgentChanges {
+        model: Some("opus 4".to_owned()),
+        ..changes(&first)
+    };
+    assert_eq!(
+        edit_refusal(&first, bad_model).await,
+        "Use letras, números, ponto, hífen, sublinhado e dois-pontos."
+    );
+    let bad_name = AgentChanges {
+        name: "dois nomes!".to_owned(),
+        ..changes(&first)
+    };
+    assert_eq!(edit_refusal(&first, bad_name).await, "Use letras, números e hífens.");
+
+    app.put(agent_url(&workspace, &first))
+        .acting_as(&owner)
+        .json(edit_body(&AgentChanges {
+            root: "/outra".to_owned(),
+            ..changes(&first)
+        }))
+        .await
+        .assert_invalid_messages(&[("root", "A raiz precisa ficar dentro de uma pasta do DeviceGrant.")]);
+    app.put(agent_url(&workspace, &first))
+        .acting_as(&owner)
+        .json(edit_body(&AgentChanges {
+            kit: second.kit(),
+            ..changes(&first)
+        }))
+        .await
+        .assert_invalid_messages(&[("kit", "Já existe um Agent com este visual.")]);
+    app.put(agent_url(&workspace, &first))
+        .acting_as(&owner)
+        .json(edit_body(&AgentChanges {
+            name: "tester".to_owned(),
+            ..changes(&first)
+        }))
+        .await
+        .assert_invalid_messages(&[("name", "Já existe um Agent com este nome.")]);
+    let unchanged = reloaded(&first).await?;
+    assert_eq!(
+        (unchanged.name.as_str(), unchanged.root.as_str(), unchanged.kit()),
+        ("revisor", "/srv/api", first_kit())
+    );
+
+    let kept = update_agent(&first, changes(&first))
+        .await
+        .map_err(|error| laravel::Error::msg(error.to_string()))?;
+    assert_eq!(kept.name, "revisor");
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn editing_the_name_works_with_the_device_offline_and_keeps_a_paused_agent_paused(
+    app: Application,
+) -> laravel::Result<()> {
+    let world = world().await?;
+    let mut agent = world.agent("revisor", "/r").await?;
+    update!(agent {
+        paused_at: laravel::now()
+    })
+    .await?;
+    assert_eq!(world.device.state, DeviceState::Offline);
+
+    app.put(agent_url(&world.workspace, &agent))
+        .acting_as(&world.owner)
+        .json(edit_body(&AgentChanges {
+            name: "outro".to_owned(),
+            ..changes(&agent)
+        }))
+        .await
+        .assert_redirect_to(agent_url(&world.workspace, &agent));
+
+    let edited = reloaded(&agent).await?;
+    assert_eq!(edited.name, "outro");
+    assert!(edited.is_paused());
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn editing_tells_the_active_members_the_new_name_and_kit(app: Application) -> laravel::Result<()> {
+    let world = world().await?;
+    let agent = world.agent("revisor", "/r").await?;
+    let kit = Kit {
+        shape: AgentShape::Diamond,
+        color: AgentColor::Lime,
+        eyes: AgentEyes::Moon,
+    };
+    let events = event::fake();
+
+    app.put(agent_url(&world.workspace, &agent))
+        .acting_as(&world.owner)
+        .json(edit_body(&AgentChanges {
+            name: "Outro Nome".to_owned(),
+            kit,
+            ..changes(&agent)
+        }))
+        .await
+        .assert_redirect_to(agent_url(&world.workspace, &agent));
+
+    events.assert_dispatched_where::<AgentUpdated>(|event| {
+        (event.agent_id, event.name.as_str(), event.kit, event.paused) == (agent.id, "outro-nome", kit, false)
+            && event.recipient_user_ids.contains(&world.owner.id)
+    });
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn changing_the_model_keeps_the_native_session(app: Application) -> laravel::Result<()> {
+    let world = world().await?;
+    let mut daemon = connected_daemon(&world).await;
+    let agent = agent_with_session(&world, &app, &mut daemon, "sessao-1").await?;
+
+    app.put(agent_url(&world.workspace, &agent))
+        .acting_as(&world.owner)
+        .json(edit_body(&AgentChanges {
+            model: Some("opus-4".to_owned()),
+            ..changes(&agent)
+        }))
+        .await
+        .assert_redirect_to(agent_url(&world.workspace, &agent));
+
+    let session = AgentSession::query()
+        .filter(AgentSession::agent_id.eq(agent.id))
+        .first_or_fail()
+        .await?;
+    assert_eq!(session.native_session_id.as_deref(), Some("sessao-1"));
+    world
+        .say(&app, &world.general, "@revisor de novo")
+        .await
+        .assert_status(201);
+    let Some(ServerMessage::RunStart {
+        native_session_id,
+        model,
+        ..
+    }) = daemon.recv().await
+    else {
+        panic!("expected run.start");
+    };
+    assert_eq!(
+        (native_session_id.as_deref(), model.as_deref()),
+        (Some("sessao-1"), Some("opus-4"))
+    );
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn changing_the_root_clears_every_native_session_and_the_next_start_has_the_new_root(
+    app: Application,
+) -> laravel::Result<()> {
+    let world = world().await?;
+    let mut daemon = connected_daemon(&world).await;
+    let agent = agent_with_session(&world, &app, &mut daemon, "sessao-1").await?;
+
+    app.put(agent_url(&world.workspace, &agent))
+        .acting_as(&world.owner)
+        .json(edit_body(&AgentChanges {
+            root: "/r/novo".to_owned(),
+            ..changes(&agent)
+        }))
+        .await
+        .assert_redirect_to(agent_url(&world.workspace, &agent));
+
+    let sessions = AgentSession::query()
+        .filter(AgentSession::agent_id.eq(agent.id))
+        .get()
+        .await?;
+    assert!(!sessions.is_empty());
+    assert!(sessions.iter().all(|session| session.native_session_id.is_none()));
+    world
+        .say(&app, &world.general, "@revisor de novo")
+        .await
+        .assert_status(201);
+    let Some(ServerMessage::RunStart {
+        native_session_id,
+        root,
+        ..
+    }) = daemon.recv().await
+    else {
+        panic!("expected run.start");
+    };
+    assert_eq!((native_session_id, root.as_str()), (None, "/r/novo"));
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn a_late_start_of_a_run_in_the_old_root_does_not_bring_back_its_session(
+    app: Application,
+) -> laravel::Result<()> {
+    let world = world().await?;
+    let mut daemon = connected_daemon(&world).await;
+    let agent = agent_with_session(&world, &app, &mut daemon, "sessao-1").await?;
+    world
+        .say(&app, &world.general, "@revisor de novo")
+        .await
+        .assert_status(201);
+    let Some(ServerMessage::RunStart { run_id, .. }) = daemon.recv().await else {
+        panic!("expected run.start");
+    };
+
+    app.put(agent_url(&world.workspace, &agent))
+        .acting_as(&world.owner)
+        .json(edit_body(&AgentChanges {
+            root: "/r/novo".to_owned(),
+            ..changes(&agent)
+        }))
+        .await
+        .assert_redirect_to(agent_url(&world.workspace, &agent));
+    daemon
+        .send(DaemonMessage::Event {
+            run_id,
+            sequence: 1,
+            event: RunEvent::Started {
+                native_session_id: "sessao-antiga".to_owned(),
+            },
+        })
+        .await;
+    daemon
+        .send(DaemonMessage::Event {
+            run_id,
+            sequence: 2,
+            event: RunEvent::Finished {
+                result: FinishResult::Completed,
+                exit_code: Some(0),
+                error: None,
+                tokens: Tokens {
+                    input: 1,
+                    cache_write: 1,
+                    cache_read: 1,
+                    output: 1,
+                },
+            },
+        })
+        .await;
+    assert_eq!(daemon.recv().await, Some(ServerMessage::Ack { run_id, sequence: 2 }));
+
+    world
+        .say(&app, &world.general, "@revisor e agora")
+        .await
+        .assert_status(201);
+    let Some(ServerMessage::RunStart {
+        native_session_id,
+        root,
+        ..
+    }) = daemon.recv().await
+    else {
+        panic!("expected run.start");
+    };
+    assert_eq!((native_session_id, root.as_str()), (None, "/r/novo"));
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn the_agent_page_gives_the_folders_of_the_grant_to_an_admin_and_nothing_to_a_member(
+    app: Application,
+) -> laravel::Result<()> {
+    let Setup {
+        owner,
+        workspace,
+        grant,
+        ..
+    } = setup().await?;
+    let agent = agent_in(&workspace, &grant).await?;
+    let (plain, _) = member_in(&workspace, MemberRole::Member).await?;
+
+    app.get(agent_url(&workspace, &agent))
+        .acting_as(&owner)
+        .await
+        .assert_inertia()
+        .equals("edit.folders", json!(["/srv/api", "/srv/web"]));
+    app.get(agent_url(&workspace, &agent))
+        .acting_as(&plain)
+        .await
+        .assert_inertia()
+        .equals("edit", json!(null));
+
+    Ok(())
 }
