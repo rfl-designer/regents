@@ -3,7 +3,7 @@ import { type CSSProperties, memo, type ReactNode } from 'react';
 import { colorIndex } from '@/lib/kit';
 import type { AgentEyes, AgentShape, Kit } from '@/types/agents';
 
-export type AvatarRing = 'idle' | 'running' | 'queued' | 'off';
+export type AvatarRing = 'idle' | 'running' | 'queued' | 'approval' | 'off';
 
 type Point = [number, number];
 type Geometry = { points: Point[]; radius: number | number[]; center: Point; scale?: number };
@@ -119,6 +119,7 @@ const MOODS = {
     idle: [0, 0, 1, 1],
     focus: [0, 0.3, 1.06, 0.58],
     side: [-2.3, 1.4, 1, 1],
+    up: [0, -1.7, 1.15, 1.15],
     off: [0, 0.4, 1, 1],
 } as const;
 
@@ -206,6 +207,7 @@ function AgentAvatar({ kit, size, ring, agentId }: Props) {
         idle: 'var(--porcelain)',
         running: 'var(--color-accent)',
         queued: 'var(--fg-subtle)',
+        approval: 'var(--warn-fg)',
         off: 'var(--off-ring)',
     }[ring];
 
@@ -217,7 +219,9 @@ function AgentAvatar({ kit, size, ring, agentId }: Props) {
             ? 'focus'
             : ring === 'queued'
               ? 'side'
-              : 'idle';
+              : ring === 'approval'
+                ? 'up'
+                : 'idle';
     const [gazeX, gazeY, stretchX, stretchY] = MOODS[mood];
     const eyeScale = (small ? 1.18 : 1) * k;
     const blinks = animated && mood !== 'off';
@@ -266,6 +270,16 @@ function AgentAvatar({ kit, size, ring, agentId }: Props) {
                 r={(visor + 0.3).toFixed(2)}
                 style={{ fill: off ? 'var(--off-visor)' : 'var(--visor)' }}
             />
+            {ring === 'approval' && (
+                <circle
+                    cx={cx}
+                    cy={cy}
+                    r={(visor - 0.9 * k).toFixed(2)}
+                    fill="none"
+                    style={{ stroke: 'var(--warn-fg)' }}
+                    strokeWidth={(small ? 1.3 : 0.9) * k}
+                />
+            )}
             <g
                 transform={`translate(${(cx + gazeX * k).toFixed(2)} ${(cy + (0.9 + gazeY) * k).toFixed(2)}) scale(${(eyeScale * stretchX).toFixed(3)} ${(eyeScale * stretchY).toFixed(3)})`}
                 fill="currentColor"

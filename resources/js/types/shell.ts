@@ -1,4 +1,5 @@
 import type { AgentItem } from '@/types/agents';
+import type { ApprovalPayload } from '@/types/approvals';
 
 export type MemberRole = 'owner' | 'admin' | 'member';
 
@@ -14,4 +15,6 @@ export type Shell = {
     member: { id: number; name: string; role: MemberRole };
     channels: ChannelItem[];
     agents: AgentItem[];
+    /** The `Pending` requests that this `Member` may decide, soonest deadline first. */
+    attention: ApprovalPayload[];
 };

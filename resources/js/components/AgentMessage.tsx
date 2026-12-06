@@ -30,6 +30,10 @@ function ringOf(run: RunPayload): AvatarRing {
         return 'off';
     }
 
+    if (run.pending_approvals > 0) {
+        return 'approval';
+    }
+
     if (run.status === 'queued' || run.status === 'running') {
         return run.status;
     }
@@ -42,7 +46,7 @@ function statusLine(run: RunPayload): string | null {
         return run.wait_reason ? WAITING[run.wait_reason] : 'Na fila';
     }
     if (run.status === 'running') {
-        return run.stopping ? 'Parando…' : 'Em execução';
+        return run.stopping ? 'Parando…' : run.pending_approvals > 0 ? 'Aguardando aprovação' : 'Em execução';
     }
 
     return null;

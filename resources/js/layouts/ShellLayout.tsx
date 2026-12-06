@@ -1,13 +1,16 @@
-import { Form, Link, usePage } from '@inertiajs/react';
+import { Form, Link, router, usePage } from '@inertiajs/react';
 import { createContext, type ReactNode, useContext, useEffect, useRef, useState } from 'react';
 
 import AgentAvatar, { type AvatarRing } from '@/components/AgentAvatar';
+import { clock, summary, title, useSecondsLeft } from '@/components/ApprovalCard';
+import ApprovalDrawer from '@/components/ApprovalDrawer';
 import MemberAvatar from '@/components/MemberAvatar';
 import NewAgentDrawer from '@/components/NewAgentDrawer';
 import { advancesNow, type ReadMarkerState } from '@/hooks/useReadMarker';
 import { useStreamEvent, WorkspaceStreamGate, WorkspaceStreamProvider } from '@/hooks/useWorkspaceStream';
 import { getTheme, setTheme, type Theme } from '@/theme';
 import type { AgentItem, AgentUpdate } from '@/types/agents';
+import type { ApprovalPayload } from '@/types/approvals';
 import type { DeviceState } from '@/types/devices';
 import type { MessagePayload } from '@/types/messages';
 import type { Shell } from '@/types/shell';
@@ -160,6 +163,7 @@ function Sidebar({ shell, url, className, onOpen }: SidebarProps) {
         >
             <WorkspaceMenu shell={shell} onOpen={onOpen} />
             <div className="flex min-h-0 flex-1 flex-col overflow-y-auto">
+                <AttentionList shell={shell} onOpen={onOpen} />
                 <nav aria-label="Canais" className="flex flex-col gap-0.5 p-2">
                     {shell.channels.map((channel) => {
                         const href = `${base}/${channel.id}`;
@@ -350,6 +354,7 @@ export const STATUS: Record<AvatarRing, string> = {
     idle: 'em repouso',
     running: 'em execução',
     queued: 'na fila',
+    approval: 'aguardando aprovação',
     off: 'indisponível',
 };
 
@@ -359,7 +364,11 @@ export function ringOf(agent: {
     activity: AgentItem['activity'];
     device: { state: DeviceState };
 }): AvatarRing {
-    return agent.paused || agent.device.state !== 'online' ? 'off' : agent.activity;
+    if (agent.paused || agent.device.state !== 'online') {
+        return 'off';
+    }
+
+    return agent.activity === 'awaiting_approval' ? 'approval' : agent.activity;
 }
 
 function DeviceDot({ state }: { state: DeviceState }) {
@@ -516,5 +525,100 @@ export function LockIcon() {
             <rect x="3" y="7" width="10" height="7" rx="1.5" />
             <path d="M5.5 7V5a2.5 2.5 0 0 1 5 0v2" />
         </svg>
+    );
+}
+
+const SUMMARY = 80;
+
+/** The props' requests, kept current by `approval.updated`: a `Pending` one the `Member` may decide stays; any other leaves. */
+function useAttention(shell: Shell): Record<number, ApprovalPayload> {
+    const index = (list: ApprovalPayload[]) => Object.fromEntries(list.map((approval) => [approval.id, approval]));
+    const [known, setKnown] = useState(() => index(shell.attention));
+    const [source, setSource] = useState(shell.attention);
+    if (source !== shell.attention) {
+        setSource(shell.attention);
+        setKnown(index(shell.attention));
+    }
+
+    useStreamEvent<ApprovalPayload>('approval.updated', (approval) =>
+        setKnown((current) => ({ ...current, [approval.id]: approval })),
+    );
+
+    return known;
+}
+
+function AttentionList({ shell, onOpen }: { shell: Shell; onOpen: () => void }) {
+    const known = useAttention(shell);
+    const [opened, setOpened] = useState<number | null>(null);
+    const items = Object.values(known)
+        .filter((approval) => approval.state === 'pending' && approval.can_decide)
+        .sort((a, b) => a.expires_at.localeCompare(b.expires_at) || a.id - b.id);
+
+    const open = (approval: ApprovalPayload) => {
+        const participates = approval.channel && shell.channels.some((channel) => channel.id === approval.channel?.id);
+        if (!approval.channel || !participates) {
+            setOpened(approval.id);
+
+            return;
+        }
+        onOpen();
+        const url = `/workspaces/${shell.workspace.id}/channels/${approval.channel.id}`;
+        if (window.location.pathname === url) {
+            window.history.replaceState(window.history.state, '', `#approval-${approval.id}`);
+            // On a phone the conversation is hidden until `onOpen` renders.
+            setTimeout(
+                () => document.getElementById(`approval-${approval.id}`)?.scrollIntoView({ block: 'center' }),
+                50,
+            );
+        } else {
+            router.visit(`${url}#approval-${approval.id}`);
+        }
+    };
+
+    return (
+        <section aria-labelledby="attention-title" className="flex flex-col gap-0.5 border-b border-line p-2">
+            <h2
+                id="attention-title"
+                className="px-3 pt-1 pb-0.5 text-xs font-medium uppercase tracking-wide text-(--warn-fg)"
+            >
+                Atenção imediata
+            </h2>
+            {items.length === 0 && <p className="px-3 py-2 text-sm text-muted">Nada pendente</p>}
+            {items.map((approval) => (
+                <AttentionItem key={approval.id} approval={approval} onClick={() => open(approval)} />
+            ))}
+            <ApprovalDrawer
+                approval={opened === null ? null : (known[opened] ?? null)}
+                onClose={() => setOpened(null)}
+            />
+        </section>
+    );
+}
+
+function AttentionItem({ approval, onClick }: { approval: ApprovalPayload; onClick: () => void }) {
+    const seconds = useSecondsLeft(approval.expires_at, true);
+    const start = summary(approval.action).replace(/\s+/g, ' ').trim();
+
+    return (
+        <button
+            type="button"
+            onClick={onClick}
+            className="flex min-h-11 w-full items-center gap-2.5 rounded-lg border border-(--warn-border) bg-(--warn-bg) px-3 py-1.5 text-left hover:bg-canvas"
+        >
+            <AgentAvatar kit={approval.agent.kit} size={24} ring="approval" agentId={approval.agent.id} />
+            <span className="flex min-w-0 flex-1 flex-col leading-tight">
+                <span className="truncate text-sm text-ink">
+                    {approval.agent.name} · {title(approval.action)}
+                </span>
+                <span className="truncate font-mono text-xs text-muted">
+                    {start.length > SUMMARY ? `${start.slice(0, SUMMARY)}…` : start}
+                </span>
+                <span className="truncate text-xs text-muted">
+                    {approval.device_name} · {approval.root}
+                    {approval.channel && ` · # ${approval.channel.name}`}
+                </span>
+            </span>
+            <span className="shrink-0 text-xs tabular-nums text-(--warn-fg)">{clock(seconds)}</span>
+        </button>
     );
 }

@@ -38,7 +38,7 @@ const WAITING: Record<NonNullable<RunPayload['wait_reason']>, string> = {
 
 function runState(run: QueueRun): string {
     if (run.status === 'running') {
-        return run.stopping ? 'Parando…' : 'Em execução';
+        return run.stopping ? 'Parando…' : run.pending_approvals > 0 ? 'Aguardando aprovação' : 'Em execução';
     }
 
     return run.wait_reason ? WAITING[run.wait_reason] : 'Na fila';

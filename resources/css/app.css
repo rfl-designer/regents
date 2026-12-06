@@ -29,6 +29,10 @@
         --visor: #0c121c;
         --eye: #eaf8fd;
         --fg-subtle: #64748b;
+        --warn-fg: #b45309;
+        --warn-bg: rgba(217, 119, 6, 0.07);
+        --warn-border: rgba(217, 119, 6, 0.26);
+        --warn-badge-bg: rgba(217, 119, 6, 0.14);
         --off-ring: #a1a1aa;
         --off-head: #e4e4e7;
         --off-visor: #57575f;
@@ -56,6 +60,10 @@
         --visor: #070b11;
         --eye: #eaf8fd;
         --fg-subtle: #64748b;
+        --warn-fg: #fbbf24;
+        --warn-bg: rgba(251, 191, 36, 0.07);
+        --warn-border: rgba(251, 191, 36, 0.3);
+        --warn-badge-bg: rgba(251, 191, 36, 0.16);
         --off-ring: #5f6369;
         --off-head: #8c9096;
         --off-visor: #2c2f34;
@@ -78,6 +86,10 @@
             --visor: #070b11;
             --eye: #eaf8fd;
             --fg-subtle: #64748b;
+            --warn-fg: #fbbf24;
+            --warn-bg: rgba(251, 191, 36, 0.07);
+            --warn-border: rgba(251, 191, 36, 0.3);
+            --warn-badge-bg: rgba(251, 191, 36, 0.16);
             --off-ring: #5f6369;
             --off-head: #8c9096;
             --off-visor: #2c2f34;
