@@ -1,0 +1,168 @@
+use laravel::db::Json;
+use laravel::model::{BelongsTo, Faker, IntoCreate, create, factory, model};
+use laravel::time::Timestamp;
+use serde::{Deserialize, Serialize};
+
+use crate::models::{Agent, AgentCli, Channel, Message};
+
+#[model]
+pub struct Run {
+    pub id: i64,
+    pub agent_id: i64,
+    pub channel_id: i64,
+    pub message_id: i64,
+    pub status: RunStatus,
+    pub wait_reason: Option<WaitReason>,
+    pub cause: Option<RunCause>,
+    #[default]
+    pub stopping: bool,
+    /// The daemon refused the `Run` with `root_busy`: it waits for another `Run` of the `Device` to end.
+    #[default]
+    pub held: bool,
+    pub error: Option<String>,
+    pub agent_name: String,
+    pub device_name: String,
+    pub cli: AgentCli,
+    pub root: Option<String>,
+    pub triggered_at: Timestamp,
+    pub started_at: Option<Timestamp>,
+    pub finished_at: Option<Timestamp>,
+    pub input_sequence: Option<i64>,
+    #[default]
+    pub parts: Json<Vec<serde_json::Value>>,
+    #[default]
+    pub last_event_sequence: i64,
+    #[default]
+    pub input_tokens: i64,
+    #[default]
+    pub cache_write_tokens: i64,
+    #[default]
+    pub cache_read_tokens: i64,
+    #[default]
+    pub output_tokens: i64,
+    pub exit_code: Option<i32>,
+    pub created_at: Timestamp,
+    pub updated_at: Timestamp,
+
+    #[belongs_to]
+    pub agent: BelongsTo<Agent>,
+    #[belongs_to]
+    pub channel: BelongsTo<Channel>,
+    #[belongs_to]
+    pub message: BelongsTo<Message>,
+}
+
+/// A `Message` that triggered a `Run`.
+#[model]
+pub struct RunTrigger {
+    pub id: i64,
+    pub run_id: i64,
+    pub message_id: i64,
+    pub created_at: Timestamp,
+
+    #[belongs_to]
+    pub run: BelongsTo<Run>,
+    #[belongs_to]
+    pub message: BelongsTo<Message>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, laravel::Enum)]
+#[serde(rename_all = "snake_case")]
+pub enum RunStatus {
+    Queued,
+    Running,
+    Completed,
+    Failed,
+    Interrupted,
+    Stopped,
+}
+
+impl RunStatus {
+    pub fn is_terminal(self) -> bool {
+        !matches!(self, Self::Queued | Self::Running)
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, laravel::Enum)]
+#[serde(rename_all = "snake_case")]
+pub enum WaitReason {
+    AgentBusy,
+    DeviceOffline,
+    RootBusy,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, laravel::Enum)]
+#[serde(rename_all = "snake_case")]
+pub enum RunCause {
+    Member,
+    DeviceAway,
+    ProcessLost,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+pub struct RunTokens {
+    pub input: i64,
+    pub cache_write: i64,
+    pub cache_read: i64,
+    pub output: i64,
+}
+
+/// The `Run` as the stream, the conversation and the `Agent` page show it.
+#[derive(Clone, Debug, PartialEq, Serialize)]
+pub struct RunPayload {
+    pub id: i64,
+    pub message_id: i64,
+    pub channel_id: i64,
+    pub agent_id: i64,
+    pub status: RunStatus,
+    pub wait_reason: Option<WaitReason>,
+    pub stopping: bool,
+    pub cause: Option<RunCause>,
+    pub error: Option<String>,
+    /// Only in a terminal status.
+    pub tokens: Option<RunTokens>,
+    pub triggered_at: Timestamp,
+    pub started_at: Option<Timestamp>,
+}
+
+impl RunPayload {
+    pub fn new(run: &Run) -> Self {
+        Self {
+            id: run.id,
+            message_id: run.message_id,
+            channel_id: run.channel_id,
+            agent_id: run.agent_id,
+            status: run.status,
+            wait_reason: run.wait_reason,
+            stopping: run.stopping,
+            cause: run.cause,
+            error: run.error.clone(),
+            tokens: run.status.is_terminal().then_some(RunTokens {
+                input: run.input_tokens,
+                cache_write: run.cache_write_tokens,
+                cache_read: run.cache_read_tokens,
+                output: run.output_tokens,
+            }),
+            triggered_at: run.triggered_at,
+            started_at: run.started_at,
+        }
+    }
+}
+
+#[factory(Run)]
+pub struct RunFactory;
+
+impl RunFactory {
+    fn definition(fake: &mut Faker) -> impl IntoCreate<Run> {
+        create!(Run {
+            agent: Agent::factory(),
+            channel: Channel::factory(),
+            message: Message::factory(),
+            status: RunStatus::Queued,
+            agent_name: fake.word(),
+            device_name: fake.word(),
+            cli: AgentCli::Claude,
+            triggered_at: laravel::now(),
+        })
+    }
+}

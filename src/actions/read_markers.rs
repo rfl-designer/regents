@@ -6,12 +6,12 @@ use serde::Serialize;
 use crate::events::ReadMarkerUpdated;
 use crate::models::{Channel, Member, Message, ReadMarker};
 
-/// `Message`s of the `Channel` after the `Member`'s `ReadMarker`, not counting their own.
+/// `Message`s of the `Channel` after the `Member`'s `ReadMarker`, not counting their own. A `Message` of an `Agent` counts.
 pub async fn unread_count(member_id: i64, channel_id: i64) -> laravel::Result<i64> {
     let count = db::query!(
         "SELECT count(*) FROM messages
          WHERE channel_id = {channel_id}
-           AND member_id <> {member_id}
+           AND member_id IS DISTINCT FROM {member_id}
            AND sequence > coalesce(
                (SELECT last_read_sequence FROM read_markers
                 WHERE member_id = {member_id} AND channel_id = {channel_id}),
@@ -121,7 +121,7 @@ pub async fn unread_counts(member_id: i64) -> laravel::Result<HashMap<i64, i64>>
              AND channel_participants.member_id = {member_id}
          LEFT JOIN read_markers ON read_markers.channel_id = messages.channel_id
              AND read_markers.member_id = {member_id}
-         WHERE messages.member_id <> {member_id}
+         WHERE messages.member_id IS DISTINCT FROM {member_id}
            AND messages.sequence > coalesce(read_markers.last_read_sequence, 0)
          GROUP BY messages.channel_id"
     )

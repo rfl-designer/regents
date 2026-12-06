@@ -1,3 +1,5 @@
-// Each test binary uses a part of the fake daemon.
+// Each test binary uses a part of these helpers.
 #[allow(dead_code)]
 pub mod fake_daemon;
+#[allow(dead_code)]
+pub mod world;

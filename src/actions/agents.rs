@@ -176,7 +176,7 @@ pub(crate) async fn pause_agents(tx: &mut AnyTransaction<'_>, grant_ids: &[i64])
     Ok(())
 }
 
-async fn active_user_ids(workspace_id: i64) -> laravel::Result<Vec<i64>> {
+pub(crate) async fn active_user_ids(workspace_id: i64) -> laravel::Result<Vec<i64>> {
     Ok(Member::query()
         .filter(Member::workspace_id.eq(workspace_id) & Member::removed_at.is_null())
         .order_by(Member::user_id)

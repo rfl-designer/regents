@@ -2,6 +2,7 @@ use laravel::prelude::*;
 use serde::Serialize;
 
 use crate::actions::read_markers::unread_counts;
+use crate::actions::runs::activities;
 use crate::http::current_member::CurrentMember;
 use crate::models::{
     Agent, AgentActivity, AgentCli, Channel, ChannelParticipant, ChannelVisibility, DeviceGrant, DeviceState, Kit,
@@ -45,7 +46,6 @@ struct AgentItem {
     cli: AgentCli,
     kit: Kit,
     paused: bool,
-    // The real activity comes with the `Run`s; until then, every `Agent` is idle.
     activity: AgentActivity,
     device: AgentDevice,
     root_name: String,
@@ -58,8 +58,8 @@ struct AgentDevice {
     state: DeviceState,
 }
 
-impl From<Agent> for AgentItem {
-    fn from(agent: Agent) -> Self {
+impl AgentItem {
+    fn new(agent: Agent, activity: AgentActivity) -> Self {
         let root_name = agent
             .root
             .rsplit('/')
@@ -80,7 +80,7 @@ impl From<Agent> for AgentItem {
             },
             root_name,
             name: agent.name,
-            activity: AgentActivity::Idle,
+            activity,
         }
     }
 }
@@ -118,6 +118,7 @@ pub async fn shell_props(current: &CurrentMember) -> laravel::Result<Shell> {
         .await?;
     agents.sort_by(|a, b| a.is_paused().cmp(&b.is_paused()).then_with(|| a.name.cmp(&b.name)));
     let unread = unread_counts(current.member.id).await?;
+    let activities = activities(current.workspace.id).await?;
 
     Ok(Shell {
         workspace: current.workspace.clone().into(),
@@ -136,6 +137,12 @@ pub async fn shell_props(current: &CurrentMember) -> laravel::Result<Shell> {
                 unread_count: unread.get(&channel.id).copied().unwrap_or(0),
             })
             .collect(),
-        agents: agents.into_iter().map(Into::into).collect(),
+        agents: agents
+            .into_iter()
+            .map(|agent| {
+                let activity = activities.get(&agent.id).copied().unwrap_or(AgentActivity::Idle);
+                AgentItem::new(agent, activity)
+            })
+            .collect(),
     })
 }

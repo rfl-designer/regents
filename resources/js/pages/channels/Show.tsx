@@ -7,8 +7,9 @@ import MessageList from '@/components/MessageList';
 import { useReadMarker } from '@/hooks/useReadMarker';
 import { useStreamEvent } from '@/hooks/useWorkspaceStream';
 import ShellLayout, { LockIcon, ringOf, useShowChannelList } from '@/layouts/ShellLayout';
-import type { AddableAgent, ChannelAgent } from '@/types/agents';
+import type { AddableAgent, AgentUpdate, ChannelAgent } from '@/types/agents';
 import type { MessagePayload, PendingMessage } from '@/types/messages';
+import type { RunPayload } from '@/types/runs';
 import type { ChannelVisibility, Shell } from '@/types/shell';
 
 type Conversation = {
@@ -26,6 +27,7 @@ export default function Show({ conversation }: { conversation: Conversation }) {
     const showChannelList = useShowChannelList();
     const { channel } = conversation;
     const url = `/workspaces/${shell.workspace.id}/channels/${channel.id}`;
+    const agents = useChannelAgents(conversation);
 
     return (
         <>
@@ -49,7 +51,7 @@ export default function Show({ conversation }: { conversation: Conversation }) {
                         {channel.visibility === 'private' && (
                             <AddPeople url={`${url}/participants`} members={conversation.addable_members} />
                         )}
-                        <ChannelAgents url={`${url}/agents`} agents={conversation.agents} />
+                        <ChannelAgents url={`${url}/agents`} agents={agents} />
                         <AddAgent url={`${url}/agents`} agents={conversation.addable_agents} />
                         <Link
                             href={`${url}/participation`}
@@ -78,6 +80,34 @@ export default function Show({ conversation }: { conversation: Conversation }) {
             )}
         </>
     );
+}
+
+/** The `Agent`s of the `Channel` from the props, kept current by `agent.updated` and `run.updated` until the next reload. */
+function useChannelAgents(conversation: Conversation): ChannelAgent[] {
+    const [agents, setAgents] = useState(conversation.agents);
+    const [source, setSource] = useState(conversation.agents);
+    if (source !== conversation.agents) {
+        setSource(conversation.agents);
+        setAgents(conversation.agents);
+    }
+
+    useStreamEvent<AgentUpdate>('agent.updated', (update) =>
+        setAgents((current) =>
+            current.map((agent) =>
+                agent.id === update.id ? { ...agent, paused: update.paused, activity: update.activity } : agent,
+            ),
+        ),
+    );
+    useStreamEvent<RunPayload>('run.updated', (run) => {
+        if (run.channel_id === conversation.channel.id) {
+            const active = run.status === 'queued' || run.status === 'running';
+            setAgents((current) =>
+                current.map((agent) => (agent.id === run.agent_id ? { ...agent, has_active_run: active } : agent)),
+            );
+        }
+    });
+
+    return agents;
 }
 
 function AddPeople({ url, members }: { url: string; members: Conversation['addable_members'] }) {
@@ -145,18 +175,63 @@ function ChannelAgents({ url, agents }: { url: string; agents: ChannelAgent[] })
                             {agent.name}
                             {agent.paused && <span className="ml-1.5 text-xs text-muted">pausado</span>}
                         </span>
-                        <Link
-                            href={`${url}/${agent.id}`}
-                            method="delete"
-                            as="button"
-                            aria-label={`Remover ${agent.name} do Channel`}
-                            className="flex min-h-11 shrink-0 items-center rounded-lg px-2 text-sm text-muted hover:text-ink"
-                        >
-                            Remover do Channel
-                        </Link>
+                        <RemoveAgent url={`${url}/${agent.id}`} agent={agent} />
                     </div>
                 ))}
             </div>
+        </>
+    );
+}
+
+/** Removes the `Agent` from the `Channel`. With a `Run` in progress it asks first, because removing stops the `Run`. */
+function RemoveAgent({ url, agent }: { url: string; agent: ChannelAgent }) {
+    const dialog = useRef<HTMLDialogElement>(null);
+    const style = 'flex min-h-11 shrink-0 items-center rounded-lg px-2 text-sm text-muted hover:text-ink';
+    const label = `Remover ${agent.name} do Channel`;
+
+    if (!agent.has_active_run) {
+        return (
+            <Link href={url} method="delete" as="button" aria-label={label} className={style}>
+                Remover do Channel
+            </Link>
+        );
+    }
+
+    return (
+        <>
+            <button type="button" aria-label={label} onClick={() => dialog.current?.showModal()} className={style}>
+                Remover do Channel
+            </button>
+            <dialog
+                ref={dialog}
+                aria-labelledby={`remove-agent-${agent.id}`}
+                className="m-auto w-[min(26rem,calc(100vw-2rem))] max-w-full rounded-xl border border-line bg-panel p-5 text-ink shadow-lg backdrop:bg-black/40"
+            >
+                <h2 id={`remove-agent-${agent.id}`} className="font-display text-lg font-semibold">
+                    Remover {agent.name} do Channel
+                </h2>
+                <p className="mt-2 text-sm text-muted">
+                    {agent.name} tem um Run em andamento neste Channel. Se você remover o Agent, o Run para.
+                </p>
+                <div className="mt-4 flex justify-end gap-2">
+                    <button
+                        type="button"
+                        onClick={() => dialog.current?.close()}
+                        className="min-h-11 rounded-lg px-4 text-sm text-muted hover:text-ink"
+                    >
+                        Cancelar
+                    </button>
+                    <Link
+                        href={url}
+                        method="delete"
+                        as="button"
+                        onSuccess={() => dialog.current?.close()}
+                        className="min-h-11 rounded-lg border border-danger px-4 text-sm font-medium text-danger"
+                    >
+                        Remover e parar o Run
+                    </Link>
+                </div>
+            </dialog>
         </>
     );
 }
@@ -255,6 +330,13 @@ function Messages({ conversation }: { conversation: Conversation }) {
     const url = `${channelUrl}/messages`;
     const [sent, setSent] = useState<MessagePayload[]>([]);
     const [pending, setPending] = useState<PendingMessage[]>([]);
+    const [runs, setRuns] = useState<Record<number, RunPayload>>({});
+    const [loaded, setLoaded] = useState(conversation.messages);
+    // A reload brings the `Run`s as they are now, newer than any event the page held.
+    if (loaded !== conversation.messages) {
+        setLoaded(conversation.messages);
+        setRuns({});
+    }
     const http = useHttp<object, { message: MessagePayload }>();
 
     const confirm = useCallback((message: MessagePayload) => {
@@ -269,6 +351,16 @@ function Messages({ conversation }: { conversation: Conversation }) {
     useStreamEvent<MessagePayload>('message.created', (message) => {
         if (message.channel_id === channel.id) {
             confirm(message);
+        }
+    });
+
+    const updateRun = useCallback(
+        (run: RunPayload) => setRuns((current) => ({ ...current, [run.message_id]: run })),
+        [],
+    );
+    useStreamEvent<RunPayload>('run.updated', (run) => {
+        if (run.channel_id === channel.id) {
+            updateRun(run);
         }
     });
 
@@ -319,7 +411,11 @@ function Messages({ conversation }: { conversation: Conversation }) {
 
     // The loaded window is the newest 50 when it loads, so an older `sent` one is in it or before it.
     const lastLoaded = conversation.messages.at(-1)?.sequence ?? 0;
-    const messages = [...conversation.messages, ...sent.filter((message) => message.sequence > lastLoaded)];
+    // Only the `Message` of an updated `Run` gets a new object, so the others don't render again.
+    const withRun = (message: MessagePayload) => (runs[message.id] ? { ...message, run: runs[message.id] } : message);
+    const messages = [...conversation.messages, ...sent.filter((message) => message.sequence > lastLoaded)].map(
+        withRun,
+    );
     const shown = new Set(messages.map((message) => message.client_id));
     const readMarker = useReadMarker(channelUrl, channel.id, messages.at(-1)?.id, conversation.read_marker);
 
@@ -338,6 +434,8 @@ function Messages({ conversation }: { conversation: Conversation }) {
                 positioned={positioned}
                 listRef={readMarker.track}
                 onMarkUnread={readMarker.markUnread}
+                runsUrl={`${channelUrl}/runs`}
+                onRun={updateRun}
             />
             {channel.is_participant && (
                 <Composer

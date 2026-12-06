@@ -282,11 +282,11 @@ async fn the_conversation_lists_the_agents_of_the_channel_and_the_addable_ones(
             "conversation.agents",
             json!([
                 {
-                    "id": paused.id, "name": "antigo", "kit": paused.kit(), "paused": true, "activity": "idle",
+                    "id": paused.id, "name": "antigo", "kit": paused.kit(), "paused": true, "activity": "idle", "has_active_run": false,
                     "device": { "name": "mac-da-ana", "state": "online" }, "owner_name": "Ana",
                 },
                 {
-                    "id": inside.id, "name": "revisor", "kit": inside.kit(), "paused": false, "activity": "idle",
+                    "id": inside.id, "name": "revisor", "kit": inside.kit(), "paused": false, "activity": "idle", "has_active_run": false,
                     "device": { "name": "mac-da-ana", "state": "online" }, "owner_name": "Ana",
                 },
             ]),
