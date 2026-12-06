@@ -3,6 +3,7 @@ use laravel::http::middleware::TrimStrings;
 use laravel::time::ToSpan;
 use laravel::{Application, inertia, model};
 
+use crate::actions::approvals::approval_expiry;
 use crate::actions::device_channel::device_presence;
 use crate::features::Features;
 use crate::http::middleware::{HandleInertiaRequests, example_middleware};
@@ -30,6 +31,10 @@ pub fn configure() -> ApplicationBuilder {
                 .every(1.minutes(), device_presence)
                 .name("device-presence")
                 .immediately()
+                .when(|host| host.is_server());
+            ticks
+                .every(15.seconds(), approval_expiry)
+                .name("approval-expiry")
                 .when(|host| host.is_server());
         })
         .with_routing(|routing, config| {

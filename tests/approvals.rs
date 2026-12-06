@@ -4,13 +4,14 @@ use app::actions::channels::join_channel;
 use app::actions::device_channel::Presence;
 use app::events::ApprovalUpdated;
 use app::models::{
-    ApprovalKind, ApprovalRequest, ApprovalScope, ApprovalState, Channel, DeviceGrant, Member, MemberRole, Run, User,
+    ApprovalKind, ApprovalRequest, ApprovalScope, ApprovalState, Channel, Device, DeviceGrant, Member, MemberRole, Run,
+    User,
 };
 use laravel::model::update;
 use laravel::testing::TestResponse;
 use laravel::testing::prelude::*;
 use laravel::{db, event};
-use regents_protocol::channel::{DaemonMessage, Decision, ServerMessage};
+use regents_protocol::channel::{DaemonMessage, Decision, Hello, PendingApproval, ServerMessage};
 use regents_protocol::run::{ApprovalAction, ApprovalAsk, RunEvent};
 use serde_json::Value;
 use support::fake_daemon::FakeDaemon;
@@ -569,6 +570,137 @@ async fn the_conversation_props_and_the_older_pages_carry_the_requests(app: Appl
         .assert_status(200)
         .assert_json_path("messages.1.approvals.0.id", approval.id)
         .assert_json_path("messages.1.approvals.0.channel.id", live.channel.id);
+
+    Ok(())
+}
+
+fn hello_claiming(run: &Run, key: &str) -> DaemonMessage {
+    match FakeDaemon::default_hello() {
+        DaemonMessage::Hello(hello) => DaemonMessage::Hello(Hello {
+            approvals: vec![PendingApproval {
+                run_id: run.id,
+                key: key.to_owned(),
+            }],
+            ..hello
+        }),
+        other => unreachable!("{other:?}"),
+    }
+}
+
+#[laravel::test]
+async fn the_expiry_task_expires_a_due_request_once_and_rejects_it_in_the_daemon(
+    app: Application,
+) -> laravel::Result<()> {
+    let mut live = live(&app).await?;
+    let approval = live.ask("call-1", &[]).await?;
+    app.travel(31.minutes());
+    let events = event::fake();
+
+    app.tick("approval-expiry").await?;
+    app.tick("approval-expiry").await?;
+
+    let saved = reload(&approval).await?;
+    assert_eq!(saved.state, ApprovalState::Expired);
+    assert!(saved.decided_at.is_some());
+    assert_eq!(saved.decided_by_member_id, None);
+    assert_eq!(
+        live.daemon.recv().await,
+        Some(decided(
+            &live.run,
+            "call-1",
+            Decision::Reject,
+            Some("expired without an answer")
+        ))
+    );
+    assert!(live.daemon.recv().await.is_none());
+    events.assert_dispatched_times::<ApprovalUpdated>(1);
+    events.assert_dispatched_where::<ApprovalUpdated>(|event| {
+        event
+            .groups
+            .iter()
+            .any(|(_, payload)| payload.id == approval.id && payload.state == ApprovalState::Expired)
+    });
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn the_expiry_task_leaves_a_request_within_its_deadline(app: Application) -> laravel::Result<()> {
+    let mut live = live(&app).await?;
+    let approval = live.ask("call-1", &[]).await?;
+    app.travel(29.minutes());
+
+    app.tick("approval-expiry").await?;
+
+    assert_eq!(reload(&approval).await?.state, ApprovalState::Pending);
+    assert!(live.daemon.recv().await.is_none());
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn a_hello_gets_again_the_decision_that_was_lost_in_a_drop(app: Application) -> laravel::Result<()> {
+    let mut live = live(&app).await?;
+    let approval = live.ask("call-1", &[]).await?;
+    decide(
+        &app,
+        &live,
+        &live.world.owner,
+        &approval,
+        json!({ "decision": "approve_once" }),
+    )
+    .await
+    .assert_status(200);
+    live.daemon.disconnect();
+    assert!(live.daemon.closed().await);
+
+    let mut second = FakeDaemon::connect(&live.world.device, Presence::default());
+    second.send(hello_claiming(&live.run, "call-1")).await;
+
+    assert!(matches!(second.recv().await, Some(ServerMessage::Welcome { .. })));
+    assert_eq!(
+        second.recv().await,
+        Some(decided(&live.run, "call-1", Decision::ApproveOnce, None))
+    );
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn a_hello_gets_nothing_for_a_cancelled_unknown_or_foreign_request(app: Application) -> laravel::Result<()> {
+    let mut live = live(&app).await?;
+    let mut approval = live.ask("call-1", &[]).await?;
+    update!(approval {
+        state: ApprovalState::Cancelled
+    })
+    .await?;
+    live.daemon.disconnect();
+    assert!(live.daemon.closed().await);
+
+    let mut second = FakeDaemon::connect(&live.world.device, Presence::default());
+    second.send(hello_claiming(&live.run, "call-1")).await;
+    assert!(matches!(second.recv().await, Some(ServerMessage::Welcome { .. })));
+    assert!(second.recv().await.is_none());
+
+    let mut third = FakeDaemon::connect(&live.world.device, Presence::default());
+    third.send(hello_claiming(&live.run, "never-asked")).await;
+    assert!(matches!(third.recv().await, Some(ServerMessage::Welcome { .. })));
+    assert!(third.recv().await.is_none());
+
+    let mut approved = reload(&approval).await?;
+    update!(approved {
+        state: ApprovalState::Approved
+    })
+    .await?;
+    let other = Device::factory()
+        .for_(Device::user, &live.world.owner)
+        .state(|device, _| device.name("outro-mac"))
+        .create()
+        .await?;
+    let mut foreign = FakeDaemon::connect(&other, Presence::default());
+    foreign.send(hello_claiming(&live.run, "call-1")).await;
+    assert!(matches!(foreign.recv().await, Some(ServerMessage::Welcome { .. })));
+    assert!(foreign.recv().await.is_none());
 
     Ok(())
 }

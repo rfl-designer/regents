@@ -7,13 +7,15 @@ use app::actions::members::remove_member;
 use app::actions::runs::stop;
 use app::events::{AgentUpdated, DeviceUpdated, RunUpdated};
 use app::models::{
-    Agent, AgentActivity, Channel, DeviceState, Member, MemberRole, Run, RunCause, RunStatus, User, WaitReason,
+    Agent, AgentActivity, ApprovalRequest, ApprovalState, Channel, DeviceState, Member, MemberRole, Run, RunCause,
+    RunStatus, User, WaitReason,
 };
 use laravel::model::update;
 use laravel::testing::prelude::*;
 use laravel::time::Timestamp;
 use laravel::{db, event};
 use regents_protocol::channel::{DaemonMessage, DeviceRef, Hello, LiveRun, ServerMessage};
+use regents_protocol::run::{ApprovalAction, ApprovalAsk, RunEvent};
 use support::fake_daemon::FakeDaemon;
 use support::world::{World, runs_of, world};
 
@@ -52,6 +54,37 @@ async fn running_run(app: &Application, world: &World, body: &str) -> laravel::R
     assert_eq!(run.status, RunStatus::Running);
 
     Ok((daemon, run))
+}
+
+/// The daemon asks for a permission of the `Run` and waits for the server to save it.
+async fn ask_permission(daemon: &mut FakeDaemon, run: &Run) -> laravel::Result<ApprovalRequest> {
+    daemon
+        .send(DaemonMessage::Event {
+            run_id: run.id,
+            sequence: 1,
+            event: RunEvent::ApprovalRequested(ApprovalAsk {
+                key: "call-1".to_owned(),
+                part: Some(0),
+                action: ApprovalAction::Command {
+                    command: "npm test".to_owned(),
+                },
+                reason: None,
+                session_rules: vec![],
+            }),
+        })
+        .await;
+    assert!(matches!(daemon.recv().await, Some(ServerMessage::Ack { .. })));
+    let approval = ApprovalRequest::query()
+        .filter(ApprovalRequest::run_id.eq(run.id))
+        .first_or_fail()
+        .await?;
+    assert_eq!(approval.state, ApprovalState::Pending);
+
+    Ok(approval)
+}
+
+async fn state_of(approval: &ApprovalRequest) -> laravel::Result<ApprovalState> {
+    Ok(ApprovalRequest::find_or_fail(approval.id).await?.state)
 }
 
 async fn hang_up(daemon: &mut FakeDaemon) {
@@ -482,6 +515,147 @@ async fn the_agent_page_lists_only_the_queue_of_channels_the_viewer_is_in(app: A
         .assert_inertia()
         .has_count("queue", 0)
         .equals("hidden_count", serde_json::Value::Null);
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn stopping_a_run_cancels_its_pending_request_without_telling_the_daemon(
+    app: Application,
+) -> laravel::Result<()> {
+    let world = world().await?;
+    world.agent("revisor", "/r").await?;
+    let (mut daemon, run) = running_run(&app, &world, "@revisor oi").await?;
+    let approval = ask_permission(&mut daemon, &run).await?;
+
+    stop(&run).await?;
+
+    assert_eq!(daemon.recv().await, Some(ServerMessage::RunStop { run_id: run.id }));
+    assert_eq!(state_of(&approval).await?, ApprovalState::Cancelled);
+    assert!(daemon.recv().await.is_none());
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn stopping_a_run_with_the_daemon_gone_cancels_its_pending_request(app: Application) -> laravel::Result<()> {
+    let world = world().await?;
+    world.agent("revisor", "/r").await?;
+    let (mut daemon, run) = running_run(&app, &world, "@revisor oi").await?;
+    let approval = ask_permission(&mut daemon, &run).await?;
+    hang_up(&mut daemon).await;
+
+    stop(&run).await?;
+
+    assert_eq!(reload(&run).await?.status, RunStatus::Stopped);
+    assert_eq!(state_of(&approval).await?, ApprovalState::Cancelled);
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn losing_the_process_cancels_the_pending_request(app: Application) -> laravel::Result<()> {
+    let world = world().await?;
+    world.agent("revisor", "/r").await?;
+    let (mut first, run) = running_run(&app, &world, "@revisor oi").await?;
+    let approval = ask_permission(&mut first, &run).await?;
+    hang_up(&mut first).await;
+
+    let mut second = FakeDaemon::connect(&world.device, Presence::default());
+    second.send(hello_with(vec![])).await;
+    second.recv().await;
+
+    assert_eq!(reload(&run).await?.cause, Some(RunCause::ProcessLost));
+    assert_eq!(state_of(&approval).await?, ApprovalState::Cancelled);
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn a_device_away_cancels_the_pending_request(app: Application) -> laravel::Result<()> {
+    let world = world().await?;
+    world.agent("revisor", "/r").await?;
+    let (mut daemon, run) = running_run(&app, &world, "@revisor oi").await?;
+    let approval = ask_permission(&mut daemon, &run).await?;
+    hang_up(&mut daemon).await;
+
+    app.travel(11.minutes());
+    app.tick("device-presence").await?;
+    app.tick("device-presence").await?;
+
+    assert_eq!(reload(&run).await?.cause, Some(RunCause::DeviceAway));
+    assert_eq!(state_of(&approval).await?, ApprovalState::Cancelled);
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn revoking_a_grant_cancels_the_pending_request(app: Application) -> laravel::Result<()> {
+    let world = world().await?;
+    world.agent("revisor", "/r").await?;
+    let (mut daemon, run) = running_run(&app, &world, "@revisor oi").await?;
+    let approval = ask_permission(&mut daemon, &run).await?;
+
+    revoke_grant(&world.grant).await?;
+
+    assert_eq!(state_of(&approval).await?, ApprovalState::Cancelled);
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn a_finished_event_cancels_the_pending_request(app: Application) -> laravel::Result<()> {
+    use regents_protocol::run::{FinishResult, Tokens};
+
+    let world = world().await?;
+    world.agent("revisor", "/r").await?;
+    let (mut daemon, run) = running_run(&app, &world, "@revisor oi").await?;
+    let approval = ask_permission(&mut daemon, &run).await?;
+
+    daemon
+        .send(DaemonMessage::Event {
+            run_id: run.id,
+            sequence: 2,
+            event: RunEvent::Finished {
+                result: FinishResult::Completed,
+                exit_code: Some(0),
+                error: None,
+                tokens: Tokens {
+                    input: 1,
+                    cache_write: 0,
+                    cache_read: 0,
+                    output: 1,
+                },
+            },
+        })
+        .await;
+    assert!(matches!(daemon.recv().await, Some(ServerMessage::Ack { .. })));
+
+    assert_eq!(reload(&run).await?.status, RunStatus::Completed);
+    assert_eq!(state_of(&approval).await?, ApprovalState::Cancelled);
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn a_rejected_run_cancels_the_pending_request(app: Application) -> laravel::Result<()> {
+    use regents_protocol::channel::RejectReason;
+
+    let world = world().await?;
+    world.agent("revisor", "/r").await?;
+    let (mut daemon, run) = running_run(&app, &world, "@revisor oi").await?;
+    let approval = ask_permission(&mut daemon, &run).await?;
+
+    daemon
+        .send(DaemonMessage::RunRejected {
+            run_id: run.id,
+            reason: RejectReason::RootMissing,
+        })
+        .await;
+    daemon.recv().await;
+
+    assert_eq!(reload(&run).await?.status, RunStatus::Failed);
+    assert_eq!(state_of(&approval).await?, ApprovalState::Cancelled);
 
     Ok(())
 }

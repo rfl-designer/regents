@@ -138,6 +138,7 @@ pub async fn stop(run: &Run) -> laravel::Result<Run> {
         let device_id = agent.device_grant.device_id;
         if run.status == RunStatus::Running && hub.send(device_id, ServerMessage::RunStop { run_id: run.id }) {
             update!(run { stopping: true }).await?;
+            approvals::cancel(run.id).await?;
             publish_run(&agent, &run).await?;
 
             return Ok((run, None));
@@ -145,6 +146,7 @@ pub async fn stop(run: &Run) -> laravel::Result<Run> {
 
         let before = activity(agent.id).await?;
         stop_now(&mut run).await?;
+        approvals::cancel(run.id).await?;
         publish_run(&agent, &run).await?;
         publish_activity(&agent, before).await?;
 
@@ -337,6 +339,7 @@ pub async fn reject(device: &Device, run_id: i64, reason: RejectReason) -> larav
             })
             .await?;
         }
+        approvals::cancel(run.id).await?;
         publish_run(&agent, &run).await?;
         publish_activity(&agent, before).await?;
 
@@ -354,7 +357,20 @@ pub async fn reject(device: &Device, run_id: i64, reason: RejectReason) -> larav
 /// For each `Run` the daemon says it holds, the last event sequence that the database has. `Run`s of other `Device`s are left out.
 pub async fn saved_sequences(device_id: i64, claimed: &[LiveRun]) -> laravel::Result<Vec<LiveRun>> {
     let ids: Vec<i64> = claimed.iter().map(|live| live.run_id).collect();
-    let runs = Run::query().filter(Run::id.is_in(&ids)).get().await?;
+
+    Ok(runs_of_device(device_id, &ids)
+        .await?
+        .into_iter()
+        .map(|run| LiveRun {
+            run_id: run.id,
+            last_sequence: run.last_event_sequence,
+        })
+        .collect())
+}
+
+/// The `Run`s among `ids` whose `Agent` has a `DeviceGrant` on the `Device`.
+pub(crate) async fn runs_of_device(device_id: i64, ids: &[i64]) -> laravel::Result<Vec<Run>> {
+    let runs = Run::query().filter(Run::id.is_in(ids)).get().await?;
     let agent_ids: Vec<i64> = runs.iter().map(|run| run.agent_id).collect();
     let owned: HashSet<i64> = Agent::query()
         .with(Agent::device_grant)
@@ -366,14 +382,7 @@ pub async fn saved_sequences(device_id: i64, claimed: &[LiveRun]) -> laravel::Re
         .map(|agent| agent.id)
         .collect();
 
-    Ok(runs
-        .into_iter()
-        .filter(|run| owned.contains(&run.agent_id))
-        .map(|run| LiveRun {
-            run_id: run.id,
-            last_sequence: run.last_event_sequence,
-        })
-        .collect())
+    Ok(runs.into_iter().filter(|run| owned.contains(&run.agent_id)).collect())
 }
 
 fn rejection_error(reason: RejectReason, root: &str) -> String {
@@ -492,6 +501,7 @@ async fn save(entry: &mut Live, finish: Option<&RunEvent>) -> laravel::Result<bo
                 stopping: false,
             })
             .await?;
+            approvals::cancel(run.id).await?;
             publish_run(&agent, &run).await?;
             publish_activity(&agent, before).await?;
         }
@@ -1008,6 +1018,7 @@ async fn end_runs(runs: Vec<Run>, status: RunStatus, cause: Option<RunCause>) ->
             stopping: false,
         })
         .await?;
+        approvals::cancel(run.id).await?;
         publish_run(&agent, &run).await?;
     }
 

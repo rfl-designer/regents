@@ -1,10 +1,11 @@
 use laravel::db::{self, Json};
 use laravel::model::{create, update};
-use laravel::time::ToSpan;
-use regents_protocol::channel::{Decision as WireDecision, ServerMessage};
+use laravel::time::{Timestamp, ToSpan};
+use regents_protocol::channel::{Decision as WireDecision, PendingApproval, ServerMessage};
 use regents_protocol::run::{ApprovalAction, ApprovalAsk};
 
 use crate::actions::messages::recipient_user_ids;
+use crate::actions::runs::runs_of_device;
 use crate::events::ApprovalUpdated;
 use crate::models::{
     ApprovalContext, ApprovalKind, ApprovalPayload, ApprovalRequest, ApprovalScope, ApprovalState, Member, Run,
@@ -107,9 +108,7 @@ pub async fn decide(
         let device_id = context.grant.device_id;
 
         if approval.expires_at <= laravel::now().into() {
-            expire(&mut approval).await?;
-            publish(&approval, &context).await?;
-            let notice = reject_expired(&approval);
+            let notice = expire(&mut approval, &context).await?;
 
             return Ok((Err(DecideError::Closed(Box::new(approval))), Some((device_id, notice))));
         }
@@ -136,7 +135,10 @@ pub async fn decide(
             run_id: approval.run_id,
             key: approval.key.clone(),
             decision: wire(&decision),
-            message: reason_message(&decision, member_name),
+            message: match &decision {
+                Decision::Reject(reason) => Some(rejection_message(member_name, reason.as_deref())),
+                Decision::ApproveOnce | Decision::ApproveRun => None,
+            },
         };
 
         Ok((Ok(approval), Some((device_id, notice))))
@@ -158,31 +160,144 @@ fn wire(decision: &Decision) -> WireDecision {
     }
 }
 
-fn reason_message(decision: &Decision, member_name: &str) -> Option<String> {
-    match decision {
-        Decision::Reject(Some(reason)) => Some(format!("Rejected by {member_name}: {reason}")),
-        Decision::Reject(None) => Some(format!("Rejected by {member_name}")),
-        Decision::ApproveOnce | Decision::ApproveRun => None,
+fn rejection_message(member_name: &str, reason: Option<&str>) -> String {
+    match reason {
+        Some(reason) => format!("Rejected by {member_name}: {reason}"),
+        None => format!("Rejected by {member_name}"),
     }
 }
 
-fn reject_expired(approval: &ApprovalRequest) -> ServerMessage {
-    ServerMessage::ApprovalDecided {
-        run_id: approval.run_id,
-        key: approval.key.clone(),
-        decision: WireDecision::Reject,
-        message: Some(EXPIRED_MESSAGE.to_owned()),
-    }
-}
-
-async fn expire(approval: &mut ApprovalRequest) -> laravel::Result<()> {
+/// Writes `Expired`, tells the `Workspace` and returns the refusal that the daemon must get after the commit.
+async fn expire(approval: &mut ApprovalRequest, context: &ApprovalContext) -> laravel::Result<ServerMessage> {
     update!(approval {
         state: ApprovalState::Expired,
         decided_at: laravel::now(),
     })
     .await?;
+    publish(approval, context).await?;
+
+    Ok(ServerMessage::ApprovalDecided {
+        run_id: approval.run_id,
+        key: approval.key.clone(),
+        decision: WireDecision::Reject,
+        message: Some(EXPIRED_MESSAGE.to_owned()),
+    })
+}
+
+/// Expires each `Pending` request whose deadline passed and refuses it in the daemon. A request that another
+/// transaction closed first stays as it is, so a second run sends nothing.
+pub async fn expire_due() -> laravel::Result<()> {
+    let now: Timestamp = laravel::now().into();
+    let due = ApprovalRequest::query()
+        .filter(ApprovalRequest::state.eq(ApprovalState::Pending) & ApprovalRequest::expires_at.le(now))
+        .order_by(ApprovalRequest::id)
+        .get()
+        .await?;
+
+    for due in due {
+        let notice = db::transaction(async |_| {
+            let mut approval = ApprovalRequest::query()
+                .filter(ApprovalRequest::id.eq(due.id))
+                .lock_for_update()
+                .first_or_fail()
+                .await?;
+            if approval.state != ApprovalState::Pending || approval.expires_at > now {
+                return Ok(None);
+            }
+            let run = Run::find_or_fail(approval.run_id).await?;
+            let context = ApprovalContext::of_run(&run).await?;
+            let notice = expire(&mut approval, &context).await?;
+
+            Ok(Some((context.grant.device_id, notice)))
+        })
+        .await?;
+
+        if let Some((device_id, notice)) = notice {
+            laravel::resolve::<DeviceHub>().await?.send(device_id, notice);
+        }
+    }
 
     Ok(())
+}
+
+pub async fn approval_expiry() -> laravel::Result<()> {
+    expire_due().await
+}
+
+/// The `Run` ended or is ending: its `Pending` requests become `Cancelled`. The caller holds the lock of the `Run` and
+/// publishes the `Run`; the daemon hears nothing, because its `Run` is gone or stops on its own.
+pub(crate) async fn cancel(run_id: i64) -> laravel::Result<()> {
+    let pending = ApprovalRequest::query()
+        .filter(ApprovalRequest::run_id.eq(run_id) & ApprovalRequest::state.eq(ApprovalState::Pending))
+        .order_by(ApprovalRequest::id)
+        .lock_for_update()
+        .get()
+        .await?;
+    if pending.is_empty() {
+        return Ok(());
+    }
+
+    let run = Run::find_or_fail(run_id).await?;
+    let context = ApprovalContext::of_run(&run).await?;
+    for mut approval in pending {
+        update!(approval {
+            state: ApprovalState::Cancelled,
+            decided_at: laravel::now(),
+        })
+        .await?;
+        publish(&approval, &context).await?;
+    }
+
+    Ok(())
+}
+
+/// The decisions that the daemon of `device_id` missed: for each claimed request of its own, the `approval.decided`
+/// that `decide` or `expire_due` sent. `Cancelled`, unknown and foreign requests give nothing.
+pub async fn decided_for(device_id: i64, pending: &[PendingApproval]) -> laravel::Result<Vec<ServerMessage>> {
+    let claimed: Vec<i64> = pending.iter().map(|claim| claim.run_id).collect();
+    let own: Vec<i64> = runs_of_device(device_id, &claimed)
+        .await?
+        .into_iter()
+        .map(|run| run.id)
+        .collect();
+    let known = ApprovalRequest::query()
+        .filter(ApprovalRequest::run_id.is_in(&own))
+        .order_by(ApprovalRequest::id)
+        .get()
+        .await?;
+
+    Ok(pending
+        .iter()
+        .filter_map(|claim| {
+            known
+                .iter()
+                .find(|approval| approval.run_id == claim.run_id && approval.key == claim.key)
+                .and_then(recorded)
+        })
+        .collect())
+}
+
+fn recorded(approval: &ApprovalRequest) -> Option<ServerMessage> {
+    let (decision, message) = match (approval.state, approval.scope) {
+        (ApprovalState::Approved, Some(ApprovalScope::Run)) => (WireDecision::ApproveRun, None),
+        (ApprovalState::Approved, _) => (WireDecision::ApproveOnce, None),
+        (ApprovalState::Rejected, _) => {
+            let name = approval.decided_by_name.as_deref().unwrap_or_default();
+            (
+                WireDecision::Reject,
+                Some(rejection_message(name, approval.rejection_reason.as_deref())),
+            )
+        }
+        (ApprovalState::Expired, _) => (WireDecision::Reject, Some(EXPIRED_MESSAGE.to_owned())),
+        (ApprovalState::Pending | ApprovalState::Cancelled, _) => return None,
+    };
+
+    Some(ServerMessage::ApprovalDecided {
+        run_id: approval.run_id,
+        key: approval.key.clone(),
+        decision,
+        message,
+    })
 }
 
 /// The kind and the action as the table keeps them: an action this server does not know becomes a `tool` named `unknown`.

@@ -11,6 +11,7 @@ use regents_protocol::inventory::Inventory;
 use tokio::sync::mpsc;
 use tokio::time::{Instant, MissedTickBehavior, interval_at, timeout};
 
+use crate::actions::approvals;
 use crate::actions::device_grants::active_workspace_ids;
 use crate::actions::devices::device_recipients;
 use crate::actions::messages::recipient_user_ids;
@@ -135,6 +136,7 @@ async fn converse(
 ) -> laravel::Result<()> {
     let device_id = device.id;
     let claimed = hello.runs.clone();
+    let pending = hello.approvals.clone();
     let Some((device_ref, lost)) = admit(device_id, hello, hello_at).await? else {
         let _ = link.outgoing.try_send(ServerMessage::Revoked);
 
@@ -149,6 +151,11 @@ async fn converse(
     }
     for run_id in lost {
         if link.outgoing.try_send(ServerMessage::RunStop { run_id }).is_err() {
+            return Ok(());
+        }
+    }
+    for decision in approvals::decided_for(device_id, &pending).await? {
+        if link.outgoing.try_send(decision).is_err() {
             return Ok(());
         }
     }
