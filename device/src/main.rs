@@ -1,9 +1,12 @@
+mod claude;
 mod config;
 mod connection;
 mod environment;
 mod inventory;
 mod logging;
 mod pairing;
+mod power;
+mod runner;
 mod status;
 
 use config::{Paths, Result};
