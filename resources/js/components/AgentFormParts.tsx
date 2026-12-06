@@ -190,7 +190,7 @@ export function AutonomyPicker({
                             checked={option.value === value}
                             disabled={above && option.value !== value}
                             onChange={() => onChange(option.value)}
-                            className="mt-1 size-4 accent-accent"
+                            className="mt-1 size-4 shrink-0 accent-accent"
                         />
                         <span className="flex min-w-0 flex-col">
                             <span className="font-medium">{option.label}</span>

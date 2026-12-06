@@ -259,7 +259,7 @@ function PolicyFields({ policy, onChange }: { policy: Policy; onChange: (policy:
                         name="autonomy_cap"
                         checked={policy.autonomy_cap === option.value}
                         onChange={() => onChange({ ...policy, autonomy_cap: option.value })}
-                        className="mt-1 size-4 accent-accent"
+                        className="mt-1 size-4 shrink-0 accent-accent"
                     />
                     <span className="flex min-w-0 flex-col">
                         <span className="font-medium">{option.label}</span>
