@@ -2,7 +2,7 @@ use crate::claude::{self, NO_CONVERSATION, Step, Translator};
 use crate::config::Paths;
 use crate::environment::login_env;
 use crate::power;
-use regents_protocol::channel::{DaemonMessage, LiveRun, RejectReason};
+use regents_protocol::channel::{Autonomy, DaemonMessage, LiveRun, RejectReason};
 use regents_protocol::run::{FinishResult, RunEvent, Tokens};
 use std::collections::{HashMap, VecDeque};
 use std::path::PathBuf;
@@ -26,6 +26,7 @@ pub struct StartRun {
     pub root: String,
     pub native_session_id: Option<String>,
     pub input: String,
+    pub autonomy: Autonomy,
 }
 
 struct Process {
@@ -147,7 +148,7 @@ impl Runner {
         let stop = self.live().runs.get(&start.run_id).map(|process| process.stop.clone());
         let stop = stop.unwrap_or_default();
         let spawn = |resume: Option<&str>| {
-            let child = claude::command(start.model.as_deref(), resume, &root, &env).spawn()?;
+            let child = claude::command(start.model.as_deref(), resume, start.autonomy, &root, &env).spawn()?;
             self.track(start.run_id, child.id());
             Ok::<_, std::io::Error>(child)
         };

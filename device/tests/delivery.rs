@@ -347,6 +347,7 @@ fn run_start(run_id: i64, root: &Path) -> Value {
     json!({
         "type": "run.start", "run_id": run_id, "cli": "claude", "model": null,
         "root": root.to_str().unwrap(), "native_session_id": null, "input": "faça o resumo",
+        "autonomy": "edits_allowed",
     })
 }
 

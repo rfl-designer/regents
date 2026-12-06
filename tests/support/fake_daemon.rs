@@ -71,7 +71,7 @@ impl FakeDaemon {
     }
 
     pub fn default_hello() -> DaemonMessage {
-        Self::hello_with_protocol("1.0")
+        Self::hello_with_protocol("2.0")
     }
 
     pub fn hello_with_protocol(protocol: &str) -> DaemonMessage {
@@ -88,6 +88,7 @@ impl FakeDaemon {
                 },
             },
             runs: vec![],
+            approvals: vec![],
         })
     }
 }

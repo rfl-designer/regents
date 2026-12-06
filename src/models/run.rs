@@ -4,7 +4,7 @@ use laravel::time::Timestamp;
 use regents_protocol::run::Part;
 use serde::{Deserialize, Serialize};
 
-use crate::models::{Agent, AgentCli, Channel, Message};
+use crate::models::{Agent, AgentCli, AutonomyLevel, Channel, Message};
 
 #[model]
 pub struct Run {
@@ -25,6 +25,7 @@ pub struct Run {
     pub device_name: String,
     pub cli: AgentCli,
     pub root: Option<String>,
+    pub autonomy: Option<AutonomyLevel>,
     pub triggered_at: Timestamp,
     pub started_at: Option<Timestamp>,
     pub finished_at: Option<Timestamp>,

@@ -284,6 +284,7 @@ fn run_start(run_id: i64, root: &Path) -> Value {
     json!({
         "type": "run.start", "run_id": run_id, "cli": "claude", "model": null,
         "root": root.to_str().unwrap(), "native_session_id": null, "input": "faça o resumo",
+        "autonomy": "edits_allowed",
     })
 }
 
@@ -716,6 +717,38 @@ fn passes_model_resume_cwd_environment_and_input_to_claude() {
         *input,
         json!({ "type": "user", "message": { "role": "user", "content": "faça o resumo" } })
     );
+}
+
+#[test]
+fn each_autonomy_level_picks_its_permission_mode() {
+    let instance = Instance::start();
+    let setup = Setup::new(&instance);
+    setup.play_lines(&[init("s-1"), success([0, 0, 0, 0])]);
+    let _daemon = setup.spawn();
+    instance.wait_for_hello();
+    let levels = [
+        ("supervised", "default"),
+        ("edits_allowed", "acceptEdits"),
+        ("autonomous", "bypassPermissions"),
+        ("paranoid", "default"),
+    ];
+
+    for (run_id, (level, _)) in (1..).zip(levels) {
+        let root = setup.dir(&format!("run-{run_id}"));
+        instance.send(with(run_start(run_id, &root), "autonomy", json!(level)));
+        instance.run_events(run_id);
+    }
+
+    let modes: Vec<Value> = setup
+        .invocations()
+        .iter()
+        .map(|invocation| {
+            let args = invocation["args"].as_array().unwrap();
+            let position = args.iter().position(|arg| arg == "--permission-mode").unwrap();
+            args[position + 1].clone()
+        })
+        .collect();
+    assert_eq!(modes, levels.map(|(_, mode)| json!(mode)));
 }
 
 #[test]

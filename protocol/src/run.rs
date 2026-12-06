@@ -14,12 +14,42 @@ pub enum RunEvent {
     PartClosed { index: u32, part: Part },
     #[serde(rename = "plan.updated")]
     PlanUpdated { index: u32, items: Vec<PlanItem> },
+    #[serde(rename = "approval.requested")]
+    ApprovalRequested(ApprovalAsk),
     #[serde(rename = "finished")]
     Finished {
         result: FinishResult,
         exit_code: Option<i32>,
         error: Option<String>,
         tokens: Tokens,
+    },
+    #[serde(other)]
+    Unknown,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ApprovalAsk {
+    pub key: String,
+    pub part: Option<u32>,
+    pub action: ApprovalAction,
+    pub reason: Option<String>,
+    pub session_rules: Vec<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "kind", rename_all = "snake_case")]
+pub enum ApprovalAction {
+    Command {
+        command: String,
+    },
+    Edit {
+        path: String,
+        diff: Option<String>,
+        input: Option<Value>,
+    },
+    Tool {
+        name: String,
+        input: Value,
     },
     #[serde(other)]
     Unknown,

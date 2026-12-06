@@ -113,6 +113,7 @@ async fn session(
         roots: live_roots(&config.roots),
         inventory: inventory::collect().await,
         runs: runner.hello_runs(),
+        approvals: Vec::new(),
     };
     send(&mut tx, &DaemonMessage::Hello(hello)).await?;
 
@@ -164,6 +165,7 @@ async fn session(
                 root,
                 native_session_id,
                 input,
+                autonomy,
             } => runner.start(StartRun {
                 run_id,
                 cli,
@@ -171,6 +173,7 @@ async fn session(
                 root,
                 native_session_id,
                 input,
+                autonomy,
             }),
             other => tracing::info!("mensagem ainda sem tratamento: {other:?}"),
         }

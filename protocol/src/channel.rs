@@ -35,6 +35,32 @@ pub enum RejectReason {
     Unknown,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Autonomy {
+    Supervised,
+    EditsAllowed,
+    Autonomous,
+    #[serde(other)]
+    Unknown,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Decision {
+    ApproveOnce,
+    ApproveRun,
+    Reject,
+    #[serde(other)]
+    Unknown,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct PendingApproval {
+    pub run_id: i64,
+    pub key: String,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Hello {
     pub protocol: Version,
@@ -43,6 +69,8 @@ pub struct Hello {
     pub roots: Vec<String>,
     pub inventory: Inventory,
     pub runs: Vec<LiveRun>,
+    #[serde(default)]
+    pub approvals: Vec<PendingApproval>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -60,6 +88,7 @@ pub enum ServerMessage {
         root: String,
         native_session_id: Option<String>,
         input: String,
+        autonomy: Autonomy,
     },
     #[serde(rename = "run.stop")]
     RunStop { run_id: i64 },
@@ -67,6 +96,13 @@ pub enum ServerMessage {
     InventoryRefresh,
     #[serde(rename = "ack")]
     Ack { run_id: i64, sequence: i64 },
+    #[serde(rename = "approval.decided")]
+    ApprovalDecided {
+        run_id: i64,
+        key: String,
+        decision: Decision,
+        message: Option<String>,
+    },
     #[serde(rename = "revoked")]
     Revoked,
     #[serde(rename = "ping")]

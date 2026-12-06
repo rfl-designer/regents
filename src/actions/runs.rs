@@ -594,7 +594,7 @@ fn project(parts: &mut Vec<ProjectedPart>, event: &RunEvent) {
                 }
             }
         }
-        RunEvent::Started { .. } | RunEvent::Unknown => {}
+        RunEvent::Started { .. } | RunEvent::ApprovalRequested(_) | RunEvent::Unknown => {}
     }
 }
 
@@ -775,10 +775,12 @@ async fn start_runs(device_id: i64, release: bool) -> laravel::Result<Vec<Server
             }
             Some(_) => {}
             None => {
+                let autonomy = agent.autonomy.effective(agent.device_grant.autonomy_cap);
                 update!(run {
                     status: RunStatus::Running,
                     started_at: laravel::now(),
                     root: agent.root.clone(),
+                    autonomy: autonomy,
                     wait_reason: None::<WaitReason>,
                 })
                 .await?;
@@ -799,6 +801,7 @@ async fn start_runs(device_id: i64, release: bool) -> laravel::Result<Vec<Server
                     root: agent.root.clone(),
                     native_session_id: session.native_session_id,
                     input,
+                    autonomy: autonomy.into(),
                 });
             }
         }

@@ -41,7 +41,7 @@ async fn an_incompatible_hello_gets_incompatible_and_marks_the_device_outdated(
     let device = Device::factory().create().await?;
     let mut daemon = FakeDaemon::connect(&device, Presence::default());
 
-    daemon.send(FakeDaemon::hello_with_protocol("2.0")).await;
+    daemon.send(FakeDaemon::hello_with_protocol("1.0")).await;
 
     assert_eq!(
         daemon.recv().await,
