@@ -1,10 +1,12 @@
 import { Form, Head, router, useForm, usePage } from '@inertiajs/react';
 import { type ReactNode, useState } from 'react';
 
+import { AUTONOMY_LABEL, AUTONOMY_LEVELS } from '@/components/AgentFormParts';
 import PairingNotice from '@/components/PairingNotice';
 import { useStreamEvent } from '@/hooks/useWorkspaceStream';
 import ShellLayout, { useShowChannelList } from '@/layouts/ShellLayout';
 import { contains, normalizeAbsolute } from '@/lib/paths';
+import type { AutonomyLevel } from '@/types/agents';
 import type { DeviceCard, DeviceState, GrantCard, Inventory } from '@/types/devices';
 import type { Shell } from '@/types/shell';
 
@@ -12,7 +14,11 @@ type Props = { pair_command: string; devices: DeviceCard[] };
 
 const PLATFORMS = { macos: 'macOS', linux: 'Linux' };
 
-const STATES: Record<DeviceState, string> = { online: 'Online', offline: 'Offline', revoked: 'Revogado' };
+const STATES: Record<DeviceState, string> = {
+    online: 'Online',
+    offline: 'Offline',
+    revoked: 'Revogado',
+};
 
 const field =
     'min-h-11 min-w-0 flex-1 rounded-lg border border-line bg-canvas px-3 text-base text-ink outline-none focus:border-accent focus:ring-2 focus:ring-accent/30';
@@ -238,7 +244,44 @@ function Grants({ device, base }: { device: DeviceCard; base: string }) {
     );
 }
 
+type Policy = { autonomy_cap: AutonomyLevel; approvals_locked: boolean };
+
+const ORDER: AutonomyLevel[] = ['supervised', 'edits_allowed', 'autonomous'];
+
+function PolicyFields({ policy, onChange }: { policy: Policy; onChange: (policy: Policy) => void }) {
+    return (
+        <fieldset className="flex flex-col gap-2">
+            <legend className="pb-1 font-medium">Teto de autonomia</legend>
+            {AUTONOMY_LEVELS.map((option) => (
+                <label key={option.value} className="flex min-h-11 items-start gap-3 rounded-lg border border-line p-3">
+                    <input
+                        type="radio"
+                        name="autonomy_cap"
+                        checked={policy.autonomy_cap === option.value}
+                        onChange={() => onChange({ ...policy, autonomy_cap: option.value })}
+                        className="mt-1 size-4 accent-accent"
+                    />
+                    <span className="flex min-w-0 flex-col">
+                        <span className="font-medium">{option.label}</span>
+                        <span className="text-muted">{option.hint}</span>
+                    </span>
+                </label>
+            ))}
+            <label className="flex min-h-11 items-center gap-3">
+                <input
+                    type="checkbox"
+                    checked={policy.approvals_locked}
+                    onChange={(event) => onChange({ ...policy, approvals_locked: event.target.checked })}
+                    className="size-4 accent-accent"
+                />
+                Só eu aprovo ações neste Device
+            </label>
+        </fieldset>
+    );
+}
+
 function GrantRow({ grant, base }: { grant: GrantCard; base: string }) {
+    const [editing, setEditing] = useState(false);
     const revoke = () => {
         const agents = grant.agents.map((agent) => agent.name).join(', ');
         if (window.confirm(`Os Agents abaixo serão pausados: ${agents || 'nenhum'}`)) {
@@ -247,27 +290,88 @@ function GrantRow({ grant, base }: { grant: GrantCard; base: string }) {
     };
 
     return (
-        <li className="flex items-start justify-between gap-2 rounded-lg border border-line p-3">
-            <ul className="min-w-0 font-mono text-muted">
-                {grant.folders.map((folder) => (
-                    <li key={folder} className="break-all">
-                        {folder}
-                    </li>
-                ))}
-            </ul>
-            <button
-                type="button"
-                onClick={revoke}
-                className="flex min-h-11 shrink-0 items-center rounded-lg px-3 text-sm font-medium text-danger hover:bg-canvas"
-            >
-                Revogar
-            </button>
+        <li className="flex flex-col gap-2 rounded-lg border border-line p-3">
+            <div className="flex items-start justify-between gap-2">
+                <div className="flex min-w-0 flex-col gap-1">
+                    <ul className="font-mono text-muted">
+                        {grant.folders.map((folder) => (
+                            <li key={folder} className="break-all">
+                                {folder}
+                            </li>
+                        ))}
+                    </ul>
+                    <p className="text-muted">
+                        Teto: {AUTONOMY_LABEL[grant.autonomy_cap]}
+                        {grant.approvals_locked && ' · Só eu aprovo ações neste Device'}
+                    </p>
+                </div>
+                <div className="flex shrink-0 flex-wrap justify-end">
+                    <button
+                        type="button"
+                        onClick={() => setEditing((open) => !open)}
+                        aria-expanded={editing}
+                        className="flex min-h-11 items-center rounded-lg px-3 text-sm font-medium hover:bg-canvas"
+                    >
+                        Editar
+                    </button>
+                    <button
+                        type="button"
+                        onClick={revoke}
+                        className="flex min-h-11 items-center rounded-lg px-3 text-sm font-medium text-danger hover:bg-canvas"
+                    >
+                        Revogar
+                    </button>
+                </div>
+            </div>
+            {editing && <EditGrant grant={grant} base={base} onDone={() => setEditing(false)} />}
         </li>
     );
 }
 
+function EditGrant({ grant, base, onDone }: { grant: GrantCard; base: string; onDone: () => void }) {
+    const form = useForm<Policy>({
+        autonomy_cap: grant.autonomy_cap,
+        approvals_locked: grant.approvals_locked,
+    });
+    const above = grant.agents.filter((agent) => ORDER.indexOf(agent.autonomy) > ORDER.indexOf(form.data.autonomy_cap));
+    const submit = (event: { preventDefault: () => void }) => {
+        event.preventDefault();
+        form.put(`${base}/grants/${grant.id}`, {
+            onSuccess: onDone,
+            preserveScroll: true,
+        });
+    };
+
+    return (
+        <form onSubmit={submit} className="flex flex-col gap-2">
+            <PolicyFields policy={form.data} onChange={(policy) => form.setData(policy)} />
+            {above.length > 0 && (
+                <p role="status" className="text-muted">
+                    os Agents acima do teto descem no próximo Run: {above.map((agent) => agent.name).join(', ')}
+                </p>
+            )}
+            <div className="flex justify-end gap-2">
+                <button type="button" onClick={onDone} className="min-h-11 rounded-lg px-4 text-muted hover:text-ink">
+                    Cancelar
+                </button>
+                <button
+                    type="submit"
+                    disabled={form.processing}
+                    className="min-h-11 rounded-lg border border-line px-4 font-medium hover:bg-canvas disabled:opacity-60"
+                >
+                    Salvar
+                </button>
+            </div>
+        </form>
+    );
+}
+
 function NewGrant({ device, base }: { device: DeviceCard; base: string }) {
-    const form = useForm<{ folders: string[] }>({ folders: [''] });
+    const form = useForm<{ folders: string[] } & Policy>({
+        folders: [''],
+        autonomy_cap: 'edits_allowed',
+        approvals_locked: true,
+    });
     const [refusal, setRefusal] = useState<string | null>(null);
     const listId = `roots-${device.id}`;
     const setFolder = (index: number, value: string) => {
@@ -283,8 +387,10 @@ function NewGrant({ device, base }: { device: DeviceCard; base: string }) {
         const problem = checkFolders(device.roots, folders);
         setRefusal(problem);
         if (problem === null) {
-            form.transform(() => ({ folders }));
-            form.post(`${base}/grants`, { onSuccess: () => form.setData('folders', ['']) });
+            form.transform((data) => ({ ...data, folders }));
+            form.post(`${base}/grants`, {
+                onSuccess: () => form.setData('folders', ['']),
+            });
         }
     };
     const error = refusal ?? form.errors.folders;
@@ -313,6 +419,10 @@ function NewGrant({ device, base }: { device: DeviceCard; base: string }) {
                     {error}
                 </p>
             )}
+            <PolicyFields
+                policy={form.data}
+                onChange={(policy) => form.setData((current) => ({ ...current, ...policy }))}
+            />
             <div className="flex gap-2">
                 <button
                     type="button"

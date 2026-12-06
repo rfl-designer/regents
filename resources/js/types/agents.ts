@@ -4,6 +4,8 @@ export type AgentShape = 'square' | 'wide' | 'tall' | 'hexagon' | 'screen' | 'sh
 export type AgentColor = 'pink' | 'lilac' | 'indigo' | 'mint' | 'lime' | 'orchid';
 export type AgentEyes = 'grain' | 'bean' | 'pill' | 'moon' | 'pixel' | 'cyclops';
 
+export type AutonomyLevel = 'supervised' | 'edits_allowed' | 'autonomous';
+
 export type Kit = { shape: AgentShape; color: AgentColor; eyes: AgentEyes };
 
 export type AgentActivity = 'idle' | 'running' | 'queued';
@@ -33,7 +35,19 @@ export type ChannelAgent = {
 };
 
 /** An active `Agent` of the `Workspace` outside the open `Channel`, in `conversation.addable_agents`. */
-export type AddableAgent = { id: number; name: string; kit: Kit; device_name: string; owner_name: string };
+export type AddableAgent = {
+    id: number;
+    name: string;
+    kit: Kit;
+    device_name: string;
+    owner_name: string;
+};
 
 /** The `agent.updated` event of the stream. */
-export type AgentUpdate = { id: number; name: string; kit: Kit; paused: boolean; activity: AgentActivity };
+export type AgentUpdate = {
+    id: number;
+    name: string;
+    kit: Kit;
+    paused: boolean;
+    activity: AgentActivity;
+};

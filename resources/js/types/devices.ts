@@ -1,8 +1,20 @@
+import type { AutonomyLevel } from '@/types/agents';
+
 export type DeviceState = 'online' | 'offline' | 'revoked';
 
-export type Inventory = { claude: { installed: boolean; version: string | null; logged_in: boolean } };
+export type Inventory = {
+    claude: { installed: boolean; version: string | null; logged_in: boolean };
+};
 
-export type GrantCard = { id: number; folders: string[]; agents: { id: number; name: string }[] };
+export type GrantAgent = { id: number; name: string; autonomy: AutonomyLevel };
+
+export type GrantCard = {
+    id: number;
+    folders: string[];
+    autonomy_cap: AutonomyLevel;
+    approvals_locked: boolean;
+    agents: GrantAgent[];
+};
 
 export type DeviceCard = {
     id: number;

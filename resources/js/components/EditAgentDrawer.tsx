@@ -2,6 +2,7 @@ import { useForm } from '@inertiajs/react';
 import { useRef, useState } from 'react';
 
 import {
+    AutonomyPicker,
     drawerClass,
     fieldClass,
     joinRoot,
@@ -12,18 +13,36 @@ import {
     RootPicker,
 } from '@/components/AgentFormParts';
 import { sameKit } from '@/lib/kit';
-import type { Kit } from '@/types/agents';
+import type { AutonomyLevel, Kit } from '@/types/agents';
 
-type EditableAgent = { id: number; name: string; model: string | null; kit: Kit; root: string };
+type EditableAgent = {
+    id: number;
+    name: string;
+    model: string | null;
+    kit: Kit;
+    root: string;
+    autonomy: AutonomyLevel;
+    autonomy_cap: AutonomyLevel;
+};
 
-type Fields = { name: string; model: string; kit: Kit; folder: string; subfolder: string };
+type Fields = {
+    name: string;
+    model: string;
+    kit: Kit;
+    folder: string;
+    subfolder: string;
+    autonomy: AutonomyLevel;
+};
 
 /** The folder of the `DeviceGrant` that holds `root` (the deepest one) and what is left of the path below it. */
 function splitRoot(root: string, folders: string[]): { folder: string; subfolder: string } {
     const holders = folders.filter((folder) => root === folder || root.startsWith(`${folder.replace(/\/+$/, '')}/`));
     const folder = holders.sort((a, b) => b.length - a.length)[0] ?? folders[0] ?? '';
 
-    return { folder, subfolder: root.slice(folder.replace(/\/+$/, '').length).replace(/^\/+/, '') };
+    return {
+        folder,
+        subfolder: root.slice(folder.replace(/\/+$/, '').length).replace(/^\/+/, ''),
+    };
 }
 
 /** The "Editar" button and its drawer: on the right, and a bottom sheet up to 430 px. */
@@ -98,6 +117,7 @@ function EditForm({
         name: agent.name,
         model: agent.model ?? '',
         kit: agent.kit,
+        autonomy: agent.autonomy,
         ...splitRoot(agent.root, folders),
     });
     const root = joinRoot(form.data.folder, form.data.subfolder);
@@ -107,8 +127,13 @@ function EditForm({
 
     const submit = (event: { preventDefault: () => void }) => {
         event.preventDefault();
-        form.transform(({ folder, subfolder, ...rest }) => ({ ...rest, root: joinRoot(folder, subfolder) }));
-        form.put(`/workspaces/${workspaceId}/agents/${agent.id}`, { onSuccess: onDone });
+        form.transform(({ folder, subfolder, ...rest }) => ({
+            ...rest,
+            root: joinRoot(folder, subfolder),
+        }));
+        form.put(`/workspaces/${workspaceId}/agents/${agent.id}`, {
+            onSuccess: onDone,
+        });
     };
 
     return (
@@ -141,6 +166,13 @@ function EditForm({
                 <span className="font-normal text-muted">vazio usa o padrão da CLI</span>
                 <Problem text={errors.model} />
             </label>
+
+            <AutonomyPicker
+                value={form.data.autonomy}
+                cap={agent.autonomy_cap}
+                onChange={(autonomy) => form.setData('autonomy', autonomy)}
+                error={errors.autonomy}
+            />
 
             <KitPicker
                 kit={form.data.kit}
