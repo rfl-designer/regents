@@ -1,11 +1,12 @@
-import { Head } from '@inertiajs/react';
+import { Head, Link, usePage } from '@inertiajs/react';
 import { type ReactNode, useState } from 'react';
 
 import AgentAvatar from '@/components/AgentAvatar';
 import { useStreamEvent } from '@/hooks/useWorkspaceStream';
-import ShellLayout, { ringOf, useShowChannelList } from '@/layouts/ShellLayout';
+import ShellLayout, { LockIcon, ringOf, useShowChannelList } from '@/layouts/ShellLayout';
 import type { AgentActivity, AgentUpdate, Kit } from '@/types/agents';
 import type { DeviceState } from '@/types/devices';
+import type { ChannelVisibility, Shell } from '@/types/shell';
 
 type Agent = {
     id: number;
@@ -19,9 +20,12 @@ type Agent = {
     device: { name: string; state: DeviceState };
 };
 
+type AgentChannel = { id: number; name: string; visibility: ChannelVisibility };
+
 const DEVICE_STATES: Record<DeviceState, string> = { online: 'Online', offline: 'Offline', revoked: 'Revogado' };
 
-export default function Show({ agent }: { agent: Agent }) {
+export default function Show({ agent, channels }: { agent: Agent; channels: AgentChannel[] }) {
+    const { shell } = usePage<{ shell: Shell }>().props;
     const showChannelList = useShowChannelList();
     const [paused, setPaused] = useState(agent.paused);
     const [activity, setActivity] = useState<AgentActivity>('idle');
@@ -72,6 +76,28 @@ export default function Show({ agent }: { agent: Agent }) {
                         <p className="break-all font-mono text-sm text-muted">{agent.root}</p>
                         {paused && agent.paused_reason && <p className="text-sm">{agent.paused_reason}</p>}
                     </div>
+                </section>
+                <section className="flex flex-col gap-1">
+                    <h2 className="font-display text-base font-semibold">Channels</h2>
+                    {channels.length === 0 ? (
+                        <p className="text-sm text-muted">Nenhum Channel que você veja.</p>
+                    ) : (
+                        <ul className="flex flex-col">
+                            {channels.map((channel) => (
+                                <li key={channel.id}>
+                                    <Link
+                                        href={`/workspaces/${shell.workspace.id}/channels/${channel.id}`}
+                                        className="flex min-h-11 items-center rounded-lg px-2 text-sm hover:bg-canvas"
+                                    >
+                                        <span aria-hidden="true" className="mr-1 font-mono text-muted">
+                                            {channel.visibility === 'private' ? <LockIcon /> : '#'}
+                                        </span>
+                                        {channel.name}
+                                    </Link>
+                                </li>
+                            ))}
+                        </ul>
+                    )}
                 </section>
             </div>
         </>

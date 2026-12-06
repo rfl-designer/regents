@@ -1,4 +1,5 @@
 pub mod agents;
+pub mod channel_agents;
 pub mod channel_participants;
 pub mod channel_participations;
 pub mod channels;

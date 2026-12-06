@@ -1,14 +1,51 @@
-import { type KeyboardEvent, useEffect, useState } from 'react';
+import { type KeyboardEvent, useEffect, useLayoutEffect, useRef, useState } from 'react';
+
+import MentionAutocomplete, {
+    applyMention,
+    findMention,
+    MENTION_LIST_ID,
+    mentionMatches,
+    optionId,
+} from '@/components/MentionAutocomplete';
+import type { ChannelAgent } from '@/types/agents';
 
 type Props = {
     channelId: number;
     channelName: string;
+    agents: ChannelAgent[];
     onSend: (message: { client_id: string; body: string }) => void;
 };
 
-export default function Composer({ channelId, channelName, onSend }: Props) {
+export default function Composer({ channelId, channelName, agents, onSend }: Props) {
     const draftKey = `regents:draft:${channelId}`;
     const [text, setText] = useState('');
+    const field = useRef<HTMLTextAreaElement>(null);
+    const [cursor, setCursor] = useState(0);
+    const [active, setActive] = useState(0);
+    const [closedAt, setClosedAt] = useState<number | null>(null);
+    const nextCursor = useRef<number | null>(null);
+
+    const mention = findMention(text, cursor);
+    const matches = mention && mention.start !== closedAt ? mentionMatches(agents, mention) : [];
+    const selected = matches[Math.min(active, matches.length - 1)];
+
+    useLayoutEffect(() => {
+        if (nextCursor.current !== null) {
+            field.current?.setSelectionRange(nextCursor.current, nextCursor.current);
+            nextCursor.current = null;
+        }
+    }, [text]);
+
+    const pick = (agent: ChannelAgent) => {
+        if (!mention) {
+            return;
+        }
+        const next = applyMention(text, cursor, mention, agent.name);
+        nextCursor.current = next.cursor;
+        setCursor(next.cursor);
+        change(next.text);
+        field.current?.focus();
+    };
 
     useEffect(() => {
         setText(readDraft(draftKey));
@@ -29,6 +66,24 @@ export default function Composer({ channelId, channelName, onSend }: Props) {
     };
 
     const keyDown = (event: KeyboardEvent<HTMLTextAreaElement>) => {
+        if (selected && !event.nativeEvent.isComposing) {
+            const move = { ArrowDown: 1, ArrowUp: -1 }[event.key];
+            if (move) {
+                event.preventDefault();
+                setActive((matches.indexOf(selected) + move + matches.length) % matches.length);
+                return;
+            }
+            if (event.key === 'Enter' || event.key === 'Tab') {
+                event.preventDefault();
+                pick(selected);
+                return;
+            }
+            if (event.key === 'Escape') {
+                event.preventDefault();
+                setClosedAt(mention?.start ?? null);
+                return;
+            }
+        }
         if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing) {
             event.preventDefault();
             send(event.currentTarget.value);
@@ -41,12 +96,24 @@ export default function Composer({ channelId, channelName, onSend }: Props) {
                 event.preventDefault();
                 send(text);
             }}
-            className="flex items-end gap-2 border-t border-line p-2 min-[821px]:p-4"
+            className="relative flex items-end gap-2 border-t border-line p-2 min-[821px]:p-4"
         >
+            {selected && <MentionAutocomplete matches={matches} active={matches.indexOf(selected)} onPick={pick} />}
             <textarea
+                ref={field}
                 value={text}
-                onChange={(event) => change(event.target.value)}
+                onChange={(event) => {
+                    setCursor(event.target.selectionStart);
+                    setActive(0);
+                    change(event.target.value);
+                }}
+                onSelect={(event) => setCursor(event.currentTarget.selectionStart)}
                 onKeyDown={keyDown}
+                role="combobox"
+                aria-expanded={selected !== undefined}
+                aria-controls={selected ? MENTION_LIST_ID : undefined}
+                aria-autocomplete="list"
+                aria-activedescendant={selected ? optionId(selected) : undefined}
                 rows={1}
                 maxLength={40_000}
                 aria-label={`Mensagem para #${channelName}`}

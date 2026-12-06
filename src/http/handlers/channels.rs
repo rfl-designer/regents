@@ -10,7 +10,10 @@ use serde_json::json;
 use crate::actions::channels::{ChannelError, create_channel};
 use crate::http::current_member::CurrentMember;
 use crate::http::shell::shell_props;
-use crate::models::{Channel, ChannelParticipant, ChannelVisibility, Message, MessagePage, ReadMarker};
+use crate::models::{
+    Agent, AgentActivity, AgentChannelParticipant, Channel, ChannelParticipant, ChannelVisibility, Device, DeviceGrant,
+    Message, MessagePage, ReadMarker,
+};
 
 #[laravel::input]
 #[validate(authenticated)]
@@ -73,6 +76,10 @@ pub async fn show(mut current: CurrentMember, Params((_, id)): Params<(i64, i64)
         (ChannelVisibility::Private, true) => addable_members(current.workspace.id, channel.id).await?,
         _ => Vec::new(),
     };
+    let (agents, addable_agents) = match is_participant {
+        true => channel_agents(current.workspace.id, channel.id).await?,
+        false => Default::default(),
+    };
     let (page, read_marker) = match is_participant {
         true => (
             MessagePage::before(channel.id, None).await?,
@@ -96,6 +103,8 @@ pub async fn show(mut current: CurrentMember, Params((_, id)): Params<(i64, i64)
                 "has_older": page.has_older,
                 "read_marker": read_marker,
                 "addable_members": addable_members,
+                "agents": agents,
+                "addable_agents": addable_agents,
             }),
         },
     ))
@@ -119,6 +128,60 @@ async fn addable_members(workspace_id: i64, channel_id: i64) -> laravel::Result<
         .into_iter()
         .map(|(id, name)| json!({ "id": id, "name": name }))
         .collect())
+}
+
+/// The `Agent`s in the `Channel` (active or paused) and the active ones of the `Workspace` outside it, by name.
+async fn channel_agents(
+    workspace_id: i64,
+    channel_id: i64,
+) -> laravel::Result<(Vec<serde_json::Value>, Vec<serde_json::Value>)> {
+    let inside: HashSet<i64> = AgentChannelParticipant::query()
+        .filter(AgentChannelParticipant::channel_id.eq(channel_id))
+        .get()
+        .await?
+        .into_iter()
+        .map(|participant| participant.agent_id)
+        .collect();
+    let mut agents = Agent::query()
+        .with(Agent::device_grant.with(DeviceGrant::device.with(Device::user)))
+        .filter(Agent::workspace_id.eq(workspace_id))
+        .order_by(Agent::name)
+        .get()
+        .await?;
+    agents.sort_by(|a, b| a.name.cmp(&b.name));
+
+    let (agents, others): (Vec<_>, Vec<_>) = agents.into_iter().partition(|agent| inside.contains(&agent.id));
+    let listed = agents
+        .iter()
+        .map(|agent| {
+            let device = &agent.device_grant.device;
+            json!({
+                "id": agent.id,
+                "name": agent.name,
+                "kit": agent.kit(),
+                "paused": agent.is_paused(),
+                "activity": AgentActivity::Idle,
+                "device": { "name": device.name, "state": device.state },
+                "owner_name": device.user.name,
+            })
+        })
+        .collect();
+    let addable = others
+        .iter()
+        .filter(|agent| !agent.is_paused())
+        .map(|agent| {
+            let device = &agent.device_grant.device;
+            json!({
+                "id": agent.id,
+                "name": agent.name,
+                "kit": agent.kit(),
+                "device_name": device.name,
+                "owner_name": device.user.name,
+            })
+        })
+        .collect();
+
+    Ok((listed, addable))
 }
 
 async fn read_marker(member_id: i64, channel_id: i64) -> laravel::Result<serde_json::Value> {

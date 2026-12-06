@@ -8,7 +8,7 @@ use serde_json::json;
 use crate::actions::agents::{AgentError, NewAgent, create_agent};
 use crate::http::current_member::CurrentMember;
 use crate::http::shell::shell_props;
-use crate::models::{Agent, Channel, Device, DeviceGrant, Kit, Workspace};
+use crate::models::{Agent, AgentChannelParticipant, Channel, ChannelVisibility, Device, DeviceGrant, Kit, Workspace};
 
 #[laravel::input]
 #[validate(authenticated)]
@@ -100,8 +100,30 @@ pub async fn show(current: CurrentMember, Params((_, id)): Params<(i64, i64)>) -
                 "root": agent.root,
                 "device": { "name": grant.device.name, "state": grant.device.state },
             }),
+            channels => visible_channels(&current, &agent).await?,
         },
     ))
+}
+
+/// The `Channel`s of the `Agent` that the viewer may see: `Public`, or `Private` with the viewer in it.
+async fn visible_channels(current: &CurrentMember, agent: &Agent) -> laravel::Result<Vec<serde_json::Value>> {
+    let mut channels: Vec<Channel> = AgentChannelParticipant::query()
+        .with(AgentChannelParticipant::channel)
+        .filter(AgentChannelParticipant::agent_id.eq(agent.id))
+        .get()
+        .await?
+        .into_iter()
+        .map(|participant| Channel::clone(&participant.channel))
+        .collect();
+    channels.sort_by(|a, b| a.name.cmp(&b.name));
+    let mut visible = Vec::new();
+    for channel in channels {
+        if channel.visibility == ChannelVisibility::Public || current.participates(channel.id).await? {
+            visible.push(json!({ "id": channel.id, "name": channel.name, "visibility": channel.visibility }));
+        }
+    }
+
+    Ok(visible)
 }
 
 async fn agents_of(workspace: &Workspace) -> laravel::Result<Vec<Agent>> {

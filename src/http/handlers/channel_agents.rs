@@ -1,0 +1,40 @@
+use laravel::prelude::*;
+use laravel::validation::InvalidInput;
+
+use crate::actions::channel_agents::{ChannelAgentError, add_agent, remove_agent};
+use crate::http::current_member::CurrentMember;
+use crate::http::handlers::channels;
+
+#[laravel::input]
+#[validate(authenticated)]
+pub struct StoreChannelAgent {
+    pub agent_id: i64,
+}
+
+pub async fn store(
+    current: CurrentMember,
+    Params((_, id)): Params<(i64, i64)>,
+    Valid(form): Valid<StoreChannelAgent>,
+) -> laravel::Result<Redirect> {
+    let channel = current.participating_channel(id).await?;
+    let agent = current.agent(form.agent_id).await?;
+
+    match add_agent(&channel, &agent).await {
+        Ok(()) => Ok(channels::redirect(current.workspace.id, channel.id)),
+        Err(ChannelAgentError::Database(error)) => Err(error),
+        Err(refusal @ ChannelAgentError::Paused) => {
+            Err(InvalidInput::new().with("agent_id", refusal.to_string()).into())
+        }
+    }
+}
+
+pub async fn destroy(
+    current: CurrentMember,
+    Params((_, channel_id, agent_id)): Params<(i64, i64, i64)>,
+) -> laravel::Result<Redirect> {
+    let channel = current.participating_channel(channel_id).await?;
+    let agent = current.agent(agent_id).await?;
+    remove_agent(&channel, &agent).await?;
+
+    Ok(channels::redirect(current.workspace.id, channel.id))
+}
