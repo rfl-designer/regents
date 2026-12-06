@@ -1,0 +1,599 @@
+mod support;
+
+use app::actions::channel_agents::{add_agent, remove_agent};
+use app::actions::device_channel::Presence;
+use app::actions::runs::stop;
+use app::models::{Agent, AgentSession, Message, Run, RunStatus};
+use laravel::task;
+use laravel::testing::prelude::*;
+use regents_protocol::channel::{DaemonMessage, RejectReason, ServerMessage};
+use regents_protocol::run::{FinishResult, Part, RunEvent, Tokens};
+use support::fake_daemon::FakeDaemon;
+use support::world::{World, runs_of, world};
+
+const EARLIER: &str = "## Earlier messages in #geral\n";
+const TRIGGERS: &str = "## Messages that mention you";
+
+struct Start {
+    run_id: i64,
+    native_session_id: Option<String>,
+    input: String,
+}
+
+impl Start {
+    /// The lines of the "Earlier messages" section that are message bodies, in order.
+    fn earlier_bodies(&self) -> Vec<&str> {
+        let Some((_, rest)) = self.input.split_once(EARLIER) else {
+            return Vec::new();
+        };
+        let section = rest.split_once(TRIGGERS).map_or(rest, |(section, _)| section);
+
+        section
+            .lines()
+            .filter(|line| !line.is_empty() && !line.starts_with("### ") && !line.starts_with('('))
+            .collect()
+    }
+
+    fn headers(&self) -> Vec<&str> {
+        self.input.lines().filter(|line| line.starts_with("### ")).collect()
+    }
+
+    fn omitted(&self) -> Option<&str> {
+        self.input
+            .lines()
+            .find(|line| line.ends_with("older messages were omitted.)"))
+    }
+}
+
+async fn daemon_of(world: &World) -> FakeDaemon {
+    let mut daemon = FakeDaemon::connect(&world.device, Presence::default());
+    daemon.send(FakeDaemon::default_hello()).await;
+    daemon.recv().await.expect("the server welcomes the daemon");
+
+    daemon
+}
+
+async fn start(daemon: &mut FakeDaemon) -> Start {
+    match daemon.recv().await {
+        Some(ServerMessage::RunStart {
+            run_id,
+            native_session_id,
+            input,
+            ..
+        }) => Start {
+            run_id,
+            native_session_id,
+            input,
+        },
+        other => panic!("expected run.start, got {other:?}"),
+    }
+}
+
+async fn event(daemon: &mut FakeDaemon, run_id: i64, sequence: i64, event: RunEvent) {
+    daemon
+        .send(DaemonMessage::Event {
+            run_id,
+            sequence,
+            event,
+        })
+        .await;
+}
+
+async fn ack(daemon: &mut FakeDaemon, run_id: i64, sequence: i64) {
+    assert_eq!(daemon.recv().await, Some(ServerMessage::Ack { run_id, sequence }));
+}
+
+fn started(native_session_id: &str) -> RunEvent {
+    RunEvent::Started {
+        native_session_id: native_session_id.to_owned(),
+    }
+}
+
+fn closed_text(text: &str) -> RunEvent {
+    RunEvent::PartClosed {
+        index: 0,
+        part: Part::Text { text: text.to_owned() },
+    }
+}
+
+fn finished(result: FinishResult) -> RunEvent {
+    RunEvent::Finished {
+        result,
+        exit_code: Some(0),
+        error: None,
+        tokens: Tokens {
+            input: 1,
+            cache_write: 1,
+            cache_read: 1,
+            output: 1,
+        },
+    }
+}
+
+/// The daemon starts, runs and finishes the `Run` it just received. Returns its start.
+async fn run_to_the_end(daemon: &mut FakeDaemon, native_session_id: &str) -> Start {
+    let start = start(daemon).await;
+    event(daemon, start.run_id, 1, started(native_session_id)).await;
+    event(daemon, start.run_id, 2, closed_text("resposta do agent")).await;
+    ack(daemon, start.run_id, 2).await;
+    event(daemon, start.run_id, 3, finished(FinishResult::Completed)).await;
+    ack(daemon, start.run_id, 3).await;
+
+    start
+}
+
+async fn say_all(world: &World, app: &Application, bodies: impl IntoIterator<Item = String>) {
+    for body in bodies {
+        world.say(app, &world.general, &body).await.assert_status(201);
+    }
+}
+
+fn numbered(range: std::ops::RangeInclusive<u32>) -> Vec<String> {
+    range.map(|number| format!("m{number}")).collect()
+}
+
+async fn session_of(agent: &Agent, world: &World) -> laravel::Result<AgentSession> {
+    AgentSession::query()
+        .filter(AgentSession::agent_id.eq(agent.id) & AgentSession::channel_id.eq(world.general.id))
+        .first_or_fail()
+        .await
+}
+
+async fn until(check: impl AsyncFn() -> bool) {
+    task::timeout(2.seconds(), async {
+        while !check().await {
+            task::sleep(20.milliseconds()).await;
+        }
+    })
+    .await
+    .expect("the server should reach the expected state within 2 s");
+}
+
+#[laravel::test]
+async fn the_first_run_gets_the_50_latest_messages_and_the_notice_of_the_omitted(
+    app: Application,
+) -> laravel::Result<()> {
+    let world = world().await?;
+    world.agent("revisor", "/r").await?;
+    let mut daemon = daemon_of(&world).await;
+    say_all(&world, &app, numbered(1..=60)).await;
+    world.say(&app, &world.general, "@revisor oi").await.assert_status(201);
+
+    let start = start(&mut daemon).await;
+
+    assert_eq!(start.earlier_bodies(), numbered(11..=60));
+    assert_eq!(start.omitted(), Some("(10 older messages were omitted.)"));
+    assert!(start.input.contains(&format!("{TRIGGERS}\n\n### Ana (member) at ")));
+    assert!(start.input.ends_with("\n@revisor oi"));
+    let run = Run::find_or_fail(start.run_id).await?;
+    let last = Message::query()
+        .filter(Message::channel_id.eq(world.general.id) & Message::body.eq("@revisor oi"))
+        .first_or_fail()
+        .await?;
+    assert_eq!(run.input_sequence, Some(last.sequence));
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn the_section_is_absent_when_there_is_nothing_before_the_mention(app: Application) -> laravel::Result<()> {
+    let world = world().await?;
+    world.agent("revisor", "/r").await?;
+    let mut daemon = daemon_of(&world).await;
+    world.say(&app, &world.general, "@revisor oi").await.assert_status(201);
+
+    let start = start(&mut daemon).await;
+
+    assert!(!start.input.contains("Earlier messages"));
+    assert!(start.input.contains(TRIGGERS));
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn a_short_delta_has_no_notice_of_omitted_messages(app: Application) -> laravel::Result<()> {
+    let world = world().await?;
+    world.agent("revisor", "/r").await?;
+    let mut daemon = daemon_of(&world).await;
+    say_all(&world, &app, numbered(1..=3)).await;
+    world.say(&app, &world.general, "@revisor oi").await.assert_status(201);
+
+    let start = start(&mut daemon).await;
+
+    assert_eq!(start.earlier_bodies(), numbered(1..=3));
+    assert_eq!(start.omitted(), None);
+    assert!(start.input.contains(&format!("{EARLIER}\n### Ana (member) at ")));
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn the_next_run_gets_only_what_came_after_without_the_agent_and_the_old_triggers(
+    app: Application,
+) -> laravel::Result<()> {
+    let world = world().await?;
+    let agent = world.agent("revisor", "/r").await?;
+    let mut daemon = daemon_of(&world).await;
+    world
+        .say(&app, &world.general, "@revisor primeira")
+        .await
+        .assert_status(201);
+    let first = run_to_the_end(&mut daemon, "sessao-1").await;
+
+    say_all(&world, &app, numbered(1..=2)).await;
+    world
+        .say(&app, &world.general, "@revisor segunda")
+        .await
+        .assert_status(201);
+    let second = start(&mut daemon).await;
+
+    assert_eq!(second.earlier_bodies(), numbered(1..=2));
+    assert!(!second.input.contains("primeira"));
+    assert!(!second.input.contains("resposta do agent"));
+    assert!(second.input.ends_with("\n@revisor segunda"));
+    assert_eq!(
+        AgentSession::query()
+            .filter(AgentSession::agent_id.eq(agent.id))
+            .count()
+            .await?,
+        1
+    );
+    let first = Run::find_or_fail(first.run_id).await?;
+    assert_eq!(
+        session_of(&agent, &world).await?.last_sequence,
+        first.input_sequence.expect("input sequence")
+    );
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn with_more_than_50_messages_after_the_mention_the_trigger_stays_in_the_input(
+    app: Application,
+) -> laravel::Result<()> {
+    let world = world().await?;
+    world.agent("revisor", "/r").await?;
+    world
+        .say(&app, &world.general, "@revisor gatilho")
+        .await
+        .assert_status(201);
+    say_all(&world, &app, numbered(1..=60)).await;
+    let mut daemon = daemon_of(&world).await;
+
+    let start = start(&mut daemon).await;
+
+    assert_eq!(start.earlier_bodies(), numbered(11..=60));
+    assert_eq!(start.omitted(), Some("(10 older messages were omitted.)"));
+    assert!(start.input.ends_with("\n@revisor gatilho"));
+    let run = Run::find_or_fail(start.run_id).await?;
+    let last = Message::query()
+        .filter(Message::channel_id.eq(world.general.id) & Message::body.eq("m60"))
+        .first_or_fail()
+        .await?;
+    assert_eq!(run.input_sequence, Some(last.sequence));
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn a_message_of_another_agent_that_is_running_shows_its_partial_text_and_the_mark(
+    app: Application,
+) -> laravel::Result<()> {
+    let world = world().await?;
+    world.agent("revisor", "/r").await?;
+    let outro = world.agent("outro", "/x").await?;
+    let mut daemon = daemon_of(&world).await;
+    world
+        .say(&app, &world.general, "@outro comece")
+        .await
+        .assert_status(201);
+    let running = start(&mut daemon).await;
+    event(&mut daemon, running.run_id, 1, started("sessao-outro")).await;
+    event(&mut daemon, running.run_id, 2, closed_text("texto parcial")).await;
+    ack(&mut daemon, running.run_id, 2).await;
+    let partial = Message::find_or_fail(Run::find_or_fail(running.run_id).await?.message_id).await?;
+
+    world
+        .say(&app, &world.general, "@revisor leia")
+        .await
+        .assert_status(201);
+    let start = start(&mut daemon).await;
+
+    let header = format!("### outro [em execução] (agent) at {}", partial.created_at);
+    assert!(start.input.contains(&format!("{header}\ntexto parcial\n\n{TRIGGERS}")));
+    assert_eq!(outro.name, "outro");
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn a_running_message_without_text_has_only_the_header_with_the_mark(app: Application) -> laravel::Result<()> {
+    let world = world().await?;
+    world.agent("revisor", "/r").await?;
+    world.agent("outro", "/x").await?;
+    let mut daemon = daemon_of(&world).await;
+    world
+        .say(&app, &world.general, "@outro comece")
+        .await
+        .assert_status(201);
+    let running = start(&mut daemon).await;
+    let silent = Message::find_or_fail(Run::find_or_fail(running.run_id).await?.message_id).await?;
+
+    world
+        .say(&app, &world.general, "@revisor leia")
+        .await
+        .assert_status(201);
+    let start = start(&mut daemon).await;
+
+    let header = format!("### outro [em execução] (agent) at {}", silent.created_at);
+    assert!(start.input.contains(&format!("{header}\n\n{TRIGGERS}")));
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn a_finished_message_of_another_agent_has_its_text_and_no_mark(app: Application) -> laravel::Result<()> {
+    let world = world().await?;
+    world.agent("revisor", "/r").await?;
+    world.agent("outro", "/x").await?;
+    let mut daemon = daemon_of(&world).await;
+    world
+        .say(&app, &world.general, "@outro comece")
+        .await
+        .assert_status(201);
+    run_to_the_end(&mut daemon, "sessao-outro").await;
+
+    world
+        .say(&app, &world.general, "@revisor leia")
+        .await
+        .assert_status(201);
+    let start = start(&mut daemon).await;
+
+    assert!(
+        start
+            .headers()
+            .iter()
+            .any(|header| header.starts_with("### outro (agent) at "))
+    );
+    assert!(start.earlier_bodies().contains(&"resposta do agent"));
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn a_run_that_ends_before_started_does_not_move_the_session(app: Application) -> laravel::Result<()> {
+    let world = world().await?;
+    let agent = world.agent("revisor", "/r").await?;
+    let mut daemon = daemon_of(&world).await;
+    world
+        .say(&app, &world.general, "@revisor primeira")
+        .await
+        .assert_status(201);
+    let first = start(&mut daemon).await;
+    event(&mut daemon, first.run_id, 1, finished(FinishResult::Failed)).await;
+    ack(&mut daemon, first.run_id, 1).await;
+
+    world
+        .say(&app, &world.general, "@revisor segunda")
+        .await
+        .assert_status(201);
+    let second = start(&mut daemon).await;
+
+    let session = session_of(&agent, &world).await?;
+    assert_eq!((session.last_sequence, session.native_session_id), (0, None));
+    assert_eq!(second.earlier_bodies(), vec!["@revisor primeira"]);
+    assert_eq!(second.native_session_id, None);
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn a_run_stopped_in_the_queue_does_not_move_the_session(app: Application) -> laravel::Result<()> {
+    let world = world().await?;
+    let agent = world.agent("revisor", "/r").await?;
+    world
+        .say(&app, &world.general, "@revisor primeira")
+        .await
+        .assert_status(201);
+    let queued = runs_of(&agent).await?.remove(0);
+    stop(&queued).await?;
+    assert_eq!(Run::find_or_fail(queued.id).await?.status, RunStatus::Stopped);
+    let mut daemon = daemon_of(&world).await;
+
+    world
+        .say(&app, &world.general, "@revisor segunda")
+        .await
+        .assert_status(201);
+    let second = start(&mut daemon).await;
+
+    assert_eq!(second.earlier_bodies(), vec!["@revisor primeira"]);
+    assert_eq!(session_of(&agent, &world).await?.last_sequence, 0);
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn after_leaving_and_coming_back_the_next_run_gets_the_messages_of_the_time_away(
+    app: Application,
+) -> laravel::Result<()> {
+    let world = world().await?;
+    let agent = world.agent("revisor", "/r").await?;
+    let mut daemon = daemon_of(&world).await;
+    world
+        .say(&app, &world.general, "@revisor primeira")
+        .await
+        .assert_status(201);
+    run_to_the_end(&mut daemon, "sessao-1").await;
+    remove_agent(&world.general, &agent).await?;
+    say_all(&world, &app, numbered(1..=60)).await;
+    add_agent(&world.general, &agent).await.expect("the agent is active");
+
+    world
+        .say(&app, &world.general, "@revisor de volta")
+        .await
+        .assert_status(201);
+    let back = start(&mut daemon).await;
+
+    assert_eq!(back.earlier_bodies(), numbered(11..=60));
+    assert_eq!(back.omitted(), Some("(10 older messages were omitted.)"));
+    assert_eq!(back.native_session_id.as_deref(), Some("sessao-1"));
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn a_message_without_mention_during_a_run_enters_the_next_run(app: Application) -> laravel::Result<()> {
+    let world = world().await?;
+    world.agent("revisor", "/r").await?;
+    let mut daemon = daemon_of(&world).await;
+    world
+        .say(&app, &world.general, "@revisor primeira")
+        .await
+        .assert_status(201);
+    let first = start(&mut daemon).await;
+    event(&mut daemon, first.run_id, 1, started("sessao-1")).await;
+    world
+        .say(&app, &world.general, "no meio do run")
+        .await
+        .assert_status(201);
+    event(&mut daemon, first.run_id, 2, finished(FinishResult::Completed)).await;
+    ack(&mut daemon, first.run_id, 2).await;
+
+    world
+        .say(&app, &world.general, "@revisor segunda")
+        .await
+        .assert_status(201);
+    let second = start(&mut daemon).await;
+
+    assert_eq!(second.earlier_bodies(), vec!["no meio do run"]);
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn started_saves_the_native_session_and_the_next_start_of_the_session_carries_it(
+    app: Application,
+) -> laravel::Result<()> {
+    let world = world().await?;
+    let agent = world.agent("revisor", "/r").await?;
+    let mut daemon = daemon_of(&world).await;
+    world
+        .say(&app, &world.general, "@revisor primeira")
+        .await
+        .assert_status(201);
+    let first = start(&mut daemon).await;
+    assert_eq!(first.native_session_id, None);
+    event(&mut daemon, first.run_id, 1, started("sessao-abc")).await;
+    until(async || {
+        session_of(&agent, &world)
+            .await
+            .is_ok_and(|session| session.native_session_id.is_some())
+    })
+    .await;
+
+    let session = session_of(&agent, &world).await?;
+    let run = Run::find_or_fail(first.run_id).await?;
+    assert_eq!(session.native_session_id.as_deref(), Some("sessao-abc"));
+    assert_eq!(Some(session.last_sequence), run.input_sequence);
+
+    event(&mut daemon, first.run_id, 2, finished(FinishResult::Completed)).await;
+    ack(&mut daemon, first.run_id, 2).await;
+    world
+        .say(&app, &world.general, "@revisor segunda")
+        .await
+        .assert_status(201);
+    let second = start(&mut daemon).await;
+
+    assert_eq!(second.native_session_id.as_deref(), Some("sessao-abc"));
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn a_second_session_of_the_same_agent_in_another_channel_starts_empty(app: Application) -> laravel::Result<()> {
+    let world = world().await?;
+    let agent = world.agent("revisor", "/r").await?;
+    let mut daemon = daemon_of(&world).await;
+    world
+        .say(&app, &world.general, "@revisor primeira")
+        .await
+        .assert_status(201);
+    run_to_the_end(&mut daemon, "sessao-geral").await;
+    let other = world.channel().await?;
+    world.enroll(&other, &agent).await?;
+
+    world.say(&app, &other, "@revisor aqui").await.assert_status(201);
+    let start = start(&mut daemon).await;
+
+    assert_eq!(start.native_session_id, None);
+    assert_eq!(start.earlier_bodies(), Vec::<&str>::new());
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn a_rejection_with_root_missing_fails_the_run_and_the_session_stays(app: Application) -> laravel::Result<()> {
+    let world = world().await?;
+    let agent = world.agent("revisor", "/r").await?;
+    let mut daemon = daemon_of(&world).await;
+    world
+        .say(&app, &world.general, "@revisor primeira")
+        .await
+        .assert_status(201);
+    let first = start(&mut daemon).await;
+    daemon
+        .send(DaemonMessage::RunRejected {
+            run_id: first.run_id,
+            reason: RejectReason::RootMissing,
+        })
+        .await;
+    until(async || {
+        Run::find_or_fail(first.run_id)
+            .await
+            .is_ok_and(|run| run.status == RunStatus::Failed)
+    })
+    .await;
+
+    let session = session_of(&agent, &world).await?;
+    assert_eq!((session.last_sequence, session.native_session_id), (0, None));
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn a_run_back_in_the_queue_by_root_busy_starts_again_with_a_rebuilt_input(
+    app: Application,
+) -> laravel::Result<()> {
+    let world = world().await?;
+    world.agent("revisor", "/r").await?;
+    world.agent("outro", "/x").await?;
+    let mut daemon = daemon_of(&world).await;
+    world
+        .say(&app, &world.general, "@revisor primeira")
+        .await
+        .assert_status(201);
+    let first = start(&mut daemon).await;
+    daemon
+        .send(DaemonMessage::RunRejected {
+            run_id: first.run_id,
+            reason: RejectReason::RootBusy,
+        })
+        .await;
+    until(async || Run::find_or_fail(first.run_id).await.is_ok_and(|run| run.held)).await;
+    world.say(&app, &world.general, "@outro oi").await.assert_status(201);
+    let other = start(&mut daemon).await;
+    world
+        .say(&app, &world.general, "publicada entre os dois starts")
+        .await
+        .assert_status(201);
+    event(&mut daemon, other.run_id, 1, finished(FinishResult::Completed)).await;
+    ack(&mut daemon, other.run_id, 1).await;
+
+    let again = start(&mut daemon).await;
+
+    assert_eq!(again.run_id, first.run_id);
+    assert_eq!(first.earlier_bodies(), Vec::<&str>::new());
+    assert!(again.earlier_bodies().contains(&"publicada entre os dois starts"));
+
+    Ok(())
+}

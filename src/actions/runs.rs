@@ -14,8 +14,8 @@ use crate::actions::messages::recipient_user_ids;
 use crate::actions::run_input;
 use crate::events::{AgentUpdated, MessageCreated, RunUpdated};
 use crate::models::{
-    Agent, AgentActivity, Author, Channel, Device, DeviceGrant, DeviceState, Message, MessagePayload, ProjectedPart,
-    Run, RunCause, RunPayload, RunStatus, WaitReason,
+    Agent, AgentActivity, AgentSession, Author, Channel, Device, DeviceGrant, DeviceState, Message, MessagePayload,
+    ProjectedPart, Run, RunCause, RunPayload, RunStatus, WaitReason,
 };
 use crate::services::device_hub::DeviceHub;
 
@@ -74,6 +74,7 @@ pub async fn enqueue(
     })
     .await?;
     add_trigger(tx, &run, trigger).await?;
+    ensure_session(tx, &agent, channel).await?;
 
     MessageCreated {
         workspace_id: channel.workspace_id,
@@ -233,6 +234,9 @@ pub async fn apply(
     entry.applied = sequence;
     entry.dirty = true;
     project(&mut entry.parts, &event);
+    if let RunEvent::Started { native_session_id } = &event {
+        record_session(entry.run.id, native_session_id).await?;
+    }
     let data = json!({ "run_id": run_id, "message_id": entry.run.message_id, "sequence": sequence, "event": event });
     let closes = matches!(event, RunEvent::PartClosed { .. });
     if !finished && !closes && entry.saved_at.elapsed() < SAVE_EVERY {
@@ -500,6 +504,35 @@ async fn save(entry: &mut Live, finish: Option<&RunEvent>) -> laravel::Result<bo
     Ok(true)
 }
 
+/// The `Run` started: its session is the one to resume, and its input is what the `Agent` has read. The daemon may send
+/// `started` again after a reconnect, which leaves the same state.
+async fn record_session(run_id: i64, native_session_id: &str) -> laravel::Result<()> {
+    db::transaction(async |_| {
+        let run = Run::query()
+            .filter(Run::id.eq(run_id))
+            .lock_for_update()
+            .first_or_fail()
+            .await?;
+        let (Some(sequence), RunStatus::Running) = (run.input_sequence, run.status) else {
+            return Ok(());
+        };
+
+        let mut session = AgentSession::query()
+            .filter(AgentSession::agent_id.eq(run.agent_id) & AgentSession::channel_id.eq(run.channel_id))
+            .lock_for_update()
+            .first_or_fail()
+            .await?;
+        update!(session {
+            native_session_id: native_session_id.to_owned(),
+            last_sequence: sequence,
+        })
+        .await?;
+
+        Ok(())
+    })
+    .await
+}
+
 fn count(tokens: u64) -> i64 {
     i64::try_from(tokens).unwrap_or(i64::MAX)
 }
@@ -509,7 +542,7 @@ fn truncated(error: &str) -> String {
 }
 
 /// The `text` parts, in order, with an empty line between them.
-fn joined_text(parts: &[ProjectedPart]) -> String {
+pub(crate) fn joined_text(parts: &[ProjectedPart]) -> String {
     parts
         .iter()
         .filter_map(|projected| match &projected.part {
@@ -635,6 +668,20 @@ async fn activity(agent_id: i64) -> laravel::Result<AgentActivity> {
         .unwrap_or(AgentActivity::Idle))
 }
 
+async fn ensure_session(tx: &mut AnyTransaction<'_>, agent: &Agent, channel: &Channel) -> laravel::Result<()> {
+    let (agent_id, channel_id, now) = (agent.id, channel.id, laravel::now());
+    db::query!(
+        tx,
+        "INSERT INTO agent_sessions (agent_id, channel_id, last_sequence, created_at, updated_at)
+         VALUES ({agent_id}, {channel_id}, 0, {now}, {now})
+         ON CONFLICT (agent_id, channel_id) DO NOTHING"
+    )
+    .insert()
+    .await?;
+
+    Ok(())
+}
+
 async fn add_trigger(tx: &mut AnyTransaction<'_>, run: &Run, trigger: &Message) -> laravel::Result<()> {
     let (run_id, message_id, now) = (run.id, trigger.id, laravel::now());
     db::query!(
@@ -730,7 +777,11 @@ async fn start_runs(device_id: i64, release: bool) -> laravel::Result<Vec<Server
                     wait_reason: None::<WaitReason>,
                 })
                 .await?;
-                let (input, input_sequence) = run_input::build(&run).await?;
+                let session = AgentSession::query()
+                    .filter(AgentSession::agent_id.eq(run.agent_id) & AgentSession::channel_id.eq(run.channel_id))
+                    .first_or_fail()
+                    .await?;
+                let (input, input_sequence) = run_input::build(&run, &session).await?;
                 update!(run {
                     input_sequence: input_sequence
                 })
@@ -741,7 +792,7 @@ async fn start_runs(device_id: i64, release: bool) -> laravel::Result<Vec<Server
                     cli: agent.cli.as_str().to_owned(),
                     model: agent.model.clone(),
                     root: agent.root.clone(),
-                    native_session_id: None,
+                    native_session_id: session.native_session_id,
                     input,
                 });
             }
