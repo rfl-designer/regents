@@ -127,6 +127,7 @@ pub enum AgentActivity {
     Idle,
     Running,
     Queued,
+    AwaitingApproval,
 }
 
 const SHAPES: [AgentShape; 7] = [

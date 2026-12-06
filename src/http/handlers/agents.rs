@@ -6,6 +6,7 @@ use laravel::validation::InvalidInput;
 use serde_json::json;
 
 use crate::actions::agents::{AgentChanges, AgentError, NewAgent, create_agent, update_agent};
+use crate::actions::approvals::pending_count;
 use crate::http::current_member::CurrentMember;
 use crate::http::shell::shell_props;
 use crate::models::{
@@ -167,7 +168,7 @@ async fn queue_of(current: &CurrentMember, agent: &Agent) -> laravel::Result<(Ve
             hidden += 1;
             continue;
         }
-        let mut payload = serde_json::to_value(RunPayload::new(&run))?;
+        let mut payload = serde_json::to_value(RunPayload::new(&run, pending_count(run.id).await?))?;
         payload["channel_name"] = json!(run.channel.name);
         queue.push(payload);
     }

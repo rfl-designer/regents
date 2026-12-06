@@ -1,3 +1,5 @@
+use std::collections::HashMap;
+
 use laravel::db::{self, Json};
 use laravel::model::{create, update};
 use laravel::time::{Timestamp, ToSpan};
@@ -5,11 +7,11 @@ use regents_protocol::channel::{Decision as WireDecision, PendingApproval, Serve
 use regents_protocol::run::{ApprovalAction, ApprovalAsk};
 
 use crate::actions::messages::recipient_user_ids;
-use crate::actions::runs::runs_of_device;
+use crate::actions::runs::{activity, publish_activity, publish_run, runs_of_device};
 use crate::events::ApprovalUpdated;
 use crate::models::{
-    ApprovalContext, ApprovalKind, ApprovalPayload, ApprovalRequest, ApprovalScope, ApprovalState, Member, Run,
-    RunStatus,
+    Agent, AgentActivity, ApprovalContext, ApprovalKind, ApprovalPayload, ApprovalRequest, ApprovalScope,
+    ApprovalState, Member, Run, RunStatus,
 };
 use crate::services::device_hub::DeviceHub;
 
@@ -59,6 +61,7 @@ pub(crate) async fn open(run_id: i64, ask: ApprovalAsk) -> laravel::Result<()> {
             return Ok(());
         }
 
+        let before = activity(run.agent_id).await?;
         let (kind, action) = stored(ask.action.clone());
         let state = if run.stopping {
             ApprovalState::Cancelled
@@ -81,7 +84,13 @@ pub(crate) async fn open(run_id: i64, ask: ApprovalAsk) -> laravel::Result<()> {
         })
         .await?;
 
-        publish(&approval, &ApprovalContext::of_run(&run).await?).await
+        let context = ApprovalContext::of_run(&run).await?;
+        publish(&approval, &context).await?;
+        if state == ApprovalState::Pending {
+            publish_attention(&run, &context.agent, before).await?;
+        }
+
+        Ok(())
     })
     .await
 }
@@ -106,9 +115,10 @@ pub async fn decide(
         let run = Run::find_or_fail(approval.run_id).await?;
         let context = ApprovalContext::of_run(&run).await?;
         let device_id = context.grant.device_id;
+        let before = activity(run.agent_id).await?;
 
         if approval.expires_at <= laravel::now().into() {
-            let notice = expire(&mut approval, &context).await?;
+            let notice = expire(&mut approval, &run, &context, before).await?;
 
             return Ok((Err(DecideError::Closed(Box::new(approval))), Some((device_id, notice))));
         }
@@ -131,6 +141,7 @@ pub async fn decide(
         })
         .await?;
         publish(&approval, &context).await?;
+        publish_attention(&run, &context.agent, before).await?;
         let notice = ServerMessage::ApprovalDecided {
             run_id: approval.run_id,
             key: approval.key.clone(),
@@ -168,13 +179,19 @@ fn rejection_message(member_name: &str, reason: Option<&str>) -> String {
 }
 
 /// Writes `Expired`, tells the `Workspace` and returns the refusal that the daemon must get after the commit.
-async fn expire(approval: &mut ApprovalRequest, context: &ApprovalContext) -> laravel::Result<ServerMessage> {
+async fn expire(
+    approval: &mut ApprovalRequest,
+    run: &Run,
+    context: &ApprovalContext,
+    before: AgentActivity,
+) -> laravel::Result<ServerMessage> {
     update!(approval {
         state: ApprovalState::Expired,
         decided_at: laravel::now(),
     })
     .await?;
     publish(approval, context).await?;
+    publish_attention(run, &context.agent, before).await?;
 
     Ok(ServerMessage::ApprovalDecided {
         run_id: approval.run_id,
@@ -206,7 +223,8 @@ pub async fn expire_due() -> laravel::Result<()> {
             }
             let run = Run::find_or_fail(approval.run_id).await?;
             let context = ApprovalContext::of_run(&run).await?;
-            let notice = expire(&mut approval, &context).await?;
+            let before = activity(run.agent_id).await?;
+            let notice = expire(&mut approval, &run, &context, before).await?;
 
             Ok(Some((context.grant.device_id, notice)))
         })
@@ -314,6 +332,75 @@ fn stored(action: ApprovalAction) -> (ApprovalKind, ApprovalAction) {
             },
         ),
     }
+}
+
+/// A request opened or closed: the `Run` has a new count of `Pending` requests and its `Agent` may have a new activity.
+async fn publish_attention(run: &Run, agent: &Agent, before: AgentActivity) -> laravel::Result<()> {
+    publish_run(agent, run).await?;
+    publish_activity(agent, before).await
+}
+
+/// How many `Pending` requests the `Run` has.
+pub async fn pending_count(run_id: i64) -> laravel::Result<i64> {
+    Ok(pending_counts(&[run_id]).await?.get(&run_id).copied().unwrap_or(0))
+}
+
+/// The `Pending` requests of each `Run` in `run_ids` that has any, in one query.
+pub async fn pending_counts(run_ids: &[i64]) -> laravel::Result<HashMap<i64, i64>> {
+    let pending = ApprovalRequest::query()
+        .filter(ApprovalRequest::run_id.is_in(run_ids) & ApprovalRequest::state.eq(ApprovalState::Pending))
+        .get()
+        .await?;
+    let mut counts = HashMap::new();
+    for approval in pending {
+        *counts.entry(approval.run_id).or_insert(0) += 1;
+    }
+
+    Ok(counts)
+}
+
+/// The `Pending` requests of the `Workspace` that `user_id` can decide, soonest deadline first. `channel_ids` are the
+/// `Channel`s where the user participates.
+pub async fn attention(agent_ids: &[i64], user_id: i64, channel_ids: &[i64]) -> laravel::Result<Vec<ApprovalPayload>> {
+    let mut payloads = Vec::new();
+    for approval in pending_of(agent_ids).await? {
+        let context = ApprovalContext::of_run(&approval.run).await?;
+        let participates = channel_ids.contains(&context.channel.id);
+        let payload = ApprovalPayload::for_viewer(&approval, &context, user_id, participates);
+        if payload.can_decide {
+            payloads.push(payload);
+        }
+    }
+
+    Ok(payloads)
+}
+
+/// The `DeviceGrant` changed its lock: each `Pending` request of its `Agent`s goes again to the `Workspace`, with the new
+/// `can_decide` of each viewer.
+pub(crate) async fn republish(grant_id: i64) -> laravel::Result<()> {
+    let agent_ids: Vec<i64> = Agent::query()
+        .filter(Agent::device_grant_id.eq(grant_id))
+        .get()
+        .await?
+        .into_iter()
+        .map(|agent| agent.id)
+        .collect();
+    for approval in pending_of(&agent_ids).await? {
+        publish(&approval, &ApprovalContext::of_run(&approval.run).await?).await?;
+    }
+
+    Ok(())
+}
+
+async fn pending_of(agent_ids: &[i64]) -> laravel::Result<Vec<ApprovalRequest>> {
+    ApprovalRequest::query()
+        .with(ApprovalRequest::run)
+        .has_where(ApprovalRequest::run, Run::agent_id.is_in(agent_ids))
+        .filter(ApprovalRequest::state.eq(ApprovalState::Pending))
+        .order_by(ApprovalRequest::expires_at)
+        .order_by(ApprovalRequest::id)
+        .get()
+        .await
 }
 
 /// Tells the `Workspace` about the request: the owner of the `Device` gets one payload and the other participants of the

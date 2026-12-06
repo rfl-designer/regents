@@ -10,7 +10,7 @@ use regents_protocol::run::{FinishResult, Part, PlanState, RunEvent, ToolState};
 use serde_json::json;
 
 use crate::actions::agents::active_user_ids;
-use crate::actions::approvals;
+use crate::actions::approvals::{self, pending_count, pending_counts};
 use crate::actions::messages::recipient_user_ids;
 use crate::actions::run_input;
 use crate::events::{AgentUpdated, MessageCreated, RunUpdated};
@@ -79,7 +79,7 @@ pub async fn enqueue(
 
     MessageCreated {
         workspace_id: channel.workspace_id,
-        payload: MessagePayload::new(&reply, Author::agent(&agent), Some(&run), Some(Vec::new())),
+        payload: MessagePayload::new(&reply, Author::agent(&agent), Some(&run), Some(Vec::new()), 0),
         recipient_user_ids: recipient_user_ids(channel.id).await?,
     }
     .dispatch()
@@ -136,15 +136,16 @@ pub async fn stop(run: &Run) -> laravel::Result<Run> {
             .first_or_fail()
             .await?;
         let device_id = agent.device_grant.device_id;
+        let before = activity(agent.id).await?;
         if run.status == RunStatus::Running && hub.send(device_id, ServerMessage::RunStop { run_id: run.id }) {
             update!(run { stopping: true }).await?;
             approvals::cancel(run.id).await?;
             publish_run(&agent, &run).await?;
+            publish_activity(&agent, before).await?;
 
             return Ok((run, None));
         }
 
-        let before = activity(agent.id).await?;
         stop_now(&mut run).await?;
         approvals::cancel(run.id).await?;
         publish_run(&agent, &run).await?;
@@ -647,7 +648,7 @@ pub async fn activities(workspace_id: i64) -> laravel::Result<HashMap<i64, Agent
         .get()
         .await?;
 
-    Ok(fold_activity(&runs))
+    Ok(fold_activity(&runs, &pending_counts(&ids_of(&runs)).await?))
 }
 
 /// The ids of the `Agent`s with a `Queued` or `Running` `Run` in the `Channel`.
@@ -663,12 +664,25 @@ pub async fn active_agent_ids(channel_id: i64) -> laravel::Result<HashSet<i64>> 
 
 const ACTIVE: [RunStatus; 2] = [RunStatus::Queued, RunStatus::Running];
 
-fn fold_activity(runs: &[Run]) -> HashMap<i64, AgentActivity> {
+fn ids_of(runs: &[Run]) -> Vec<i64> {
+    runs.iter().map(|run| run.id).collect()
+}
+
+/// `awaiting` holds the `Run`s with a `Pending` request. Priority: awaiting approval, running, queued.
+fn fold_activity(runs: &[Run], awaiting: &HashMap<i64, i64>) -> HashMap<i64, AgentActivity> {
     let mut activities = HashMap::new();
     for run in runs {
         let seen = activities.entry(run.agent_id).or_insert(AgentActivity::Idle);
-        *seen = match (run.status, *seen) {
-            (RunStatus::Running, _) | (_, AgentActivity::Running) => AgentActivity::Running,
+        let here = match run.status {
+            _ if awaiting.contains_key(&run.id) => AgentActivity::AwaitingApproval,
+            RunStatus::Running => AgentActivity::Running,
+            _ => AgentActivity::Queued,
+        };
+        *seen = match (here, *seen) {
+            (AgentActivity::AwaitingApproval, _) | (_, AgentActivity::AwaitingApproval) => {
+                AgentActivity::AwaitingApproval
+            }
+            (AgentActivity::Running, _) | (_, AgentActivity::Running) => AgentActivity::Running,
             _ => AgentActivity::Queued,
         };
     }
@@ -682,7 +696,7 @@ pub(crate) async fn activity(agent_id: i64) -> laravel::Result<AgentActivity> {
         .get()
         .await?;
 
-    Ok(fold_activity(&runs)
+    Ok(fold_activity(&runs, &pending_counts(&ids_of(&runs)).await?)
         .get(&agent_id)
         .copied()
         .unwrap_or(AgentActivity::Idle))
@@ -840,10 +854,10 @@ fn inside(path: &str, folder: &str) -> bool {
 }
 
 /// Inside a transaction, the event waits for the commit.
-async fn publish_run(agent: &Agent, run: &Run) -> laravel::Result<()> {
+pub(crate) async fn publish_run(agent: &Agent, run: &Run) -> laravel::Result<()> {
     RunUpdated {
         workspace_id: agent.workspace_id,
-        payload: RunPayload::new(run),
+        payload: RunPayload::new(run, pending_count(run.id).await?),
         recipient_user_ids: recipient_user_ids(run.channel_id).await?,
     }
     .dispatch()
@@ -851,7 +865,7 @@ async fn publish_run(agent: &Agent, run: &Run) -> laravel::Result<()> {
 }
 
 /// Tells the `Workspace` when the activity of the `Agent` is not what it was in `before`.
-async fn publish_activity(agent: &Agent, before: AgentActivity) -> laravel::Result<()> {
+pub(crate) async fn publish_activity(agent: &Agent, before: AgentActivity) -> laravel::Result<()> {
     let activity = activity(agent.id).await?;
     if activity == before {
         return Ok(());

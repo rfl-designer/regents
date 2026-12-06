@@ -1,12 +1,13 @@
 use laravel::prelude::*;
 use serde::Serialize;
 
+use crate::actions::approvals::attention;
 use crate::actions::read_markers::unread_counts;
 use crate::actions::runs::activities;
 use crate::http::current_member::CurrentMember;
 use crate::models::{
-    Agent, AgentActivity, AgentCli, Channel, ChannelParticipant, ChannelVisibility, DeviceGrant, DeviceState, Kit,
-    Member, MemberRole, Workspace,
+    Agent, AgentActivity, AgentCli, ApprovalPayload, Channel, ChannelParticipant, ChannelVisibility, DeviceGrant,
+    DeviceState, Kit, Member, MemberRole, Workspace,
 };
 
 #[derive(Serialize)]
@@ -16,6 +17,7 @@ pub struct Shell {
     member: MemberItem,
     channels: Vec<ChannelItem>,
     agents: Vec<AgentItem>,
+    attention: Vec<ApprovalPayload>,
 }
 
 #[derive(Serialize)]
@@ -119,6 +121,9 @@ pub async fn shell_props(current: &CurrentMember) -> laravel::Result<Shell> {
     agents.sort_by(|a, b| a.is_paused().cmp(&b.is_paused()).then_with(|| a.name.cmp(&b.name)));
     let unread = unread_counts(current.member.id).await?;
     let activities = activities(current.workspace.id).await?;
+    let agent_ids: Vec<i64> = agents.iter().map(|agent| agent.id).collect();
+    let channel_ids: Vec<i64> = channels.iter().map(|channel| channel.id).collect();
+    let attention = attention(&agent_ids, current.user.id, &channel_ids).await?;
 
     Ok(Shell {
         workspace: current.workspace.clone().into(),
@@ -144,5 +149,6 @@ pub async fn shell_props(current: &CurrentMember) -> laravel::Result<Shell> {
                 AgentItem::new(agent, activity)
             })
             .collect(),
+        attention,
     })
 }
