@@ -464,3 +464,60 @@ async fn run_start_carries_the_secrets_and_the_local_servers_of_the_agent(app: A
 
     Ok(())
 }
+
+/// The model behind the ledger row `gateway-call`: every catalog risk, every restriction of the `Agent`, both answers of
+/// a person and a `Run` that is alive or stopping. `create_issue` writes, so with no override it asks for approval.
+#[laravel::test]
+async fn a_call_leaves_only_with_a_live_run_and_an_allowed_or_approved_tool(app: Application) -> laravel::Result<()> {
+    let http = remote();
+    let mut live = live(&app).await?;
+    let sent = || http.sent().iter().filter(|request| tool_calls(request)).count();
+    let risks = [ToolRisk::Allowed, ToolRisk::Approval, ToolRisk::Blocked];
+
+    for stopping in [false, true] {
+        update!(live.run { stopping: stopping }).await?;
+        for admin in std::iter::once(None).chain(risks.map(Some)) {
+            for own in std::iter::once(None).chain(risks.map(Some)) {
+                for approve in [true, false] {
+                    let case = format!("stopping {stopping}, admin {admin:?}, agent {own:?}, approve {approve}");
+                    mcp_servers::set_risk(live.server.id, "create_issue", admin).await?;
+                    let restrictions = own.map(|risk| ("create_issue".to_owned(), risk)).into_iter().collect();
+                    let choice = EnabledServer {
+                        server_id: live.server.id,
+                        restrictions,
+                    };
+                    mcp_servers::choose(&live.agent, &[choice], vec![]).await?;
+                    let effective = admin
+                        .unwrap_or(ToolRisk::Approval)
+                        .max(own.unwrap_or(ToolRisk::Allowed));
+                    let asks = !stopping && effective == ToolRisk::Approval;
+                    let leaves = !stopping && (effective == ToolRisk::Allowed || (asks && approve));
+                    let before = sent();
+
+                    live.ask("tools/call", json!({ "name": "github__create_issue" })).await;
+                    if asks {
+                        live.pending().await;
+                        assert_eq!(sent(), before, "left before the answer: {case}");
+                        live.decide(match approve {
+                            true => Decision::ApproveOnce,
+                            false => Decision::Reject(None),
+                        })
+                        .await;
+                    }
+                    let result = live.answer().await;
+
+                    assert_eq!(sent() - before, usize::from(leaves), "{case}");
+                    assert_eq!(result["isError"] == true, !leaves, "{case}");
+                    assert!(!result.to_string().contains(CREDENTIAL), "{case}");
+                }
+            }
+        }
+    }
+    let open = ApprovalRequest::query()
+        .filter(ApprovalRequest::state.eq(ApprovalState::Pending))
+        .count()
+        .await?;
+    assert_eq!(open, 0);
+
+    Ok(())
+}
