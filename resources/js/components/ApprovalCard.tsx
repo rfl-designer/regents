@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from 'react';
 
 import Preview from '@/components/Preview';
 import { approvalStore } from '@/hooks/useApprovals';
+import { toolName } from '@/lib/tools';
 import type { ApprovalAction, ApprovalPayload } from '@/types/approvals';
 import type { Shell } from '@/types/shell';
 
@@ -20,7 +21,7 @@ export function title(action: ApprovalAction): string {
         case 'edit':
             return 'Edição';
         case 'tool':
-            return `Ferramenta ${action.name}`;
+            return `Ferramenta ${toolName(action.name)}`;
     }
 }
 
@@ -196,7 +197,7 @@ export default function ApprovalCard({
                             </div>
                             {approval.session_rules.length > 0 && (
                                 <p className="break-all text-xs text-muted">
-                                    Permite {approval.session_rules.join(', ')} até o fim deste Run
+                                    Permite {approval.session_rules.map(toolName).join(', ')} até o fim deste Run
                                 </p>
                             )}
                             {rejecting && (

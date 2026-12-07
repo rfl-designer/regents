@@ -122,7 +122,9 @@ impl Paths {
 
     pub fn add_mcp_server(&self, name: &str, command: &str, args: &[&str]) -> Result<()> {
         let valid = (1..=32).contains(&name.len())
-            && name.bytes().all(|byte| byte.is_ascii_lowercase() || byte.is_ascii_digit() || byte == b'-');
+            && name
+                .bytes()
+                .all(|byte| byte.is_ascii_lowercase() || byte.is_ascii_digit() || byte == b'-');
         if !valid || name == "regents" {
             return Err(format!("`{name}` não serve: use `a-z`, `0-9` e `-` (até 32), e não `regents`").into());
         }

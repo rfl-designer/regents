@@ -1157,7 +1157,10 @@ fn the_run_gets_the_regents_bridge_the_enabled_local_servers_and_the_secrets() {
     setup.play_with(&script, &[("FAKE_CLAUDE_ENV", "GITHUB_TOKEN,ANTHROPIC_API_KEY")]);
     let _daemon = setup.spawn();
     instance.wait_for_hello();
-    assert_eq!(instance.wait_for_hellos(1)[0]["inventory"]["mcp_servers"], json!(["figma", "notas"]));
+    assert_eq!(
+        instance.wait_for_hellos(1)[0]["inventory"]["mcp_servers"],
+        json!(["figma", "notas"])
+    );
 
     let start = with(run_start(5, &root), "device_mcp", json!(["figma", "inexistente"]));
     let env = json!({ "GITHUB_TOKEN": "segredo", "ANTHROPIC_API_KEY": "troca-de-login" });

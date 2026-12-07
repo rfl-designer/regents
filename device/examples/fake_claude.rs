@@ -77,7 +77,13 @@ fn talk(server: &Value, messages: &[Value]) -> Vec<Value> {
     let text = |value: &Value| value.as_str().unwrap().to_owned();
     let mut bridge = std::process::Command::new(text(&server["command"]))
         .args(server["args"].as_array().unwrap().iter().map(text))
-        .envs(server["env"].as_object().unwrap().iter().map(|(name, value)| (name, text(value))))
+        .envs(
+            server["env"]
+                .as_object()
+                .unwrap()
+                .iter()
+                .map(|(name, value)| (name, text(value))),
+        )
         .stdin(std::process::Stdio::piped())
         .stdout(std::process::Stdio::piped())
         .spawn()

@@ -21,8 +21,19 @@ impl fmt::Debug for Secrets {
 /// não é o dono do computador.
 pub fn is_reserved_env_name(name: &str) -> bool {
     const NAMES: [&str; 13] = [
-        "PATH", "HOME", "SHELL", "USER", "TMPDIR", "ENV", "BASH_ENV", "ZDOTDIR", "NODE_OPTIONS", "NODE_PATH",
-        "PYTHONPATH", "PERL5OPT", "RUBYOPT",
+        "PATH",
+        "HOME",
+        "SHELL",
+        "USER",
+        "TMPDIR",
+        "ENV",
+        "BASH_ENV",
+        "ZDOTDIR",
+        "NODE_OPTIONS",
+        "NODE_PATH",
+        "PYTHONPATH",
+        "PERL5OPT",
+        "RUBYOPT",
     ];
     const PREFIXES: [&str; 7] = ["ANTHROPIC_", "CLAUDE", "MCP_", "REGENTS_", "LD_", "DYLD_", "GIT_"];
     NAMES.contains(&name) || PREFIXES.iter().any(|prefix| name.starts_with(prefix))

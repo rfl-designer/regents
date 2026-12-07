@@ -2,6 +2,7 @@ import { Form, Head, Link, router, useHttp, usePage } from '@inertiajs/react';
 import { type ReactNode, useState } from 'react';
 
 import AgentAvatar from '@/components/AgentAvatar';
+import AgentTools, { type AgentToolsProps } from '@/components/AgentTools';
 import { AUTONOMY_LABEL } from '@/components/AgentFormParts';
 import EditAgentDrawer from '@/components/EditAgentDrawer';
 import { useStreamEvent } from '@/hooks/useWorkspaceStream';
@@ -58,6 +59,7 @@ const DEVICE_STATES: Record<DeviceState, string> = {
 type Props = {
     agent: Agent;
     edit: { folders: string[] } | null;
+    tools: AgentToolsProps | null;
     channels: AgentChannel[];
     queue: QueueRun[];
     hidden_count: number | null;
@@ -65,7 +67,7 @@ type Props = {
 
 const QUEUE_PROPS = { only: ['queue', 'hidden_count'], preserveScroll: true };
 
-export default function Show({ agent, edit, channels, queue, hidden_count }: Props) {
+export default function Show({ agent, edit, tools, channels, queue, hidden_count }: Props) {
     const { shell } = usePage<{ shell: Shell }>().props;
     const http = useHttp<object, unknown>();
     const canStopAll = shell.member.role !== 'member';
@@ -205,6 +207,15 @@ export default function Show({ agent, edit, channels, queue, hidden_count }: Pro
                         </p>
                     )}
                 </section>
+                {tools && (
+                    <AgentTools
+                        // Another Agent in the same page component starts its own form.
+                        key={agent.id}
+                        base={`/workspaces/${shell.workspace.id}/agents/${agent.id}`}
+                        workspaceId={shell.workspace.id}
+                        tools={tools}
+                    />
+                )}
                 <section className="flex flex-col gap-1">
                     <h2 className="font-display text-base font-semibold">Channels</h2>
                     {channels.length === 0 ? (

@@ -4,6 +4,8 @@ export type DeviceState = 'online' | 'offline' | 'revoked';
 
 export type Inventory = {
     claude: { installed: boolean; version: string | null; logged_in: boolean };
+    /** The names of the `DeviceMcpServer`s, absent when the `Device` declares none. */
+    mcp_servers?: string[];
 };
 
 export type GrantAgent = { id: number; name: string; autonomy: AutonomyLevel };

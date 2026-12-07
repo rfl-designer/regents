@@ -19,7 +19,7 @@ import type { DirectItem, Shell } from '@/types/shell';
 const ShowChannelList = createContext<() => void>(() => {});
 
 /** Pages that fill the mobile screen; on the others, mobile shows the channel list. */
-const MAIN_PAGES = ['channels/Show', 'channels/Index', 'members/Index', 'devices/Index', 'agents/Show'];
+const MAIN_PAGES = ['channels/Show', 'channels/Index', 'members/Index', 'devices/Index', 'agents/Show', 'mcp/Index'];
 
 /** On mobile, the "Voltar" button of a page in `MAIN_PAGES` shows the channel list without changing the URL. */
 export function useShowChannelList(): () => void {
@@ -158,6 +158,7 @@ type SidebarProps = {
 function Sidebar({ shell, url, className, onOpen }: SidebarProps) {
     const base = `/workspaces/${shell.workspace.id}/channels`;
     const devices = `/workspaces/${shell.workspace.id}/devices`;
+    const catalog = `/workspaces/${shell.workspace.id}/mcp-servers`;
     const unread = useUnreadCounts(shell);
     const agents = useAgents(shell);
     const directMessages = useDirectMessages(shell);
@@ -321,6 +322,16 @@ function Sidebar({ shell, url, className, onOpen }: SidebarProps) {
                     >
                         Meus Devices
                     </Link>
+                    {shell.member.role !== 'member' && (
+                        <Link
+                            href={catalog}
+                            onClick={onOpen}
+                            aria-current={url === catalog ? 'page' : undefined}
+                            className={link}
+                        >
+                            Ferramentas MCP
+                        </Link>
+                    )}
                 </section>
             </div>
             <div className="flex flex-col gap-0.5 border-t border-line p-2">
