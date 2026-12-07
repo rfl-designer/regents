@@ -376,16 +376,23 @@ async fn read_and_post_stay_inside_the_conversations_of_the_agent(app: Applicati
     let _http = remote();
     let mut live = live(&app).await?;
     let other = live.world.channel().await?;
+    let neighbour = live.world.agent_outside("vizinho", "/v").await?;
+    live.world.enroll(&other, &neighbour).await?;
     live.world
         .say(&app, &other, "segredo de outro canal")
         .await
         .assert_status(201);
+    let foreign = Message::query()
+        .filter(Message::body.eq("segredo de outro canal"))
+        .first_or_fail()
+        .await?;
 
     let here = live.call("read_messages", json!({})).await;
     assert!(text(&here).contains("Ana: @revisor abra a issue"));
     for arguments in [
         json!({ "conversation": other.name }),
         json!({ "conversation": format!("dm:{}", other.id) }),
+        json!({ "thread": foreign.id }),
     ] {
         assert_eq!(live.call("read_messages", arguments.clone()).await["isError"], true);
         let mut post = arguments;
