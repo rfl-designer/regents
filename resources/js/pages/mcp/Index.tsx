@@ -14,6 +14,8 @@ type Server = {
     has_credential: boolean;
     last_error: string | null;
     checked_at: string | null;
+    /** The names of the `Agent`s that enable it. */
+    agents: string[];
     tools: Tool[];
 };
 
@@ -65,6 +67,7 @@ export default function Index({ servers }: { servers: Server[] }) {
 
 function ServerCard({ server, base }: { server: Server; base: string }) {
     const [busy, setBusy] = useState(false);
+    const users = server.agents.map((agent) => `@${agent}`).join(', ');
     const setRisk = (tool: string, risk: ToolRisk | null) =>
         router.put(
             `${base}/tool`,
@@ -75,7 +78,7 @@ function ServerCard({ server, base }: { server: Server; base: string }) {
     return (
         <article className="flex flex-col gap-3 rounded-xl border border-line bg-panel p-4">
             <header className="flex flex-wrap items-center gap-2">
-                <div className="flex min-w-0 flex-1 flex-col">
+                <div className="flex min-w-0 flex-1 basis-56 flex-col">
                     <h2 className="flex items-center gap-2 font-mono text-base font-semibold">
                         <span
                             aria-hidden="true"
@@ -85,6 +88,9 @@ function ServerCard({ server, base }: { server: Server; base: string }) {
                     </h2>
                     <p className="truncate text-sm text-muted">
                         {server.url} · {server.has_credential ? 'com token' : 'sem token'}
+                    </p>
+                    <p className="truncate text-sm text-muted">
+                        {users ? `Ligado em ${users}` : 'Nenhum Agent ligou este servidor'}
                     </p>
                 </div>
                 <Form action={`${base}/check`} method="post" options={{ preserveScroll: true }}>
@@ -97,7 +103,13 @@ function ServerCard({ server, base }: { server: Server; base: string }) {
                 <Form
                     action={base}
                     method="delete"
-                    onBefore={() => window.confirm(`Remover ${server.name}? Os Agents perdem as ferramentas dele.`)}
+                    onBefore={() =>
+                        window.confirm(
+                            users
+                                ? `Remover ${server.name}? ${users} perde as ferramentas dele.`
+                                : `Remover ${server.name}?`,
+                        )
+                    }
                 >
                     {({ processing }) => (
                         <button type="submit" disabled={processing} className={`${button} text-danger`}>
