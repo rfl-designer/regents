@@ -11,7 +11,7 @@ use serde_json::json;
 
 use crate::actions::agents::active_user_ids;
 use crate::actions::approvals::{self, pending_count, pending_counts};
-use crate::actions::messages::recipient_user_ids;
+use crate::actions::messages::{lock, lock_chain, recipient_user_ids, trigger_from_agent};
 use crate::actions::run_input;
 use crate::actions::threads::summary;
 use crate::events::{AgentUpdated, MessageCreated, RunUpdated, ThreadUpdated};
@@ -467,7 +467,17 @@ async fn gone(device: &Device, sequence: i64, finished: bool) -> laravel::Result
 /// Writes the projection and, for a `finished` event, ends the `Run`. `false` when the `Run` is no longer `Running` on the
 /// server; then nothing is written.
 async fn save(entry: &mut Live, finish: Option<&RunEvent>) -> laravel::Result<bool> {
-    let saved = db::transaction(async |_| {
+    let completes = matches!(
+        finish,
+        Some(RunEvent::Finished {
+            result: FinishResult::Completed,
+            ..
+        })
+    );
+    let saved = db::transaction(async |tx| {
+        if completes {
+            lock_chain(&entry.run, &joined_text(&entry.parts)).await?;
+        }
         let mut run = Run::query()
             .filter(Run::id.eq(entry.run.id))
             .lock_for_update()
@@ -521,6 +531,20 @@ async fn save(entry: &mut Live, finish: Option<&RunEvent>) -> laravel::Result<bo
             })
             .await?;
             approvals::cancel(run.id).await?;
+            if status == RunStatus::Completed {
+                let mut conversation = lock(run.channel_id).await?;
+                let devices = trigger_from_agent(tx, &mut conversation, &message, &mut run).await?;
+                tx.after_commit(|| async move {
+                    for device_id in devices {
+                        if let Err(error) = dispatch(device_id).await {
+                            tracing::error!(%error, device_id, "couldn't dispatch the Runs of the Device");
+                        }
+                    }
+
+                    Ok(())
+                })
+                .await?;
+            }
             publish_run(&agent, &run).await?;
             publish_activity(&agent, before).await?;
         }

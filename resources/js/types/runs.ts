@@ -2,6 +2,9 @@ export type RunStatus = 'queued' | 'running' | 'completed' | 'failed' | 'interru
 export type WaitReason = 'agent_busy' | 'device_offline' | 'root_busy';
 export type RunCause = 'member' | 'device_away' | 'process_lost';
 
+/** An `Agent` the final text of a `Run` mentioned, which the chain limit kept from running. */
+export type BlockedMention = { agent_id: number; name: string };
+
 export type RunTokens = { input: number; cache_write: number; cache_read: number; output: number };
 
 /** The `run.updated` event of the stream, and the `run` of a `Message` of an `Agent`. */
@@ -20,6 +23,7 @@ export type RunPayload = {
     triggered_at: string;
     started_at: string | null;
     pending_approvals: number;
+    blocked_mentions: BlockedMention[];
 };
 
 export type ToolState = 'running' | 'completed' | 'failed';

@@ -22,6 +22,9 @@ pub struct Channel {
     pub parent_message_id: Option<i64>,
     #[default]
     pub last_sequence: i64,
+    /// The `Run`s that `Agent`s fired in this conversation since its last `Message` of a `Member`.
+    #[default]
+    pub agent_chain: i32,
     pub created_at: Timestamp,
     pub updated_at: Timestamp,
 

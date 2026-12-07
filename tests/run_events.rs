@@ -768,23 +768,6 @@ async fn stopping_a_running_run_with_the_device_disconnected_stops_it_at_once(ap
     Ok(())
 }
 
-#[laravel::test]
-async fn a_mention_in_the_final_text_of_a_run_creates_no_run(app: Application) -> laravel::Result<()> {
-    let Live {
-        world, mut daemon, run, ..
-    } = live(&app).await?;
-    let other = world.agent("outro", "/x").await?;
-
-    event(&daemon, &run, 1, closed_text(0, "@outro veja isto")).await;
-    event(&daemon, &run, 2, finished(FinishResult::Completed, None)).await;
-    ack(&mut daemon, &run, 1).await;
-    ack(&mut daemon, &run, 2).await;
-
-    assert!(runs_of(&other).await?.is_empty());
-
-    Ok(())
-}
-
 fn tab_of(stream: &WorkspaceStream, world: &World, user_id: i64, channel_id: i64) -> StreamConnection {
     stream.connect(world.workspace.id, user_id, vec![channel_id])
 }
