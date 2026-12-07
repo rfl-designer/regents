@@ -30,8 +30,8 @@ pub enum McpError {
 }
 
 /// http(s), never link-local (where cloud metadata lives), and a credential only over https or to this machine.
-// shortcut: private networks and names that resolve to them stay open, for self-hosted servers; filter the resolved
-// addresses when an instance serves `Workspace`s that do not trust each other.
+// shortcut: private networks stay open for self-hosted servers, and a name that resolves to a link-local address gets
+// through; filter the resolved addresses when an instance serves `Workspace`s that do not trust each other.
 pub fn check_url(url: &str, has_credential: bool) -> Result<(), McpError> {
     let url = Url::parse(url).map_err(|_| McpError::Forbidden)?;
     let (link_local, loopback) = match url.host() {

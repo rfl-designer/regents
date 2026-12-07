@@ -86,8 +86,9 @@ function ServerCard({ server, base }: { server: Server; base: string }) {
                         />
                         <span className="truncate">{server.name}</span>
                     </h2>
-                    <p className="text-sm break-all text-muted">
-                        {server.url} · {server.has_credential ? 'com token' : 'sem token'}
+                    <p className="text-sm text-muted">
+                        <span className="break-all">{server.url}</span> ·{' '}
+                        {server.has_credential ? 'com token' : 'sem token'}
                     </p>
                     <p className="truncate text-sm text-muted">
                         {users ? `Ligado em ${users}` : 'Nenhum Agent ligou este servidor'}
@@ -231,7 +232,8 @@ function AddServer({ action }: { action: string }) {
                         Token (opcional)
                         <input name="credential" type="password" autoComplete="off" className={field} />
                         <span className="text-xs text-muted">
-                            Enviado como Bearer. Depois de salvar, não é exibido.
+                            Enviado como Bearer. Depois de salvar, não é exibido. Servidores que pedem login OAuth ainda
+                            não funcionam.
                         </span>
                         {errors.credential && (
                             <span role="alert" className="text-danger">

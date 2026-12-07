@@ -193,7 +193,8 @@ function Secrets({ base, secrets }: { base: string; secrets: AgentToolsProps['se
             <h2 className="font-display text-base font-semibold">Segredos</h2>
             <p className="text-sm text-muted">
                 Variáveis de ambiente dos Runs deste Agent. Esta tela não mostra o valor, mas o Agent o lê: se ele o
-                imprimir, quem lê a conversa vê. O nome termina em _TOKEN, _KEY, _SECRET, _PASSWORD ou _PAT.
+                imprimir, quem lê a conversa vê. O nome termina em _TOKEN, _KEY, _KEY_ID, _SECRET, PASSWORD ou _PAT, ou
+                é DATABASE_URL ou REDIS_URL.
             </p>
             {secrets.length > 0 && (
                 <ul className="flex flex-col">

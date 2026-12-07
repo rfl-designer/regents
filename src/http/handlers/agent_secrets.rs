@@ -33,7 +33,7 @@ pub async fn store(
         () if !valid => Some(("name", "Use maiúsculas, números e _, sem começar com número.")),
         () if !is_secret_name(&form.name) => Some((
             "name",
-            "Use o nome de uma credencial: termina em _TOKEN, _KEY, _KEY_ID, _SECRET, _PASSWORD ou _PAT, ou é \
+            "Use o nome de uma credencial: termina em _TOKEN, _KEY, _KEY_ID, _SECRET, PASSWORD ou _PAT, ou é \
              DATABASE_URL ou REDIS_URL. Os nomes da CLI (ANTHROPIC_, CLAUDE) são reservados.",
         )),
         () if form.value.contains('\0') => Some(("value", "O valor tem um caractere inválido.")),

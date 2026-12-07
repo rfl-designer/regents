@@ -28,7 +28,10 @@ type Props = {
 /** The three risks of a tool as one segmented control. */
 export default function RiskPicker({ name, label, value, min = 'allowed', disabled = false, onChange }: Props) {
     return (
-        <fieldset disabled={disabled} className="flex shrink-0 overflow-hidden rounded-lg border border-line">
+        <fieldset
+            disabled={disabled}
+            className="flex max-w-full shrink-0 flex-wrap overflow-hidden rounded-lg border border-line"
+        >
             <legend className="sr-only">{label}</legend>
             {RISKS.slice(RISKS.indexOf(min)).map((risk) => (
                 <label

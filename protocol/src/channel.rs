@@ -20,7 +20,7 @@ impl fmt::Debug for Secrets {
 /// Só um nome com cara de credencial chega ao `Run`. O `Owner` ou `Admin` que o grava não é o dono do computador, e
 /// quase toda outra variável muda o que o `Device` executa ou por onde passa o login da CLI.
 pub fn is_secret_name(name: &str) -> bool {
-    const SUFFIXES: [&str; 6] = ["_TOKEN", "_KEY", "_KEY_ID", "_SECRET", "_PASSWORD", "_PAT"];
+    const SUFFIXES: [&str; 6] = ["_TOKEN", "_KEY", "_KEY_ID", "_SECRET", "PASSWORD", "_PAT"];
     const NAMES: [&str; 2] = ["DATABASE_URL", "REDIS_URL"];
     const CLI: [&str; 4] = ["ANTHROPIC_", "CLAUDE", "MCP_", "REGENTS_"];
     (NAMES.contains(&name) || SUFFIXES.iter().any(|suffix| name.ends_with(suffix)))

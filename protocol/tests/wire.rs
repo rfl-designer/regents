@@ -444,6 +444,7 @@ fn only_a_credential_name_reaches_the_environment_of_a_run() {
         "AWS_ACCESS_KEY_ID",
         "AWS_SECRET_ACCESS_KEY",
         "GITHUB_PAT",
+        "PGPASSWORD",
         "DATABASE_URL",
     ] {
         assert!(is_secret_name(name), "{name}");
