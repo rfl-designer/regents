@@ -5,8 +5,9 @@ use crate::models::{AgentSession, Channel, ConversationKind, DirectInfo, Member,
 
 const DELTA_LIMIT: u64 = 50;
 
-/// The text that `run.start` carries and the highest `sequence` it includes. It holds the `Message`s of the `Channel`
-/// after `session.last_sequence`, then the `Message`s that mention the `Agent` (all of them, in a `DirectMessage`).
+/// The text that `run.start` carries and the highest `sequence` it includes. It holds the `Message`s of the conversation
+/// after `session.last_sequence`, then the `Message`s that trigger the `Agent` (all of them, in a `DirectMessage` or a
+/// `Thread`). The first `Run` of an `Agent` in a `Thread` starts with the `Message` that the `Thread` replies to.
 pub async fn build(run: &Run, session: &AgentSession) -> laravel::Result<(String, i64)> {
     let channel = Channel::find_or_fail(run.channel_id).await?;
     let trigger_ids: Vec<i64> = RunTrigger::query()
@@ -38,33 +39,65 @@ pub async fn build(run: &Run, session: &AgentSession) -> laravel::Result<(String
         .await?;
     delta.reverse();
 
-    let direct = channel.kind == ConversationKind::Direct;
-    let (mut text, earlier, triggers_title) = if direct {
-        let member = DirectInfo::of(&channel)
-            .await?
-            .members
-            .into_iter()
-            .next()
-            .map_or_else(String::new, |member| member.name);
-        let header = format!(
-            "You are @{agent} in a Regents direct conversation with {member}. Every message there is for you.\n\
-             Your final text is posted there as your reply.\n\n",
-            agent = run.agent_name,
-        );
-        (header, "## Earlier messages".to_owned(), "## New messages")
-    } else {
-        let header = format!(
-            "You are @{agent} in the Regents channel #{name}. Members and other agents talk there.\n\
-             Answer the messages that mention you. Your final text is posted in the channel as your reply.\n\n",
-            agent = run.agent_name,
-            name = channel.name,
-        );
-        (
-            header,
-            format!("## Earlier messages in #{}", channel.name),
-            "## Messages that mention you",
-        )
+    let root = match channel.root_channel_id {
+        Some(root_id) => Channel::find_or_fail(root_id).await?,
+        None => channel.clone(),
     };
+    let direct_member = match root.kind {
+        ConversationKind::Direct => Some(
+            DirectInfo::of(&root)
+                .await?
+                .members
+                .into_iter()
+                .next()
+                .map_or_else(String::new, |member| member.name),
+        ),
+        ConversationKind::Channel | ConversationKind::Thread => None,
+    };
+    let agent = &run.agent_name;
+    let (mut text, earlier, triggers_title) = match (channel.kind, &direct_member) {
+        (ConversationKind::Thread, member) => {
+            let place = match member {
+                Some(member) => format!("the direct conversation with {member}"),
+                None => format!("#{}", root.name),
+            };
+            let header = format!(
+                "You are @{agent} in a thread of {place}.\n\
+                 Answer the new messages. Your final text is posted in the thread as your reply.\n\n",
+            );
+            (header, "## Earlier messages".to_owned(), "## New messages")
+        }
+        (_, Some(member)) => {
+            let header = format!(
+                "You are @{agent} in a Regents direct conversation with {member}. Every message there is for you.\n\
+                 Your final text is posted there as your reply.\n\n",
+            );
+            (header, "## Earlier messages".to_owned(), "## New messages")
+        }
+        (_, None) => {
+            let header = format!(
+                "You are @{agent} in the Regents channel #{name}. Members and other agents talk there.\n\
+                 Answer the messages that mention you. Your final text is posted in the channel as your reply.\n\n",
+                name = channel.name,
+            );
+            (
+                header,
+                format!("## Earlier messages in #{}", channel.name),
+                "## Messages that mention you",
+            )
+        }
+    };
+    if let (Some(parent_id), 0) = (channel.parent_message_id, session.last_sequence) {
+        let parent = Message::query()
+            .with((Message::member.with(Member::user), Message::agent, Message::run))
+            .filter(Message::id.eq(parent_id))
+            .first_or_fail()
+            .await?;
+        text.push_str(&format!(
+            "## The message this thread replies to\n\n{}\n\n",
+            entry(&parent)
+        ));
+    }
     if !delta.is_empty() {
         text.push_str(&format!("{earlier}\n"));
         if total > DELTA_LIMIT {

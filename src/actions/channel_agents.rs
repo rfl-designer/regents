@@ -51,7 +51,7 @@ pub async fn add_agent(channel: &Channel, agent: &Agent) -> Result<(), ChannelAg
     .await?
 }
 
-/// Takes the `Agent` out of the `Channel` and stops its `Run`s there. The `Channel` lock makes a concurrent
+/// Takes the `Agent` out of the `Channel` and stops its `Run`s there, in its `Thread`s too. The `Channel` lock makes a concurrent
 /// `Message` either queue its `Run` first, and this function stops it, or not mention the `Agent` at all.
 pub async fn remove_agent(channel: &Channel, agent: &Agent) -> laravel::Result<()> {
     db::transaction(async |_| {
@@ -70,9 +70,17 @@ pub async fn remove_agent(channel: &Channel, agent: &Agent) -> laravel::Result<(
     })
     .await?;
 
+    let mut conversation_ids: Vec<i64> = Channel::query()
+        .filter(Channel::root_channel_id.eq(channel.id))
+        .get()
+        .await?
+        .into_iter()
+        .map(|thread| thread.id)
+        .collect();
+    conversation_ids.push(channel.id);
     let runs = Run::query()
         .filter(
-            Run::channel_id.eq(channel.id)
+            Run::channel_id.is_in(&conversation_ids)
                 & Run::agent_id.eq(agent.id)
                 & Run::status.is_in([RunStatus::Queued, RunStatus::Running]),
         )

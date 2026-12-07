@@ -32,8 +32,9 @@ pub async fn store(
         Ok(decision) => decision,
         Err(error) => return Ok(refused(error)),
     };
-    let viewer =
-        |approval: &ApprovalRequest| ApprovalPayload::for_viewer(approval, &context, current.user.id, participates);
+    let viewer = |approval: &ApprovalRequest| {
+        ApprovalPayload::for_viewer(approval, &context, current.user.id, current.member.id, participates)
+    };
 
     Ok(
         match decide(approval.id, &current.member, &current.user.name, decision).await {

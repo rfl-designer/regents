@@ -6,13 +6,17 @@ import MessageBody from '@/components/MessageBody';
 import MessageList from '@/components/MessageList';
 import { useReadMarker } from '@/hooks/useReadMarker';
 import { useStreamEvent } from '@/hooks/useWorkspaceStream';
+import type { ChannelAgent } from '@/types/agents';
 import type { MessagePayload, PendingMessage, ThreadSummary } from '@/types/messages';
+import type { RunPayload } from '@/types/runs';
 import type { Shell } from '@/types/shell';
 
 export type ThreadData = {
     parent: MessagePayload;
     /** `null` until the first reply creates the `Thread`. */
     id: number | null;
+    /** The `Agent`s that answer a reply without a mention, as the server counts them. */
+    agent_ids: number[];
     messages: MessagePayload[];
     has_older: boolean;
     read_marker: { sequence: number | null; message_id: number | null } | null;
@@ -26,6 +30,12 @@ type Props = {
     rootLabel: string;
     /** Why the `Member` can't reply, when they can't. */
     closedNotice: string | null;
+    /** The `Agent`s the `@` autocomplete offers. */
+    agents: ChannelAgent[];
+    /** `@` autocomplete and the hint under the field, by the kind of the root. */
+    composer: { mentions: boolean; hint: string | null };
+    /** Shown above the field while the `Agent` of a `DirectMessage` is paused. */
+    pausedNotice: string | null;
     onClose: () => void;
 };
 
@@ -33,11 +43,27 @@ const dialogClass =
     'm-0 h-dvh max-h-dvh w-full max-w-full flex-col overflow-hidden border border-line bg-panel p-0 text-ink shadow-lg backdrop:bg-black/40 open:flex min-[431px]:ml-auto min-[431px]:w-[min(32rem,100vw)] min-[431px]:border-y-0 min-[431px]:border-r-0';
 
 /** The drawer of a `Thread`: full screen up to 430 px, on the right above. Keyed by the parent `Message`. */
-export default function ThreadDrawer({ thread, rootUrl, rootLabel, closedNotice, onClose }: Props) {
+export default function ThreadDrawer({
+    thread,
+    rootUrl,
+    rootLabel,
+    closedNotice,
+    agents,
+    composer,
+    pausedNotice,
+    onClose,
+}: Props) {
     const { shell } = usePage<{ shell: Shell }>().props;
     const dialog = useRef<HTMLDialogElement>(null);
     const [sent, setSent] = useState<MessagePayload[]>([]);
     const [pending, setPending] = useState<PendingMessage[]>([]);
+    const [runs, setRuns] = useState<Record<number, RunPayload>>({});
+    const [loaded, setLoaded] = useState(thread.messages);
+    // A reload brings the `Run`s as they are now, newer than any event the drawer held.
+    if (loaded !== thread.messages) {
+        setLoaded(thread.messages);
+        setRuns({});
+    }
     const positioned = useRef(false);
     const http = useHttp<object, { message: MessagePayload }>();
     const parentId = thread.parent.id;
@@ -59,6 +85,15 @@ export default function ThreadDrawer({ thread, rootUrl, rootLabel, closedNotice,
     useStreamEvent<MessagePayload>('message.created', (message) => {
         if (message.conversation.thread_parent_message_id === parentId) {
             confirm(message);
+        }
+    });
+    const updateRun = useCallback(
+        (run: RunPayload) => setRuns((current) => ({ ...current, [run.message_id]: run })),
+        [],
+    );
+    useStreamEvent<RunPayload>('run.updated', (run) => {
+        if (thread.id !== null && run.channel_id === thread.id) {
+            updateRun(run);
         }
     });
     // A reply of someone else created the `Thread` while the drawer was open: the page needs its id.
@@ -93,7 +128,8 @@ export default function ThreadDrawer({ thread, rootUrl, rootLabel, closedNotice,
     );
 
     const lastLoaded = thread.messages.at(-1)?.sequence ?? 0;
-    const messages = [...thread.messages, ...sent.filter((message) => message.sequence > lastLoaded)];
+    const withRun = (message: MessagePayload) => (runs[message.id] ? { ...message, run: runs[message.id] } : message);
+    const messages = [...thread.messages, ...sent.filter((message) => message.sequence > lastLoaded)].map(withRun);
     const shown = new Set(messages.map((message) => message.client_id));
     const readMarker = useReadMarker(
         threadUrl,
@@ -149,19 +185,27 @@ export default function ThreadDrawer({ thread, rootUrl, rootLabel, closedNotice,
                 positioned={positioned}
                 listRef={readMarker.track}
                 onMarkUnread={readMarker.markUnread}
-                runsUrl=""
-                onRun={() => {}}
+                runsUrl={`${threadUrl}/runs`}
+                onRun={updateRun}
             />
             {closedNotice ? (
                 <p className="border-t border-line p-4 text-center text-sm text-muted">{closedNotice}</p>
             ) : (
-                <Composer
-                    draftKey={`regents:draft:thread:${parentId}`}
-                    placeholder="Responder nesta Thread…"
-                    agents={[]}
-                    mentions={false}
-                    onSend={send}
-                />
+                <>
+                    {pausedNotice && (
+                        <p role="status" className="border-t border-line bg-canvas px-4 py-2 text-sm text-muted">
+                            {pausedNotice}
+                        </p>
+                    )}
+                    <Composer
+                        draftKey={`regents:draft:thread:${parentId}`}
+                        placeholder="Responder nesta Thread…"
+                        agents={agents}
+                        mentions={composer.mentions}
+                        hint={composer.hint}
+                        onSend={send}
+                    />
+                </>
             )}
         </dialog>
     );

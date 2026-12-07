@@ -215,7 +215,7 @@ async fn approvals_of(messages: &[Message], viewer: &Member) -> laravel::Result<
         let payloads = requests
             .iter()
             .filter(|request| request.run_id == run.id)
-            .map(|request| ApprovalPayload::for_viewer(request, &context, viewer.user_id, true))
+            .map(|request| ApprovalPayload::for_viewer(request, &context, viewer.user_id, viewer.id, true))
             .collect();
         by_message.insert(run.message_id, payloads);
     }

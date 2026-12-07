@@ -13,10 +13,11 @@ use crate::actions::agents::active_user_ids;
 use crate::actions::approvals::{self, pending_count, pending_counts};
 use crate::actions::messages::recipient_user_ids;
 use crate::actions::run_input;
-use crate::events::{AgentUpdated, MessageCreated, RunUpdated};
+use crate::actions::threads::summary;
+use crate::events::{AgentUpdated, MessageCreated, RunUpdated, ThreadUpdated};
 use crate::models::{
-    Agent, AgentActivity, AgentSession, Author, Channel, ConversationRef, Device, DeviceGrant, DeviceState, Message,
-    MessagePayload, ProjectedPart, Run, RunCause, RunPayload, RunStatus, WaitReason,
+    Agent, AgentActivity, AgentSession, Author, Channel, ConversationKind, ConversationRef, Device, DeviceGrant,
+    DeviceState, Message, MessagePayload, ProjectedPart, Run, RunCause, RunPayload, RunStatus, WaitReason,
 };
 use crate::services::device_hub::DeviceHub;
 
@@ -77,6 +78,7 @@ pub async fn enqueue(
     add_trigger(tx, &run, trigger).await?;
     ensure_session(tx, &agent, channel).await?;
 
+    let recipient_user_ids = recipient_user_ids(channel.id).await?;
     MessageCreated {
         workspace_id: channel.workspace_id,
         payload: MessagePayload::new(
@@ -87,10 +89,19 @@ pub async fn enqueue(
             0,
             ConversationRef::of(channel).await?,
         ),
-        recipient_user_ids: recipient_user_ids(channel.id).await?,
+        recipient_user_ids: recipient_user_ids.clone(),
     }
     .dispatch()
     .await?;
+    if channel.kind == ConversationKind::Thread {
+        ThreadUpdated {
+            workspace_id: channel.workspace_id,
+            payload: summary(channel).await?,
+            recipient_user_ids,
+        }
+        .dispatch()
+        .await?;
+    }
     publish_activity(&agent, before).await?;
 
     Ok(Some(device.id))

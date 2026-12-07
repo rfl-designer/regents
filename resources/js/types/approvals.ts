@@ -34,5 +34,8 @@ export type ApprovalPayload = {
     /** `#name`, `DirectMessage com @agent`, or `DirectMessage`/`Channel privado` for a viewer who does not participate. */
     conversation_label: string;
     conversation_kind: ConversationKind;
+    /** Set when the `Run` is in a `Thread` and `channel` is not `null`; `channel` is then the root conversation. */
+    thread_id: number | null;
+    thread_parent_message_id: number | null;
     can_decide: boolean;
 };

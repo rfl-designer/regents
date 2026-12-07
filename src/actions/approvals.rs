@@ -362,9 +362,13 @@ pub async fn pending_counts(run_ids: &[i64]) -> laravel::Result<HashMap<i64, i64
     Ok(counts)
 }
 
-/// The `Pending` requests of the `Workspace` that `user_id` can decide, soonest deadline first. `channel_ids` are the
-/// `Channel`s where the user participates.
-pub async fn attention(agent_ids: &[i64], user_id: i64, channel_ids: &[i64]) -> laravel::Result<Vec<ApprovalPayload>> {
+/// The `Pending` requests of the `Workspace` that `viewer` can decide, soonest deadline first. `channel_ids` are the
+/// `Channel`s where the `Member` participates.
+pub async fn attention(
+    agent_ids: &[i64],
+    viewer: &Member,
+    channel_ids: &[i64],
+) -> laravel::Result<Vec<ApprovalPayload>> {
     let pending = pending_of(agent_ids).await?;
     let runs: Vec<&Run> = pending.iter().map(|approval| &*approval.run).collect();
     let contexts = ApprovalContext::of_runs(&runs).await?;
@@ -372,7 +376,7 @@ pub async fn attention(agent_ids: &[i64], user_id: i64, channel_ids: &[i64]) -> 
     for approval in &pending {
         let context = &contexts[&approval.run_id];
         let participates = channel_ids.contains(&context.channel.id);
-        let payload = ApprovalPayload::for_viewer(approval, context, user_id, participates);
+        let payload = ApprovalPayload::for_viewer(approval, context, viewer.user_id, viewer.id, participates);
         if payload.can_decide {
             payloads.push(payload);
         }
@@ -420,26 +424,43 @@ async fn pending_of(agent_ids: &[i64]) -> laravel::Result<Vec<ApprovalRequest>> 
 async fn publish(approval: &ApprovalRequest, context: &ApprovalContext) -> laravel::Result<()> {
     let owner = context.owner_user_id;
     let recipients = recipient_user_ids(context.channel.id).await?;
-    let mut groups = Vec::new();
-
-    let owner_is_member = Member::query()
+    let user_ids: Vec<i64> = recipients.iter().copied().chain([owner]).collect();
+    let member_ids: HashMap<i64, i64> = Member::query()
         .filter(
             Member::workspace_id.eq(context.channel.workspace_id)
-                & Member::user_id.eq(owner)
+                & Member::user_id.is_in(&user_ids)
                 & Member::removed_at.is_null(),
         )
-        .exists()
-        .await?;
-    if owner_is_member {
+        .get()
+        .await?
+        .into_iter()
+        .map(|member| (member.user_id, member.id))
+        .collect();
+    let mut groups = Vec::new();
+
+    if let Some(&member_id) = member_ids.get(&owner) {
         let participates = recipients.contains(&owner);
         groups.push((
             vec![owner],
-            ApprovalPayload::for_viewer(approval, context, owner, participates),
+            ApprovalPayload::for_viewer(approval, context, owner, member_id, participates),
         ));
     }
     let others: Vec<i64> = recipients.into_iter().filter(|user_id| *user_id != owner).collect();
-    if let Some(&first) = others.first() {
-        groups.push((others, ApprovalPayload::for_viewer(approval, context, first, true)));
+    // The label of a `DirectMessage` names the other person, so each viewer there gets a payload of their own.
+    let viewers = match context.direct {
+        Some(_) => others.iter().map(|user_id| vec![*user_id]).collect(),
+        None if others.is_empty() => Vec::new(),
+        None => vec![others],
+    };
+    for users in viewers {
+        let first = users[0];
+        let Some(&member_id) = member_ids.get(&first) else {
+            continue;
+        };
+        groups.push((
+            users,
+            ApprovalPayload::for_viewer(approval, context, first, member_id, true),
+        ));
     }
 
     ApprovalUpdated {

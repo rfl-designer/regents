@@ -3,7 +3,7 @@ use std::collections::HashMap;
 use laravel::db::{self, AnyTransaction};
 use laravel::prelude::*;
 
-use crate::models::{Author, Channel, Member, Message, ThreadSummary};
+use crate::models::{Agent, AgentChannelParticipant, AgentSession, Author, Channel, Member, Message, ThreadSummary};
 
 const AUTHORS_SHOWN: usize = 5;
 
@@ -34,6 +34,42 @@ pub(crate) async fn find_or_create(
         .filter(Channel::parent_message_id.eq(parent.id))
         .first_or_fail()
         .await
+}
+
+/// The active `Agent`s of a root conversation: a paused `Agent` is still in the `Channel`, but no `Message` triggers it.
+pub(crate) async fn available_agents(root_id: i64) -> laravel::Result<Vec<Agent>> {
+    Ok(AgentChannelParticipant::query()
+        .with(AgentChannelParticipant::agent)
+        .filter(AgentChannelParticipant::channel_id.eq(root_id))
+        .order_by(AgentChannelParticipant::id)
+        .get()
+        .await?
+        .into_iter()
+        .map(|participant| Agent::clone(&participant.agent))
+        .filter(|agent| !agent.is_paused())
+        .collect())
+}
+
+/// The `Agent`s that answer a reply without a mention: the author of `parent`, then the `Agent`s with a `Session` in the
+/// `Thread`, each once and only while available in `root`. A reply triggers one only when it is the only one.
+pub async fn thread_agent_ids(root: &Channel, parent: &Message, thread: Option<&Channel>) -> laravel::Result<Vec<i64>> {
+    let mut ids: Vec<i64> = parent.agent_id.into_iter().collect();
+    if let Some(thread) = thread {
+        let sessions = AgentSession::query()
+            .filter(AgentSession::channel_id.eq(thread.id))
+            .order_by(AgentSession::id)
+            .get()
+            .await?;
+        for session in sessions {
+            if !ids.contains(&session.agent_id) {
+                ids.push(session.agent_id);
+            }
+        }
+    }
+    let available = available_agents(root.id).await?;
+    ids.retain(|id| available.iter().any(|agent| agent.id == *id));
+
+    Ok(ids)
 }
 
 /// The summary of one `Thread`, without the unread count of any viewer.

@@ -145,6 +145,25 @@ function rootLabel(channel: Conversation['channel'], other: { name: string } | n
     return other ? `DirectMessage com ${other.name}` : `#${channel.name}`;
 }
 
+/** What the composer of a `Thread` offers, by its root: no `@` in a `DirectMessage`, a hint of who answers in a `Channel`. */
+function threadComposer(
+    channel: Conversation['channel'],
+    agents: ChannelAgent[],
+    agentIds: number[],
+    paused: boolean,
+): { mentions: boolean; hint: string | null } {
+    const directAgent = channel.direct?.agent;
+    if (channel.kind === 'direct') {
+        return { mentions: false, hint: directAgent && !paused ? `Toda Message aciona @${directAgent.name}` : null };
+    }
+    const only = agentIds.length === 1 ? agents.find((agent) => agent.id === agentIds[0]) : undefined;
+
+    return {
+        mentions: true,
+        hint: only ? `Responde para @${only.name} sem precisar de @` : 'Use @ para chamar um Agent',
+    };
+}
+
 /** The other `Member` of a `DirectMessage` with a `Member`; `null` in any other conversation. */
 function otherMember(conversation: Conversation, shell: Shell) {
     const { direct } = conversation.channel;
@@ -577,6 +596,11 @@ function Messages({ conversation, agents }: { conversation: Conversation; agents
                     rootUrl={channelUrl}
                     rootLabel={rootLabel(channel, other)}
                     closedNotice={other?.removed ? `${other.name} não faz mais parte do Workspace` : null}
+                    agents={agents}
+                    composer={threadComposer(channel, agents, conversation.thread.agent_ids, paused)}
+                    pausedNotice={
+                        directAgent && paused ? `@${directAgent.name} está pausado: as Messages não disparam Run` : null
+                    }
                     onClose={closeThread}
                 />
             )}

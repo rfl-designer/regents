@@ -183,9 +183,14 @@ fn direct_label(direct: &DirectInfo, viewer_member_id: i64) -> String {
 
 /// The name of a conversation in the queue of an `Agent`. Whoever sees the queue participates in the conversation.
 pub fn queue_label(conversation: &Channel, root: &Channel) -> String {
-    match conversation.kind {
+    let name = match root.kind {
         ConversationKind::Direct => "DirectMessage".to_owned(),
         ConversationKind::Channel | ConversationKind::Thread => format!("#{}", root.name),
+    };
+
+    match conversation.kind {
+        ConversationKind::Thread => format!("Thread em {name}"),
+        ConversationKind::Channel | ConversationKind::Direct => name,
     }
 }
 

@@ -73,11 +73,13 @@ pub enum ApprovalScope {
     Run,
 }
 
-/// What the payload of an `ApprovalRequest` needs besides the row: the `Agent`, the `Channel`, the `DeviceGrant` and the
-/// owner of the `Device`. `direct` is set when the `Channel` is a `DirectMessage`.
+/// What the payload of an `ApprovalRequest` needs besides the row: the `Agent`, the root conversation of the `Run`, the
+/// `DeviceGrant` and the owner of the `Device`. `conversation` is the `Channel` of the `Run` itself: a `Thread` when the
+/// `Run` is in one, and then `channel` is its root. `direct` is set when the root is a `DirectMessage`.
 pub struct ApprovalContext {
     pub agent: Agent,
     pub channel: Channel,
+    pub conversation: Channel,
     pub direct: Option<DirectInfo>,
     pub grant: DeviceGrant,
     pub owner_user_id: i64,
@@ -85,16 +87,17 @@ pub struct ApprovalContext {
 }
 
 impl ApprovalContext {
-    async fn from_parts(agent: Agent, channel: Channel) -> laravel::Result<Self> {
+    async fn from_parts(agent: Agent, conversation: Channel, root: Channel) -> laravel::Result<Self> {
         let grant = DeviceGrant::clone(&agent.device_grant);
         let owner = &grant.device.user;
-        let direct = match channel.kind {
-            ConversationKind::Direct => Some(DirectInfo::of(&channel).await?),
+        let direct = match root.kind {
+            ConversationKind::Direct => Some(DirectInfo::of(&root).await?),
             ConversationKind::Channel | ConversationKind::Thread => None,
         };
 
         Ok(Self {
-            channel,
+            channel: root,
+            conversation,
             direct,
             owner_user_id: owner.id,
             owner_name: owner.name.clone(),
@@ -109,9 +112,13 @@ impl ApprovalContext {
             .filter(Agent::id.eq(run.agent_id))
             .first_or_fail()
             .await?;
-        let channel = Channel::find_or_fail(run.channel_id).await?;
+        let conversation = Channel::find_or_fail(run.channel_id).await?;
+        let root = match conversation.root_channel_id {
+            Some(root_id) => Channel::find_or_fail(root_id).await?,
+            None => conversation.clone(),
+        };
 
-        Self::from_parts(agent, channel).await
+        Self::from_parts(agent, conversation, root).await
     }
 
     pub async fn of_runs(runs: &[&Run]) -> laravel::Result<HashMap<i64, Self>> {
@@ -128,13 +135,25 @@ impl ApprovalContext {
             .into_iter()
             .map(|agent| (agent.id, agent))
             .collect();
-        let channels: HashMap<i64, Channel> = Channel::query()
+        let mut channels: HashMap<i64, Channel> = Channel::query()
             .filter(Channel::id.is_in(&channel_ids))
             .get()
             .await?
             .into_iter()
             .map(|channel| (channel.id, channel))
             .collect();
+        let root_ids: Vec<i64> = channels
+            .values()
+            .filter_map(|channel| channel.root_channel_id)
+            .collect();
+        channels.extend(
+            Channel::query()
+                .filter(Channel::id.is_in(&root_ids))
+                .get()
+                .await?
+                .into_iter()
+                .map(|channel| (channel.id, channel)),
+        );
 
         let mut contexts = HashMap::with_capacity(runs.len());
         for run in runs {
@@ -145,11 +164,15 @@ impl ApprovalContext {
                 .get(&run.agent_id)
                 .cloned()
                 .ok_or_else(|| laravel::Error::msg("missing agent for run"))?;
-            let channel = channels
+            let conversation = channels
                 .get(&run.channel_id)
                 .cloned()
                 .ok_or_else(|| laravel::Error::msg("missing channel for run"))?;
-            contexts.insert(run.id, Self::from_parts(agent, channel).await?);
+            let root = channels
+                .get(&conversation.root_id())
+                .cloned()
+                .ok_or_else(|| laravel::Error::msg("missing root channel for run"))?;
+            contexts.insert(run.id, Self::from_parts(agent, conversation, root).await?);
         }
 
         Ok(contexts)
@@ -193,22 +216,26 @@ pub struct ApprovalPayload {
     pub channel: Option<ApprovalChannel>,
     pub conversation_label: String,
     pub conversation_kind: ConversationKind,
+    pub thread_id: Option<i64>,
+    pub thread_parent_message_id: Option<i64>,
     pub can_decide: bool,
 }
 
 impl ApprovalPayload {
-    /// `participates` tells whether `user_id` is in the `Channel` of the `Run`. The owner of the `Device` always decides; the
-    /// others decide only while the `DeviceGrant` does not lock the approvals.
-    pub fn for_viewer(approval: &ApprovalRequest, context: &ApprovalContext, user_id: i64, participates: bool) -> Self {
+    /// `participates` tells whether `user_id`, the user of `viewer_member_id`, is in the `Channel` of the `Run`. The owner
+    /// of the `Device` always decides; the others decide only while the `DeviceGrant` does not lock the approvals.
+    pub fn for_viewer(
+        approval: &ApprovalRequest,
+        context: &ApprovalContext,
+        user_id: i64,
+        viewer_member_id: i64,
+        participates: bool,
+    ) -> Self {
         let owner = user_id == context.owner_user_id;
         let hidden = owner && !participates && context.channel.visibility == ChannelVisibility::Private;
-        // A `DirectMessage` with an `Agent` has one `Member`, so a participating viewer is that `Member`.
-        let viewer_member_id = context
-            .direct
-            .iter()
-            .flat_map(|direct| &direct.members)
-            .find(|_| participates)
-            .map_or(0, |member| member.id);
+
+        let thread =
+            (!hidden && context.conversation.kind == ConversationKind::Thread).then_some(&context.conversation);
 
         Self {
             id: approval.id,
@@ -240,13 +267,15 @@ impl ApprovalPayload {
             conversation_label: match (hidden, context.channel.kind) {
                 (true, ConversationKind::Channel) => "Channel privado".to_owned(),
                 _ => conversation_label(
-                    &context.channel,
+                    &context.conversation,
                     &context.channel,
                     viewer_member_id,
                     context.direct.as_ref(),
                 ),
             },
             conversation_kind: context.channel.kind,
+            thread_id: thread.map(|thread| thread.id),
+            thread_parent_message_id: thread.and_then(|thread| thread.parent_message_id),
             can_decide: approval.state == ApprovalState::Pending
                 && (owner || (!context.grant.approvals_locked && participates)),
         }
