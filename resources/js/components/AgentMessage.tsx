@@ -183,6 +183,12 @@ function AgentMessage({ message, author, runsUrl, onRun, onMarkUnread, thread = 
                     </p>
                 )}
                 {end && <p className="text-xs text-muted">{end}</p>}
+                {run?.blocked_mentions.map((mention) => (
+                    <p key={mention.agent_id} className="text-xs text-muted">
+                        A menção a @{mention.name} não disparou: a cadeia entre Agents chegou a 10 disparos sem uma
+                        Message humana. Envie uma Message para continuar.
+                    </p>
+                ))}
                 {thread && onOpenThread && <ThreadLink messageId={message.id} thread={thread} onOpen={onOpenThread} />}
                 {/* Below the content, so a long reply keeps the full width on a phone. */}
                 <div className="-ml-2 flex flex-wrap">

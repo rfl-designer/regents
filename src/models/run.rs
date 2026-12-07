@@ -34,6 +34,9 @@ pub struct Run {
     pub parts: Json<Vec<ProjectedPart>>,
     #[default]
     pub last_event_sequence: i64,
+    /// The `Agent`s the final text mentions that the chain limit kept from running.
+    #[default]
+    pub blocked_mentions: Json<Vec<BlockedMention>>,
     #[default]
     pub input_tokens: i64,
     #[default]
@@ -60,6 +63,12 @@ pub struct ProjectedPart {
     #[serde(flatten)]
     pub part: Part,
     pub open: bool,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct BlockedMention {
+    pub agent_id: i64,
+    pub name: String,
 }
 
 /// A `Message` that triggered a `Run`.
@@ -134,6 +143,7 @@ pub struct RunPayload {
     pub triggered_at: Timestamp,
     pub started_at: Option<Timestamp>,
     pub pending_approvals: i64,
+    pub blocked_mentions: Vec<BlockedMention>,
 }
 
 impl RunPayload {
@@ -157,6 +167,7 @@ impl RunPayload {
             triggered_at: run.triggered_at,
             started_at: run.started_at,
             pending_approvals,
+            blocked_mentions: run.blocked_mentions.0.clone(),
         }
     }
 }

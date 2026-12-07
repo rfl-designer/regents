@@ -1,4 +1,4 @@
-use laravel::db;
+use laravel::db::{self, Json};
 use laravel::model::{create, update};
 use laravel::str::Uuid;
 
@@ -8,9 +8,12 @@ use crate::actions::runs::{dispatch, enqueue};
 use crate::actions::threads::{available_agents, find_or_create, summary, thread_agent_ids};
 use crate::events::{MessageCreated, ReadMarkerUpdated, ThreadUpdated};
 use crate::models::{
-    Agent, Author, Channel, ChannelParticipant, ConversationKind, ConversationRef, Member, Message, MessagePayload,
-    User,
+    Agent, Author, BlockedMention, Channel, ChannelParticipant, ConversationKind, ConversationRef, Member, Message,
+    MessagePayload, Run, User,
 };
+
+/// How many `Run`s `Agent`s may fire in a conversation, one after the other, before a `Member` speaks again.
+const AGENT_CHAIN_LIMIT: i32 = 10;
 
 pub enum Published {
     Created(MessagePayload),
@@ -131,7 +134,8 @@ async fn attempt(
 
         let sequence = conversation.last_sequence + 1;
         update!(conversation {
-            last_sequence: sequence
+            last_sequence: sequence,
+            agent_chain: 0
         })
         .await?;
         let message = create!(Message {
@@ -194,7 +198,7 @@ async fn attempt(
     .await?
 }
 
-async fn lock(id: i64) -> laravel::Result<Channel> {
+pub(crate) async fn lock(id: i64) -> laravel::Result<Channel> {
     Channel::query()
         .filter(Channel::id.eq(id))
         .lock_for_update()
@@ -246,6 +250,96 @@ async fn enqueue_triggers(
             Ok(devices)
         }
     }
+}
+
+/// The active `Agent`s of `root` that `text` mentions, in the order of the mentions.
+async fn mentioned_in(root: &Channel, text: &str) -> laravel::Result<Vec<Agent>> {
+    let available = match (root.kind, root.direct_agent_id) {
+        (ConversationKind::Direct, Some(agent_id)) => Some(Agent::find_or_fail(agent_id).await?)
+            .filter(|agent| !agent.is_paused())
+            .into_iter()
+            .collect(),
+        (ConversationKind::Direct, None) => Vec::new(),
+        _ => available_agents(root.id).await?,
+    };
+
+    Ok(mentioned_names(text)
+        .iter()
+        .filter_map(|name| available.iter().find(|agent| agent.name == *name).cloned())
+        .collect())
+}
+
+/// Locks what `trigger_from_agent` writes, before the `Run` lock: the root, the `Thread` and the mentioned `Agent`s by id.
+/// The `Run` leaves its conversation fixed, so it is read without a lock.
+pub(crate) async fn lock_chain(run: &Run, text: &str) -> laravel::Result<()> {
+    let conversation = Channel::find_or_fail(run.channel_id).await?;
+    let root = lock(conversation.root_id()).await?;
+    if conversation.id != root.id {
+        lock(conversation.id).await?;
+    }
+
+    let mut agent_ids: Vec<i64> = mentioned_in(&root, text)
+        .await?
+        .iter()
+        .map(|agent| agent.id)
+        .filter(|id| *id != run.agent_id)
+        .collect();
+    if !agent_ids.is_empty() {
+        agent_ids.sort_unstable();
+        Agent::query()
+            .filter(Agent::id.is_in(&agent_ids))
+            .order_by(Agent::id)
+            .lock_for_update()
+            .get()
+            .await?;
+    }
+
+    Ok(())
+}
+
+/// Queues the `Run`s that the final text of an `Agent` asks for, up to the chain limit of the conversation. A mention past
+/// the limit goes to `run.blocked_mentions`. The caller holds the locks of `lock_chain` and sends the returned `Device`s
+/// to dispatch after the commit.
+pub(crate) async fn trigger_from_agent(
+    tx: &mut db::AnyTransaction<'_>,
+    conversation: &mut Channel,
+    message: &Message,
+    run: &mut Run,
+) -> laravel::Result<Vec<i64>> {
+    let root = Channel::find_or_fail(conversation.root_id()).await?;
+    let (mut chain, mut blocked, mut devices) = (conversation.agent_chain, run.blocked_mentions.0.clone(), Vec::new());
+
+    for agent in mentioned_in(&root, &message.body).await? {
+        if agent.id == run.agent_id {
+            continue;
+        }
+        if chain >= AGENT_CHAIN_LIMIT {
+            blocked.push(BlockedMention {
+                agent_id: agent.id,
+                name: agent.name,
+            });
+            continue;
+        }
+
+        chain += 1;
+        if let Some(device_id) = enqueue(tx, message, &agent, conversation).await?
+            && !devices.contains(&device_id)
+        {
+            devices.push(device_id);
+        }
+    }
+
+    if chain != conversation.agent_chain {
+        update!(conversation { agent_chain: chain }).await?;
+    }
+    if blocked != run.blocked_mentions.0 {
+        update!(run {
+            blocked_mentions: Json(blocked)
+        })
+        .await?;
+    }
+
+    Ok(devices)
 }
 
 /// The users who read the conversation: the participants of its root, for a `Thread` too.
