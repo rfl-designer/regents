@@ -36,12 +36,13 @@ pub async fn answer(
     origin: Origin,
     run_id: i64,
     request_id: u64,
+    part: Option<u32>,
     method: String,
     params: Value,
 ) -> laravel::Result<()> {
     let result = match method.as_str() {
         "tools/list" => json!({ "tools": list(origin, run_id).await? }),
-        "tools/call" => match call(origin, run_id, request_id, &params).await {
+        "tools/call" => match call(origin, run_id, request_id, part, &params).await {
             Ok(result) => result,
             Err(Failure::Tool(message)) => refusal(&message),
             Err(Failure::Server(error)) => {
@@ -167,7 +168,13 @@ async fn warn(agent: &Agent, run_id: i64, down: Vec<String>) -> laravel::Result<
     .await
 }
 
-async fn call(origin: Origin, run_id: i64, request_id: u64, params: &Value) -> Result<Value, Failure> {
+async fn call(
+    origin: Origin,
+    run_id: i64,
+    request_id: u64,
+    part: Option<u32>,
+    params: &Value,
+) -> Result<Value, Failure> {
     let ended = || Failure::Tool("This Run can no longer use tools.".to_owned());
     let (run, agent) = live_run(origin, run_id).await?.ok_or_else(ended)?;
     let name = params["name"].as_str().unwrap_or_default();
@@ -179,12 +186,16 @@ async fn call(origin: Origin, run_id: i64, request_id: u64, params: &Value) -> R
         return mcp_tools::run(&run, &agent, name, &arguments).await;
     };
 
-    if risk_of(&agent, server_name, tool_name).await?.0 == ToolRisk::Approval {
-        approve(origin, &run, request_id, name, &arguments).await?;
+    let asked = risk_of(&agent, server_name, tool_name).await?.0;
+    if asked == ToolRisk::Approval {
+        approve(origin, &run, request_id, part, name, &arguments).await?;
     }
     // The wait may be long: check the `Run` and read the catalog again before the call leaves.
     live_run(origin, run_id).await?.ok_or_else(ended)?;
-    let (_, server) = risk_of(&agent, server_name, tool_name).await?;
+    let (risk, server) = risk_of(&agent, server_name, tool_name).await?;
+    if risk > asked {
+        return Err(Failure::Tool(format!("{name} now asks for approval: call it again.")));
+    }
     if !laravel::resolve::<DeviceHub>()
         .await?
         .is_current(origin.device_id, origin.connection_id)
@@ -239,7 +250,14 @@ fn redacted(result: Value, credential: Option<&str>) -> Value {
 
 /// Opens an `ApprovalRequest` and waits for its answer. An earlier "approve until the end of the `Run`" of the same
 /// tool counts.
-async fn approve(origin: Origin, run: &Run, request_id: u64, tool: &str, arguments: &Value) -> Result<(), Failure> {
+async fn approve(
+    origin: Origin,
+    run: &Run,
+    request_id: u64,
+    part: Option<u32>,
+    tool: &str,
+    arguments: &Value,
+) -> Result<(), Failure> {
     let granted = ApprovalRequest::query()
         .filter(
             ApprovalRequest::run_id.eq(run.id)
@@ -254,7 +272,7 @@ async fn approve(origin: Origin, run: &Run, request_id: u64, tool: &str, argumen
         return Ok(());
     }
 
-    let key = format!("mcp:{request_id}");
+    let key = format!("{}{request_id}", approvals::GATEWAY_KEY);
     let text = arguments.to_string();
     let input = match text.len() > INPUT_LIMIT {
         true => Value::String(format!("{}…", &text[..text.floor_char_boundary(INPUT_LIMIT)])),
@@ -264,7 +282,7 @@ async fn approve(origin: Origin, run: &Run, request_id: u64, tool: &str, argumen
         run.id,
         ApprovalAsk {
             key: key.clone(),
-            part: None,
+            part,
             action: ApprovalAction::Tool {
                 name: tool.to_owned(),
                 input,

@@ -211,6 +211,15 @@ struct Live {
 }
 
 impl LiveRuns {
+    /// The last open `tool` part with this name: where the card of a gateway approval belongs.
+    pub fn open_tool(&self, run_id: i64, name: &str) -> Option<u32> {
+        let index = self.0.get(&run_id)?.parts.iter().rposition(|projected| {
+            projected.open && matches!(&projected.part, Part::Tool { name: own, .. } if own == name)
+        })?;
+
+        u32::try_from(index).ok()
+    }
+
     /// Forgets a `Run` whose projection restarts, so the next event loads it again.
     pub fn forget(&mut self, run_id: i64) {
         self.0.remove(&run_id);

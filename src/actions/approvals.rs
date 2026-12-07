@@ -41,6 +41,9 @@ impl From<laravel::Error> for DecideError {
     }
 }
 
+/// The prefix of the `key` of a request the MCP gateway opens.
+pub(crate) const GATEWAY_KEY: &str = "mcp:";
+
 /// The daemon asked for a permission of the `Run`. The same `key` twice leaves one request. A `Run` that stops
 /// meanwhile gets a request that is already `Cancelled`, and a `Run` that ended gets none.
 pub(crate) async fn open(run_id: i64, ask: ApprovalAsk) -> laravel::Result<()> {
@@ -157,7 +160,7 @@ pub async fn decide(
     .await?;
 
     if let Some((device_id, notice)) = notice {
-        laravel::resolve::<DeviceHub>().await?.send(device_id, notice);
+        deliver(device_id, notice).await?;
     }
 
     outcome
@@ -201,6 +204,15 @@ async fn expire(
     })
 }
 
+/// Sends the decision to the daemon that asked. The gateway's own requests are not the daemon's: it answers them itself.
+async fn deliver(device_id: i64, notice: ServerMessage) -> laravel::Result<()> {
+    if !matches!(&notice, ServerMessage::ApprovalDecided { key, .. } if key.starts_with(GATEWAY_KEY)) {
+        laravel::resolve::<DeviceHub>().await?.send(device_id, notice);
+    }
+
+    Ok(())
+}
+
 /// Expires each `Pending` request whose deadline passed and refuses it in the daemon. A request that another
 /// transaction closed first stays as it is, so a second run sends nothing.
 pub async fn expire_due() -> laravel::Result<()> {
@@ -231,7 +243,7 @@ pub async fn expire_due() -> laravel::Result<()> {
         .await?;
 
         if let Some((device_id, notice)) = notice {
-            laravel::resolve::<DeviceHub>().await?.send(device_id, notice);
+            deliver(device_id, notice).await?;
         }
     }
 

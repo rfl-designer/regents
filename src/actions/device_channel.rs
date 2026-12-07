@@ -197,8 +197,11 @@ async fn converse(
                 Some(DaemonMessage::McpRequest { run_id, request_id, method, params }) => {
                     // A call may wait minutes for an approval, so it never runs inside the loop of the connection.
                     let origin = Origin { device_id, connection_id: connection.id };
+                    let part = params["name"]
+                        .as_str()
+                        .and_then(|name| live.open_tool(run_id, &format!("mcp__regents__{name}")));
                     task::spawn(async move {
-                        if let Err(error) = mcp_gateway::answer(origin, run_id, request_id, method, params).await {
+                        if let Err(error) = mcp_gateway::answer(origin, run_id, request_id, part, method, params).await {
                             tracing::error!(%error, run_id, "the gateway failed");
                         }
                     });

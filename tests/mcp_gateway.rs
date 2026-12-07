@@ -12,6 +12,7 @@ use laravel::task;
 use laravel::testing::prelude::*;
 use laravel::time::ToSpan;
 use regents_protocol::channel::{DaemonMessage, ServerMessage};
+use regents_protocol::run::{Part, RunEvent, ToolState};
 use serde_json::{Value, json};
 use support::fake_daemon::FakeDaemon;
 use support::world::{World, runs_of, world};
@@ -106,6 +107,7 @@ impl Live {
         loop {
             match self.daemon.recv().await {
                 Some(ServerMessage::McpResponse { result, .. }) => return result,
+                Some(ServerMessage::ApprovalDecided { key, .. }) => panic!("the daemon heard of {key}"),
                 Some(_) => {}
                 None => panic!("no mcp.response"),
             }
@@ -228,6 +230,21 @@ async fn a_read_only_tool_runs_at_once_and_the_credential_does_not_come_back(app
 async fn an_approval_tool_leaves_only_after_the_approval(app: Application) -> laravel::Result<()> {
     let http = remote();
     let mut live = live(&app).await?;
+    live.daemon
+        .send(DaemonMessage::Event {
+            run_id: live.run.id,
+            sequence: 1,
+            event: RunEvent::PartOpened {
+                index: 0,
+                part: Part::Tool {
+                    name: "mcp__regents__github__create_issue".to_owned(),
+                    input: json!({}),
+                    state: ToolState::Running,
+                    output: None,
+                },
+            },
+        })
+        .await;
 
     live.ask(
         "tools/call",
@@ -236,6 +253,7 @@ async fn an_approval_tool_leaves_only_after_the_approval(app: Application) -> la
     .await;
     let approval = live.pending().await;
     assert_eq!(approval.session_rules.0, ["github__create_issue"]);
+    assert_eq!(approval.part_index, Some(0));
     http.assert_not_sent(tool_calls);
 
     live.decide(Decision::ApproveOnce).await;
