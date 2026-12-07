@@ -1,0 +1,202 @@
+import { useHttp, usePage } from '@inertiajs/react';
+import { useEffect, useState } from 'react';
+
+import Preview from '@/components/Preview';
+import { approvalStore } from '@/hooks/useApprovals';
+import type { ApprovalAction, ApprovalPayload } from '@/types/approvals';
+import type { Shell } from '@/types/shell';
+
+const MAX_REASON = 1000;
+const FAILURE = 'Não foi possível registrar a decisão.';
+
+function asText(input: unknown): string {
+    return typeof input === 'string' ? input : (JSON.stringify(input, null, 2) ?? '');
+}
+
+function title(action: ApprovalAction): string {
+    switch (action.kind) {
+        case 'command':
+            return 'Comando';
+        case 'edit':
+            return 'Edição';
+        case 'tool':
+            return `Ferramenta ${action.name}`;
+    }
+}
+
+function Content({ action }: { action: ApprovalAction }) {
+    switch (action.kind) {
+        case 'command':
+            return <Preview label="Comando" text={action.command} />;
+        case 'edit':
+            return (
+                <>
+                    <p className="break-all text-xs">{action.path}</p>
+                    <Preview label="Alterações" text={action.diff ?? asText(action.input)} />
+                </>
+            );
+        case 'tool':
+            return <Preview label="Entrada" text={asText(action.input)} />;
+    }
+}
+
+/** The seconds left until `expiresAt`, once a second; only the card that shows it renders again. */
+function useSecondsLeft(expiresAt: string, active: boolean): number {
+    const left = () => Math.max(0, Math.ceil((new Date(expiresAt).getTime() - Date.now()) / 1000));
+    const [seconds, setSeconds] = useState(left);
+
+    useEffect(() => {
+        if (!active) {
+            return;
+        }
+        setSeconds(left());
+        const timer = setInterval(() => setSeconds(left()), 1000);
+
+        return () => clearInterval(timer);
+    }, [expiresAt, active]);
+
+    return seconds;
+}
+
+function clock(seconds: number): string {
+    const minutes = String(Math.floor(seconds / 60)).padStart(2, '0');
+
+    return `${minutes}:${String(seconds % 60).padStart(2, '0')}`;
+}
+
+function time(iso: string | null): string {
+    return iso ? new Date(iso).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' }) : '';
+}
+
+function outcome(approval: ApprovalPayload): string {
+    const at = time(approval.decided_at);
+    const when = at ? ` às ${at}` : '';
+
+    switch (approval.state) {
+        case 'approved':
+            return `Aprovado por ${approval.decided_by}${approval.scope === 'run' ? ' até o fim do Run' : ''}${when}`;
+        case 'rejected':
+            return `Rejeitado por ${approval.decided_by}${approval.rejection_reason ? `: ${approval.rejection_reason}` : ''}${when}`;
+        case 'expired':
+            return `Expirou sem resposta${when}`;
+        default:
+            return 'Cancelado';
+    }
+}
+
+const BUTTON = 'min-h-11 rounded-lg border border-line px-3 text-sm hover:bg-canvas disabled:opacity-60';
+
+/** The `ApprovalRequest` of a tool call: what the `Agent` asks to do and, while it waits, who may answer. */
+export default function ApprovalCard({ approval }: { approval: ApprovalPayload }) {
+    const { shell } = usePage<{ shell: Shell }>().props;
+    const http = useHttp<{ decision: string; reason: string | null }, { approval: ApprovalPayload }>();
+    const [rejecting, setRejecting] = useState(false);
+    const [reason, setReason] = useState('');
+    const [failed, setFailed] = useState(false);
+    const pending = approval.state === 'pending';
+    const seconds = useSecondsLeft(approval.expires_at, pending);
+
+    useEffect(() => {
+        if (!failed) {
+            return;
+        }
+        const timer = setTimeout(() => setFailed(false), 4000);
+
+        return () => clearTimeout(timer);
+    }, [failed]);
+
+    const send = (decision: string, reason: string | null) => {
+        http.transform(() => ({ decision, reason }));
+        const fail = () => setFailed(true);
+        http.post(`/workspaces/${shell.workspace.id}/approvals/${approval.id}/decision`).then(
+            (response) => (response ? approvalStore.apply(response.approval) : fail()),
+            fail,
+        );
+    };
+
+    return (
+        <section
+            aria-label={title(approval.action)}
+            className="my-1 rounded-lg border border-line bg-panel p-3 text-sm"
+        >
+            <p className="font-medium">{title(approval.action)}</p>
+            <p className="break-all text-xs text-muted">
+                {approval.device_name} · {approval.root}
+            </p>
+            <Content action={approval.action} />
+            {approval.cli_reason && <p className="mt-1 text-xs text-muted">{approval.cli_reason}</p>}
+            {!pending && <p className="mt-2 text-xs text-muted">{outcome(approval)}</p>}
+            {pending && (
+                <>
+                    <p className="mt-2 text-xs text-muted">
+                        Expira em <span className="tabular-nums">{clock(seconds)}</span>
+                    </p>
+                    {approval.can_decide ? (
+                        <div className="mt-1 flex flex-col gap-2">
+                            <div className="flex flex-wrap gap-2">
+                                <button
+                                    type="button"
+                                    onClick={() => send('approve_once', null)}
+                                    disabled={http.processing}
+                                    className="min-h-11 rounded-lg bg-accent px-4 text-sm font-medium text-on-accent disabled:opacity-60"
+                                >
+                                    Aprovar
+                                </button>
+                                {approval.session_rules.length > 0 && (
+                                    <button
+                                        type="button"
+                                        onClick={() => send('approve_run', null)}
+                                        disabled={http.processing}
+                                        className={BUTTON}
+                                    >
+                                        Aprovar até o fim do Run
+                                    </button>
+                                )}
+                                <button
+                                    type="button"
+                                    onClick={() => setRejecting((open) => !open)}
+                                    disabled={http.processing}
+                                    className={BUTTON}
+                                >
+                                    Rejeitar
+                                </button>
+                            </div>
+                            {approval.session_rules.length > 0 && (
+                                <p className="break-all text-xs text-muted">
+                                    Permite {approval.session_rules.join(', ')} até o fim deste Run
+                                </p>
+                            )}
+                            {rejecting && (
+                                <div className="flex flex-col gap-2">
+                                    <textarea
+                                        value={reason}
+                                        onChange={(event) => setReason(event.target.value)}
+                                        maxLength={MAX_REASON}
+                                        aria-label="Motivo da rejeição (opcional)"
+                                        placeholder="Motivo (opcional)"
+                                        className="field-sizing-content min-h-11 resize-none rounded-lg border border-line bg-panel px-3 py-2.5 text-sm outline-none focus:border-accent"
+                                    />
+                                    <button
+                                        type="button"
+                                        onClick={() => send('reject', reason.trim() === '' ? null : reason.trim())}
+                                        disabled={http.processing}
+                                        className={`${BUTTON} self-start`}
+                                    >
+                                        Confirmar rejeição
+                                    </button>
+                                </div>
+                            )}
+                        </div>
+                    ) : (
+                        <p className="text-xs text-muted">Aguardando {approval.owner_name} (dono do Device)</p>
+                    )}
+                    {failed && (
+                        <p role="alert" className="mt-1 text-xs text-danger">
+                            {FAILURE}
+                        </p>
+                    )}
+                </>
+            )}
+        </section>
+    );
+}

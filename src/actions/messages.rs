@@ -77,7 +77,7 @@ async fn attempt(
             let same = message.channel_id == channel.id && message.body == body;
             return Ok(same.then(|| {
                 (
-                    Published::Existing(MessagePayload::new(&message, author.clone(), None)),
+                    Published::Existing(MessagePayload::new(&message, author.clone(), None, None)),
                     Vec::new(),
                 )
             }));
@@ -108,7 +108,7 @@ async fn attempt(
         .insert()
         .await?;
 
-        let payload = MessagePayload::new(&message, author.clone(), None);
+        let payload = MessagePayload::new(&message, author.clone(), None, None);
         let created = MessageCreated {
             workspace_id: channel.workspace_id,
             payload: payload.clone(),

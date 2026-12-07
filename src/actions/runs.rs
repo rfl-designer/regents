@@ -10,6 +10,7 @@ use regents_protocol::run::{FinishResult, Part, PlanState, RunEvent, ToolState};
 use serde_json::json;
 
 use crate::actions::agents::active_user_ids;
+use crate::actions::approvals;
 use crate::actions::messages::recipient_user_ids;
 use crate::actions::run_input;
 use crate::events::{AgentUpdated, MessageCreated, RunUpdated};
@@ -78,7 +79,7 @@ pub async fn enqueue(
 
     MessageCreated {
         workspace_id: channel.workspace_id,
-        payload: MessagePayload::new(&reply, Author::agent(&agent), Some(&run)),
+        payload: MessagePayload::new(&reply, Author::agent(&agent), Some(&run), Some(Vec::new())),
         recipient_user_ids: recipient_user_ids(channel.id).await?,
     }
     .dispatch()
@@ -237,8 +238,12 @@ pub async fn apply(
     if let RunEvent::Started { native_session_id } = &event {
         record_session(entry.run.id, native_session_id).await?;
     }
+    if let RunEvent::ApprovalRequested(ask) = &event {
+        approvals::open(entry.run.id, ask.clone()).await?;
+    }
     let data = json!({ "run_id": run_id, "message_id": entry.run.message_id, "sequence": sequence, "event": event });
-    let closes = matches!(event, RunEvent::PartClosed { .. });
+    // The `ack` of a request frees the daemon to drop it, so the request is saved with its projection first.
+    let closes = matches!(event, RunEvent::PartClosed { .. } | RunEvent::ApprovalRequested(_));
     if !finished && !closes && entry.saved_at.elapsed() < SAVE_EVERY {
         return Ok(Applied {
             delta: Some((entry.run.clone(), data)),

@@ -83,7 +83,7 @@ pub async fn show(mut current: CurrentMember, Params((_, id)): Params<(i64, i64)
     };
     let (page, read_marker) = match is_participant {
         true => (
-            MessagePage::before(channel.id, None).await?,
+            MessagePage::before(channel.id, None, &current.member).await?,
             read_marker(current.member.id, channel.id).await?,
         ),
         false => (MessagePage::default(), serde_json::Value::Null),

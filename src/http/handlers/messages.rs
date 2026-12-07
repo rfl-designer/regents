@@ -46,7 +46,9 @@ pub async fn index(
 ) -> laravel::Result<Json<MessagePage>> {
     let channel = current.participating_channel(id).await?;
 
-    Ok(Json(MessagePage::before(channel.id, query.before).await?))
+    Ok(Json(
+        MessagePage::before(channel.id, query.before, &current.member).await?,
+    ))
 }
 
 pub async fn store(
