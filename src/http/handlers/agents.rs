@@ -11,7 +11,7 @@ use crate::http::current_member::CurrentMember;
 use crate::http::shell::shell_props;
 use crate::models::{
     Agent, AgentChannelParticipant, AgentMcpServer, AgentSecret, AutonomyLevel, Channel, ChannelVisibility,
-    ConversationKind, Device, DeviceGrant, Kit, McpServer, Run, RunPayload, RunStatus, Workspace, queue_label,
+    ConversationKind, Device, DeviceGrant, Kit, McpServer, Run, RunPayload, RunStatus, Task, Workspace, queue_label,
 };
 
 #[laravel::input]
@@ -183,6 +183,13 @@ async fn queue_of(current: &CurrentMember, agent: &Agent) -> laravel::Result<(Ve
         payload["conversation_label"] = json!(queue_label(&run.channel, &root));
         payload["root_id"] = json!(root.id);
         payload["thread_parent_message_id"] = json!(run.channel.parent_message_id);
+        payload["task_id"] = json!(
+            Task::query()
+                .filter(Task::channel_id.eq(run.channel_id))
+                .first()
+                .await?
+                .map(|task| task.id)
+        );
         queue.push(payload);
     }
 

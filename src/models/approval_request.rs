@@ -7,7 +7,7 @@ use regents_protocol::run::ApprovalAction;
 use serde::{Deserialize, Serialize};
 
 use crate::models::{
-    Agent, Channel, ChannelVisibility, ConversationKind, Device, DeviceGrant, DirectInfo, Kit, Message, Run,
+    Agent, Channel, ChannelVisibility, ConversationKind, Device, DeviceGrant, DirectInfo, Kit, Message, Run, Task,
     conversation_label,
 };
 
@@ -80,6 +80,7 @@ pub struct ApprovalContext {
     pub agent: Agent,
     pub channel: Channel,
     pub conversation: Channel,
+    pub task_id: Option<i64>,
     pub direct: Option<DirectInfo>,
     pub grant: DeviceGrant,
     pub owner_user_id: i64,
@@ -95,7 +96,17 @@ impl ApprovalContext {
             ConversationKind::Channel | ConversationKind::Thread => None,
         };
 
+        let task_id = match conversation.is_task_thread() {
+            true => Task::query()
+                .filter(Task::channel_id.eq(conversation.id))
+                .first()
+                .await?
+                .map(|task| task.id),
+            false => None,
+        };
+
         Ok(Self {
+            task_id,
             channel: root,
             conversation,
             direct,
@@ -218,6 +229,8 @@ pub struct ApprovalPayload {
     pub conversation_kind: ConversationKind,
     pub thread_id: Option<i64>,
     pub thread_parent_message_id: Option<i64>,
+    /// The conversation is the `Thread` of this `Task`.
+    pub task_id: Option<i64>,
     pub can_decide: bool,
 }
 
@@ -276,6 +289,7 @@ impl ApprovalPayload {
             conversation_kind: context.channel.kind,
             thread_id: thread.map(|thread| thread.id),
             thread_parent_message_id: thread.and_then(|thread| thread.parent_message_id),
+            task_id: context.task_id.filter(|_| !hidden),
             can_decide: approval.state == ApprovalState::Pending
                 && (owner || (!context.grant.approvals_locked && participates)),
         }

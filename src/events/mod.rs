@@ -35,6 +35,14 @@ pub struct ThreadUpdated {
     pub recipient_user_ids: Vec<i64>,
 }
 
+/// A `Task` or a `Column` of the `Board` of `channel_id` changed: the open page reads the `Board` again.
+#[derive(Event)]
+pub struct BoardUpdated {
+    pub workspace_id: i64,
+    pub channel_id: i64,
+    pub recipient_user_ids: Vec<i64>,
+}
+
 #[derive(Event)]
 pub struct SessionReset {
     pub workspace_id: i64,

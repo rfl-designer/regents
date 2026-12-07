@@ -13,12 +13,13 @@ use crate::actions::agents::active_user_ids;
 use crate::actions::approvals::{self, pending_count, pending_counts};
 use crate::actions::messages::{lock, lock_chain, recipient_user_ids, trigger_from_agent};
 use crate::actions::run_input;
+use crate::actions::tasks;
 use crate::actions::threads::summary;
 use crate::events::{AgentUpdated, MessageCreated, RunUpdated, ThreadUpdated};
 use crate::models::{
-    Agent, AgentActivity, AgentSecret, AgentSession, Author, Channel, ConversationKind, ConversationRef, Device,
-    DeviceGrant, DeviceState, Message, MessagePayload, ProjectedPart, Run, RunCause, RunPayload, RunStatus,
-    SessionStart, WaitReason,
+    Agent, AgentActivity, AgentSecret, AgentSession, Author, Channel, ConversationRef, Device, DeviceGrant,
+    DeviceState, Message, MessagePayload, ProjectedPart, Run, RunCause, RunPayload, RunStatus, SessionStart,
+    WaitReason,
 };
 use crate::services::device_hub::DeviceHub;
 
@@ -36,7 +37,16 @@ pub async fn enqueue(
         .lock_for_update()
         .first_or_fail()
         .await?;
-    if agent.is_paused() {
+    let task = tasks::of_thread(channel).await?;
+    if task.as_ref().is_some_and(|(task, _)| task.paused_at.is_some()) {
+        return Ok(None);
+    }
+    // A paused `Agent` still takes the `Task` of its own `Column`: the `Run` waits in the queue, blocked.
+    if agent.is_paused()
+        && !task
+            .as_ref()
+            .is_some_and(|(_, column)| column.agent_id == Some(agent.id))
+    {
         return Ok(None);
     }
 
@@ -76,6 +86,7 @@ pub async fn enqueue(
         cli: agent.cli,
         triggered_at: trigger.created_at,
         cascade_id: cascade_id,
+        task_entry: task.as_ref().map(|(task, _)| task.entry),
     })
     .await?;
     add_trigger(tx, &run, trigger).await?;
@@ -96,7 +107,7 @@ pub async fn enqueue(
     }
     .dispatch()
     .await?;
-    if channel.kind == ConversationKind::Thread {
+    if channel.parent_message_id.is_some() {
         ThreadUpdated {
             workspace_id: channel.workspace_id,
             payload: summary(channel).await?,
@@ -569,7 +580,9 @@ async fn save(entry: &mut Live, finish: Option<&RunEvent>) -> laravel::Result<bo
             approvals::cancel(run.id).await?;
             if status == RunStatus::Completed {
                 let mut conversation = lock(run.channel_id).await?;
-                let devices = trigger_from_agent(tx, &mut conversation, &message, &mut run).await?;
+                // The `Handoff` first: a mention of the next `Agent` then joins the `Run` the `Handoff` queued.
+                let mut devices: Vec<i64> = tasks::finish(tx, &run, &mut conversation).await?.into_iter().collect();
+                devices.extend(trigger_from_agent(tx, &mut conversation, &message, &mut run).await?);
                 tx.after_commit(|| async move {
                     for device_id in devices {
                         if let Err(error) = dispatch(device_id).await {
@@ -975,6 +988,9 @@ async fn secrets_of(agent_id: i64) -> laravel::Result<Secrets> {
 
 /// Inside a transaction, the event waits for the commit.
 pub(crate) async fn publish_run(agent: &Agent, run: &Run) -> laravel::Result<()> {
+    if run.task_entry.is_some() {
+        tasks::publish_thread(run.channel_id).await?;
+    }
     RunUpdated {
         workspace_id: agent.workspace_id,
         payload: RunPayload::new(run, pending_count(run.id).await?),
@@ -1107,6 +1123,26 @@ pub(crate) async fn stop_in_conversations(conversation_ids: &[i64]) -> laravel::
         .cloned()
         .collect();
     end_runs(active, RunStatus::Stopped, Some(RunCause::Member)).await?;
+
+    Ok(was_running)
+}
+
+/// The `Task` leaves its `Column`: every `Queued` or `Running` `Run` of its `Thread` stops now. The caller holds the locks
+/// of the `Thread`. Returns the `Run`s that were `Running`.
+// shortcut: no `Device` lock, so a `run.stop` can pass a `run.start` of the same instant; the next `hello` stops it.
+pub(crate) async fn stop_for_task(thread_id: i64) -> laravel::Result<Vec<Run>> {
+    let active = Run::query()
+        .filter(Run::channel_id.eq(thread_id) & Run::status.is_in(ACTIVE))
+        .order_by(Run::id)
+        .lock_for_update()
+        .get()
+        .await?;
+    let was_running = active
+        .iter()
+        .filter(|run| run.status == RunStatus::Running)
+        .cloned()
+        .collect();
+    end_runs(active, RunStatus::Stopped, Some(RunCause::TaskMoved)).await?;
 
     Ok(was_running)
 }

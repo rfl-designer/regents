@@ -1,0 +1,208 @@
+//! The configuration of a `Board`. Every change holds the lock of the `Channel`, the same one that moves its `Task`s.
+
+use laravel::db;
+use laravel::model::{create, update};
+
+use crate::actions::messages::lock;
+use crate::actions::tasks::publish;
+use crate::models::{AgentChannelParticipant, Board, BoardColumn, Channel, ColumnKind, Task};
+
+const COLUMN_LIMIT: u64 = 20;
+
+#[derive(Debug, thiserror::Error)]
+pub enum BoardError {
+    #[error("Já existe uma coluna com este nome.")]
+    NameTaken,
+    #[error("Escolha um Agent convidado para este canal.")]
+    AgentOutside,
+    #[error("O destino precisa ser outra coluna deste Board.")]
+    BadDestination,
+    #[error("Mova as Tasks desta coluna antes de removê-la.")]
+    HasTasks,
+    #[error("O Board precisa de pelo menos uma coluna.")]
+    LastColumn,
+    #[error("Um Board tem no máximo 20 colunas.")]
+    TooManyColumns,
+    #[error("{0}")]
+    Database(laravel::Error),
+}
+
+// `laravel::Error` isn't a `std::error::Error`, so thiserror's `#[from]` can't derive this.
+impl From<laravel::Error> for BoardError {
+    fn from(error: laravel::Error) -> Self {
+        Self::Database(error)
+    }
+}
+
+pub struct ColumnInput {
+    pub name: String,
+    pub kind: ColumnKind,
+    pub agent_id: Option<i64>,
+    pub instruction: Option<String>,
+    pub next_column_id: Option<i64>,
+    /// The place in the `Board`, from 0. `None` keeps it, and puts a new `Column` before the last one.
+    pub position: Option<i32>,
+}
+
+/// The `Board` of `channel`, created with Backlog and Done by the first call.
+pub async fn create_board(channel: &Channel) -> laravel::Result<Board> {
+    db::transaction(async |_| {
+        let channel = lock(channel.id).await?;
+        if let Some(board) = Board::query().filter(Board::channel_id.eq(channel.id)).first().await? {
+            return Ok(board);
+        }
+        let board = create!(Board { channel_id: channel.id }).await?;
+        for (position, name) in [(0, "Backlog"), (1, "Done")] {
+            create!(BoardColumn {
+                board_id: board.id,
+                name: name,
+                kind: ColumnKind::Passive,
+                position: position,
+            })
+            .await?;
+        }
+        publish(&channel).await?;
+
+        Ok(board)
+    })
+    .await
+}
+
+pub async fn set_limit(channel: &Channel, board: &Board, limit: i32) -> laravel::Result<()> {
+    db::transaction(async |_| {
+        let channel = lock(channel.id).await?;
+        let mut board = Board::find_or_fail(board.id).await?;
+        update!(board { handoff_limit: limit }).await?;
+        publish(&channel).await
+    })
+    .await
+}
+
+/// Creates a `Column`, or changes `current`.
+pub async fn save_column(
+    channel: &Channel,
+    board: &Board,
+    current: Option<&BoardColumn>,
+    input: ColumnInput,
+) -> Result<(), BoardError> {
+    db::transaction(async |_| {
+        let channel = lock(channel.id).await?;
+        let mut columns = columns_of(board.id).await?;
+        let own_id = current.map(|column| column.id);
+        let name = input.name.trim().to_owned();
+        if columns
+            .iter()
+            .any(|column| Some(column.id) != own_id && column.name.to_lowercase() == name.to_lowercase())
+        {
+            return Ok(Err(BoardError::NameTaken));
+        }
+        let agent_id = match input.kind {
+            ColumnKind::Agent => match input.agent_id {
+                Some(id)
+                    if AgentChannelParticipant::query()
+                        .filter(
+                            AgentChannelParticipant::channel_id.eq(channel.id)
+                                & AgentChannelParticipant::agent_id.eq(id),
+                        )
+                        .exists()
+                        .await? =>
+                {
+                    Some(id)
+                }
+                _ => return Ok(Err(BoardError::AgentOutside)),
+            },
+            ColumnKind::Passive | ColumnKind::Review => None,
+        };
+        let next = match input.kind {
+            ColumnKind::Passive => None,
+            ColumnKind::Agent | ColumnKind::Review => input.next_column_id,
+        };
+        if next.is_some_and(|next| Some(next) == own_id || !columns.iter().any(|column| column.id == next)) {
+            return Ok(Err(BoardError::BadDestination));
+        }
+        let instruction = input
+            .instruction
+            .filter(|text| input.kind == ColumnKind::Agent && !text.trim().is_empty());
+
+        let mut column = match own_id {
+            Some(id) => columns.remove(
+                columns
+                    .iter()
+                    .position(|column| column.id == id)
+                    .expect("of this Board"),
+            ),
+            None if columns.len() as u64 >= COLUMN_LIMIT => return Ok(Err(BoardError::TooManyColumns)),
+            None => {
+                create!(BoardColumn {
+                    board_id: board.id,
+                    name: name.as_str(),
+                    kind: input.kind,
+                    position: columns.len() as i32,
+                })
+                .await?
+            }
+        };
+        update!(column {
+            name: name,
+            kind: input.kind,
+            agent_id: agent_id,
+            instruction: instruction,
+            next_column_id: next,
+        })
+        .await?;
+        let default = match own_id {
+            Some(_) => column.position,
+            None => columns.len() as i32 - 1,
+        };
+        let place = input.position.unwrap_or(default).clamp(0, columns.len() as i32) as usize;
+        columns.insert(place, column);
+        renumber(columns).await?;
+        publish(&channel).await?;
+
+        Ok(Ok(()))
+    })
+    .await?
+}
+
+pub async fn remove_column(channel: &Channel, column: &BoardColumn) -> Result<(), BoardError> {
+    db::transaction(async |_| {
+        let channel = lock(channel.id).await?;
+        if Task::query().filter(Task::column_id.eq(column.id)).exists().await? {
+            return Ok(Err(BoardError::HasTasks));
+        }
+        let mut columns = columns_of(column.board_id).await?;
+        if columns.len() == 1 {
+            return Ok(Err(BoardError::LastColumn));
+        }
+        columns.retain(|other| other.id != column.id);
+        BoardColumn::query()
+            .filter(BoardColumn::id.eq(column.id))
+            .delete()
+            .await?;
+        renumber(columns).await?;
+        publish(&channel).await?;
+
+        Ok(Ok(()))
+    })
+    .await?
+}
+
+pub(crate) async fn columns_of(board_id: i64) -> laravel::Result<Vec<BoardColumn>> {
+    BoardColumn::query()
+        .filter(BoardColumn::board_id.eq(board_id))
+        .order_by(BoardColumn::position)
+        .order_by(BoardColumn::id)
+        .get()
+        .await
+}
+
+async fn renumber(columns: Vec<BoardColumn>) -> laravel::Result<()> {
+    for (position, mut column) in columns.into_iter().enumerate() {
+        let position = position as i32;
+        if column.position != position {
+            update!(column { position: position }).await?;
+        }
+    }
+
+    Ok(())
+}

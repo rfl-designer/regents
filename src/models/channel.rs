@@ -20,6 +20,7 @@ pub struct Channel {
     pub direct_agent_id: Option<i64>,
     pub root_channel_id: Option<i64>,
     pub parent_message_id: Option<i64>,
+    pub creator_member_id: Option<i64>,
     #[default]
     pub last_sequence: i64,
     /// The `Run`s that `Agent`s fired in this conversation since its last `Message` of a `Member`.
@@ -35,6 +36,11 @@ pub struct Channel {
 }
 
 impl Channel {
+    /// The `Thread` of a `Task`, which replies to no `Message`.
+    pub fn is_task_thread(&self) -> bool {
+        self.kind == ConversationKind::Thread && self.parent_message_id.is_none()
+    }
+
     /// The id of the conversation that holds this one: itself, except in a `Thread`.
     pub fn root_id(&self) -> i64 {
         self.root_channel_id.unwrap_or(self.id)
@@ -164,7 +170,9 @@ pub fn conversation_label(
         (ConversationKind::Direct, Some(direct)) => direct_label(direct, viewer_member_id),
         _ => format!("#{}", root.name),
     };
-    if conversation.kind == ConversationKind::Thread {
+    if conversation.is_task_thread() {
+        label.push_str(" · Task");
+    } else if conversation.kind == ConversationKind::Thread {
         label.push_str(" · Thread");
     }
 
@@ -192,6 +200,7 @@ pub fn queue_label(conversation: &Channel, root: &Channel) -> String {
     };
 
     match conversation.kind {
+        ConversationKind::Thread if conversation.is_task_thread() => format!("Task em {name}"),
         ConversationKind::Thread => format!("Thread em {name}"),
         ConversationKind::Channel | ConversationKind::Direct => name,
     }

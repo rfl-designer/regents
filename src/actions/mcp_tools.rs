@@ -72,6 +72,10 @@ pub(crate) async fn definitions(agent: &Agent) -> laravel::Result<Vec<Value>> {
 /// The root, and the root `Message` of the `Thread` when the call is about one.
 async fn target(run: &Run, agent: &Agent, arguments: &Value) -> Result<(Channel, Option<Message>), Failure> {
     let current = Channel::find_or_fail(run.channel_id).await?;
+    // The conversation of a `Run` of a `Task` is its `Thread`, which has no root `Message`.
+    if current.is_task_thread() && arguments["conversation"].is_null() && arguments["thread"].is_null() {
+        return Ok((current, None));
+    }
     let asked = arguments["conversation"].as_str();
     let root = roots(agent)
         .await?
