@@ -40,10 +40,11 @@ export default function Show({ conversation }: { conversation: Conversation }) {
     const url = `/workspaces/${shell.workspace.id}/channels/${channel.id}`;
     const agents = useChannelAgents(conversation);
     const other = otherMember(conversation, shell);
+    const directAgent = channel.direct?.agent ?? null;
 
     return (
         <>
-            <Head title={other?.name ?? channel.name} />
+            <Head title={directAgent ? `@${directAgent.name}` : (other?.name ?? channel.name)} />
             <header className="flex min-h-14 flex-wrap items-center gap-2 border-b border-line px-2 min-[821px]:px-4">
                 <button
                     type="button"
@@ -52,7 +53,9 @@ export default function Show({ conversation }: { conversation: Conversation }) {
                 >
                     ← Voltar
                 </button>
-                {other ? (
+                {directAgent ? (
+                    <DirectAgentHeader agent={directAgent} />
+                ) : other ? (
                     <h1 className="flex min-w-0 items-center gap-2 font-display text-lg font-semibold">
                         <MemberAvatar memberId={other.id} name={other.name} size={28} />
                         <span className="truncate">{other.name}</span>
@@ -99,6 +102,34 @@ export default function Show({ conversation }: { conversation: Conversation }) {
             )}
         </>
     );
+}
+
+/** The header of a `DirectMessage` with an `Agent`: who it is and where its `Message`s go. */
+function DirectAgentHeader({ agent }: { agent: NonNullable<DirectInfo['agent']> }) {
+    const { shell } = usePage<{ shell: Shell }>().props;
+    const live = shell.agents.find((item) => item.id === agent.id);
+
+    return (
+        <div className="flex min-w-0 items-center gap-2.5 py-1">
+            <AgentAvatar kit={agent.kit} size={32} ring={live ? ringOf(live) : 'idle'} agentId={agent.id} />
+            <div className="flex min-w-0 flex-col leading-tight">
+                <h1 className="truncate font-display text-lg font-semibold">
+                    @{agent.name} <span className="text-xs font-normal text-muted">claude</span>
+                </h1>
+                <p className="truncate text-xs text-muted">
+                    As Messages vão para o Device {agent.device_name} de {agent.owner_name}
+                </p>
+            </div>
+        </div>
+    );
+}
+
+function composerPlaceholder(channelName: string, otherName?: string, agentName?: string): string {
+    if (agentName) {
+        return `Mensagem para @${agentName}`;
+    }
+
+    return otherName ? `Mensagem para ${otherName}` : `Mensagem para #${channelName}`;
 }
 
 /** The other `Member` of a `DirectMessage` with a `Member`; `null` in any other conversation. */
@@ -349,6 +380,14 @@ function Messages({ conversation, agents }: { conversation: Conversation; agents
     const { shell } = usePage<{ shell: Shell }>().props;
     const { channel } = conversation;
     const other = otherMember(conversation, shell);
+    const directAgent = channel.direct?.agent ?? null;
+    const [pausedNow, setPausedNow] = useState<boolean | null>(null);
+    useStreamEvent<AgentUpdate>('agent.updated', (update) => {
+        if (update.id === directAgent?.id) {
+            setPausedNow(update.paused);
+        }
+    });
+    const paused = pausedNow ?? directAgent?.paused ?? false;
     const channelUrl = `/workspaces/${shell.workspace.id}/channels/${channel.id}`;
     const url = `${channelUrl}/messages`;
     const [sent, setSent] = useState<MessagePayload[]>([]);
@@ -473,12 +512,21 @@ function Messages({ conversation, agents }: { conversation: Conversation; agents
                         {other.name} não faz mais parte do Workspace
                     </p>
                 ) : (
-                    <Composer
-                        draftKey={`regents:draft:${channel.id}`}
-                        placeholder={other ? `Mensagem para ${other.name}` : `Mensagem para #${channel.name}`}
-                        agents={agents}
-                        onSend={send}
-                    />
+                    <>
+                        {directAgent && paused && (
+                            <p role="status" className="border-t border-line bg-canvas px-4 py-2 text-sm text-muted">
+                                @{directAgent.name} está pausado: as Messages não disparam Run
+                            </p>
+                        )}
+                        <Composer
+                            draftKey={`regents:draft:${channel.id}`}
+                            placeholder={composerPlaceholder(channel.name, other?.name, directAgent?.name)}
+                            agents={agents}
+                            mentions={channel.kind === 'channel'}
+                            hint={directAgent && !paused ? `Toda Message aciona @${directAgent.name}` : null}
+                            onSend={send}
+                        />
+                    </>
                 ))}
         </>
     );

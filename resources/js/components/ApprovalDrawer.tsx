@@ -32,9 +32,7 @@ export default function ApprovalDrawer({ approval, onClose, onDecided }: Props) 
                     <div className="flex items-start justify-between gap-2">
                         <h2 id="approval-drawer-title" className="min-w-0 font-display text-lg font-semibold">
                             <span className="break-words">@{approval.agent.name}</span>
-                            {approval.channel && (
-                                <span className="block text-sm font-normal text-muted"># {approval.channel.name}</span>
-                            )}
+                            <span className="block text-sm font-normal text-muted">{approval.conversation_label}</span>
                         </h2>
                         <button
                             type="button"

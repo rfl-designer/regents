@@ -3,11 +3,13 @@ mod support;
 use app::actions::channels::join_channel;
 use app::actions::device_channel::Presence;
 use app::actions::device_grants::update_grant;
+use app::actions::direct_messages::{DirectTarget, open_direct_message};
+use app::actions::members::remove_member;
 use app::actions::runs::stop;
 use app::events::{AgentUpdated, ApprovalUpdated, RunUpdated};
 use app::models::{
-    AgentActivity, ApprovalKind, ApprovalRequest, ApprovalScope, ApprovalState, Channel, Device, DeviceGrant, Member,
-    MemberRole, Run, User,
+    AgentActivity, ApprovalKind, ApprovalRequest, ApprovalScope, ApprovalState, Channel, ConversationKind, Device,
+    DeviceGrant, Member, MemberRole, Run, User,
 };
 use laravel::model::update;
 use laravel::testing::TestResponse;
@@ -45,6 +47,31 @@ async fn started_in(app: &Application, world: World, channel: Channel, talker: U
     daemon.recv().await.expect("the server welcomes the daemon");
     world
         .say_as(app, &talker, &channel, "@revisor oi", laravel::str::uuid())
+        .await
+        .assert_status(201);
+    let Some(ServerMessage::RunStart { run_id, .. }) = daemon.recv().await else {
+        panic!("expected run.start");
+    };
+    let run = Run::find_or_fail(run_id).await?;
+
+    Ok(Live {
+        world,
+        daemon,
+        run,
+        channel,
+        next: 1,
+    })
+}
+
+/// The `Run` starts in the `DirectMessage` of `talker` with the `Agent`, which has no `Channel`.
+async fn started_direct(app: &Application, world: World, talker: &Member, user: &User) -> laravel::Result<Live> {
+    let agent = world.agent_outside("revisor", "/r").await?;
+    let channel = open_direct_message(talker, DirectTarget::Agent(agent)).await?;
+    let mut daemon = FakeDaemon::connect(&world.device, Presence::default());
+    daemon.send(FakeDaemon::default_hello()).await;
+    daemon.recv().await.expect("the server welcomes the daemon");
+    world
+        .say_as(app, user, &channel, "oi", laravel::str::uuid())
         .await
         .assert_status(201);
     let Some(ServerMessage::RunStart { run_id, .. }) = daemon.recv().await else {
@@ -492,10 +519,14 @@ async fn the_device_owner_outside_the_channel_decides_and_does_not_see_a_private
     events.assert_dispatched_where::<ApprovalUpdated>(|event| {
         let owner = event.groups.iter().find(|(users, _)| users == &[live.world.owner.id]);
         let others = event.groups.iter().find(|(users, _)| users == &[inside.id]);
-        owner.is_some_and(|(_, payload)| payload.channel.is_none() && payload.can_decide && payload.owner_name == "Ana")
-            && others.is_some_and(|(_, payload)| {
-                payload.channel.as_ref().is_some_and(|channel| channel.id == private.id) && !payload.can_decide
-            })
+        owner.is_some_and(|(_, payload)| {
+            payload.channel.is_none()
+                && payload.can_decide
+                && payload.owner_name == "Ana"
+                && payload.conversation_label == "Channel privado"
+        }) && others.is_some_and(|(_, payload)| {
+            payload.channel.as_ref().is_some_and(|channel| channel.id == private.id) && !payload.can_decide
+        })
     });
     decide(
         &app,
@@ -884,6 +915,135 @@ async fn unlocking_the_approvals_lets_a_participant_decide_at_once(app: Applicat
     decide(&app, &live, &inside, &approval, json!({ "decision": "approve_once" }))
         .await
         .assert_status(200);
+
+    Ok(())
+}
+
+/// A `Member` of the `Workspace` outside every `Channel`, with their user.
+async fn bystander(world: &World, role: MemberRole) -> laravel::Result<(User, Member)> {
+    let member = Member::factory()
+        .for_(Member::workspace, &world.workspace)
+        .state(move |member, _| member.role(role))
+        .create()
+        .await?;
+
+    Ok((User::find_or_fail(member.user_id).await?, member))
+}
+
+#[laravel::test]
+async fn removing_the_member_cancels_the_request_and_stops_the_run_of_a_direct_message(
+    app: Application,
+) -> laravel::Result<()> {
+    let world = world().await?;
+    let (bia_user, bia) = bystander(&world, MemberRole::Member).await?;
+    let mut live = started_direct(&app, world, &bia, &bia_user).await?;
+    let approval = live.ask("call-1", &[]).await?;
+
+    remove_member(&bia).await.expect("the member is removed");
+
+    assert_eq!(
+        Run::find_or_fail(live.run.id).await?.status,
+        app::models::RunStatus::Stopped
+    );
+    assert_eq!(reload(&approval).await?.state, ApprovalState::Cancelled);
+    assert_eq!(
+        live.daemon.recv().await,
+        Some(ServerMessage::RunStop { run_id: live.run.id })
+    );
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn without_the_lock_only_the_member_of_the_direct_message_decides_and_the_label_follows_the_viewer(
+    app: Application,
+) -> laravel::Result<()> {
+    let world = world().await?;
+    unlock(&world).await?;
+    let (bia_user, bia) = bystander(&world, MemberRole::Member).await?;
+    let (other, _) = bystander(&world, MemberRole::Admin).await?;
+    let mut live = started_direct(&app, world, &bia, &bia_user).await?;
+    let events = event::fake();
+
+    let approval = live.ask("call-1", &[]).await?;
+
+    events.assert_dispatched_where::<ApprovalUpdated>(|event| {
+        let owner = event.groups.iter().find(|(users, _)| users == &[live.world.owner.id]);
+        let talker = event.groups.iter().find(|(users, _)| users == &[bia_user.id]);
+        owner.is_some_and(|(_, payload)| {
+            payload.channel.is_none()
+                && payload.can_decide
+                && payload.conversation_label == "DirectMessage"
+                && payload.conversation_kind == ConversationKind::Direct
+        }) && talker.is_some_and(|(_, payload)| {
+            payload
+                .channel
+                .as_ref()
+                .is_some_and(|channel| channel.id == live.channel.id)
+                && payload.can_decide
+                && payload.conversation_label == "DirectMessage com @revisor"
+        })
+    });
+    let body = json!({ "decision": "approve_once" });
+    decide(&app, &live, &other, &approval, body.clone())
+        .await
+        .assert_status(404);
+    decide(&app, &live, &bia_user, &approval, body).await.assert_status(200);
+    assert_eq!(reload(&approval).await?.state, ApprovalState::Approved);
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn the_shell_lists_the_request_of_a_direct_message_the_member_can_decide(
+    app: Application,
+) -> laravel::Result<()> {
+    let world = world().await?;
+    unlock(&world).await?;
+    let (bia_user, bia) = bystander(&world, MemberRole::Member).await?;
+    let home = world.channel_url(&world.general);
+    let mut live = started_direct(&app, world, &bia, &bia_user).await?;
+    let approval = live.ask("call-1", &[]).await?;
+
+    app.get(&home)
+        .acting_as(&bia_user)
+        .await
+        .assert_inertia()
+        .has_count("shell.attention", 1)
+        .equals("shell.attention.0.id", approval.id)
+        .equals("shell.attention.0.can_decide", true)
+        .equals("shell.attention.0.conversation_label", "DirectMessage com @revisor");
+    app.get(&home)
+        .acting_as(&live.world.owner)
+        .await
+        .assert_inertia()
+        .equals("shell.attention.0.channel", Value::Null)
+        .equals("shell.attention.0.conversation_label", "DirectMessage");
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn the_shell_carries_the_direct_message_of_each_agent_even_without_a_message(
+    app: Application,
+) -> laravel::Result<()> {
+    let world = world().await?;
+    let agent = world.agent_outside("revisor", "/r").await?;
+    let home = world.channel_url(&world.general);
+
+    app.get(&home)
+        .acting_as(&world.owner)
+        .await
+        .assert_inertia()
+        .equals("shell.agents.0.direct_message_id", Value::Null);
+    let direct = open_direct_message(&world.member, DirectTarget::Agent(agent)).await?;
+
+    app.get(&home)
+        .acting_as(&world.owner)
+        .await
+        .assert_inertia()
+        .equals("shell.agents.0.direct_message_id", direct.id)
+        .has_count("shell.direct_messages", 0);
 
     Ok(())
 }

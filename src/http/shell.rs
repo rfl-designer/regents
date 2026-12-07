@@ -2,6 +2,7 @@ use laravel::prelude::*;
 use serde::Serialize;
 
 use crate::actions::approvals::attention;
+use crate::actions::direct_messages::agent_directs;
 use crate::actions::read_markers::unread_counts;
 use crate::actions::runs::activities;
 use crate::http::current_member::CurrentMember;
@@ -59,6 +60,7 @@ struct AgentItem {
     activity: AgentActivity,
     device: AgentDevice,
     root_name: String,
+    direct_message_id: Option<i64>,
 }
 
 #[derive(Serialize)]
@@ -69,7 +71,7 @@ struct AgentDevice {
 }
 
 impl AgentItem {
-    fn new(agent: Agent, activity: AgentActivity) -> Self {
+    fn new(agent: Agent, activity: AgentActivity, direct_message_id: Option<i64>) -> Self {
         let root_name = agent
             .root
             .rsplit('/')
@@ -89,6 +91,7 @@ impl AgentItem {
                 state: device.state,
             },
             root_name,
+            direct_message_id,
             name: agent.name,
             activity,
         }
@@ -121,17 +124,17 @@ pub async fn shell_props(current: &CurrentMember) -> laravel::Result<Shell> {
         .order_by(Channel::name)
         .get()
         .await?;
-    let directs = Channel::query()
+    let participating_directs = Channel::query()
         .has_where(Channel::participants, participating)
-        .filter(Channel::kind.eq(ConversationKind::Direct) & Channel::last_sequence.gt(0))
+        .filter(Channel::kind.eq(ConversationKind::Direct))
         .order_by(Channel::updated_at.desc())
         .get()
         .await?;
     let mut direct_messages = Vec::new();
-    for direct in directs {
+    for direct in participating_directs.iter().filter(|direct| direct.last_sequence > 0) {
         direct_messages.push(DirectItem {
             id: direct.id,
-            direct: DirectInfo::of(&direct).await?,
+            direct: DirectInfo::of(direct).await?,
             unread_count: unread.get(&direct.id).copied().unwrap_or(0),
         });
     }
@@ -143,7 +146,12 @@ pub async fn shell_props(current: &CurrentMember) -> laravel::Result<Shell> {
     agents.sort_by(|a, b| a.is_paused().cmp(&b.is_paused()).then_with(|| a.name.cmp(&b.name)));
     let activities = activities(current.workspace.id).await?;
     let agent_ids: Vec<i64> = agents.iter().map(|agent| agent.id).collect();
-    let channel_ids: Vec<i64> = channels.iter().map(|channel| channel.id).collect();
+    let channel_ids: Vec<i64> = channels
+        .iter()
+        .chain(&participating_directs)
+        .map(|channel| channel.id)
+        .collect();
+    let agent_directs = agent_directs(&current.member).await?;
     let attention = attention(&agent_ids, current.user.id, &channel_ids).await?;
 
     Ok(Shell {
@@ -168,7 +176,8 @@ pub async fn shell_props(current: &CurrentMember) -> laravel::Result<Shell> {
             .into_iter()
             .map(|agent| {
                 let activity = activities.get(&agent.id).copied().unwrap_or(AgentActivity::Idle);
-                AgentItem::new(agent, activity)
+                let direct_message_id = agent_directs.get(&agent.id).copied();
+                AgentItem::new(agent, activity, direct_message_id)
             })
             .collect(),
         attention,

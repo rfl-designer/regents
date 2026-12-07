@@ -11,7 +11,7 @@ use crate::http::current_member::CurrentMember;
 use crate::http::shell::shell_props;
 use crate::models::{
     Agent, AgentChannelParticipant, AutonomyLevel, Channel, ChannelVisibility, ConversationKind, Device, DeviceGrant,
-    Kit, Run, RunPayload, RunStatus, Workspace,
+    Kit, Run, RunPayload, RunStatus, Workspace, queue_label,
 };
 
 #[laravel::input]
@@ -172,7 +172,7 @@ async fn queue_of(current: &CurrentMember, agent: &Agent) -> laravel::Result<(Ve
         }
         let count = pending.get(&run.id).copied().unwrap_or(0);
         let mut payload = serde_json::to_value(RunPayload::new(&run, count))?;
-        payload["channel_name"] = json!(run.channel.name);
+        payload["conversation_label"] = json!(queue_label(&run.channel, &run.channel));
         queue.push(payload);
     }
 

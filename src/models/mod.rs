@@ -25,7 +25,7 @@ pub use approval_request::{
 };
 pub use channel::{
     Channel, ChannelFactory, ChannelParticipant, ChannelVisibility, ConversationKind, ConversationRef, DirectAgent,
-    DirectInfo, DirectMember, is_valid_name, normalize_name,
+    DirectInfo, DirectMember, conversation_label, is_valid_name, normalize_name, queue_label,
 };
 pub use device::{Device, DeviceFactory, DevicePlatform, DeviceState};
 pub use device_grant::{DeviceGrant, DeviceGrantFactory};

@@ -1,12 +1,12 @@
 use laravel::model::Relation as _;
 
 use crate::actions::runs::joined_text;
-use crate::models::{AgentSession, Channel, Member, Message, Run, RunTrigger};
+use crate::models::{AgentSession, Channel, ConversationKind, DirectInfo, Member, Message, Run, RunTrigger};
 
 const DELTA_LIMIT: u64 = 50;
 
 /// The text that `run.start` carries and the highest `sequence` it includes. It holds the `Message`s of the `Channel`
-/// after `session.last_sequence`, then the `Message`s that mention the `Agent`.
+/// after `session.last_sequence`, then the `Message`s that mention the `Agent` (all of them, in a `DirectMessage`).
 pub async fn build(run: &Run, session: &AgentSession) -> laravel::Result<(String, i64)> {
     let channel = Channel::find_or_fail(run.channel_id).await?;
     let trigger_ids: Vec<i64> = RunTrigger::query()
@@ -38,14 +38,35 @@ pub async fn build(run: &Run, session: &AgentSession) -> laravel::Result<(String
         .await?;
     delta.reverse();
 
-    let mut text = format!(
-        "You are @{agent} in the Regents channel #{name}. Members and other agents talk there.\n\
-         Answer the messages that mention you. Your final text is posted in the channel as your reply.\n\n",
-        agent = run.agent_name,
-        name = channel.name,
-    );
+    let direct = channel.kind == ConversationKind::Direct;
+    let (mut text, earlier, triggers_title) = if direct {
+        let member = DirectInfo::of(&channel)
+            .await?
+            .members
+            .into_iter()
+            .next()
+            .map_or_else(String::new, |member| member.name);
+        let header = format!(
+            "You are @{agent} in a Regents direct conversation with {member}. Every message there is for you.\n\
+             Your final text is posted there as your reply.\n\n",
+            agent = run.agent_name,
+        );
+        (header, "## Earlier messages".to_owned(), "## New messages")
+    } else {
+        let header = format!(
+            "You are @{agent} in the Regents channel #{name}. Members and other agents talk there.\n\
+             Answer the messages that mention you. Your final text is posted in the channel as your reply.\n\n",
+            agent = run.agent_name,
+            name = channel.name,
+        );
+        (
+            header,
+            format!("## Earlier messages in #{}", channel.name),
+            "## Messages that mention you",
+        )
+    };
     if !delta.is_empty() {
-        text.push_str(&format!("## Earlier messages in #{}\n", channel.name));
+        text.push_str(&format!("{earlier}\n"));
         if total > DELTA_LIMIT {
             text.push_str(&format!("({} older messages were omitted.)\n", total - DELTA_LIMIT));
         }
@@ -53,7 +74,7 @@ pub async fn build(run: &Run, session: &AgentSession) -> laravel::Result<(String
         text.push_str(&format!("\n{}\n\n", entries.join("\n\n")));
     }
     let sections: Vec<String> = triggers.iter().map(entry).collect();
-    text.push_str(&format!("## Messages that mention you\n\n{}", sections.join("\n\n")));
+    text.push_str(&format!("{triggers_title}\n\n{}", sections.join("\n\n")));
 
     let sequence = triggers
         .iter()

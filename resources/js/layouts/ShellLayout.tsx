@@ -148,7 +148,12 @@ function UserMenu({ shell }: { shell: Shell }) {
     );
 }
 
-type SidebarProps = { shell: Shell; url: string; className: string; onOpen: () => void };
+type SidebarProps = {
+    shell: Shell;
+    url: string;
+    className: string;
+    onOpen: () => void;
+};
 
 function Sidebar({ shell, url, className, onOpen }: SidebarProps) {
     const base = `/workspaces/${shell.workspace.id}/channels`;
@@ -156,6 +161,7 @@ function Sidebar({ shell, url, className, onOpen }: SidebarProps) {
     const unread = useUnreadCounts(shell);
     const agents = useAgents(shell);
     const directMessages = useDirectMessages(shell);
+    const [messagedAgent, setMessagedAgent] = useState<number | null>(null);
     const link =
         'flex min-h-11 items-center rounded-lg px-3 text-sm text-muted hover:bg-canvas hover:text-ink aria-[current=page]:bg-canvas aria-[current=page]:font-medium aria-[current=page]:text-ink';
 
@@ -206,14 +212,21 @@ function Sidebar({ shell, url, className, onOpen }: SidebarProps) {
                         >
                             DirectMessages
                         </h2>
-                        <NewDirectMessageDrawer workspaceId={shell.workspace.id} />
+                        <NewDirectMessageDrawer
+                            workspaceId={shell.workspace.id}
+                            agentId={messagedAgent}
+                            onClose={() => setMessagedAgent(null)}
+                        />
                     </div>
                     {directMessages.map((item) => {
                         const href = `${base}/${item.id}`;
                         const other = item.direct.members.find((member) => member.id !== shell.member.id);
-                        if (!other) {
+                        const directAgent =
+                            item.direct.agent && agents.find((agent) => agent.id === item.direct.agent?.id);
+                        if (!other && !directAgent) {
                             return null;
                         }
+                        const name = directAgent ? `@${directAgent.name}` : (other?.name ?? '');
 
                         return (
                             <Link
@@ -223,9 +236,18 @@ function Sidebar({ shell, url, className, onOpen }: SidebarProps) {
                                 aria-current={url === href ? 'page' : undefined}
                                 className="flex min-h-11 items-center gap-2.5 rounded-lg px-3 text-muted hover:bg-canvas hover:text-ink aria-[current=page]:bg-canvas aria-[current=page]:font-medium aria-[current=page]:text-ink"
                             >
-                                <MemberAvatar memberId={other.id} name={other.name} size={24} />
+                                {directAgent ? (
+                                    <AgentAvatar
+                                        kit={directAgent.kit}
+                                        size={20}
+                                        ring={ringOf(directAgent)}
+                                        agentId={directAgent.id}
+                                    />
+                                ) : (
+                                    other && <MemberAvatar memberId={other.id} name={other.name} size={24} />
+                                )}
                                 <span className={`truncate ${unread[item.id] > 0 ? 'font-semibold text-ink' : ''}`}>
-                                    {other.name}
+                                    {name}
                                 </span>
                                 {unread[item.id] > 0 && (
                                     <span className="ml-auto rounded-full bg-accent px-2 text-xs font-semibold text-on-accent">
@@ -249,26 +271,43 @@ function Sidebar({ shell, url, className, onOpen }: SidebarProps) {
                         const href = `/workspaces/${shell.workspace.id}/agents/${agent.id}`;
 
                         return (
-                            <Link
-                                key={agent.id}
-                                href={href}
-                                onClick={onOpen}
-                                aria-current={url === href ? 'page' : undefined}
-                                className="flex min-h-11 items-center gap-2.5 rounded-lg px-3 py-1 text-muted hover:bg-canvas hover:text-ink aria-[current=page]:bg-canvas aria-[current=page]:text-ink"
-                            >
-                                <AgentAvatar kit={agent.kit} size={24} ring={ringOf(agent)} agentId={agent.id} />
-                                <span className="flex min-w-0 flex-col leading-tight">
-                                    <span className="truncate text-ink">
-                                        {agent.name}
-                                        {agent.paused && <span className="ml-1.5 text-xs text-muted">pausado</span>}
+                            <div key={agent.id} className="flex items-center">
+                                <Link
+                                    href={href}
+                                    onClick={onOpen}
+                                    aria-current={url === href ? 'page' : undefined}
+                                    className="flex min-h-11 min-w-0 flex-1 items-center gap-2.5 rounded-lg px-3 py-1 text-muted hover:bg-canvas hover:text-ink aria-[current=page]:bg-canvas aria-[current=page]:text-ink"
+                                >
+                                    <AgentAvatar kit={agent.kit} size={24} ring={ringOf(agent)} agentId={agent.id} />
+                                    <span className="flex min-w-0 flex-col leading-tight">
+                                        <span className="truncate text-ink">
+                                            {agent.name}
+                                            {agent.paused && <span className="ml-1.5 text-xs text-muted">pausado</span>}
+                                        </span>
+                                        <span className="truncate text-xs">
+                                            {agent.cli} · <DeviceDot state={agent.device.state} /> {agent.device.name} ·{' '}
+                                            {agent.root_name}
+                                            <span className="sr-only"> {STATUS[ringOf(agent)]}</span>
+                                        </span>
                                     </span>
-                                    <span className="truncate text-xs">
-                                        {agent.cli} · <DeviceDot state={agent.device.state} /> {agent.device.name} ·{' '}
-                                        {agent.root_name}
-                                        <span className="sr-only"> {STATUS[ringOf(agent)]}</span>
-                                    </span>
-                                </span>
-                            </Link>
+                                </Link>
+                                <button
+                                    type="button"
+                                    aria-label={`Mensagem direta para ${agent.name}`}
+                                    title="Mensagem direta"
+                                    onClick={() => {
+                                        if (agent.direct_message_id === null) {
+                                            setMessagedAgent(agent.id);
+                                        } else {
+                                            onOpen();
+                                            router.visit(`${base}/${agent.direct_message_id}`);
+                                        }
+                                    }}
+                                    className="flex size-11 shrink-0 items-center justify-center rounded-lg text-sm text-muted hover:bg-canvas hover:text-ink"
+                                >
+                                    <span aria-hidden="true">✉</span>
+                                </button>
+                            </div>
                         );
                     })}
                     {shell.member.role !== 'member' && (
@@ -465,14 +504,20 @@ function useUnreadCounts(shell: Shell): Record<number, number> {
     }
 
     useStreamEvent<ReadMarkerState>('read_marker.updated', (marker) =>
-        setCounts((current) => ({ ...current, [marker.channel_id]: marker.unread_count })),
+        setCounts((current) => ({
+            ...current,
+            [marker.channel_id]: marker.unread_count,
+        })),
     );
     useStreamEvent<MessagePayload>('message.created', (message) => {
         if (
             (message.author.type === 'agent' || message.author.member_id !== shell.member.id) &&
             !advancesNow(message.channel_id)
         ) {
-            setCounts((current) => ({ ...current, [message.channel_id]: (current[message.channel_id] ?? 0) + 1 }));
+            setCounts((current) => ({
+                ...current,
+                [message.channel_id]: (current[message.channel_id] ?? 0) + 1,
+            }));
         }
     });
 
@@ -653,7 +698,9 @@ function AttentionList({ shell, onOpen }: { shell: Shell; onOpen: () => void }) 
         .sort((a, b) => a.expires_at.localeCompare(b.expires_at) || a.id - b.id);
 
     const open = (approval: ApprovalPayload) => {
-        const participates = approval.channel && shell.channels.some((channel) => channel.id === approval.channel?.id);
+        const participates =
+            approval.channel &&
+            [...shell.channels, ...shell.direct_messages].some((item) => item.id === approval.channel?.id);
         if (!approval.channel || !participates) {
             setOpened(approval.id);
 
@@ -719,7 +766,7 @@ function AttentionItem({ approval, onClick }: { approval: ApprovalPayload; onCli
                 </span>
                 <span className="truncate text-xs text-muted">
                     {approval.device_name} · {approval.root}
-                    {approval.channel && ` · # ${approval.channel.name}`}
+                    {` · ${approval.conversation_label}`}
                 </span>
             </span>
             <span className="shrink-0 text-xs tabular-nums text-(--warn-fg)">{clock(seconds)}</span>

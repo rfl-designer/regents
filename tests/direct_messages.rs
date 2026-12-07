@@ -1,15 +1,21 @@
 mod support;
 
+use app::actions::device_channel::Presence;
 use app::actions::direct_messages::{DirectTarget, open_direct_message};
 use app::actions::members::remove_member;
 use app::models::{
-    Channel, ChannelParticipant, ChannelVisibility, ConversationKind, Invitation, Member, MemberRole, ReadMarker, User,
+    Agent, AgentChannelParticipant, Channel, ChannelParticipant, ChannelVisibility, ConversationKind, DirectAgent,
+    DirectInfo, DirectMember, Invitation, Kit, Member, MemberRole, Message, ReadMarker, Run, RunStatus, User,
+    conversation_label, queue_label,
 };
 use app::services::workspace_stream::{StreamConnection, WorkspaceStream};
 use laravel::db;
+use laravel::model::update;
 use laravel::task;
 use laravel::testing::prelude::*;
-use support::world::{World, world};
+use regents_protocol::channel::ServerMessage;
+use support::fake_daemon::FakeDaemon;
+use support::world::{World, runs_of, world};
 
 const INVITATION_TOKEN: &str = "z9y8x7w6v5u4t3s2r1q0p9o8n7m6l5k4j3i2h1g0f9e";
 
@@ -350,6 +356,271 @@ async fn removing_a_member_closes_the_direct_message_but_keeps_it_and_its_read_m
         .assert_status(201);
     world.say(&app, &direct, "Que bom").await.assert_status(201);
     app.assert_database_count("messages", 4).await;
+
+    Ok(())
+}
+
+async fn open_agent(opener: &Member, agent: &Agent) -> laravel::Result<Channel> {
+    open_direct_message(opener, DirectTarget::Agent(agent.clone())).await
+}
+
+async fn online_daemon(world: &World) -> FakeDaemon {
+    let mut daemon = FakeDaemon::connect(&world.device, Presence::default());
+    daemon.send(FakeDaemon::default_hello()).await;
+    daemon.recv().await.expect("the server welcomes the daemon");
+
+    daemon
+}
+
+#[laravel::test]
+async fn opening_with_an_agent_writes_the_key_and_both_participations_once(_app: Application) -> laravel::Result<()> {
+    let world = world().await?;
+    let mut agent = world.agent_outside("revisor", "/r").await?;
+    update!(agent {
+        paused_at: laravel::now()
+    })
+    .await?;
+
+    let first = open_agent(&world.member, &agent).await?;
+    let second = open_agent(&world.member, &agent).await?;
+
+    assert_eq!(first.id, second.id);
+    assert_eq!(first.kind, ConversationKind::Direct);
+    assert_eq!(first.visibility, ChannelVisibility::Private);
+    assert_eq!(
+        first.direct_key.as_deref(),
+        Some(format!("a:{}:{}", world.member.id, agent.id).as_str())
+    );
+    assert_eq!(first.direct_agent_id, Some(agent.id));
+    let members = ChannelParticipant::query()
+        .filter(ChannelParticipant::channel_id.eq(first.id) & ChannelParticipant::member_id.eq(world.member.id))
+        .count()
+        .await?;
+    let agents = AgentChannelParticipant::query()
+        .filter(AgentChannelParticipant::channel_id.eq(first.id) & AgentChannelParticipant::agent_id.eq(agent.id))
+        .count()
+        .await?;
+    assert_eq!((members, agents), (1, 1));
+    app_directs(1).await
+}
+
+async fn app_directs(expected: u64) -> laravel::Result<()> {
+    let directs = Channel::query()
+        .filter(Channel::kind.eq(ConversationKind::Direct))
+        .count()
+        .await?;
+    assert_eq!(directs, expected);
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn the_store_endpoint_opens_with_an_agent_and_hides_an_agent_of_another_workspace(
+    app: Application,
+) -> laravel::Result<()> {
+    let world = world().await?;
+    let agent = world.agent_outside("revisor", "/r").await?;
+    let foreign = support::world::world().await?.agent_outside("alheio", "/r").await?;
+
+    app.post(direct_messages_url(&world))
+        .acting_as(&world.owner)
+        .json(json!({ "agent_id": foreign.id }))
+        .await
+        .assert_not_found();
+    app_directs(0).await?;
+
+    let direct = open_agent(&world.member, &agent).await?;
+    app.post(direct_messages_url(&world))
+        .acting_as(&world.owner)
+        .json(json!({ "agent_id": agent.id }))
+        .await
+        .assert_redirect_to(conversation_url(&world, &direct));
+    app_directs(1).await?;
+    app.get(format!("{}/create", direct_messages_url(&world)))
+        .acting_as(&world.owner)
+        .await
+        .assert_json_path("agents.0.direct_message_id", json!(direct.id));
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn a_message_without_a_mention_starts_a_run_of_the_agent_with_the_direct_header(
+    app: Application,
+) -> laravel::Result<()> {
+    let world = world().await?;
+    let agent = world.agent_outside("revisor", "/r").await?;
+    let direct = open_agent(&world.member, &agent).await?;
+    let mut daemon = online_daemon(&world).await;
+
+    world.say(&app, &direct, "Oi, revisor").await.assert_status(201);
+
+    let Some(ServerMessage::RunStart { run_id, input, .. }) = daemon.recv().await else {
+        panic!("expected run.start");
+    };
+    let run = Run::find_or_fail(run_id).await?;
+    assert_eq!(
+        (run.agent_id, run.channel_id, run.status),
+        (agent.id, direct.id, RunStatus::Running)
+    );
+    let reply = Message::find_or_fail(run.message_id).await?;
+    assert_eq!((reply.channel_id, reply.agent_id), (direct.id, Some(agent.id)));
+    assert!(
+        input
+            .starts_with("You are @revisor in a Regents direct conversation with Ana. Every message there is for you.")
+    );
+    assert!(input.contains("## New messages\n"));
+    assert!(input.contains("Oi, revisor"));
+    assert!(!input.contains("dm:") && !input.contains("#dm"));
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn a_paused_agent_keeps_the_message_and_starts_no_run(app: Application) -> laravel::Result<()> {
+    let world = world().await?;
+    let mut agent = world.agent_outside("revisor", "/r").await?;
+    let direct = open_agent(&world.member, &agent).await?;
+    update!(agent {
+        paused_at: laravel::now()
+    })
+    .await?;
+
+    world.say(&app, &direct, "Oi").await.assert_status(201);
+
+    assert_eq!(runs_of(&agent).await?.len(), 0);
+    assert_eq!(Message::query().count().await?, 1);
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn a_mention_in_a_direct_message_between_members_starts_no_run(app: Application) -> laravel::Result<()> {
+    let world = world().await?;
+    let agent = world.agent("revisor", "/r").await?;
+    let (_, bia) = person(&world, "Bia", MemberRole::Member).await?;
+    let direct = open(&world.member, &bia).await?;
+
+    world.say(&app, &direct, "@revisor oi").await.assert_status(201);
+
+    assert_eq!(runs_of(&agent).await?.len(), 0);
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn the_queue_of_the_agent_hides_the_direct_message_of_another_member(app: Application) -> laravel::Result<()> {
+    let world = world().await?;
+    let agent = world.agent_outside("revisor", "/r").await?;
+    let (third, _) = person(&world, "Duda", MemberRole::Member).await?;
+    let (admin, _) = person(&world, "Eva", MemberRole::Admin).await?;
+    let direct = open_agent(&world.member, &agent).await?;
+    let _daemon = online_daemon(&world).await;
+    world.say(&app, &direct, "Oi").await.assert_status(201);
+    let page = format!("/workspaces/{}/agents/{}", world.workspace.id, agent.id);
+
+    app.get(&page)
+        .acting_as(&world.owner)
+        .await
+        .assert_inertia()
+        .has_count("queue", 1)
+        .equals("queue.0.conversation_label", "DirectMessage")
+        .equals("hidden_count", 0);
+    app.get(&page)
+        .acting_as(&third)
+        .await
+        .assert_inertia()
+        .has_count("queue", 0)
+        .equals("hidden_count", serde_json::Value::Null);
+    app.get(&page)
+        .acting_as(&admin)
+        .await
+        .assert_inertia()
+        .has_count("queue", 0)
+        .equals("hidden_count", 1);
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn removing_the_member_stops_the_run_of_the_direct_message_with_an_agent(
+    app: Application,
+) -> laravel::Result<()> {
+    let world = world().await?;
+    let agent = world.agent_outside("revisor", "/r").await?;
+    let (bia_user, bia) = person(&world, "Bia", MemberRole::Member).await?;
+    let direct = open_agent(&bia, &agent).await?;
+    let mut daemon = online_daemon(&world).await;
+    world
+        .say_as(&app, &bia_user, &direct, "Oi", laravel::str::uuid())
+        .await
+        .assert_status(201);
+    let Some(ServerMessage::RunStart { run_id, .. }) = daemon.recv().await else {
+        panic!("expected run.start");
+    };
+
+    remove_member(&bia).await.expect("the member is removed");
+
+    assert_eq!(Run::find_or_fail(run_id).await?.status, RunStatus::Stopped);
+    assert_eq!(daemon.recv().await, Some(ServerMessage::RunStop { run_id }));
+
+    Ok(())
+}
+
+fn direct_info(members: &[(i64, &str)], agent: Option<&str>) -> DirectInfo {
+    DirectInfo {
+        members: members
+            .iter()
+            .map(|(id, name)| DirectMember {
+                id: *id,
+                name: (*name).to_owned(),
+                removed: false,
+            })
+            .collect(),
+        agent: agent.map(|name| DirectAgent {
+            id: 9,
+            name: name.to_owned(),
+            kit: Kit::seeded(name, &Default::default()),
+            paused: false,
+            device_name: "mac".to_owned(),
+            owner_name: "Ana".to_owned(),
+        }),
+    }
+}
+
+#[laravel::test]
+async fn the_conversation_label_follows_the_kind_and_the_viewer(_app: Application) -> laravel::Result<()> {
+    let world = world().await?;
+    let (_, bia) = person(&world, "Bia", MemberRole::Member).await?;
+    let agent = world.agent_outside("revisor", "/r").await?;
+    let direct_agent = open_agent(&world.member, &agent).await?;
+    let direct_member = open(&world.member, &bia).await?;
+    let general = &world.general;
+    let with_agent = direct_info(&[(world.member.id, "Ana")], Some("revisor"));
+    let between = direct_info(&[(world.member.id, "Ana"), (bia.id, "Bia")], None);
+
+    assert_eq!(
+        conversation_label(general, general, world.member.id, None),
+        format!("#{}", general.name)
+    );
+    assert_eq!(
+        conversation_label(&direct_agent, &direct_agent, world.member.id, Some(&with_agent)),
+        "DirectMessage com @revisor"
+    );
+    assert_eq!(
+        conversation_label(&direct_member, &direct_member, world.member.id, Some(&between)),
+        "DirectMessage com Bia"
+    );
+    assert_eq!(
+        conversation_label(&direct_member, &direct_member, bia.id, Some(&between)),
+        "DirectMessage com Ana"
+    );
+    assert_eq!(
+        conversation_label(&direct_agent, &direct_agent, bia.id, Some(&with_agent)),
+        "DirectMessage"
+    );
+    assert_eq!(queue_label(general, general), format!("#{}", general.name));
+    assert_eq!(queue_label(&direct_agent, &direct_agent), "DirectMessage");
 
     Ok(())
 }

@@ -28,7 +28,7 @@ type Agent = {
 
 type AgentChannel = { id: number; name: string; visibility: ChannelVisibility };
 
-type QueueRun = RunPayload & { channel_name: string };
+type QueueRun = RunPayload & { conversation_label: string };
 
 const WAITING: Record<NonNullable<RunPayload['wait_reason']>, string> = {
     device_offline: 'Aguardando o Device',
@@ -178,7 +178,7 @@ export default function Show({ agent, edit, channels, queue, hidden_count }: Pro
                                             href={`/workspaces/${shell.workspace.id}/channels/${run.channel_id}`}
                                             className="truncate text-sm font-medium hover:underline"
                                         >
-                                            # {run.channel_name}
+                                            {run.conversation_label}
                                         </Link>
                                         <span className="text-xs text-muted">
                                             {TRIGGERED.format(new Date(run.triggered_at))} · {runState(run)}
@@ -188,7 +188,7 @@ export default function Show({ agent, edit, channels, queue, hidden_count }: Pro
                                         type="button"
                                         onClick={() => stop(run)}
                                         disabled={http.processing || run.stopping}
-                                        aria-label={`Parar o Run em ${run.channel_name}`}
+                                        aria-label={`Parar o Run em ${run.conversation_label}`}
                                         className="min-h-11 shrink-0 rounded-lg px-3 text-sm text-muted hover:text-ink disabled:opacity-60"
                                     >
                                         Parar

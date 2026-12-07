@@ -6,7 +6,10 @@ use laravel::time::Timestamp;
 use regents_protocol::run::ApprovalAction;
 use serde::{Deserialize, Serialize};
 
-use crate::models::{Agent, Channel, ChannelVisibility, Device, DeviceGrant, Kit, Message, Run};
+use crate::models::{
+    Agent, Channel, ChannelVisibility, ConversationKind, Device, DeviceGrant, DirectInfo, Kit, Message, Run,
+    conversation_label,
+};
 
 #[model]
 pub struct ApprovalRequest {
@@ -71,27 +74,33 @@ pub enum ApprovalScope {
 }
 
 /// What the payload of an `ApprovalRequest` needs besides the row: the `Agent`, the `Channel`, the `DeviceGrant` and the
-/// owner of the `Device`.
+/// owner of the `Device`. `direct` is set when the `Channel` is a `DirectMessage`.
 pub struct ApprovalContext {
     pub agent: Agent,
     pub channel: Channel,
+    pub direct: Option<DirectInfo>,
     pub grant: DeviceGrant,
     pub owner_user_id: i64,
     pub owner_name: String,
 }
 
 impl ApprovalContext {
-    fn from_parts(agent: Agent, channel: Channel) -> Self {
+    async fn from_parts(agent: Agent, channel: Channel) -> laravel::Result<Self> {
         let grant = DeviceGrant::clone(&agent.device_grant);
         let owner = &grant.device.user;
+        let direct = match channel.kind {
+            ConversationKind::Direct => Some(DirectInfo::of(&channel).await?),
+            ConversationKind::Channel | ConversationKind::Thread => None,
+        };
 
-        Self {
+        Ok(Self {
             channel,
+            direct,
             owner_user_id: owner.id,
             owner_name: owner.name.clone(),
             grant,
             agent,
-        }
+        })
     }
 
     pub async fn of_run(run: &Run) -> laravel::Result<Self> {
@@ -102,7 +111,7 @@ impl ApprovalContext {
             .await?;
         let channel = Channel::find_or_fail(run.channel_id).await?;
 
-        Ok(Self::from_parts(agent, channel))
+        Self::from_parts(agent, channel).await
     }
 
     pub async fn of_runs(runs: &[&Run]) -> laravel::Result<HashMap<i64, Self>> {
@@ -140,7 +149,7 @@ impl ApprovalContext {
                 .get(&run.channel_id)
                 .cloned()
                 .ok_or_else(|| laravel::Error::msg("missing channel for run"))?;
-            contexts.insert(run.id, Self::from_parts(agent, channel));
+            contexts.insert(run.id, Self::from_parts(agent, channel).await?);
         }
 
         Ok(contexts)
@@ -182,6 +191,8 @@ pub struct ApprovalPayload {
     pub root: String,
     pub owner_name: String,
     pub channel: Option<ApprovalChannel>,
+    pub conversation_label: String,
+    pub conversation_kind: ConversationKind,
     pub can_decide: bool,
 }
 
@@ -191,6 +202,13 @@ impl ApprovalPayload {
     pub fn for_viewer(approval: &ApprovalRequest, context: &ApprovalContext, user_id: i64, participates: bool) -> Self {
         let owner = user_id == context.owner_user_id;
         let hidden = owner && !participates && context.channel.visibility == ChannelVisibility::Private;
+        // A `DirectMessage` with an `Agent` has one `Member`, so a participating viewer is that `Member`.
+        let viewer_member_id = context
+            .direct
+            .iter()
+            .flat_map(|direct| &direct.members)
+            .find(|_| participates)
+            .map_or(0, |member| member.id);
 
         Self {
             id: approval.id,
@@ -219,6 +237,16 @@ impl ApprovalPayload {
                 id: context.channel.id,
                 name: context.channel.name.clone(),
             }),
+            conversation_label: match (hidden, context.channel.kind) {
+                (true, ConversationKind::Channel) => "Channel privado".to_owned(),
+                _ => conversation_label(
+                    &context.channel,
+                    &context.channel,
+                    viewer_member_id,
+                    context.direct.as_ref(),
+                ),
+            },
+            conversation_kind: context.channel.kind,
             can_decide: approval.state == ApprovalState::Pending
                 && (owner || (!context.grant.approvals_locked && participates)),
         }

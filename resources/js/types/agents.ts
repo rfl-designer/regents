@@ -19,6 +19,8 @@ export type AgentItem = {
     activity: AgentActivity;
     device: { id: number; name: string; state: DeviceState };
     root_name: string;
+    /** The `DirectMessage` of this `Member` with the `Agent`, from its opening, with or without a `Message`. */
+    direct_message_id: number | null;
 };
 
 /** An `Agent` of the open `Channel`, in `conversation.agents`. */
