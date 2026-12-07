@@ -6,6 +6,7 @@ use crate::http::current_member::CurrentMember;
 #[laravel::query]
 pub struct Probe {
     pub channel: Option<i64>,
+    pub thread: Option<i64>,
 }
 
 /// After a reconnection, tells the tab whether its open `Channel` is still visible.

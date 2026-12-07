@@ -5,9 +5,10 @@ import AgentAvatar, { type AvatarRing } from '@/components/AgentAvatar';
 import ApprovalCard from '@/components/ApprovalCard';
 import MessageBody from '@/components/MessageBody';
 import Preview from '@/components/Preview';
+import { ThreadLink, ThreadReply } from '@/components/ThreadLink';
 import { useApprovals } from '@/hooks/useApprovals';
 import { useRunParts } from '@/hooks/useRunParts';
-import type { AgentAuthor, MessagePayload } from '@/types/messages';
+import type { AgentAuthor, MessagePayload, ThreadSummary } from '@/types/messages';
 import type { PlanItem, ProjectedPart, RunPayload, ToolState } from '@/types/runs';
 
 type Props = {
@@ -17,6 +18,10 @@ type Props = {
     runsUrl: string;
     onRun: (run: RunPayload) => void;
     onMarkUnread: (messageId: number) => void;
+    /** The `Thread` of the `Message`, as the list currently knows it. */
+    thread?: ThreadSummary | null;
+    /** Opens the `Thread` drawer; absent inside a `Thread`, which has no `Thread` of its own. */
+    onOpenThread?: (messageId: number) => void;
 };
 
 const WAITING: Record<NonNullable<RunPayload['wait_reason']>, string> = {
@@ -58,7 +63,11 @@ function footer(run: RunPayload): string | null {
     switch (run.status) {
         case 'completed': {
             // The read of the cache is not in the total (ADR 0011).
-            const { input, cache_write, output } = run.tokens ?? { input: 0, cache_write: 0, output: 0 };
+            const { input, cache_write, output } = run.tokens ?? {
+                input: 0,
+                cache_write: 0,
+                output: 0,
+            };
 
             return `${number.format(input + cache_write + output)} tokens`;
         }
@@ -75,8 +84,16 @@ function footer(run: RunPayload): string | null {
     }
 }
 
-const TOOL_STATES: Record<ToolState, string> = { running: 'em execução', completed: 'concluída', failed: 'falhou' };
-const PLAN_MARKS: Record<PlanItem['state'], string> = { pending: '☐', in_progress: '◐', completed: '☑' };
+const TOOL_STATES: Record<ToolState, string> = {
+    running: 'em execução',
+    completed: 'concluída',
+    failed: 'falhou',
+};
+const PLAN_MARKS: Record<PlanItem['state'], string> = {
+    pending: '☐',
+    in_progress: '◐',
+    completed: '☑',
+};
 
 function PartView({ part }: { part: ProjectedPart }) {
     switch (part.type) {
@@ -122,7 +139,7 @@ function PartView({ part }: { part: ProjectedPart }) {
 }
 
 /** A `Message` of an `Agent`: the avatar with the ring of its `Run`, the status line and, once it ends, the footer. */
-function AgentMessage({ message, author, runsUrl, onRun, onMarkUnread }: Props) {
+function AgentMessage({ message, author, runsUrl, onRun, onMarkUnread, thread = null, onOpenThread }: Props) {
     const run = message.run;
     const parts = useRunParts(run?.id, message.parts ?? []);
     const approvals = useApprovals(message.id, message.approvals ?? []);
@@ -166,6 +183,7 @@ function AgentMessage({ message, author, runsUrl, onRun, onMarkUnread }: Props) 
                     </p>
                 )}
                 {end && <p className="text-xs text-muted">{end}</p>}
+                {thread && onOpenThread && <ThreadLink messageId={message.id} thread={thread} onOpen={onOpenThread} />}
                 {/* Below the content, so a long reply keeps the full width on a phone. */}
                 <div className="-ml-2 flex flex-wrap">
                     {run && (run.status === 'queued' || run.status === 'running') && (
@@ -179,6 +197,7 @@ function AgentMessage({ message, author, runsUrl, onRun, onMarkUnread }: Props) 
                             Parar
                         </button>
                     )}
+                    {!thread && onOpenThread && <ThreadReply messageId={message.id} onOpen={onOpenThread} />}
                     <button
                         type="button"
                         onClick={() => onMarkUnread(message.id)}

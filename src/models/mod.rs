@@ -31,7 +31,7 @@ pub use device::{Device, DeviceFactory, DevicePlatform, DeviceState};
 pub use device_grant::{DeviceGrant, DeviceGrantFactory};
 pub use invitation::{Invitation, InvitationFactory, InvitationRole, InvitationStatus};
 pub use member::{Member, MemberFactory, MemberRole};
-pub use message::{Author, Message, MessageFactory, MessagePage, MessagePayload};
+pub use message::{Author, Message, MessageFactory, MessagePage, MessagePayload, ThreadSummary};
 pub use pairing_request::{PairingRequest, PairingState};
 pub use read_marker::ReadMarker;
 pub use run::{ProjectedPart, Run, RunCause, RunFactory, RunPayload, RunStatus, RunTokens, RunTrigger, WaitReason};

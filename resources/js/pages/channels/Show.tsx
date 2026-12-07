@@ -1,18 +1,20 @@
-import { Head, Link, useForm, useHttp, usePage } from '@inertiajs/react';
+import { Head, Link, router, useForm, useHttp, usePage } from '@inertiajs/react';
 import { type ReactNode, useCallback, useEffect, useRef, useState } from 'react';
 
 import AgentAvatar from '@/components/AgentAvatar';
 import Composer from '@/components/Composer';
 import MemberAvatar from '@/components/MemberAvatar';
 import MessageList from '@/components/MessageList';
-import { useReadMarker } from '@/hooks/useReadMarker';
+import ThreadDrawer, { type ThreadData } from '@/components/ThreadDrawer';
+import type { ThreadUpdate } from '@/components/ThreadLink';
+import { type ReadMarkerState, useReadMarker } from '@/hooks/useReadMarker';
 import { approvalStore } from '@/hooks/useApprovals';
 import { runStore } from '@/hooks/useRunParts';
 import { useStreamEvent } from '@/hooks/useWorkspaceStream';
 import ShellLayout, { LockIcon, ringOf, useShowChannelList } from '@/layouts/ShellLayout';
 import type { AddableAgent, AgentUpdate, ChannelAgent } from '@/types/agents';
 import type { ApprovalPayload } from '@/types/approvals';
-import type { MessagePayload, PendingMessage } from '@/types/messages';
+import type { MessagePayload, PendingMessage, ThreadSummary } from '@/types/messages';
 import type { RunPayload } from '@/types/runs';
 import type { ChannelVisibility, ConversationKind, DirectInfo, Shell } from '@/types/shell';
 
@@ -28,6 +30,8 @@ type Conversation = {
     messages: MessagePayload[];
     has_older: boolean;
     read_marker: { sequence: number | null; message_id: number | null } | null;
+    /** The open `Thread`, from `?thread=<id of the parent Message>`. */
+    thread: ThreadData | null;
     addable_members: { id: number; name: string }[];
     agents: ChannelAgent[];
     addable_agents: AddableAgent[];
@@ -130,6 +134,15 @@ function composerPlaceholder(channelName: string, otherName?: string, agentName?
     }
 
     return otherName ? `Mensagem para ${otherName}` : `Mensagem para #${channelName}`;
+}
+
+/** The name of the conversation that holds a `Thread`. */
+function rootLabel(channel: Conversation['channel'], other: { name: string } | null): string {
+    if (channel.direct?.agent) {
+        return `DirectMessage com @${channel.direct.agent.name}`;
+    }
+
+    return other ? `DirectMessage com ${other.name}` : `#${channel.name}`;
 }
 
 /** The other `Member` of a `DirectMessage` with a `Member`; `null` in any other conversation. */
@@ -393,12 +406,15 @@ function Messages({ conversation, agents }: { conversation: Conversation; agents
     const [sent, setSent] = useState<MessagePayload[]>([]);
     const [pending, setPending] = useState<PendingMessage[]>([]);
     const [runs, setRuns] = useState<Record<number, RunPayload>>({});
+    const [threads, setThreads] = useState<Record<number, ThreadUpdate>>({});
     const [loaded, setLoaded] = useState(conversation.messages);
-    // A reload brings the `Run`s as they are now, newer than any event the page held.
+    // A reload brings the `Run`s and the `Thread`s as they are now, newer than any event the page held.
     if (loaded !== conversation.messages) {
         setLoaded(conversation.messages);
         setRuns({});
+        setThreads({});
     }
+    const openParentId = conversation.thread?.parent.id;
     const http = useHttp<object, { message: MessagePayload }>();
 
     // The saved projection of each `Run` replaces what the tab held, and the events that waited then apply on top of it.
@@ -432,6 +448,52 @@ function Messages({ conversation, agents }: { conversation: Conversation; agents
         }
     });
     useStreamEvent<ApprovalPayload>('approval.updated', (approval) => approvalStore.apply(approval));
+
+    // A reply of someone else counts as new, unless the drawer of that `Thread` is open and reads it.
+    useStreamEvent<ThreadSummary>('thread.updated', (summary) => {
+        const latest = summary.authors[0];
+        const mine = latest?.type === 'member' && latest.member_id === shell.member.id;
+        const reading = openParentId === summary.parent_message_id;
+        setThreads((current) => ({
+            ...current,
+            [summary.id]: {
+                ...current[summary.id],
+                summary,
+                added: (current[summary.id]?.added ?? 0) + (mine || reading ? 0 : 1),
+            },
+        }));
+    });
+    useStreamEvent<ReadMarkerState>('read_marker.updated', (marker) => {
+        if (marker.kind === 'thread') {
+            setThreads((current) => ({
+                ...current,
+                [marker.channel_id]: {
+                    ...current[marker.channel_id],
+                    added: 0,
+                    unread: marker.unread_count,
+                },
+            }));
+        }
+    });
+
+    const openThread = useCallback(
+        (messageId: number) =>
+            router.visit(`${channelUrl}?thread=${messageId}`, {
+                only: ['conversation'],
+                preserveState: true,
+                preserveScroll: true,
+            }),
+        [channelUrl],
+    );
+    const closeThread = useCallback(
+        () =>
+            router.visit(channelUrl, {
+                only: ['conversation'],
+                preserveState: true,
+                preserveScroll: true,
+            }),
+        [channelUrl],
+    );
 
     const publish = useCallback(
         ({ client_id, body }: { client_id: string; body: string }) => {
@@ -505,7 +567,19 @@ function Messages({ conversation, agents }: { conversation: Conversation; agents
                 onMarkUnread={readMarker.markUnread}
                 runsUrl={`${channelUrl}/runs`}
                 onRun={updateRun}
+                threads={threads}
+                onOpenThread={channel.is_participant ? openThread : undefined}
             />
+            {conversation.thread && (
+                <ThreadDrawer
+                    key={conversation.thread.parent.id}
+                    thread={conversation.thread}
+                    rootUrl={channelUrl}
+                    rootLabel={rootLabel(channel, other)}
+                    closedNotice={other?.removed ? `${other.name} não faz mais parte do Workspace` : null}
+                    onClose={closeThread}
+                />
+            )}
             {channel.is_participant &&
                 (other?.removed ? (
                     <p className="border-t border-line p-4 text-center text-sm text-muted">

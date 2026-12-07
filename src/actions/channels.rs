@@ -2,9 +2,7 @@ use laravel::db::{self, AnyTransaction};
 use laravel::model::create;
 
 use crate::events::MembershipChanged;
-use crate::models::{
-    Channel, ChannelParticipant, ChannelVisibility, Member, ReadMarker, is_valid_name, normalize_name,
-};
+use crate::models::{Channel, ChannelParticipant, ChannelVisibility, Member, is_valid_name, normalize_name};
 
 pub async fn join_channel(tx: &mut AnyTransaction<'_>, member: &Member, channel: &Channel) -> laravel::Result<()> {
     let (channel_id, member_id, now) = (channel.id, member.id, laravel::now());
@@ -88,10 +86,14 @@ pub async fn leave_channel(member: &Member, channel: &Channel) -> laravel::Resul
             .filter(ChannelParticipant::channel_id.eq(channel.id) & ChannelParticipant::member_id.eq(member.id))
             .delete()
             .await?;
-        ReadMarker::query()
-            .filter(ReadMarker::channel_id.eq(channel.id) & ReadMarker::member_id.eq(member.id))
-            .delete()
-            .await?;
+        let (channel_id, member_id) = (channel.id, member.id);
+        db::query!(
+            tx,
+            "DELETE FROM read_markers WHERE member_id = {member_id}
+             AND channel_id IN (SELECT id FROM channels WHERE id = {channel_id} OR root_channel_id = {channel_id})"
+        )
+        .delete()
+        .await?;
 
         membership_changed(tx, member).await
     })

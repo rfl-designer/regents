@@ -1,9 +1,10 @@
 use laravel::axum::extract::FromRequestParts;
 use laravel::axum::http::request::Parts;
+use laravel::db;
 use laravel::prelude::*;
 use laravel::routing::Bound;
 
-use crate::models::{Agent, Channel, ChannelParticipant, ChannelVisibility, DeviceGrant, Member, User, Workspace};
+use crate::models::{Agent, Channel, ChannelVisibility, DeviceGrant, Member, User, Workspace};
 
 /// The session's active `Member` in the `{workspace}` of the URL. Without one, the request gets a
 /// 404, so a stranger can't tell whether the `Workspace` exists.
@@ -54,11 +55,40 @@ impl CurrentMember {
         Ok(channel)
     }
 
+    /// Whether the `Member` participates in the conversation, or in the root of a `Thread`.
     pub async fn participates(&self, channel_id: i64) -> laravel::Result<bool> {
-        ChannelParticipant::query()
-            .filter(ChannelParticipant::channel_id.eq(channel_id) & ChannelParticipant::member_id.eq(self.member.id))
-            .exists()
-            .await
+        let member_id = self.member.id;
+        let participates = db::query!(
+            "SELECT EXISTS (SELECT 1 FROM channel_participants
+                            WHERE member_id = {member_id}
+                              AND channel_id = coalesce((SELECT root_channel_id FROM channels WHERE id = {channel_id}),
+                                                        {channel_id}))"
+        )
+        .scalar::<bool>()
+        .await?;
+
+        Ok(participates.unwrap_or(false))
+    }
+
+    /// The conversations a tab has open: the page's `channel` and its `thread`, each only if the `Member` may see it.
+    pub async fn open_channel_ids(&self, channel: Option<i64>, thread: Option<i64>) -> laravel::Result<Vec<i64>> {
+        let Some(channel_id) = channel else {
+            return Ok(Vec::new());
+        };
+        if !self.participates(channel_id).await? {
+            return Ok(Vec::new());
+        }
+        let mut open = vec![channel_id];
+        if let Some(thread_id) = thread
+            && Channel::query()
+                .filter(Channel::id.eq(thread_id) & Channel::root_channel_id.eq(channel_id))
+                .exists()
+                .await?
+        {
+            open.push(thread_id);
+        }
+
+        Ok(open)
     }
 
     /// An `Agent` of this `Workspace`, active or paused.

@@ -24,7 +24,7 @@ impl StreamEnvelope {
             && self.user_ids.contains(&connection.user_id)
             && self
                 .open_channel_id
-                .is_none_or(|channel_id| connection.open_channel_id == Some(channel_id))
+                .is_none_or(|channel_id| connection.open_channel_ids.contains(&channel_id))
     }
 }
 
@@ -39,7 +39,7 @@ pub struct WorkspaceStream {
 struct Connection {
     workspace_id: i64,
     user_id: i64,
-    open_channel_id: Option<i64>,
+    open_channel_ids: Vec<i64>,
     sender: mpsc::Sender<StreamEnvelope>,
 }
 
@@ -75,12 +75,12 @@ impl WorkspaceStream {
         self.connections.lock().unwrap().len()
     }
 
-    pub fn connect(&self, workspace_id: i64, user_id: i64, open_channel_id: Option<i64>) -> StreamConnection {
+    pub fn connect(&self, workspace_id: i64, user_id: i64, open_channel_ids: Vec<i64>) -> StreamConnection {
         let (sender, receiver) = mpsc::channel(256);
         self.connections.lock().unwrap().push(Connection {
             workspace_id,
             user_id,
-            open_channel_id,
+            open_channel_ids,
             sender,
         });
 

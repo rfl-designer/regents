@@ -503,14 +503,18 @@ function useUnreadCounts(shell: Shell): Record<number, number> {
         setCounts(fromProps());
     }
 
-    useStreamEvent<ReadMarkerState>('read_marker.updated', (marker) =>
-        setCounts((current) => ({
-            ...current,
-            [marker.channel_id]: marker.unread_count,
-        })),
-    );
+    useStreamEvent<ReadMarkerState>('read_marker.updated', (marker) => {
+        if (marker.kind !== 'thread') {
+            setCounts((current) => ({
+                ...current,
+                [marker.channel_id]: marker.unread_count,
+            }));
+        }
+    });
     useStreamEvent<MessagePayload>('message.created', (message) => {
+        // A reply in a `Thread` never counts as unread in its root.
         if (
+            message.conversation.kind !== 'thread' &&
             (message.author.type === 'agent' || message.author.member_id !== shell.member.id) &&
             !advancesNow(message.channel_id)
         ) {

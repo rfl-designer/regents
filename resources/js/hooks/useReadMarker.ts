@@ -2,9 +2,11 @@ import { useHttp } from '@inertiajs/react';
 import { useCallback, useEffect, useRef } from 'react';
 
 import { useStreamEvent } from '@/hooks/useWorkspaceStream';
+import type { ConversationKind } from '@/types/shell';
 
 export type ReadMarkerState = {
     channel_id: number;
+    kind: ConversationKind;
     sequence: number | null;
     message_id: number | null;
     unread_count: number;
@@ -12,12 +14,12 @@ export type ReadMarkerState = {
 
 type Marker = { sequence: number | null; message_id: number | null };
 
-/** The open conversation of this tab, so the sidebar knows whether a new `Message` gets read at once. */
-let open: { channelId: number; advancesNow: () => boolean } | null = null;
+/** The conversations open in this tab (a page and its `Thread`), so the sidebar knows whether a new `Message` gets read at once. */
+const open = new Map<number, () => boolean>();
 
 /** Whether this tab moves the `ReadMarker` of `channelId` past a `Message` as soon as it arrives. */
 export function advancesNow(channelId: number): boolean {
-    return open?.channelId === channelId && open.advancesNow();
+    return open.get(channelId)?.() ?? false;
 }
 
 // `flex-col-reverse` puts the end at `scrollTop` 0 and earlier `Message`s at negative values.
@@ -41,7 +43,10 @@ export function useReadMarker(
     const lastId = useRef(lastMessageId);
     lastId.current = lastMessageId;
     // `useHttp` returns a new object on every render; the ref keeps the callbacks below stable.
-    const requests = { advance: useHttp<object, ReadMarkerState>(), unread: useHttp<object, ReadMarkerState>() };
+    const requests = {
+        advance: useHttp<object, ReadMarkerState>(),
+        unread: useHttp<object, ReadMarkerState>(),
+    };
     const http = useRef(requests);
     http.current = requests;
 
@@ -64,11 +69,11 @@ export function useReadMarker(
     }, [channelUrl]);
 
     useEffect(() => {
-        open = { channelId, advancesNow: () => !paused.current && document.hasFocus() && atEnd(list.current) };
+        open.set(channelId, () => !paused.current && document.hasFocus() && atEnd(list.current));
         window.addEventListener('focus', advance);
 
         return () => {
-            open = null;
+            open.delete(channelId);
             window.removeEventListener('focus', advance);
         };
     }, [channelId, advance]);

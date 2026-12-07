@@ -9,6 +9,7 @@ use crate::services::workspace_stream::WorkspaceStream;
 #[laravel::query]
 pub struct StreamQuery {
     pub channel: Option<i64>,
+    pub thread: Option<i64>,
 }
 
 pub async fn show(
@@ -16,11 +17,8 @@ pub async fn show(
     Query(query): Query<StreamQuery>,
     stream: Inject<WorkspaceStream>,
 ) -> laravel::Result<EventStream> {
-    let open_channel_id = match query.channel {
-        Some(id) if current.participates(id).await? => Some(id),
-        _ => None,
-    };
-    let mut connection = stream.connect(current.workspace.id, current.user.id, open_channel_id);
+    let open_channel_ids = current.open_channel_ids(query.channel, query.thread).await?;
+    let mut connection = stream.connect(current.workspace.id, current.user.id, open_channel_ids);
 
     // The hub drops the connection right after `membership.changed`, which ends this loop.
     Ok(EventStream::channel(async move |sse| {

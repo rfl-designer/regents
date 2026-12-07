@@ -103,6 +103,7 @@ async fn dispatch_state(
         workspace_id: channel.workspace_id,
         user_id: member.user_id,
         channel_id: channel.id,
+        kind: channel.kind,
         sequence,
         message_id,
         unread_count: state.unread_count,

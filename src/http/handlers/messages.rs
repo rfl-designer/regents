@@ -5,7 +5,7 @@ use serde_json::json;
 
 use crate::actions::messages::{PublishError, PublishTarget, Published, publish_message};
 use crate::http::current_member::CurrentMember;
-use crate::models::MessagePage;
+use crate::models::{ConversationKind, MessagePage};
 
 #[laravel::input]
 #[validate(authenticated)]
@@ -57,24 +57,27 @@ pub async fn store(
     Valid(form): Valid<StoreMessage>,
 ) -> laravel::Result<Response> {
     let channel = current.participating_channel(id).await?;
+    laravel::abort_if(channel.kind == ConversationKind::Thread, 404)?;
 
-    Ok(
-        match publish_message(
+    respond(
+        publish_message(
             &current.member,
             PublishTarget::Conversation(&channel),
             &form.body,
             form.client_id,
         )
-        .await
-        {
-            Ok(Published::Created(message)) => {
-                (StatusCode::CREATED, Json(json!({ "message": message }))).into_response()
-            }
-            Ok(Published::Existing(message)) => Json(json!({ "message": message })).into_response(),
-            Err(error @ (PublishError::ClientIdConflict | PublishError::DirectClosed(_))) => {
-                (StatusCode::CONFLICT, Json(json!({ "error": error.to_string() }))).into_response()
-            }
-            Err(PublishError::Database(error)) => return Err(error),
-        },
+        .await,
     )
+}
+
+/// 201 for a new `Message`, 200 for one that a retry sends again, 409 for a refusal that the sender can read.
+pub fn respond(published: Result<Published, PublishError>) -> laravel::Result<Response> {
+    Ok(match published {
+        Ok(Published::Created(message)) => (StatusCode::CREATED, Json(json!({ "message": message }))).into_response(),
+        Ok(Published::Existing(message)) => Json(json!({ "message": message })).into_response(),
+        Err(error @ (PublishError::ClientIdConflict | PublishError::DirectClosed(_))) => {
+            (StatusCode::CONFLICT, Json(json!({ "error": error.to_string() }))).into_response()
+        }
+        Err(PublishError::Database(error)) => return Err(error),
+    })
 }

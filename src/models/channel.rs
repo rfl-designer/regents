@@ -1,3 +1,5 @@
+use std::borrow::Cow;
+
 use laravel::model::{BelongsTo, Faker, HasMany, IntoCreate, Relation as _, create, factory, model};
 use laravel::time::Timestamp;
 use serde::{Deserialize, Serialize};
@@ -16,6 +18,8 @@ pub struct Channel {
     pub kind: ConversationKind,
     pub direct_key: Option<String>,
     pub direct_agent_id: Option<i64>,
+    pub root_channel_id: Option<i64>,
+    pub parent_message_id: Option<i64>,
     #[default]
     pub last_sequence: i64,
     pub created_at: Timestamp,
@@ -25,6 +29,13 @@ pub struct Channel {
     pub workspace: BelongsTo<Workspace>,
     #[has_many]
     pub participants: HasMany<ChannelParticipant>,
+}
+
+impl Channel {
+    /// The id of the conversation that holds this one: itself, except in a `Thread`.
+    pub fn root_id(&self) -> i64 {
+        self.root_channel_id.unwrap_or(self.id)
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, laravel::Enum)]
@@ -77,18 +88,23 @@ pub struct ConversationRef {
 }
 
 impl ConversationRef {
+    /// A `Thread` takes its `direct` from the root, so the people of a `DirectMessage` stay known inside its `Thread`s.
     pub async fn of(conversation: &Channel) -> laravel::Result<Self> {
-        let direct = match conversation.kind {
-            ConversationKind::Direct => Some(DirectInfo::of(conversation).await?),
+        let root = match conversation.root_channel_id {
+            Some(root_id) => Cow::Owned(Channel::find_or_fail(root_id).await?),
+            None => Cow::Borrowed(conversation),
+        };
+        let direct = match root.kind {
+            ConversationKind::Direct => Some(DirectInfo::of(&root).await?),
             ConversationKind::Channel | ConversationKind::Thread => None,
         };
 
         Ok(Self {
             id: conversation.id,
-            root_id: conversation.id,
+            root_id: conversation.root_id(),
             kind: conversation.kind,
             direct,
-            thread_parent_message_id: None,
+            thread_parent_message_id: conversation.parent_message_id,
         })
     }
 }
@@ -134,15 +150,25 @@ impl DirectInfo {
 }
 
 /// The name of a conversation for the person who reads it. A viewer outside a `DirectMessage` learns only its kind.
+/// A `Thread` takes the name of its root, plus ` · Thread`.
 pub fn conversation_label(
     conversation: &Channel,
     root: &Channel,
     viewer_member_id: i64,
     direct: Option<&DirectInfo>,
 ) -> String {
-    let (ConversationKind::Direct, Some(direct)) = (conversation.kind, direct) else {
-        return format!("#{}", root.name);
+    let mut label = match (root.kind, direct) {
+        (ConversationKind::Direct, Some(direct)) => direct_label(direct, viewer_member_id),
+        _ => format!("#{}", root.name),
     };
+    if conversation.kind == ConversationKind::Thread {
+        label.push_str(" · Thread");
+    }
+
+    label
+}
+
+fn direct_label(direct: &DirectInfo, viewer_member_id: i64) -> String {
     if !direct.members.iter().any(|member| member.id == viewer_member_id) {
         return "DirectMessage".to_owned();
     }

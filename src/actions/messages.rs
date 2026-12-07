@@ -5,7 +5,8 @@ use laravel::str::Uuid;
 use crate::actions::mentions::mentioned_names;
 use crate::actions::read_markers::unread_count;
 use crate::actions::runs::{dispatch, enqueue};
-use crate::events::{MessageCreated, ReadMarkerUpdated};
+use crate::actions::threads::{find_or_create, summary};
+use crate::events::{MessageCreated, ReadMarkerUpdated, ThreadUpdated};
 use crate::models::{
     Agent, AgentChannelParticipant, Author, Channel, ChannelParticipant, ConversationKind, ConversationRef, Member,
     Message, MessagePayload, User,
@@ -33,8 +34,11 @@ impl From<laravel::Error> for PublishError {
     }
 }
 
+/// Where a `Message` goes: a conversation, or a reply to a root `Message`, whose `Thread` the first reply creates.
+#[derive(Clone, Copy)]
 pub enum PublishTarget<'a> {
     Conversation(&'a Channel),
+    Reply { root: &'a Channel, parent: &'a Message },
 }
 
 pub async fn publish_message(
@@ -43,13 +47,12 @@ pub async fn publish_message(
     body: &str,
     client_id: Uuid,
 ) -> Result<Published, PublishError> {
-    let PublishTarget::Conversation(channel) = target;
     let author = Author::member(member, &User::find_or_fail(member.user_id).await?.name);
 
-    let (published, devices) = match attempt(member, channel, body, client_id, &author).await {
+    let (published, devices) = match attempt(member, target, body, client_id, &author).await {
         // A concurrent request with the same `client_id` inserted first: read its `Message` now.
         Err(PublishError::Database(error)) if db::is_unique_violation(&error) => {
-            attempt(member, channel, body, client_id, &author).await
+            attempt(member, target, body, client_id, &author).await
         }
         result => result,
     }?;
@@ -65,35 +68,56 @@ pub async fn publish_message(
 
 async fn attempt(
     member: &Member,
-    channel: &Channel,
+    target: PublishTarget<'_>,
     body: &str,
     client_id: Uuid,
     author: &Author,
 ) -> Result<(Published, Vec<i64>), PublishError> {
     db::transaction(async |tx| {
-        let mut channel = Channel::query()
-            .filter(Channel::id.eq(channel.id))
-            .lock_for_update()
-            .first_or_fail()
-            .await?;
-
-        let conversation = ConversationRef::of(&channel).await?;
+        // The root first, then the `Thread`: `remove_agent` locks the root, so it waits for a reply in flight.
+        let (root, parent) = match target {
+            PublishTarget::Conversation(conversation) => (lock(conversation.root_id()).await?, None),
+            PublishTarget::Reply { root, parent } => (lock(root.id).await?, Some(parent)),
+        };
+        let mut conversation = match (target, parent) {
+            (PublishTarget::Conversation(conversation), _) if conversation.id == root.id => Some(root.clone()),
+            (PublishTarget::Conversation(conversation), _) => Some(lock(conversation.id).await?),
+            (PublishTarget::Reply { .. }, Some(parent)) => {
+                Channel::query()
+                    .filter(Channel::parent_message_id.eq(parent.id))
+                    .first()
+                    .await?
+            }
+            (PublishTarget::Reply { .. }, None) => unreachable!("a reply always has a parent"),
+        };
 
         if let Some(message) = Message::query()
             .filter(Message::member_id.eq(member.id) & Message::client_id.eq(client_id))
             .first()
             .await?
         {
-            let same = message.channel_id == channel.id && message.body == body;
-            return Ok(if same {
-                let payload = MessagePayload::new(&message, author.clone(), None, None, 0, conversation);
-                Ok((Published::Existing(payload), Vec::new()))
-            } else {
-                Err(PublishError::ClientIdConflict)
+            let same = message.body == body && conversation.as_ref().is_some_and(|c| c.id == message.channel_id);
+            return Ok(match (same, conversation) {
+                (true, Some(conversation)) => {
+                    let reference = ConversationRef::of(&conversation).await?;
+                    let payload = MessagePayload::new(&message, author.clone(), None, None, 0, reference);
+                    Ok((Published::Existing(payload), Vec::new()))
+                }
+                _ => Err(PublishError::ClientIdConflict),
             });
         }
 
-        let closed_by = conversation
+        let mut conversation = match (conversation.take(), parent) {
+            (Some(conversation), None) => conversation,
+            (_, Some(parent)) => {
+                let thread = find_or_create(tx, &root, parent).await?;
+                lock(thread.id).await?
+            }
+            (None, None) => unreachable!("a conversation target has a conversation"),
+        };
+        let reference = ConversationRef::of(&conversation).await?;
+
+        let closed_by = reference
             .direct
             .iter()
             .flat_map(|direct| &direct.members)
@@ -105,20 +129,20 @@ async fn attempt(
             ))));
         }
 
-        let sequence = channel.last_sequence + 1;
-        update!(channel {
+        let sequence = conversation.last_sequence + 1;
+        update!(conversation {
             last_sequence: sequence
         })
         .await?;
         let message = create!(Message {
-            channel_id: channel.id,
+            channel_id: conversation.id,
             member_id: member.id,
             sequence,
             body,
             client_id,
         })
         .await?;
-        let (member_id, channel_id, now) = (member.id, channel.id, laravel::now());
+        let (member_id, channel_id, now) = (member.id, conversation.id, laravel::now());
         db::query!(
             tx,
             "INSERT INTO read_markers (member_id, channel_id, last_read_sequence, updated_at)
@@ -130,31 +154,52 @@ async fn attempt(
         .insert()
         .await?;
 
-        let payload = MessagePayload::new(&message, author.clone(), None, None, 0, conversation);
+        let payload = MessagePayload::new(&message, author.clone(), None, None, 0, reference);
+        let recipient_user_ids = recipient_user_ids(conversation.id).await?;
         let created = MessageCreated {
-            workspace_id: channel.workspace_id,
+            workspace_id: conversation.workspace_id,
             payload: payload.clone(),
-            recipient_user_ids: recipient_user_ids(channel.id).await?,
+            recipient_user_ids: recipient_user_ids.clone(),
+        };
+        let updated = match conversation.kind {
+            ConversationKind::Thread => Some(ThreadUpdated {
+                workspace_id: conversation.workspace_id,
+                payload: summary(&conversation).await?,
+                recipient_user_ids,
+            }),
+            ConversationKind::Channel | ConversationKind::Direct => None,
         };
         let marker = ReadMarkerUpdated {
-            workspace_id: channel.workspace_id,
+            workspace_id: conversation.workspace_id,
             user_id: member.user_id,
             channel_id,
+            kind: conversation.kind,
             sequence: Some(sequence),
             message_id: Some(message.id),
             unread_count: unread_count(member_id, channel_id).await?,
         };
         tx.after_commit(|| async move {
             created.dispatch().await?;
+            if let Some(updated) = updated {
+                updated.dispatch().await?;
+            }
             marker.dispatch().await
         })
         .await?;
 
-        let devices = enqueue_triggers(tx, &message, &mut channel).await?;
+        let devices = enqueue_triggers(tx, &message, &mut conversation).await?;
 
         Ok(Ok((Published::Created(payload), devices)))
     })
     .await?
+}
+
+async fn lock(id: i64) -> laravel::Result<Channel> {
+    Channel::query()
+        .filter(Channel::id.eq(id))
+        .lock_for_update()
+        .first_or_fail()
+        .await
 }
 
 /// Queues the `Run`s that `message` asks for: in a `Channel`, one for each mentioned `Agent`; in a `DirectMessage` with an
@@ -171,7 +216,8 @@ async fn enqueue_triggers(
             Ok(enqueue(tx, message, &agent, conversation).await?.into_iter().collect())
         }
         (ConversationKind::Direct, None) => Ok(Vec::new()),
-        (ConversationKind::Channel | ConversationKind::Thread, _) => enqueue_mentions(tx, message, conversation).await,
+        (ConversationKind::Thread, _) => Ok(Vec::new()),
+        (ConversationKind::Channel, _) => enqueue_mentions(tx, message, conversation).await,
     }
 }
 
@@ -210,7 +256,12 @@ async fn enqueue_mentions(
     Ok(devices)
 }
 
+/// The users who read the conversation: the participants of its root, for a `Thread` too.
 pub(crate) async fn recipient_user_ids(channel_id: i64) -> laravel::Result<Vec<i64>> {
+    let channel_id = db::query!("SELECT coalesce(root_channel_id, id) FROM channels WHERE id = {channel_id}")
+        .scalar::<i64>()
+        .await?
+        .unwrap_or(channel_id);
     let participants = ChannelParticipant::query()
         .with(ChannelParticipant::member)
         .filter(ChannelParticipant::channel_id.eq(channel_id))
