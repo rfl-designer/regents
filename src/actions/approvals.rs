@@ -347,6 +347,9 @@ pub async fn pending_count(run_id: i64) -> laravel::Result<i64> {
 
 /// The `Pending` requests of each `Run` in `run_ids` that has any, in one query.
 pub async fn pending_counts(run_ids: &[i64]) -> laravel::Result<HashMap<i64, i64>> {
+    if run_ids.is_empty() {
+        return Ok(HashMap::new());
+    }
     let pending = ApprovalRequest::query()
         .filter(ApprovalRequest::run_id.is_in(run_ids) & ApprovalRequest::state.eq(ApprovalState::Pending))
         .get()
@@ -362,11 +365,14 @@ pub async fn pending_counts(run_ids: &[i64]) -> laravel::Result<HashMap<i64, i64
 /// The `Pending` requests of the `Workspace` that `user_id` can decide, soonest deadline first. `channel_ids` are the
 /// `Channel`s where the user participates.
 pub async fn attention(agent_ids: &[i64], user_id: i64, channel_ids: &[i64]) -> laravel::Result<Vec<ApprovalPayload>> {
+    let pending = pending_of(agent_ids).await?;
+    let runs: Vec<&Run> = pending.iter().map(|approval| &*approval.run).collect();
+    let contexts = ApprovalContext::of_runs(&runs).await?;
     let mut payloads = Vec::new();
-    for approval in pending_of(agent_ids).await? {
-        let context = ApprovalContext::of_run(&approval.run).await?;
+    for approval in &pending {
+        let context = &contexts[&approval.run_id];
         let participates = channel_ids.contains(&context.channel.id);
-        let payload = ApprovalPayload::for_viewer(&approval, &context, user_id, participates);
+        let payload = ApprovalPayload::for_viewer(approval, context, user_id, participates);
         if payload.can_decide {
             payloads.push(payload);
         }
@@ -385,14 +391,20 @@ pub(crate) async fn republish(grant_id: i64) -> laravel::Result<()> {
         .into_iter()
         .map(|agent| agent.id)
         .collect();
-    for approval in pending_of(&agent_ids).await? {
-        publish(&approval, &ApprovalContext::of_run(&approval.run).await?).await?;
+    let pending = pending_of(&agent_ids).await?;
+    let runs: Vec<&Run> = pending.iter().map(|approval| &*approval.run).collect();
+    let contexts = ApprovalContext::of_runs(&runs).await?;
+    for approval in &pending {
+        publish(approval, &contexts[&approval.run_id]).await?;
     }
 
     Ok(())
 }
 
 async fn pending_of(agent_ids: &[i64]) -> laravel::Result<Vec<ApprovalRequest>> {
+    if agent_ids.is_empty() {
+        return Ok(Vec::new());
+    }
     ApprovalRequest::query()
         .with(ApprovalRequest::run)
         .has_where(ApprovalRequest::run, Run::agent_id.is_in(agent_ids))

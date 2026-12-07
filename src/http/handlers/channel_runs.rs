@@ -1,7 +1,6 @@
 use laravel::prelude::*;
 use serde_json::json;
 
-use crate::actions::approvals::pending_count;
 use crate::actions::runs::stop;
 use crate::http::current_member::CurrentMember;
 use crate::models::{Run, RunPayload};
@@ -18,7 +17,6 @@ pub async fn destroy(
         .or_abort(404)?;
 
     let run = stop(&run).await?;
-    let pending = pending_count(run.id).await?;
 
-    Ok(Json(json!({ "run": RunPayload::new(&run, pending) })))
+    Ok(Json(json!({ "run": RunPayload::new(&run, 0) })))
 }

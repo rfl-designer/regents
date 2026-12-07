@@ -99,7 +99,13 @@ function outcome(approval: ApprovalPayload): string {
 const BUTTON = 'min-h-11 rounded-lg border border-line px-3 text-sm hover:bg-canvas disabled:opacity-60';
 
 /** The `ApprovalRequest` of a tool call: what the `Agent` asks to do and, while it waits, who may answer. */
-export default function ApprovalCard({ approval }: { approval: ApprovalPayload }) {
+export default function ApprovalCard({
+    approval,
+    onDecided,
+}: {
+    approval: ApprovalPayload;
+    onDecided?: (approval: ApprovalPayload) => void;
+}) {
     const { shell } = usePage<{ shell: Shell }>().props;
     const http = useHttp<{ decision: string; reason: string | null }, { approval: ApprovalPayload }>();
     const [rejecting, setRejecting] = useState(false);
@@ -130,10 +136,13 @@ export default function ApprovalCard({ approval }: { approval: ApprovalPayload }
     const send = (decision: string, reason: string | null) => {
         http.transform(() => ({ decision, reason }));
         const fail = () => setFailed(true);
-        http.post(`/workspaces/${shell.workspace.id}/approvals/${approval.id}/decision`).then(
-            (response) => (response ? approvalStore.apply(response.approval) : fail()),
-            fail,
-        );
+        http.post(`/workspaces/${shell.workspace.id}/approvals/${approval.id}/decision`).then((response) => {
+            if (!response) {
+                return fail();
+            }
+            approvalStore.apply(response.approval);
+            onDecided?.(response.approval);
+        }, fail);
     };
 
     return (

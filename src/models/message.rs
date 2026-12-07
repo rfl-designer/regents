@@ -172,15 +172,10 @@ fn loaded_payload(message: &Message, approvals: Option<Vec<ApprovalPayload>>) ->
     let pending = approvals
         .iter()
         .flatten()
-        .filter(|approval| approval.state == ApprovalState::Pending);
+        .filter(|approval| approval.state == ApprovalState::Pending)
+        .count() as i64;
 
-    MessagePayload::new(
-        message,
-        author,
-        message.run.as_ref(),
-        approvals.clone(),
-        pending.count() as i64,
-    )
+    MessagePayload::new(message, author, message.run.as_ref(), approvals, pending)
 }
 
 #[factory(Message)]

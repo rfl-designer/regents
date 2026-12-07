@@ -530,26 +530,56 @@ export function LockIcon() {
 
 const SUMMARY = 80;
 
-/** The props' requests, kept current by `approval.updated`: a `Pending` one the `Member` may decide stays; any other leaves. */
-function useAttention(shell: Shell): Record<number, ApprovalPayload> {
+/** The props' requests, kept current by `approval.updated` and drawer decisions: only `Pending` ones the `Member` may decide (and the opened one) stay. */
+function useAttention(shell: Shell, opened: number | null) {
     const index = (list: ApprovalPayload[]) => Object.fromEntries(list.map((approval) => [approval.id, approval]));
     const [known, setKnown] = useState(() => index(shell.attention));
     const [source, setSource] = useState(shell.attention);
+    const closed = useRef(new Set<number>());
     if (source !== shell.attention) {
         setSource(shell.attention);
         setKnown(index(shell.attention));
+        closed.current.clear();
     }
 
-    useStreamEvent<ApprovalPayload>('approval.updated', (approval) =>
-        setKnown((current) => ({ ...current, [approval.id]: approval })),
-    );
+    const apply = (approval: ApprovalPayload) => {
+        if (approval.state !== 'pending') {
+            closed.current.add(approval.id);
+        } else if (closed.current.has(approval.id)) {
+            return;
+        }
+        setKnown((current) => {
+            if ((approval.state === 'pending' && approval.can_decide) || approval.id === opened) {
+                return { ...current, [approval.id]: approval };
+            }
+            if (!(approval.id in current)) {
+                return current;
+            }
+            const { [approval.id]: _, ...rest } = current;
 
-    return known;
+            return rest;
+        });
+    };
+
+    useStreamEvent<ApprovalPayload>('approval.updated', apply);
+
+    const drop = (id: number) =>
+        setKnown((current) => {
+            const item = current[id];
+            if (!item || (item.state === 'pending' && item.can_decide)) {
+                return current;
+            }
+            const { [id]: _, ...rest } = current;
+
+            return rest;
+        });
+
+    return { known, apply, drop };
 }
 
 function AttentionList({ shell, onOpen }: { shell: Shell; onOpen: () => void }) {
-    const known = useAttention(shell);
     const [opened, setOpened] = useState<number | null>(null);
+    const { known, apply, drop } = useAttention(shell, opened);
     const items = Object.values(known)
         .filter((approval) => approval.state === 'pending' && approval.can_decide)
         .sort((a, b) => a.expires_at.localeCompare(b.expires_at) || a.id - b.id);
@@ -589,7 +619,13 @@ function AttentionList({ shell, onOpen }: { shell: Shell; onOpen: () => void }) 
             ))}
             <ApprovalDrawer
                 approval={opened === null ? null : (known[opened] ?? null)}
-                onClose={() => setOpened(null)}
+                onDecided={apply}
+                onClose={() => {
+                    if (opened !== null) {
+                        drop(opened);
+                    }
+                    setOpened(null);
+                }}
             />
         </section>
     );

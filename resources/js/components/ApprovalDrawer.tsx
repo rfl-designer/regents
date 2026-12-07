@@ -4,10 +4,14 @@ import { drawerClass } from '@/components/AgentFormParts';
 import ApprovalCard from '@/components/ApprovalCard';
 import type { ApprovalPayload } from '@/types/approvals';
 
-type Props = { approval: ApprovalPayload | null; onClose: () => void };
+type Props = {
+    approval: ApprovalPayload | null;
+    onClose: () => void;
+    onDecided?: (approval: ApprovalPayload) => void;
+};
 
 /** The request outside any `Channel` the `Member` sees: the card alone, with the `Agent` and the `Channel` when it has one. */
-export default function ApprovalDrawer({ approval, onClose }: Props) {
+export default function ApprovalDrawer({ approval, onClose, onDecided }: Props) {
     const dialog = useRef<HTMLDialogElement>(null);
     const open = approval !== null;
 
@@ -40,7 +44,7 @@ export default function ApprovalDrawer({ approval, onClose }: Props) {
                             Fechar
                         </button>
                     </div>
-                    <ApprovalCard approval={approval} />
+                    <ApprovalCard approval={approval} onDecided={onDecided} />
                 </div>
             )}
         </dialog>

@@ -568,9 +568,12 @@ async fn next(connection: &mut StreamConnection) -> StreamEnvelope {
 
 #[laravel::test]
 async fn device_updated_reaches_the_owners_streams_in_each_workspace(app: Application) -> laravel::Result<()> {
+    // `create_workspace` dispatches `MembershipChanged` asynchronously; suppress setup events so they cannot arrive on the streams below.
+    let setup_events = event::fake();
     let Setup { user, workspace: first } = setup().await?;
     let second = db::transaction(async |tx| create_workspace(tx, &user, "Segunda").await).await?;
     let device = Device::factory().for_(Device::user, &user).online().create().await?;
+    drop(setup_events);
     let stream = app.resolve::<WorkspaceStream>().await;
     let mut in_first = stream.connect(first.id, user.id, None);
     let mut in_second = stream.connect(second.id, user.id, None);

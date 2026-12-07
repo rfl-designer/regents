@@ -1,3 +1,5 @@
+use std::collections::HashMap;
+
 use laravel::db::Json;
 use laravel::model::{BelongsTo, Relation as _, model};
 use laravel::time::Timestamp;
@@ -79,6 +81,19 @@ pub struct ApprovalContext {
 }
 
 impl ApprovalContext {
+    fn from_parts(agent: Agent, channel: Channel) -> Self {
+        let grant = DeviceGrant::clone(&agent.device_grant);
+        let owner = &grant.device.user;
+
+        Self {
+            channel,
+            owner_user_id: owner.id,
+            owner_name: owner.name.clone(),
+            grant,
+            agent,
+        }
+    }
+
     pub async fn of_run(run: &Run) -> laravel::Result<Self> {
         let agent = Agent::query()
             .with(Agent::device_grant.with(DeviceGrant::device.with(Device::user)))
@@ -86,16 +101,49 @@ impl ApprovalContext {
             .first_or_fail()
             .await?;
         let channel = Channel::find_or_fail(run.channel_id).await?;
-        let grant = DeviceGrant::clone(&agent.device_grant);
-        let owner = &grant.device.user;
 
-        Ok(Self {
-            channel,
-            owner_user_id: owner.id,
-            owner_name: owner.name.clone(),
-            grant,
-            agent,
-        })
+        Ok(Self::from_parts(agent, channel))
+    }
+
+    pub async fn of_runs(runs: &[&Run]) -> laravel::Result<HashMap<i64, Self>> {
+        if runs.is_empty() {
+            return Ok(HashMap::new());
+        }
+        let agent_ids: Vec<i64> = runs.iter().map(|run| run.agent_id).collect();
+        let channel_ids: Vec<i64> = runs.iter().map(|run| run.channel_id).collect();
+        let agents: HashMap<i64, Agent> = Agent::query()
+            .with(Agent::device_grant.with(DeviceGrant::device.with(Device::user)))
+            .filter(Agent::id.is_in(&agent_ids))
+            .get()
+            .await?
+            .into_iter()
+            .map(|agent| (agent.id, agent))
+            .collect();
+        let channels: HashMap<i64, Channel> = Channel::query()
+            .filter(Channel::id.is_in(&channel_ids))
+            .get()
+            .await?
+            .into_iter()
+            .map(|channel| (channel.id, channel))
+            .collect();
+
+        let mut contexts = HashMap::with_capacity(runs.len());
+        for run in runs {
+            if contexts.contains_key(&run.id) {
+                continue;
+            }
+            let agent = agents
+                .get(&run.agent_id)
+                .cloned()
+                .ok_or_else(|| laravel::Error::msg("missing agent for run"))?;
+            let channel = channels
+                .get(&run.channel_id)
+                .cloned()
+                .ok_or_else(|| laravel::Error::msg("missing channel for run"))?;
+            contexts.insert(run.id, Self::from_parts(agent, channel));
+        }
+
+        Ok(contexts)
     }
 }
 
