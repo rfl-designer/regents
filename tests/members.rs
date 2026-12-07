@@ -1,6 +1,6 @@
 use app::actions::channels::join_channel;
 use app::actions::members::remove_member;
-use app::actions::messages::publish_message;
+use app::actions::messages::{PublishTarget, publish_message};
 use app::actions::workspaces::create_workspace;
 use app::events::MembershipChanged;
 use app::models::{Channel, ChannelParticipant, Member, MemberRole, ReadMarker, User, Workspace};
@@ -177,7 +177,13 @@ async fn a_member_who_leaves_goes_home_and_then_gets_404_while_their_messages_ke
         ..
     } = setup().await?;
     let (leaver, leaver_member) = member_in(&workspace, MemberRole::Member, "Bia").await?;
-    publish_message(&leaver_member, &general, "Até mais", laravel::str::uuid()).await?;
+    publish_message(
+        &leaver_member,
+        PublishTarget::Conversation(&general),
+        "Até mais",
+        laravel::str::uuid(),
+    )
+    .await?;
 
     app.delete(member_url(&workspace, &leaver_member))
         .acting_as(&leaver)

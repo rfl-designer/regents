@@ -3,7 +3,7 @@ use laravel::model::update;
 
 use crate::actions::device_grants::revoke_member_grants;
 use crate::events::MembershipChanged;
-use crate::models::{ChannelParticipant, Member, MemberRole, ReadMarker, Workspace};
+use crate::models::{Member, MemberRole, Workspace};
 
 #[derive(Debug, thiserror::Error)]
 pub enum MemberError {
@@ -46,14 +46,22 @@ pub async fn remove_member(target: &Member) -> Result<(), MemberError> {
             removed_at: laravel::now()
         })
         .await?;
-        ChannelParticipant::query()
-            .filter(ChannelParticipant::member_id.eq(target.id))
-            .delete()
-            .await?;
-        ReadMarker::query()
-            .filter(ReadMarker::member_id.eq(target.id))
-            .delete()
-            .await?;
+        // The `DirectMessage`s keep their rows: a reactivated `Member` sees them and their `ReadMarker`s again.
+        let member_id = target.id;
+        db::query!(
+            tx,
+            "DELETE FROM channel_participants WHERE member_id = {member_id}
+             AND channel_id IN (SELECT id FROM channels WHERE kind = 'channel')"
+        )
+        .delete()
+        .await?;
+        db::query!(
+            tx,
+            "DELETE FROM read_markers WHERE member_id = {member_id}
+             AND channel_id IN (SELECT id FROM channels WHERE kind = 'channel')"
+        )
+        .delete()
+        .await?;
         revoke_member_grants(tx, &target).await?;
         membership_changed(tx, &target).await?;
 

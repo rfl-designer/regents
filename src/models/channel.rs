@@ -1,10 +1,10 @@
-use laravel::model::{BelongsTo, Faker, HasMany, IntoCreate, create, factory, model};
+use laravel::model::{BelongsTo, Faker, HasMany, IntoCreate, Relation as _, create, factory, model};
 use laravel::time::Timestamp;
 use serde::{Deserialize, Serialize};
 use unicode_normalization::UnicodeNormalization;
 use unicode_normalization::char::is_combining_mark;
 
-use crate::models::{Member, Workspace};
+use crate::models::{Agent, Device, DeviceGrant, Kit, Member, Workspace};
 
 #[model]
 pub struct Channel {
@@ -12,6 +12,10 @@ pub struct Channel {
     pub workspace_id: i64,
     pub name: String,
     pub visibility: ChannelVisibility,
+    #[default]
+    pub kind: ConversationKind,
+    pub direct_key: Option<String>,
+    pub direct_agent_id: Option<i64>,
     #[default]
     pub last_sequence: i64,
     pub created_at: Timestamp,
@@ -28,6 +32,105 @@ pub struct Channel {
 pub enum ChannelVisibility {
     Public,
     Private,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, laravel::Enum)]
+#[serde(rename_all = "snake_case")]
+pub enum ConversationKind {
+    Channel,
+    Direct,
+    Thread,
+}
+
+#[derive(Clone, Debug, Serialize)]
+pub struct DirectMember {
+    pub id: i64,
+    pub name: String,
+    pub removed: bool,
+}
+
+#[derive(Clone, Debug, Serialize)]
+pub struct DirectAgent {
+    pub id: i64,
+    pub name: String,
+    pub kit: Kit,
+    pub paused: bool,
+    pub device_name: String,
+    pub owner_name: String,
+}
+
+/// The participants of a `DirectMessage`: its `Member`s by id, and the `Agent` of a `DirectMessage` with an `Agent`.
+#[derive(Clone, Debug, Serialize)]
+pub struct DirectInfo {
+    pub members: Vec<DirectMember>,
+    pub agent: Option<DirectAgent>,
+}
+
+/// What a client needs to tell the conversation of a `Message` apart.
+#[derive(Clone, Debug, Serialize)]
+pub struct ConversationRef {
+    pub id: i64,
+    pub root_id: i64,
+    pub kind: ConversationKind,
+    pub direct: Option<DirectInfo>,
+    pub thread_parent_message_id: Option<i64>,
+}
+
+impl ConversationRef {
+    pub async fn of(conversation: &Channel) -> laravel::Result<Self> {
+        let direct = match conversation.kind {
+            ConversationKind::Direct => Some(DirectInfo::of(conversation).await?),
+            ConversationKind::Channel | ConversationKind::Thread => None,
+        };
+
+        Ok(Self {
+            id: conversation.id,
+            root_id: conversation.id,
+            kind: conversation.kind,
+            direct,
+            thread_parent_message_id: None,
+        })
+    }
+}
+
+impl DirectInfo {
+    pub async fn of(direct: &Channel) -> laravel::Result<Self> {
+        let members = ChannelParticipant::query()
+            .with(ChannelParticipant::member.with(Member::user))
+            .filter(ChannelParticipant::channel_id.eq(direct.id))
+            .order_by(ChannelParticipant::member_id)
+            .get()
+            .await?
+            .into_iter()
+            .map(|participant| DirectMember {
+                id: participant.member.id,
+                name: participant.member.user.name.clone(),
+                removed: participant.member.removed_at.is_some(),
+            })
+            .collect();
+        let agent = match direct.direct_agent_id {
+            Some(id) => {
+                let agent = Agent::query()
+                    .with(Agent::device_grant.with(DeviceGrant::device.with(Device::user)))
+                    .filter(Agent::id.eq(id))
+                    .first_or_fail()
+                    .await?;
+                let device = &agent.device_grant.device;
+
+                Some(DirectAgent {
+                    id: agent.id,
+                    kit: agent.kit(),
+                    paused: agent.is_paused(),
+                    device_name: device.name.clone(),
+                    owner_name: device.user.name.clone(),
+                    name: agent.name.clone(),
+                })
+            }
+            None => None,
+        };
+
+        Ok(Self { members, agent })
+    }
 }
 
 #[model]

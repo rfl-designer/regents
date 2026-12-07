@@ -2,7 +2,7 @@ mod support;
 
 use app::actions::approvals::{DecideError, Decision, decide};
 use app::actions::device_channel::Presence;
-use app::actions::messages::publish_message;
+use app::actions::messages::{PublishTarget, publish_message};
 use app::models::{ApprovalRequest, ApprovalState, Member, Workspace};
 use laravel::event;
 use laravel::testing::prelude::*;
@@ -25,7 +25,13 @@ async fn two_decisions_at_once_record_one_and_refuse_the_other(_app: Application
     let mut daemon = FakeDaemon::connect(&world.device, Presence::default());
     daemon.send(FakeDaemon::default_hello()).await;
     daemon.recv().await;
-    publish_message(&world.member, &world.general, "@revisor oi", laravel::str::uuid()).await?;
+    publish_message(
+        &world.member,
+        PublishTarget::Conversation(&world.general),
+        "@revisor oi",
+        laravel::str::uuid(),
+    )
+    .await?;
     let Some(ServerMessage::RunStart { run_id, .. }) = daemon.recv().await else {
         panic!("expected run.start");
     };

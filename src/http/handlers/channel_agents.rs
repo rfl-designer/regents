@@ -4,6 +4,7 @@ use laravel::validation::InvalidInput;
 use crate::actions::channel_agents::{ChannelAgentError, add_agent, remove_agent};
 use crate::http::current_member::CurrentMember;
 use crate::http::handlers::channels;
+use crate::models::ConversationKind;
 
 #[laravel::input]
 #[validate(authenticated)]
@@ -17,6 +18,7 @@ pub async fn store(
     Valid(form): Valid<StoreChannelAgent>,
 ) -> laravel::Result<Redirect> {
     let channel = current.participating_channel(id).await?;
+    laravel::abort_unless(channel.kind == ConversationKind::Channel, 404)?;
     let agent = current.agent(form.agent_id).await?;
 
     match add_agent(&channel, &agent).await {
@@ -33,6 +35,7 @@ pub async fn destroy(
     Params((_, channel_id, agent_id)): Params<(i64, i64, i64)>,
 ) -> laravel::Result<Redirect> {
     let channel = current.participating_channel(channel_id).await?;
+    laravel::abort_unless(channel.kind == ConversationKind::Channel, 404)?;
     let agent = current.agent(agent_id).await?;
     remove_agent(&channel, &agent).await?;
 

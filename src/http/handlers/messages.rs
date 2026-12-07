@@ -3,7 +3,7 @@ use laravel::str::Uuid;
 use laravel::validation::{Field, InputValue, RuleError, ValidationRule};
 use serde_json::json;
 
-use crate::actions::messages::{PublishError, Published, publish_message};
+use crate::actions::messages::{PublishError, PublishTarget, Published, publish_message};
 use crate::http::current_member::CurrentMember;
 use crate::models::MessagePage;
 
@@ -47,7 +47,7 @@ pub async fn index(
     let channel = current.participating_channel(id).await?;
 
     Ok(Json(
-        MessagePage::before(channel.id, query.before, &current.member).await?,
+        MessagePage::before(&channel, query.before, &current.member).await?,
     ))
 }
 
@@ -59,12 +59,19 @@ pub async fn store(
     let channel = current.participating_channel(id).await?;
 
     Ok(
-        match publish_message(&current.member, &channel, &form.body, form.client_id).await {
+        match publish_message(
+            &current.member,
+            PublishTarget::Conversation(&channel),
+            &form.body,
+            form.client_id,
+        )
+        .await
+        {
             Ok(Published::Created(message)) => {
                 (StatusCode::CREATED, Json(json!({ "message": message }))).into_response()
             }
             Ok(Published::Existing(message)) => Json(json!({ "message": message })).into_response(),
-            Err(error @ PublishError::ClientIdConflict) => {
+            Err(error @ (PublishError::ClientIdConflict | PublishError::DirectClosed(_))) => {
                 (StatusCode::CONFLICT, Json(json!({ "error": error.to_string() }))).into_response()
             }
             Err(PublishError::Database(error)) => return Err(error),
