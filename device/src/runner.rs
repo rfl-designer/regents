@@ -4,7 +4,7 @@ use crate::config::Paths;
 use crate::environment::login_env;
 use crate::power;
 use regents_protocol::channel::{Autonomy, DaemonMessage, Decision, LiveRun, PendingApproval, RejectReason};
-use regents_protocol::run::{FinishResult, RunEvent, Tokens};
+use regents_protocol::run::RunEvent;
 use serde_json::Value;
 use std::collections::{HashMap, VecDeque};
 use std::path::PathBuf;
@@ -161,8 +161,8 @@ impl Runner {
             self.track(start.run_id, child.id());
             Ok::<_, std::io::Error>(child)
         };
-        let mut resume = start.native_session_id.clone();
-        let mut child = match spawn(resume.as_deref()) {
+        let resume = start.native_session_id.as_deref();
+        let child = match spawn(resume) {
             Ok(child) => child,
             Err(error) => {
                 tracing::warn!("não iniciei o `claude`: {error}");
@@ -171,18 +171,22 @@ impl Runner {
                 return self.reject(start.run_id, RejectReason::CliUnavailable);
             }
         };
-        let last_events = loop {
-            let resuming = resume.is_some();
-            match converse(child, &start.input, resuming, &mut emitter, &stop, &mut decisions).await {
-                Conversation::Finished(events) => break events,
-                Conversation::MissingConversation => {
-                    tracing::info!("o `claude` não achou a conversa; rodo de novo sem `--resume`");
-                    resume = None;
-                    child = match spawn(None) {
-                        Ok(child) => child,
-                        Err(error) => break failed(format!("não iniciei o `claude`: {error}")),
-                    };
-                }
+        let last_events = match converse(
+            child,
+            &start.input,
+            resume.is_some(),
+            &mut emitter,
+            &stop,
+            &mut decisions,
+        )
+        .await
+        {
+            Conversation::Finished(events) => events,
+            Conversation::MissingConversation => {
+                tracing::info!("o `claude` não achou a conversa; recuso o run com `session_lost`");
+                self.release(start.run_id);
+                self.live().journals.remove(&start.run_id);
+                return self.reject(start.run_id, RejectReason::SessionLost);
             }
         };
         self.release(start.run_id);
@@ -392,20 +396,6 @@ fn kill_group(pid: Option<u32>) {
         // SAFETY: `killpg` só envia o sinal ao grupo que o `claude` criou com `process_group(0)`.
         unsafe { libc::killpg(pid, libc::SIGKILL) };
     }
-}
-
-fn failed(error: String) -> Vec<RunEvent> {
-    vec![RunEvent::Finished {
-        result: FinishResult::Failed,
-        exit_code: None,
-        error: Some(error),
-        tokens: Tokens {
-            input: 0,
-            cache_write: 0,
-            cache_read: 0,
-            output: 0,
-        },
-    }]
 }
 
 async fn converse(

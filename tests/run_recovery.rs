@@ -4,17 +4,17 @@ use app::actions::device_channel::Presence;
 use app::actions::device_grants::revoke_grant;
 use app::actions::devices::revoke_device;
 use app::actions::members::remove_member;
-use app::actions::runs::stop;
+use app::actions::runs::{reject, stop};
 use app::events::{AgentUpdated, DeviceUpdated, RunUpdated};
 use app::models::{
-    Agent, AgentActivity, ApprovalRequest, ApprovalState, Channel, DeviceState, Member, MemberRole, Run, RunCause,
-    RunStatus, User, WaitReason,
+    Agent, AgentActivity, AgentSession, ApprovalRequest, ApprovalState, Channel, DeviceState, Member, MemberRole, Run,
+    RunCause, RunStatus, SessionStart, User, WaitReason,
 };
 use laravel::model::update;
 use laravel::testing::prelude::*;
 use laravel::time::Timestamp;
 use laravel::{db, event};
-use regents_protocol::channel::{DaemonMessage, DeviceRef, Hello, LiveRun, ServerMessage};
+use regents_protocol::channel::{DaemonMessage, DeviceRef, Hello, LiveRun, RejectReason, ServerMessage};
 use regents_protocol::run::{ApprovalAction, ApprovalAsk, RunEvent};
 use support::fake_daemon::FakeDaemon;
 use support::world::{World, runs_of, world};
@@ -639,8 +639,6 @@ async fn a_finished_event_cancels_the_pending_request(app: Application) -> larav
 
 #[laravel::test]
 async fn a_rejected_run_cancels_the_pending_request(app: Application) -> laravel::Result<()> {
-    use regents_protocol::channel::RejectReason;
-
     let world = world().await?;
     world.agent("revisor", "/r").await?;
     let (mut daemon, run) = running_run(&app, &world, "@revisor oi").await?;
@@ -656,6 +654,203 @@ async fn a_rejected_run_cancels_the_pending_request(app: Application) -> laravel
 
     assert_eq!(reload(&run).await?.status, RunStatus::Failed);
     assert_eq!(state_of(&approval).await?, ApprovalState::Cancelled);
+
+    Ok(())
+}
+
+/// A `Run` that resumes `sessao-1`, running on the connected daemon.
+async fn resuming_run(app: &Application, world: &World) -> laravel::Result<(FakeDaemon, Run)> {
+    let (mut daemon, first) = running_run(app, world, "@revisor primeira").await?;
+    for (sequence, event) in [
+        (
+            1,
+            RunEvent::Started {
+                native_session_id: "sessao-1".to_owned(),
+            },
+        ),
+        (
+            2,
+            RunEvent::Finished {
+                result: regents_protocol::run::FinishResult::Completed,
+                exit_code: Some(0),
+                error: None,
+                tokens: regents_protocol::run::Tokens {
+                    input: 1,
+                    cache_write: 1,
+                    cache_read: 1,
+                    output: 1,
+                },
+            },
+        ),
+    ] {
+        daemon
+            .send(DaemonMessage::Event {
+                run_id: first.id,
+                sequence,
+                event,
+            })
+            .await;
+    }
+    daemon.recv().await.expect("an ack");
+    world
+        .say(app, &world.general, "@revisor segunda")
+        .await
+        .assert_status(201);
+    let run_id = match daemon.recv().await {
+        Some(ServerMessage::RunStart {
+            run_id,
+            native_session_id,
+            ..
+        }) => {
+            assert_eq!(native_session_id.as_deref(), Some("sessao-1"));
+            run_id
+        }
+        other => panic!("expected run.start, got {other:?}"),
+    };
+
+    Ok((daemon, Run::find_or_fail(run_id).await?))
+}
+
+async fn session_of(run: &Run) -> laravel::Result<AgentSession> {
+    AgentSession::query()
+        .filter(AgentSession::agent_id.eq(run.agent_id) & AgentSession::channel_id.eq(run.channel_id))
+        .first_or_fail()
+        .await
+}
+
+#[laravel::test]
+async fn session_lost_requeues_the_run_and_restarts_it_with_the_transcript(app: Application) -> laravel::Result<()> {
+    let world = world().await?;
+    world.agent("revisor", "/r").await?;
+    let (mut daemon, run) = resuming_run(&app, &world).await?;
+
+    daemon
+        .send(DaemonMessage::RunRejected {
+            run_id: run.id,
+            reason: RejectReason::SessionLost,
+        })
+        .await;
+
+    let (second_id, native_session_id, input) = match daemon.recv().await {
+        Some(ServerMessage::RunStart {
+            run_id,
+            native_session_id,
+            input,
+            ..
+        }) => (run_id, native_session_id, input),
+        other => panic!("expected run.start, got {other:?}"),
+    };
+    assert_eq!(second_id, run.id);
+    assert_eq!(native_session_id, None);
+    assert!(
+        input.contains("## Earlier conversation (your previous session was lost; this is its history)"),
+        "input: {input}"
+    );
+    assert!(input.contains("@revisor primeira"), "input: {input}");
+    let restarted = reload(&run).await?;
+    assert_eq!(restarted.status, RunStatus::Running);
+    assert_eq!(restarted.error, None);
+    assert_eq!(restarted.session_start, Some(SessionStart::Reseeded));
+    assert!(!restarted.held);
+    let session = session_of(&run).await?;
+    assert_eq!(
+        (session.native_session_id.clone(), session.reseed, session.version),
+        (None, true, 1)
+    );
+
+    daemon
+        .send(DaemonMessage::Event {
+            run_id: run.id,
+            sequence: 1,
+            event: RunEvent::Started {
+                native_session_id: "sessao-2".to_owned(),
+            },
+        })
+        .await;
+    daemon.recv().await;
+    let session = session_of(&run).await?;
+    assert_eq!(
+        (session.native_session_id, session.reseed),
+        (Some("sessao-2".to_owned()), false)
+    );
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn session_lost_requeues_the_run_unheld_and_clears_its_state(app: Application) -> laravel::Result<()> {
+    let world = world().await?;
+    world.agent("revisor", "/r").await?;
+    let (_daemon, run) = resuming_run(&app, &world).await?;
+    let device_id = world.device.id;
+    db::query!("UPDATE devices SET state = 'offline' WHERE id = {device_id}")
+        .update()
+        .await?;
+
+    reject(&world.device, run.id, RejectReason::SessionLost).await?;
+
+    let queued = reload(&run).await?;
+    assert_eq!(queued.status, RunStatus::Queued);
+    assert_eq!(queued.error, None);
+    assert!(!queued.held);
+    assert_eq!(queued.started_at, None);
+    assert_eq!(queued.root, None);
+    assert_eq!(queued.last_event_sequence, 0);
+    assert!(queued.parts.0.is_empty());
+    let session = session_of(&run).await?;
+    assert_eq!(
+        (session.native_session_id, session.reseed, session.version),
+        (None, true, 1)
+    );
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn a_run_stopped_in_the_queue_after_session_lost_keeps_the_reseed_mark(app: Application) -> laravel::Result<()> {
+    let world = world().await?;
+    world.agent("revisor", "/r").await?;
+    let (_daemon, run) = resuming_run(&app, &world).await?;
+    let device_id = world.device.id;
+    db::query!("UPDATE devices SET state = 'offline' WHERE id = {device_id}")
+        .update()
+        .await?;
+    reject(&world.device, run.id, RejectReason::SessionLost).await?;
+
+    stop(&reload(&run).await?).await?;
+
+    assert_eq!(reload(&run).await?.status, RunStatus::Stopped);
+    let session = session_of(&run).await?;
+    assert_eq!(
+        (session.native_session_id, session.reseed, session.version),
+        (None, true, 1)
+    );
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn session_lost_of_a_run_being_stopped_stops_it_and_keeps_the_session(app: Application) -> laravel::Result<()> {
+    let world = world().await?;
+    world.agent("revisor", "/r").await?;
+    let (mut daemon, run) = resuming_run(&app, &world).await?;
+    stop(&run).await?;
+    assert_eq!(daemon.recv().await, Some(ServerMessage::RunStop { run_id: run.id }));
+
+    daemon
+        .send(DaemonMessage::RunRejected {
+            run_id: run.id,
+            reason: RejectReason::SessionLost,
+        })
+        .await;
+    daemon.recv().await;
+
+    assert_eq!(reload(&run).await?.status, RunStatus::Stopped);
+    let session = session_of(&run).await?;
+    assert_eq!(
+        (session.native_session_id, session.reseed, session.version),
+        (Some("sessao-1".to_owned()), false, 0)
+    );
 
     Ok(())
 }

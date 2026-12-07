@@ -290,6 +290,22 @@ fn a_new_reject_reason_becomes_unknown() {
 }
 
 #[test]
+fn session_lost_is_a_reject_reason() {
+    let message: DaemonMessage = parse(json!({ "type": "run.rejected", "run_id": 3, "reason": "session_lost" }));
+    assert_eq!(
+        message,
+        DaemonMessage::RunRejected {
+            run_id: 3,
+            reason: RejectReason::SessionLost
+        }
+    );
+    assert_eq!(
+        serde_json::to_value(RejectReason::SessionLost).unwrap(),
+        json!("session_lost")
+    );
+}
+
+#[test]
 fn a_new_platform_becomes_unknown() {
     let start: StartPairing = parse(json!({ "hostname": "h", "platform": "windows", "daemon_version": "0.1.0" }));
     assert_eq!(start.platform, Platform::Unknown);
@@ -313,7 +329,7 @@ fn version_parses_and_displays() {
     let version = Version::parse("1.3").unwrap();
     assert_eq!(version, Version { major: 1, minor: 3 });
     assert_eq!(version.to_string(), "1.3");
-    assert_eq!(PROTOCOL_VERSION.to_string(), "2.0");
+    assert_eq!(PROTOCOL_VERSION.to_string(), "2.1");
 }
 
 #[test]

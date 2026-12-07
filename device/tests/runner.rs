@@ -1006,7 +1006,7 @@ fn each_autonomy_level_picks_its_permission_mode() {
 }
 
 #[test]
-fn a_missing_conversation_reruns_without_resume_and_reports_the_new_session() {
+fn a_missing_conversation_rejects_the_run_with_session_lost_and_does_not_run_claude_again() {
     let instance = Instance::start();
     let setup = Setup::new(&instance);
     setup.play_with(&fixture("huge"), &[("FAKE_CLAUDE_RESUME_FAILS", "1")]);
@@ -1018,17 +1018,17 @@ fn a_missing_conversation_reruns_without_resume_and_reports_the_new_session() {
         "native_session_id",
         json!("some"),
     ));
-    let events = instance.run_events(1);
+    let inbox = instance.wait_until("run.rejected", |inbox| {
+        inbox.iter().any(|m| m["type"] == "run.rejected")
+    });
 
-    assert_numbered_from_one(&events);
-    assert_eq!(events[0].1["native_session_id"], "huge-0000-0000-0000-000000000000");
-    assert_eq!(finished(&events)["result"], "completed");
-    let invocations = setup.invocations();
-    assert_eq!(invocations.len(), 2);
-    assert!(invocations[0]["args"].as_array().unwrap().contains(&json!("--resume")));
-    assert!(!invocations[1]["args"].as_array().unwrap().contains(&json!("--resume")));
-    let inputs = setup.log().iter().filter(|e| e.get("input").is_some()).count();
-    assert_eq!(inputs, 2);
+    let rejected: Vec<_> = inbox.iter().filter(|m| m["type"] == "run.rejected").collect();
+    assert_eq!(rejected.len(), 1);
+    assert_eq!(rejected[0]["run_id"], 1);
+    assert_eq!(rejected[0]["reason"], "session_lost");
+    assert!(inbox.iter().all(|m| m["type"] != "run.event"), "no event: {inbox:?}");
+    std::thread::sleep(Duration::from_millis(500));
+    assert_eq!(setup.invocations().len(), 1);
 }
 
 #[test]

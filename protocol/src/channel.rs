@@ -31,6 +31,7 @@ pub enum RejectReason {
     RootMissing,
     RootBusy,
     CliUnavailable,
+    SessionLost,
     #[serde(other)]
     Unknown,
 }
