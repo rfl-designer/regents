@@ -53,3 +53,5 @@ ts	id	event	commit	hash	note	result
 2026-12-07T19:38:38Z	native-tools	run	30c40ec	47730748f8e2e847	exit 0, 0.5 s	holds
 2026-12-07T19:38:38Z	catalog-secrets	run	30c40ec	0b6ccbe3ca963899	exit 0, 3.4 s	holds
 2026-12-07T19:38:42Z	device-env	run	30c40ec	f5cce46327d00eeb	exit 0, 4.2 s	holds
+2026-12-07T19:54:45Z	catalog-refresh	add	88e3684	f0e2c278c3577c95	Uma listagem nova do McpServer nunca afrouxa o risco de uma ferramenta, nem a de uma que sumiu e voltou	unchecked
+2026-12-07T19:54:46Z	device-env	amend	88e3684	4a39f481a8e17c06	was {"property":"O Run recebe a ponte regents, só os MCP locais ligados e os AgentSecrets, sem nome reservado que troque o login da CLI","covers":"protocol/src/channel.rs,device/src/runner.rs,device/src/mcp.rs,device/src/claude.rs,device/src/config.rs","command":"cargo build -q -p regents-device --example fake_claude && cargo test -q -p regents-device --test runner the_run_gets_the_regents_bridge","level":"sampled"} evidence: F3 da revisão: proxy e CA também são reservados	unchecked

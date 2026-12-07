@@ -1,3 +1,14 @@
 [
-  { "file": "protocol/src/channel.rs", "find": "NAMES.contains(&name) || PREFIXES.iter().any(|prefix| name.starts_with(prefix))", "replace": "NAMES.contains(&name)", "why": "um AgentSecret troca o login da CLI" }
+    {
+        "file": "protocol/src/channel.rs",
+        "find": "|| PREFIXES.iter().any(|prefix| name.starts_with(prefix))",
+        "replace": "",
+        "why": "um AgentSecret troca o login da CLI"
+    },
+    {
+        "file": "protocol/src/channel.rs",
+        "find": "|| name.ends_with(\"_PROXY\")",
+        "replace": "",
+        "why": "um AgentSecret manda o login da CLI por um proxy"
+    }
 ]

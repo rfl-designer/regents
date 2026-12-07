@@ -127,7 +127,7 @@ async fn list(origin: Origin, run_id: i64) -> laravel::Result<Vec<Value>> {
             down.push(server.name.clone());
             continue;
         }
-        for tool in &server.tools.0 {
+        for tool in server.offered() {
             if tool.risk_for(&choice.restrictions.0) == ToolRisk::Blocked {
                 continue;
             }
@@ -221,9 +221,7 @@ async fn risk_of(agent: &Agent, server_name: &str, tool_name: &str) -> Result<(T
         .ok_or_else(refused)?;
     let tool = choice
         .mcp_server
-        .tools
-        .0
-        .iter()
+        .offered()
         .find(|tool| tool.name == tool_name)
         .ok_or_else(refused)?;
     let risk = tool.risk_for(&choice.restrictions.0);
@@ -240,11 +238,14 @@ fn redacted(result: Value, credential: Option<&str>) -> Value {
         return result;
     };
     let text = result.to_string();
-    if !text.contains(credential) {
+    // As it appears inside the JSON text, where `"` and `\` are escaped.
+    let quoted = Value::from(credential).to_string();
+    let escaped = &quoted[1..quoted.len() - 1];
+    if !text.contains(escaped) {
         return result;
     }
 
-    serde_json::from_str(&text.replace(credential, "[redacted]"))
+    serde_json::from_str(&text.replace(escaped, "[redacted]"))
         .unwrap_or_else(|_| refusal("The result was withheld: it carried the credential of the server."))
 }
 

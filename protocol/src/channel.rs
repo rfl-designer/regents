@@ -29,14 +29,26 @@ pub fn is_reserved_env_name(name: &str) -> bool {
         "ENV",
         "BASH_ENV",
         "ZDOTDIR",
-        "NODE_OPTIONS",
-        "NODE_PATH",
         "PYTHONPATH",
         "PERL5OPT",
         "RUBYOPT",
+        "REQUESTS_CA_BUNDLE",
+        "CURL_CA_BUNDLE",
     ];
-    const PREFIXES: [&str; 7] = ["ANTHROPIC_", "CLAUDE", "MCP_", "REGENTS_", "LD_", "DYLD_", "GIT_"];
-    NAMES.contains(&name) || PREFIXES.iter().any(|prefix| name.starts_with(prefix))
+    const PREFIXES: [&str; 9] = [
+        "ANTHROPIC_",
+        "CLAUDE",
+        "MCP_",
+        "REGENTS_",
+        "LD_",
+        "DYLD_",
+        "GIT_",
+        "NODE_",
+        "SSL_",
+    ];
+    // Um proxy veria o login da CLI.
+    let name = name.to_ascii_uppercase();
+    NAMES.contains(&name.as_str()) || PREFIXES.iter().any(|prefix| name.starts_with(prefix)) || name.ends_with("_PROXY")
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]

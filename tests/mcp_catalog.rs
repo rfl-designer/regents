@@ -73,6 +73,8 @@ async fn the_name_and_the_url_are_checked(app: Application) -> laravel::Result<(
         ("regents", "https://mcp.test/mcp", "name"),
         ("git__hub", "https://mcp.test/mcp", "name"),
         ("local", "file:///etc/passwd", "url"),
+        ("metadata", "https://169.254.169.254/latest", "url"),
+        ("claro", "http://mcp.test/mcp", "url"),
     ] {
         add(&app, &world, &world.owner, name, url)
             .await

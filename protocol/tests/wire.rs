@@ -434,3 +434,21 @@ fn the_debug_of_the_secrets_shows_only_the_names() {
     let secrets = regents_protocol::channel::Secrets([("GITHUB_TOKEN".to_owned(), "ghp_x".to_owned())].into());
     assert_eq!(format!("{secrets:?}"), r#"{"GITHUB_TOKEN"}"#);
 }
+
+#[test]
+fn reserved_environment_names_cannot_reach_the_login_of_the_cli() {
+    for name in [
+        "ANTHROPIC_API_KEY",
+        "CLAUDE_CONFIG_DIR",
+        "HTTPS_PROXY",
+        "https_proxy",
+        "NODE_TLS_REJECT_UNAUTHORIZED",
+        "NODE_EXTRA_CA_CERTS",
+        "SSL_CERT_FILE",
+        "CURL_CA_BUNDLE",
+        "PATH",
+    ] {
+        assert!(regents_protocol::channel::is_reserved_env_name(name), "{name}");
+    }
+    assert!(!regents_protocol::channel::is_reserved_env_name("NPM_TOKEN"));
+}

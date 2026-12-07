@@ -219,6 +219,11 @@ pub(crate) async fn publish_from_agent(
         };
         // The order of `lock_chain`: the conversations, then the `Agent`s by id, then the `Run`.
         let mentioned = mentioned_in(&root, body).await?;
+        let origin = Run::find_or_fail(run_id).await?.channel_id;
+        let mut origin = match origin != conversation.id && !mentioned.is_empty() {
+            true => Some(lock(origin).await?),
+            false => None,
+        };
         lock_agents(mentioned.iter().map(|agent| agent.id).collect()).await?;
         let mut run = Run::query()
             .filter(Run::id.eq(run_id))
@@ -276,8 +281,25 @@ pub(crate) async fn publish_from_agent(
         })
         .await?;
 
+        // The limit follows the `Run`, not the place: a mention elsewhere continues the count of where the `Run` is.
+        if let Some(origin) = &origin
+            && origin.agent_chain > conversation.agent_chain
+        {
+            update!(conversation {
+                agent_chain: origin.agent_chain
+            })
+            .await?;
+        }
         let blocked = run.blocked_mentions.0.len();
         let devices = trigger_from_agent(tx, &mut conversation, &message, &mut run).await?;
+        if let Some(origin) = &mut origin
+            && conversation.agent_chain > origin.agent_chain
+        {
+            update!(origin {
+                agent_chain: conversation.agent_chain
+            })
+            .await?;
+        }
         if run.blocked_mentions.0.len() != blocked {
             publish_run(&agent, &run).await?;
         }

@@ -82,7 +82,7 @@ function ServerCard({ server, base }: { server: Server; base: string }) {
                     <h2 className="flex items-center gap-2 font-mono text-base font-semibold">
                         <span
                             aria-hidden="true"
-                            className={`size-2 shrink-0 rounded-full ${server.last_error ? 'bg-danger' : 'bg-accent'}`}
+                            className={`size-2 shrink-0 rounded-full ${server.last_error ? 'bg-danger' : server.checked_at ? 'bg-accent' : 'bg-line'}`}
                         />
                         <span className="truncate">{server.name}</span>
                     </h2>
@@ -118,6 +118,7 @@ function ServerCard({ server, base }: { server: Server; base: string }) {
                     )}
                 </Form>
             </header>
+            {!server.checked_at && <p className="text-sm text-muted">Ainda não consultado: atualize as ferramentas.</p>}
             {server.last_error && (
                 <p role="alert" className="text-sm text-danger">
                     Última consulta falhou: {server.last_error}.

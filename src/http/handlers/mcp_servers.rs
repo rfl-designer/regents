@@ -45,7 +45,7 @@ fn payload(server: &McpServer, uses: &[AgentMcpServer]) -> Value {
             .filter(|choice| choice.mcp_server_id == server.id)
             .map(|choice| choice.agent.name.clone())
             .collect::<Vec<_>>(),
-        "tools": server.tools.0.iter().map(|tool| json!({
+        "tools": server.offered().map(|tool| json!({
             "name": tool.name,
             "description": tool.description,
             "read_only": tool.read_only,
@@ -73,7 +73,9 @@ pub async fn store(current: CurrentMember, Valid(form): Valid<StoreMcpServer>) -
     match mcp_servers::add(&current.workspace, &form.name, &form.url, credential).await {
         Ok(_) => Ok(redirect(&current)),
         Err(CatalogError::Database(error)) => Err(error),
-        Err(refusal @ CatalogError::InvalidUrl) => Err(InvalidInput::new().with("url", refusal.to_string()).into()),
+        Err(refusal @ (CatalogError::InvalidUrl | CatalogError::ClearTextCredential)) => {
+            Err(InvalidInput::new().with("url", refusal.to_string()).into())
+        }
         Err(refusal) => Err(InvalidInput::new().with("name", refusal.to_string()).into()),
     }
 }
@@ -92,6 +94,9 @@ pub async fn update(
     Valid(form): Valid<UpdateMcpServer>,
 ) -> laravel::Result<Redirect> {
     let mut server = own(&current, id).await?;
+    if let Err(refusal) = mcp_servers::check_url(&server.url, true) {
+        return Err(InvalidInput::new().with("credential", refusal.to_string()).into());
+    }
     update!(server {
         credential: form.credential.as_str()
     })

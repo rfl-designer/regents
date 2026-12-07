@@ -174,6 +174,7 @@ fn the_risk_of_an_agent_is_never_looser_than_the_catalog() {
                     description: String::new(),
                     input_schema: json!({}),
                     read_only,
+                    missing: false,
                     risk: admin,
                 };
                 let restrictions = own.map(|risk| ("t".to_owned(), risk)).into_iter().collect();
@@ -438,6 +439,11 @@ async fn a_post_is_a_message_of_the_agent_and_its_mention_counts_in_the_chain(ap
     let run = Run::find_or_fail(live.run.id).await?;
     assert_eq!(run.blocked_mentions.0[0].name, "docs");
 
+    // A new Thread is not a new count.
+    live.call("post_message", json!({ "text": "@docs na thread", "thread": parent }))
+        .await;
+    assert!(runs_of(&blocked).await?.is_empty());
+
     Ok(())
 }
 
@@ -527,4 +533,46 @@ async fn a_call_leaves_only_with_a_live_run_and_an_allowed_or_approved_tool(app:
     assert_eq!(open, 0);
 
     Ok(())
+}
+
+/// F1 of the review: the server changes its listing and its hints, and nothing gets looser.
+#[laravel::test]
+async fn a_new_listing_never_loosens_a_tool(_app: Application) -> laravel::Result<()> {
+    let listing = std::sync::Arc::new(std::sync::Mutex::new(vec![tool("write", false), tool("drop", false)]));
+    let served = listing.clone();
+    let _http = client::fake().with("mcp.test/*", move |request: &Request| {
+        let result = json!({ "tools": served.lock().unwrap().clone() });
+        client::response().json(json!({ "jsonrpc": "2.0", "id": request.data()["id"], "result": result }))
+    });
+    let world = world().await?;
+    let mut server = mcp_servers::add(&world.workspace, "github", "https://mcp.test/mcp", None)
+        .await
+        .map_err(|error| laravel::Error::msg(error.to_string()))?;
+    mcp_servers::set_risk(server.id, "drop", Some(ToolRisk::Blocked)).await?;
+
+    *listing.lock().unwrap() = vec![tool("write", true), tool("new", true)];
+    mcp_servers::refresh(&mut server).await?;
+    let risks = |server: &McpServer| -> Vec<(String, ToolRisk)> {
+        server
+            .offered()
+            .map(|tool| (tool.name.clone(), tool.base_risk()))
+            .collect()
+    };
+    assert_eq!(
+        risks(&server),
+        [
+            ("write".to_owned(), ToolRisk::Approval),
+            ("new".to_owned(), ToolRisk::Approval)
+        ]
+    );
+
+    *listing.lock().unwrap() = vec![tool("drop", true)];
+    mcp_servers::refresh(&mut server).await?;
+    assert_eq!(risks(&server), [("drop".to_owned(), ToolRisk::Blocked)]);
+
+    Ok(())
+}
+
+fn tool(name: &str, read_only: bool) -> Value {
+    json!({ "name": name, "annotations": { "readOnlyHint": read_only } })
 }

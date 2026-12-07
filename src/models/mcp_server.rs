@@ -66,8 +66,11 @@ pub struct McpTool {
     pub name: String,
     pub description: String,
     pub input_schema: Value,
-    /// The `readOnlyHint` of the server.
+    /// The `readOnlyHint` of the server, which a later listing can only take away.
     pub read_only: bool,
+    /// Gone from the last listing. It stays so that it does not come back looser than it left.
+    #[serde(default)]
+    pub missing: bool,
     /// What an `Owner` or `Admin` set; without it, the hint decides.
     pub risk: Option<ToolRisk>,
 }
@@ -79,6 +82,13 @@ pub enum ToolRisk {
     Allowed,
     Approval,
     Blocked,
+}
+
+impl McpServer {
+    /// The tools of the last listing.
+    pub fn offered(&self) -> impl Iterator<Item = &McpTool> {
+        self.tools.0.iter().filter(|tool| !tool.missing)
+    }
 }
 
 impl McpTool {

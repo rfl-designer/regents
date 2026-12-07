@@ -192,7 +192,8 @@ function Secrets({ base, secrets }: { base: string; secrets: AgentToolsProps['se
         <section className="flex flex-col gap-2">
             <h2 className="font-display text-base font-semibold">Segredos</h2>
             <p className="text-sm text-muted">
-                Variáveis de ambiente dos Runs deste Agent. O valor é só de escrita: o Agent o lê, esta tela não.
+                Variáveis de ambiente dos Runs deste Agent. Esta tela não mostra o valor, mas o Agent o lê: se ele o
+                imprimir, quem lê a conversa vê.
             </p>
             {secrets.length > 0 && (
                 <ul className="flex flex-col">
