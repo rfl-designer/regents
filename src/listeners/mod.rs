@@ -5,7 +5,7 @@ use serde_json::{Value, json};
 
 use crate::events::{
     AgentUpdated, ApprovalUpdated, DeviceUpdated, ExampleEvent, MembershipChanged, MessageCreated, ReadMarkerUpdated,
-    RunUpdated, ThreadUpdated,
+    RunUpdated, SessionReset, ThreadUpdated,
 };
 use crate::services::workspace_stream::{StreamEnvelope, WorkspaceStream};
 
@@ -54,6 +54,24 @@ async fn stream_read_marker_updated(event: Event<ReadMarkerUpdated>, stream: Inj
         "read_marker.updated",
         data,
         vec![event.user_id],
+    )
+    .await;
+}
+
+#[listener]
+async fn stream_session_reset(event: Event<SessionReset>, stream: Inject<WorkspaceStream>) {
+    let data = json!({
+        "agent_id": event.agent_id,
+        "conversation_id": event.conversation_id,
+        "member_name": event.member_name,
+        "at": event.at,
+    });
+    publish(
+        &stream,
+        event.workspace_id,
+        "session.reset",
+        data,
+        event.recipient_user_ids.clone(),
     )
     .await;
 }

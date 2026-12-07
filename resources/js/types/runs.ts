@@ -1,5 +1,7 @@
 export type RunStatus = 'queued' | 'running' | 'completed' | 'failed' | 'interrupted' | 'stopped';
 export type WaitReason = 'agent_busy' | 'device_offline' | 'root_busy';
+/** How the native session of a `Run` began. */
+export type SessionStart = 'resumed' | 'fresh' | 'reseeded';
 export type RunCause = 'member' | 'device_away' | 'process_lost';
 
 /** An `Agent` the final text of a `Run` mentioned, which the chain limit kept from running. */
@@ -24,6 +26,9 @@ export type RunPayload = {
     started_at: string | null;
     pending_approvals: number;
     blocked_mentions: BlockedMention[];
+    session_start: SessionStart | null;
+    /** The first `Run` of its `Session`: no "Session nova" seal, because there is nothing to renew. */
+    first_in_session: boolean;
 };
 
 export type ToolState = 'running' | 'completed' | 'failed';

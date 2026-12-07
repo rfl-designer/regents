@@ -1,5 +1,6 @@
 mod support;
 
+use app::actions::agents::{AgentChanges, update_agent};
 use app::actions::channel_agents::{add_agent, remove_agent};
 use app::actions::device_channel::Presence;
 use app::actions::runs::stop;
@@ -594,6 +595,138 @@ async fn a_run_back_in_the_queue_by_root_busy_starts_again_with_a_rebuilt_input(
     assert_eq!(again.run_id, first.run_id);
     assert_eq!(first.earlier_bodies(), Vec::<&str>::new());
     assert!(again.earlier_bodies().contains(&"publicada entre os dois starts"));
+
+    Ok(())
+}
+
+const TRANSCRIPT: &str = "## Earlier conversation (your previous session was lost; this is its history)\n";
+
+async fn change_root(agent: &Agent) {
+    update_agent(
+        agent,
+        AgentChanges {
+            name: agent.name.clone(),
+            model: agent.model.clone(),
+            kit: agent.kit(),
+            root: "/r/novo".to_owned(),
+            autonomy: agent.autonomy,
+        },
+    )
+    .await
+    .expect("the edit is valid");
+}
+
+/// The bodies of the transcript section, in order.
+fn transcript_bodies(input: &str) -> Vec<&str> {
+    let Some((_, rest)) = input.split_once(TRANSCRIPT) else {
+        return Vec::new();
+    };
+    let section = rest.split_once(TRIGGERS).map_or(rest, |(section, _)| section);
+
+    section
+        .lines()
+        .filter(|line| !line.is_empty() && !line.starts_with("### ") && !line.starts_with('('))
+        .collect()
+}
+
+#[laravel::test]
+async fn a_reseeded_run_gets_the_last_50_messages_of_the_conversation_and_the_notice_of_the_omitted(
+    app: Application,
+) -> laravel::Result<()> {
+    let world = world().await?;
+    let agent = world.agent("revisor", "/r").await?;
+    let mut daemon = daemon_of(&world).await;
+    world
+        .say(&app, &world.general, "@revisor primeira")
+        .await
+        .assert_status(201);
+    run_to_the_end(&mut daemon, "sessao-1").await;
+    say_all(&world, &app, numbered(1..=60)).await;
+    change_root(&agent).await;
+
+    world
+        .say(&app, &world.general, "@revisor depois da troca")
+        .await
+        .assert_status(201);
+    let start = start(&mut daemon).await;
+
+    assert_eq!(start.native_session_id, None);
+    assert_eq!(transcript_bodies(&start.input), numbered(11..=60));
+    assert!(start.input.contains("(12 older messages were omitted.)"));
+    assert!(!start.input.contains(EARLIER));
+    assert!(start.input.ends_with("\n@revisor depois da troca"));
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn the_transcript_has_every_author_but_neither_the_trigger_nor_the_message_of_the_run(
+    app: Application,
+) -> laravel::Result<()> {
+    let world = world().await?;
+    let agent = world.agent("revisor", "/r").await?;
+    let mut daemon = daemon_of(&world).await;
+    world
+        .say(&app, &world.general, "@revisor primeira")
+        .await
+        .assert_status(201);
+    run_to_the_end(&mut daemon, "sessao-1").await;
+    say_all(&world, &app, numbered(1..=2)).await;
+    change_root(&agent).await;
+
+    world
+        .say(&app, &world.general, "@revisor depois da troca")
+        .await
+        .assert_status(201);
+    let start = start(&mut daemon).await;
+
+    assert_eq!(
+        transcript_bodies(&start.input),
+        vec!["@revisor primeira", "resposta do agent", "m1", "m2"]
+    );
+    assert_eq!(start.input.matches("@revisor depois da troca").count(), 1);
+    assert_eq!(start.input.matches("(agent)").count(), 1);
+    assert!(!start.input.contains("[em execução]"));
+    let run = Run::find_or_fail(start.run_id).await?;
+    let trigger = Message::query()
+        .filter(Message::channel_id.eq(world.general.id) & Message::body.eq("@revisor depois da troca"))
+        .first_or_fail()
+        .await?;
+    assert_eq!(run.input_sequence, Some(trigger.sequence));
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn the_next_run_after_the_reseed_resumes_the_new_native_session_without_a_transcript(
+    app: Application,
+) -> laravel::Result<()> {
+    let world = world().await?;
+    let agent = world.agent("revisor", "/r").await?;
+    let mut daemon = daemon_of(&world).await;
+    world
+        .say(&app, &world.general, "@revisor primeira")
+        .await
+        .assert_status(201);
+    run_to_the_end(&mut daemon, "sessao-1").await;
+    change_root(&agent).await;
+    world
+        .say(&app, &world.general, "@revisor segunda")
+        .await
+        .assert_status(201);
+    run_to_the_end(&mut daemon, "sessao-2").await;
+
+    world
+        .say(&app, &world.general, "@revisor terceira")
+        .await
+        .assert_status(201);
+    let third = start(&mut daemon).await;
+
+    let session = session_of(&agent, &world).await?;
+    assert!(!session.reseed);
+    assert_eq!(third.native_session_id.as_deref(), Some("sessao-2"));
+    assert!(!third.input.contains(TRANSCRIPT));
+    assert!(!third.input.contains(EARLIER));
 
     Ok(())
 }

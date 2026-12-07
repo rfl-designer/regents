@@ -37,6 +37,12 @@ pub struct Run {
     /// The `Agent`s the final text mentions that the chain limit kept from running.
     #[default]
     pub blocked_mentions: Json<Vec<BlockedMention>>,
+    /// The `version` of the `Session` when the `Run` started.
+    pub session_version: Option<i32>,
+    pub resumed_session_id: Option<String>,
+    pub session_start: Option<SessionStart>,
+    #[default]
+    pub first_in_session: bool,
     #[default]
     pub input_tokens: i64,
     #[default]
@@ -110,6 +116,15 @@ pub enum WaitReason {
     RootBusy,
 }
 
+/// How the native session of a `Run` began.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, laravel::Enum)]
+#[serde(rename_all = "snake_case")]
+pub enum SessionStart {
+    Resumed,
+    Fresh,
+    Reseeded,
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, laravel::Enum)]
 #[serde(rename_all = "snake_case")]
 pub enum RunCause {
@@ -144,6 +159,8 @@ pub struct RunPayload {
     pub started_at: Option<Timestamp>,
     pub pending_approvals: i64,
     pub blocked_mentions: Vec<BlockedMention>,
+    pub session_start: Option<SessionStart>,
+    pub first_in_session: bool,
 }
 
 impl RunPayload {
@@ -168,6 +185,8 @@ impl RunPayload {
             started_at: run.started_at,
             pending_approvals,
             blocked_mentions: run.blocked_mentions.0.clone(),
+            session_start: run.session_start,
+            first_in_session: run.first_in_session,
         }
     }
 }

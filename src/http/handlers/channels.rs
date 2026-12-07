@@ -13,8 +13,8 @@ use crate::actions::threads::thread_agent_ids;
 use crate::http::current_member::CurrentMember;
 use crate::http::shell::shell_props;
 use crate::models::{
-    Agent, AgentActivity, AgentChannelParticipant, Channel, ChannelParticipant, ChannelVisibility, ConversationKind,
-    Device, DeviceGrant, DirectInfo, Member, Message, MessagePage, MessagePayload, ReadMarker,
+    Agent, AgentActivity, AgentChannelParticipant, AgentSession, Channel, ChannelParticipant, ChannelVisibility,
+    ConversationKind, Device, DeviceGrant, DirectInfo, Member, Message, MessagePage, MessagePayload, ReadMarker,
 };
 
 #[laravel::input]
@@ -108,6 +108,17 @@ pub async fn show(
         ),
         false => (MessagePage::default(), serde_json::Value::Null),
     };
+    let session_agent_ids: Vec<i64> = match is_participant {
+        true => AgentSession::query()
+            .filter(AgentSession::channel_id.eq(channel.id))
+            .order_by(AgentSession::id)
+            .get()
+            .await?
+            .into_iter()
+            .map(|session| session.agent_id)
+            .collect(),
+        false => Vec::new(),
+    };
     let thread = match (is_participant, query.thread) {
         (true, Some(parent_id)) => open_thread(&current.member, &channel, parent_id).await?,
         _ => serde_json::Value::Null,
@@ -133,6 +144,7 @@ pub async fn show(
                 "addable_members": addable_members,
                 "agents": agents,
                 "addable_agents": addable_agents,
+                "session_agent_ids": session_agent_ids,
             }),
         },
     ))

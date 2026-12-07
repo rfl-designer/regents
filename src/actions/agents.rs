@@ -5,8 +5,8 @@ use crate::actions::device_grants::{lock_device, lock_workspace};
 use crate::actions::runs::{activity, dispatch};
 use crate::events::AgentUpdated;
 use crate::models::{
-    Agent, AgentActivity, AgentChannelParticipant, AgentCli, AgentSession, AutonomyLevel, Channel, DeviceGrant,
-    DeviceState, Kit, Member, is_valid_model, is_valid_name, normalize_name,
+    Agent, AgentActivity, AgentChannelParticipant, AgentCli, AutonomyLevel, Channel, DeviceGrant, DeviceState, Kit,
+    Member, is_valid_model, is_valid_name, normalize_name,
 };
 use crate::support::paths::{contains, normalize_absolute};
 
@@ -162,8 +162,9 @@ pub struct AgentChanges {
 }
 
 /// Edits the fields of the `Agent`. It does not look at the `Device`, the inventory or the pause: editing never
-/// reactivates a paused `Agent`. A new root clears the `claude` session of every `AgentSession`, because the session
-/// belongs to the old folder, and then tells the `Device` to start what the new root changes. The `Workspace` lock makes
+/// reactivates a paused `Agent`. A new root moves every `AgentSession` to a new version and clears its `claude` session,
+/// because the session belongs to the old folder. A `Session` that had one is marked to start the next `Run` with the
+/// transcript. Then it tells the `Device` to start what the new root changes. The `Workspace` lock makes
 /// the name and kit checks safe against a concurrent creation, and comes before the `Device` lock, which comes before the
 /// `Agent` lock. The cap is read after the `Device` lock, so a concurrent `update_grant` never crosses the new level.
 /// An `Agent` keeps a level above a lowered cap until someone raises it.
@@ -210,9 +211,16 @@ pub async fn update_agent(agent: &Agent, input: AgentChanges) -> Result<Agent, A
         })
         .await?;
         if root_changed {
-            update!(AgentSession::query().filter(AgentSession::agent_id.eq(current.id)) {
-                native_session_id: None::<String>,
-            })
+            let (agent_id, now) = (current.id, laravel::now());
+            db::query!(
+                "UPDATE agent_sessions
+                 SET version = version + 1,
+                     reseed = reseed OR native_session_id IS NOT NULL,
+                     native_session_id = NULL,
+                     updated_at = {now}
+                 WHERE agent_id = {agent_id}"
+            )
+            .update()
             .await?;
         }
 

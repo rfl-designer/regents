@@ -4,10 +4,12 @@ use crate::actions::runs::joined_text;
 use crate::models::{AgentSession, Channel, ConversationKind, DirectInfo, Member, Message, Run, RunTrigger};
 
 const DELTA_LIMIT: u64 = 50;
+const TRANSCRIPT: &str = "## Earlier conversation (your previous session was lost; this is its history)";
 
 /// The text that `run.start` carries and the highest `sequence` it includes. It holds the `Message`s of the conversation
 /// after `session.last_sequence`, then the `Message`s that trigger the `Agent` (all of them, in a `DirectMessage` or a
-/// `Thread`). The first `Run` of an `Agent` in a `Thread` starts with the `Message` that the `Thread` replies to.
+/// `Thread`). The first `Run` of an `Agent` in a `Thread` starts with the `Message` that the `Thread` replies to. A
+/// `Session` marked to reseed gets the last `Message`s of the conversation from every author, in place of the delta.
 pub async fn build(run: &Run, session: &AgentSession) -> laravel::Result<(String, i64)> {
     let channel = Channel::find_or_fail(run.channel_id).await?;
     let trigger_ids: Vec<i64> = RunTrigger::query()
@@ -24,12 +26,20 @@ pub async fn build(run: &Run, session: &AgentSession) -> laravel::Result<(String
         .get()
         .await?;
 
-    let unread = Message::query().filter(
-        Message::channel_id.eq(run.channel_id)
-            & Message::sequence.gt(session.last_sequence)
-            & Message::id.is_not_in(&trigger_ids)
-            & (Message::agent_id.is_null() | Message::agent_id.ne(run.agent_id)),
-    );
+    let unread = if session.reseed {
+        Message::query().filter(
+            Message::channel_id.eq(run.channel_id)
+                & Message::id.is_not_in(&trigger_ids)
+                & Message::id.ne(run.message_id),
+        )
+    } else {
+        Message::query().filter(
+            Message::channel_id.eq(run.channel_id)
+                & Message::sequence.gt(session.last_sequence)
+                & Message::id.is_not_in(&trigger_ids)
+                & (Message::agent_id.is_null() | Message::agent_id.ne(run.agent_id)),
+        )
+    };
     let total = unread.clone().count().await?;
     let mut delta = unread
         .with((Message::member.with(Member::user), Message::agent, Message::run))
@@ -87,7 +97,11 @@ pub async fn build(run: &Run, session: &AgentSession) -> laravel::Result<(String
             )
         }
     };
-    if let (Some(parent_id), 0) = (channel.parent_message_id, session.last_sequence) {
+    let earlier = if session.reseed { TRANSCRIPT.to_owned() } else { earlier };
+    if let Some(parent_id) = channel
+        .parent_message_id
+        .filter(|_| session.reseed || session.last_sequence == 0)
+    {
         let parent = Message::query()
             .with((Message::member.with(Member::user), Message::agent, Message::run))
             .filter(Message::id.eq(parent_id))
