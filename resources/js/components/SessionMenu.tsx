@@ -1,0 +1,134 @@
+import { useHttp } from '@inertiajs/react';
+import { useEffect, useRef, useState } from 'react';
+
+export type SessionAgent = { id: number; name: string };
+
+type Props = {
+    /** The `/agents` URL of the conversation; "Reiniciar" deletes `<url>/<agent id>/session`. */
+    url: string;
+    agents: SessionAgent[];
+    /** Whether the menu goes straight to the confirmation, as in a `DirectMessage` with an `Agent`. */
+    direct: boolean;
+    /** The server says the `Session` is gone, so the list of `Agent`s is stale. */
+    onMissing: () => void;
+};
+
+const FAILED = 'Não foi possível reiniciar a Session.';
+
+function reasonOf(error: unknown): string {
+    const data = (error as { response?: { data?: string } }).response?.data;
+    try {
+        return (JSON.parse(data ?? '') as { error?: string }).error ?? FAILED;
+    } catch {
+        return FAILED;
+    }
+}
+
+/** The "⋯" menu of the header: resets the `Session` of an `Agent`, after the confirmation. */
+export default function SessionMenu({ url, agents, direct, onMissing }: Props) {
+    const dialog = useRef<HTMLDialogElement>(null);
+    const [target, setTarget] = useState<SessionAgent | null>(null);
+    const [error, setError] = useState<string | null>(null);
+    const http = useHttp<object, unknown>();
+    const style = 'flex min-h-11 w-full items-center rounded-lg px-2 text-left text-sm hover:bg-canvas';
+
+    useEffect(() => {
+        if (target && !dialog.current?.open) {
+            dialog.current?.showModal();
+        }
+    }, [target]);
+
+    const choose = (agent: SessionAgent) => {
+        document.getElementById('session-menu')?.hidePopover();
+        setError(null);
+        setTarget(agent);
+    };
+
+    const close = () => {
+        dialog.current?.close();
+        setTarget(null);
+    };
+
+    const reset = () => {
+        if (!target) {
+            return;
+        }
+        setError(null);
+        http.delete(`${url}/${target.id}/session`).then(close, (failure: unknown) => {
+            setError(reasonOf(failure));
+            if ((failure as { response?: { status?: number } }).response?.status === 404) {
+                onMissing();
+            }
+        });
+    };
+
+    return (
+        <>
+            <button
+                type="button"
+                popoverTarget="session-menu"
+                aria-label="Mais ações"
+                className="flex min-h-11 min-w-11 items-center justify-center rounded-lg text-muted hover:text-ink"
+            >
+                <span aria-hidden="true">⋯</span>
+            </button>
+            <div
+                id="session-menu"
+                popover="auto"
+                aria-label="Mais ações"
+                className="inset-auto top-14 right-2 m-0 max-h-[60dvh] w-[min(18rem,calc(100vw-1rem))] overflow-y-auto rounded-xl border border-line bg-panel p-2 text-ink shadow-lg"
+            >
+                {direct && agents[0] ? (
+                    <button type="button" onClick={() => choose(agents[0])} className={style}>
+                        Reiniciar Session…
+                    </button>
+                ) : (
+                    <>
+                        <p className="px-2 py-1 text-xs text-muted">Reiniciar Session…</p>
+                        {agents.map((agent) => (
+                            <button key={agent.id} type="button" onClick={() => choose(agent)} className={style}>
+                                @{agent.name}
+                            </button>
+                        ))}
+                    </>
+                )}
+            </div>
+            <dialog
+                ref={dialog}
+                onClose={() => setTarget(null)}
+                aria-labelledby="reset-session-title"
+                className="m-auto w-[min(26rem,calc(100vw-2rem))] max-w-full rounded-xl border border-line bg-panel p-5 text-ink shadow-lg backdrop:bg-black/40"
+            >
+                <h2 id="reset-session-title" className="font-display text-lg font-semibold">
+                    Reiniciar a Session de @{target?.name}
+                </h2>
+                <p className="mt-2 text-sm text-muted">
+                    @{target?.name} começa uma conversa nova no claude, sem o histórico desta conversa. O histórico
+                    continua visível aqui.
+                </p>
+                {error && (
+                    <p role="alert" className="mt-2 text-sm text-danger">
+                        {error}
+                    </p>
+                )}
+                <div className="mt-4 flex justify-end gap-2">
+                    <button
+                        type="button"
+                        onClick={close}
+                        className="min-h-11 rounded-lg px-4 text-sm text-muted hover:text-ink"
+                    >
+                        Cancelar
+                    </button>
+                    <button
+                        type="button"
+                        onClick={reset}
+                        disabled={http.processing}
+                        className="min-h-11 rounded-lg border border-danger px-4 text-sm font-medium text-danger disabled:opacity-60"
+                    >
+                        Reiniciar Session
+                    </button>
+                </div>
+            </dialog>
+        </>
+    );
+}

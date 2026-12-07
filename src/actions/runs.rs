@@ -17,7 +17,8 @@ use crate::actions::threads::summary;
 use crate::events::{AgentUpdated, MessageCreated, RunUpdated, ThreadUpdated};
 use crate::models::{
     Agent, AgentActivity, AgentSession, Author, Channel, ConversationKind, ConversationRef, Device, DeviceGrant,
-    DeviceState, Message, MessagePayload, ProjectedPart, Run, RunCause, RunPayload, RunStatus, WaitReason,
+    DeviceState, Message, MessagePayload, ProjectedPart, Run, RunCause, RunPayload, RunStatus, SessionStart,
+    WaitReason,
 };
 use crate::services::device_hub::DeviceHub;
 
@@ -562,11 +563,12 @@ async fn save(entry: &mut Live, finish: Option<&RunEvent>) -> laravel::Result<bo
     Ok(true)
 }
 
-/// The `Run` started: its session is the one to resume, and its input is what the `Agent` has read. The daemon may send
-/// `started` again after a reconnect, which leaves the same state.
+/// The `Run` started: it records how its native session began and, when the `Session` has not changed since the `Run`
+/// began, makes that session the one to resume and its input what the `Agent` has read. The daemon may send `started`
+/// again after a reconnect, which leaves the same state.
 async fn record_session(run_id: i64, native_session_id: &str) -> laravel::Result<()> {
     db::transaction(async |_| {
-        let run = Run::query()
+        let mut run = Run::query()
             .filter(Run::id.eq(run_id))
             .lock_for_update()
             .first_or_fail()
@@ -580,16 +582,30 @@ async fn record_session(run_id: i64, native_session_id: &str) -> laravel::Result
             .lock_for_update()
             .first_or_fail()
             .await?;
-        // A session of the old root cannot be resumed in the new one; `update_agent` waits for this session lock.
-        let agent = Agent::find_or_fail(run.agent_id).await?;
-        if run.root.as_deref() != Some(agent.root.as_str()) {
-            return Ok(());
-        }
-        update!(session {
-            native_session_id: native_session_id.to_owned(),
-            last_sequence: sequence,
+        let session_start = match run.session_start {
+            Some(SessionStart::Resumed) if run.resumed_session_id.as_deref() != Some(native_session_id) => {
+                SessionStart::Fresh
+            }
+            Some(start) => start,
+            None => SessionStart::Fresh,
+        };
+        update!(run {
+            session_start: session_start
         })
         .await?;
+        // A reset or a root change after the `Run` began moved the version: its id belongs to a session that is gone.
+        if run.session_version == Some(session.version) {
+            update!(session {
+                native_session_id: native_session_id.to_owned(),
+                last_sequence: sequence,
+                reseed: false,
+                has_started: true,
+            })
+            .await?;
+        } else {
+            update!(session { has_started: true }).await?;
+        }
+        publish_run(&Agent::find_or_fail(run.agent_id).await?, &run).await?;
 
         Ok(())
     })
@@ -857,11 +873,22 @@ async fn start_runs(device_id: i64, release: bool) -> laravel::Result<Vec<Server
                 .await?;
                 let session = AgentSession::query()
                     .filter(AgentSession::agent_id.eq(run.agent_id) & AgentSession::channel_id.eq(run.channel_id))
+                    .lock_for_update()
                     .first_or_fail()
                     .await?;
                 let (input, input_sequence) = run_input::build(&run, &session).await?;
+                let resume = session.native_session_id.clone().filter(|_| !session.reseed);
+                let session_start = match (session.reseed, &resume) {
+                    (true, _) => SessionStart::Reseeded,
+                    (false, None) => SessionStart::Fresh,
+                    (false, Some(_)) => SessionStart::Resumed,
+                };
                 update!(run {
-                    input_sequence: input_sequence
+                    input_sequence: input_sequence,
+                    session_version: session.version,
+                    resumed_session_id: resume.clone(),
+                    session_start: session_start,
+                    first_in_session: !session.has_started,
                 })
                 .await?;
                 publish_run(agent, &run).await?;
@@ -870,7 +897,7 @@ async fn start_runs(device_id: i64, release: bool) -> laravel::Result<Vec<Server
                     cli: agent.cli.as_str().to_owned(),
                     model: agent.model.clone(),
                     root: agent.root.clone(),
-                    native_session_id: session.native_session_id,
+                    native_session_id: resume,
                     input,
                     autonomy: autonomy.into(),
                 });

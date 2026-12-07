@@ -46,6 +46,15 @@ function ringOf(run: RunPayload): AvatarRing {
     return 'idle';
 }
 
+/** The seal by the name: a `Session` that began again. The first `Run` of a `Session` has nothing to renew. */
+function sessionSeal(run: RunPayload): string | null {
+    if (run.session_start === 'reseeded') {
+        return 'Session recriada com as últimas 50 Messages';
+    }
+
+    return run.session_start === 'fresh' && !run.first_in_session ? 'Session nova' : null;
+}
+
 function statusLine(run: RunPayload): string | null {
     if (run.status === 'queued') {
         return run.wait_reason ? WAITING[run.wait_reason] : 'Na fila';
@@ -146,6 +155,7 @@ function AgentMessage({ message, author, runsUrl, onRun, onMarkUnread, thread = 
     const http = useHttp<object, { run: RunPayload }>();
     const status = run && statusLine(run);
     const end = run && footer(run);
+    const seal = run && sessionSeal(run);
 
     const stop = () => {
         if (run) {
@@ -159,6 +169,11 @@ function AgentMessage({ message, author, runsUrl, onRun, onMarkUnread, thread = 
             <div className="min-w-0 flex-1">
                 <p className="text-sm font-semibold">
                     {author.name} <span className="font-normal text-muted">claude</span>
+                    {seal && (
+                        <span className="ml-2 rounded-full border border-line px-2 py-0.5 text-xs font-normal text-muted">
+                            {seal}
+                        </span>
+                    )}
                 </p>
                 {parts.length > 0
                     ? parts.map((part, index) => (

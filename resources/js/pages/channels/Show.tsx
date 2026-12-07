@@ -5,6 +5,7 @@ import AgentAvatar from '@/components/AgentAvatar';
 import Composer from '@/components/Composer';
 import MemberAvatar from '@/components/MemberAvatar';
 import MessageList from '@/components/MessageList';
+import SessionMenu, { type SessionAgent } from '@/components/SessionMenu';
 import ThreadDrawer, { type ThreadData } from '@/components/ThreadDrawer';
 import type { ThreadUpdate } from '@/components/ThreadLink';
 import { type ReadMarkerState, useReadMarker } from '@/hooks/useReadMarker';
@@ -17,6 +18,8 @@ import type { ApprovalPayload } from '@/types/approvals';
 import type { MessagePayload, PendingMessage, ThreadSummary } from '@/types/messages';
 import type { RunPayload } from '@/types/runs';
 import type { ChannelVisibility, ConversationKind, DirectInfo, Shell } from '@/types/shell';
+
+type SessionReset = { agent_id: number; conversation_id: number; member_name: string; at: string };
 
 type Conversation = {
     channel: {
@@ -35,6 +38,8 @@ type Conversation = {
     addable_members: { id: number; name: string }[];
     agents: ChannelAgent[];
     addable_agents: AddableAgent[];
+    /** The `Agent`s with a `Session` in this conversation. */
+    session_agent_ids: number[];
 };
 
 export default function Show({ conversation }: { conversation: Conversation }) {
@@ -43,6 +48,7 @@ export default function Show({ conversation }: { conversation: Conversation }) {
     const { channel } = conversation;
     const url = `/workspaces/${shell.workspace.id}/channels/${channel.id}`;
     const agents = useChannelAgents(conversation);
+    const sessionAgents = useSessionAgents(conversation);
     const other = otherMember(conversation, shell);
     const directAgent = channel.direct?.agent ?? null;
 
@@ -72,6 +78,16 @@ export default function Show({ conversation }: { conversation: Conversation }) {
                         {channel.name}
                     </h1>
                 )}
+                {channel.is_participant && channel.kind === 'direct' && directAgent && sessionAgents.length > 0 && (
+                    <div className="ml-auto flex items-center">
+                        <SessionMenu
+                            url={`${url}/agents`}
+                            agents={sessionAgents}
+                            direct
+                            onMissing={reloadConversation}
+                        />
+                    </div>
+                )}
                 {channel.is_participant && channel.kind === 'channel' && (
                     <div className="ml-auto flex flex-wrap items-center justify-end gap-1">
                         {channel.visibility === 'private' && (
@@ -87,6 +103,14 @@ export default function Show({ conversation }: { conversation: Conversation }) {
                         >
                             Sair do canal
                         </Link>
+                        {sessionAgents.length > 0 && (
+                            <SessionMenu
+                                url={`${url}/agents`}
+                                agents={sessionAgents}
+                                direct={false}
+                                onMissing={reloadConversation}
+                            />
+                        )}
                     </div>
                 )}
             </header>
@@ -106,6 +130,33 @@ export default function Show({ conversation }: { conversation: Conversation }) {
             )}
         </>
     );
+}
+
+function reloadConversation() {
+    router.reload({ only: ['conversation'] });
+}
+
+/** The `Agent`s with a `Session` in the open conversation, kept current by the `Run`s of the stream until the next reload. */
+function useSessionAgents(conversation: Conversation): SessionAgent[] {
+    const { shell } = usePage<{ shell: Shell }>().props;
+    const [ids, setIds] = useState(conversation.session_agent_ids);
+    const [source, setSource] = useState(conversation.session_agent_ids);
+    if (source !== conversation.session_agent_ids) {
+        setSource(conversation.session_agent_ids);
+        setIds(conversation.session_agent_ids);
+    }
+
+    useStreamEvent<RunPayload>('run.updated', (run) => {
+        if (run.channel_id === conversation.channel.id) {
+            setIds((current) => (current.includes(run.agent_id) ? current : [...current, run.agent_id]));
+        }
+    });
+
+    return ids.flatMap((id) => {
+        const agent = shell.agents.find((item) => item.id === id);
+
+        return agent ? [{ id, name: agent.name }] : [];
+    });
 }
 
 /** The header of a `DirectMessage` with an `Agent`: who it is and where its `Message`s go. */
@@ -426,6 +477,7 @@ function Messages({ conversation, agents }: { conversation: Conversation; agents
     const [pending, setPending] = useState<PendingMessage[]>([]);
     const [runs, setRuns] = useState<Record<number, RunPayload>>({});
     const [threads, setThreads] = useState<Record<number, ThreadUpdate>>({});
+    const [notices, setNotices] = useState<string[]>([]);
     const [loaded, setLoaded] = useState(conversation.messages);
     // A reload brings the `Run`s and the `Thread`s as they are now, newer than any event the page held.
     if (loaded !== conversation.messages) {
@@ -467,6 +519,13 @@ function Messages({ conversation, agents }: { conversation: Conversation; agents
         }
     });
     useStreamEvent<ApprovalPayload>('approval.updated', (approval) => approvalStore.apply(approval));
+    // A line of this tab only: it is not a `Message`, so it does not count as unread and a reload drops it.
+    useStreamEvent<SessionReset>('session.reset', (reset) => {
+        if (reset.conversation_id === channel.id) {
+            const name = shell.agents.find((agent) => agent.id === reset.agent_id)?.name ?? 'Agent';
+            setNotices((current) => [...current, `${reset.member_name} reiniciou a Session de @${name}`]);
+        }
+    });
 
     // A reply of someone else counts as new, unless the drawer of that `Thread` is open and reads it.
     useStreamEvent<ThreadSummary>('thread.updated', (summary) => {
@@ -589,6 +648,13 @@ function Messages({ conversation, agents }: { conversation: Conversation; agents
                 threads={threads}
                 onOpenThread={channel.is_participant ? openThread : undefined}
             />
+            {notices.length > 0 && (
+                <ul aria-label="Avisos da conversa" className="px-4 pb-2 text-center text-xs text-muted">
+                    {notices.map((notice, index) => (
+                        <li key={index}>{notice}</li>
+                    ))}
+                </ul>
+            )}
             {conversation.thread && (
                 <ThreadDrawer
                     key={conversation.thread.parent.id}

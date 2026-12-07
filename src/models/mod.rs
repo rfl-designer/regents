@@ -35,7 +35,8 @@ pub use message::{Author, Message, MessageFactory, MessagePage, MessagePayload, 
 pub use pairing_request::{PairingRequest, PairingState};
 pub use read_marker::ReadMarker;
 pub use run::{
-    BlockedMention, ProjectedPart, Run, RunCause, RunFactory, RunPayload, RunStatus, RunTokens, RunTrigger, WaitReason,
+    BlockedMention, ProjectedPart, Run, RunCause, RunFactory, RunPayload, RunStatus, RunTokens, RunTrigger,
+    SessionStart, WaitReason,
 };
 pub use setup_token::{SetupToken, SetupTokenFactory};
 pub use user::{User, UserFactory};

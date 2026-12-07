@@ -1,4 +1,5 @@
 use laravel::event::Event;
+use laravel::time::Timestamp;
 
 use crate::models::{
     AgentActivity, ApprovalPayload, ConversationKind, DeviceState, Kit, MessagePayload, RunPayload, ThreadSummary,
@@ -31,6 +32,16 @@ pub struct ReadMarkerUpdated {
 pub struct ThreadUpdated {
     pub workspace_id: i64,
     pub payload: ThreadSummary,
+    pub recipient_user_ids: Vec<i64>,
+}
+
+#[derive(Event)]
+pub struct SessionReset {
+    pub workspace_id: i64,
+    pub agent_id: i64,
+    pub conversation_id: i64,
+    pub member_name: String,
+    pub at: Timestamp,
     pub recipient_user_ids: Vec<i64>,
 }
 

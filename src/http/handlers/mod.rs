@@ -1,4 +1,5 @@
 pub mod agent_runs;
+pub mod agent_sessions;
 pub mod agents;
 pub mod approval_decisions;
 pub mod channel_agents;
