@@ -1,6 +1,8 @@
 use laravel::event::Event;
 
-use crate::models::{AgentActivity, ApprovalPayload, DeviceState, Kit, MessagePayload, RunPayload};
+use crate::models::{
+    AgentActivity, ApprovalPayload, ConversationKind, DeviceState, Kit, MessagePayload, RunPayload, ThreadSummary,
+};
 
 #[derive(Event)]
 pub struct ExampleEvent {
@@ -19,9 +21,17 @@ pub struct ReadMarkerUpdated {
     pub workspace_id: i64,
     pub user_id: i64,
     pub channel_id: i64,
+    pub kind: ConversationKind,
     pub sequence: Option<i64>,
     pub message_id: Option<i64>,
     pub unread_count: i64,
+}
+
+#[derive(Event)]
+pub struct ThreadUpdated {
+    pub workspace_id: i64,
+    pub payload: ThreadSummary,
+    pub recipient_user_ids: Vec<i64>,
 }
 
 #[derive(Event)]

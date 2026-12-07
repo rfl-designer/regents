@@ -59,7 +59,8 @@ pub async fn remove_member(target: &Member) -> Result<(), MemberError> {
         db::query!(
             tx,
             "DELETE FROM read_markers WHERE member_id = {member_id}
-             AND channel_id IN (SELECT id FROM channels WHERE kind = 'channel')"
+             AND channel_id IN (SELECT id FROM channels WHERE kind = 'channel'
+                                OR (kind = 'thread' AND root_channel_id IN (SELECT id FROM channels WHERE kind = 'channel')))"
         )
         .delete()
         .await?;

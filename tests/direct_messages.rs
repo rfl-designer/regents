@@ -205,8 +205,8 @@ async fn the_direct_message_enters_the_other_members_shell_with_its_first_messag
     let direct = open(&world.member, &bia).await?;
     let home = format!("/workspaces/{}/channels/{}", world.workspace.id, world.general.id);
     let stream = app.resolve::<WorkspaceStream>().await;
-    let mut ana_stream = stream.connect(world.workspace.id, world.owner.id, None);
-    let mut bia_stream = stream.connect(world.workspace.id, bia_user.id, None);
+    let mut ana_stream = stream.connect(world.workspace.id, world.owner.id, vec![]);
+    let mut bia_stream = stream.connect(world.workspace.id, bia_user.id, vec![]);
 
     app.get(&home)
         .acting_as(&bia_user)

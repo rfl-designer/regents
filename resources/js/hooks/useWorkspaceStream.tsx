@@ -8,6 +8,7 @@ import type { RunDelta } from '@/types/runs';
 
 export type StreamKind =
     | 'message.created'
+    | 'thread.updated'
     | 'read_marker.updated'
     | 'membership.changed'
     | 'device.updated'
@@ -23,6 +24,7 @@ const Gone = createContext(false);
 
 const KINDS: StreamKind[] = [
     'message.created',
+    'thread.updated',
     'read_marker.updated',
     'membership.changed',
     'device.updated',
@@ -36,8 +38,16 @@ const KINDS: StreamKind[] = [
 export function WorkspaceStreamProvider({ workspaceId, children }: { workspaceId: number; children: ReactNode }) {
     const [handlers] = useState(() => new Map<StreamKind, Set<Handler>>());
     const [gone, setGone] = useState(false);
-    const { conversation } = usePage<{ conversation?: { channel: { id: number } } }>().props;
+    const { conversation } = usePage<{
+        conversation?: {
+            channel: { id: number };
+            thread: { id: number | null } | null;
+        };
+    }>().props;
     const channelId = conversation?.channel.id;
+    const threadId = conversation?.thread?.id ?? undefined;
+    const openQuery =
+        channelId === undefined ? '' : `?channel=${channelId}${threadId === undefined ? '' : `&thread=${threadId}`}`;
 
     useEffect(() => {
         let source: EventSource | undefined;
@@ -46,9 +56,7 @@ export function WorkspaceStreamProvider({ workspaceId, children }: { workspaceId
         setGone(false);
 
         const probe = () => {
-            const query = channelId === undefined ? '' : `?channel=${channelId}`;
-
-            return fetch(`/workspaces/${workspaceId}/membership${query}`, {
+            return fetch(`/workspaces/${workspaceId}/membership${openQuery}`, {
                 headers: { Accept: 'application/json' },
                 redirect: 'manual',
             });
@@ -62,15 +70,23 @@ export function WorkspaceStreamProvider({ workspaceId, children }: { workspaceId
 
                 return;
             }
-            const { channel_visible } = (await response.json()) as { channel_visible: boolean };
+            const { channel_visible } = (await response.json()) as {
+                channel_visible: boolean;
+            };
             if (channel_visible) {
                 // Inertia keeps the old prop when the reload brings an equal value, so the page effect may not run.
                 router.reload({
                     only: ['shell', 'conversation'],
                     onSuccess: (page) => {
-                        const conversation = page.props.conversation as { messages: MessagePayload[] } | undefined;
-                        runStore.rebase(conversation?.messages ?? []);
-                        approvalStore.rebase(conversation?.messages ?? []);
+                        const conversation = page.props.conversation as
+                            | {
+                                  messages: MessagePayload[];
+                                  thread: { messages: MessagePayload[] } | null;
+                              }
+                            | undefined;
+                        const messages = [...(conversation?.messages ?? []), ...(conversation?.thread?.messages ?? [])];
+                        runStore.rebase(messages);
+                        approvalStore.rebase(messages);
                     },
                     onFinish: () => runStore.endRebase(),
                 });
@@ -101,9 +117,7 @@ export function WorkspaceStreamProvider({ workspaceId, children }: { workspaceId
         };
 
         const connect = () => {
-            source = new EventSource(
-                `/workspaces/${workspaceId}/stream${channelId === undefined ? '' : `?channel=${channelId}`}`,
-            );
+            source = new EventSource(`/workspaces/${workspaceId}/stream${openQuery}`);
             source.onopen = () => {
                 // Until the props arrive, the `run.delta`s wait: the props decide which of them still count.
                 if (channelId !== undefined) {
@@ -137,7 +151,7 @@ export function WorkspaceStreamProvider({ workspaceId, children }: { workspaceId
             clearTimeout(retry);
             source?.close();
         };
-    }, [workspaceId, handlers, channelId]);
+    }, [workspaceId, handlers, openQuery]);
 
     return (
         <Handlers.Provider value={handlers}>

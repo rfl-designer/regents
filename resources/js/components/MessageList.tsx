@@ -4,8 +4,9 @@ import { Fragment, memo, type RefObject, useLayoutEffect, useRef, useState } fro
 import AgentMessage from '@/components/AgentMessage';
 import MemberAvatar from '@/components/MemberAvatar';
 import MessageBody from '@/components/MessageBody';
+import { currentThread, ThreadLink, type ThreadUpdate, ThreadReply } from '@/components/ThreadLink';
 import { approvalStore } from '@/hooks/useApprovals';
-import type { MessagePayload, PendingMessage } from '@/types/messages';
+import type { MessagePayload, PendingMessage, ThreadSummary } from '@/types/messages';
 import type { RunPayload } from '@/types/runs';
 
 type Props = {
@@ -24,6 +25,10 @@ type Props = {
     /** The `runs` URL of the `Channel`, for "Parar" on a `Message` of an `Agent`. */
     runsUrl: string;
     onRun: (run: RunPayload) => void;
+    /** Opens the `Thread` drawer of a `Message`; absent in the list of a `Thread`, where no `Message` has one. */
+    onOpenThread?: (messageId: number) => void;
+    /** What the stream changed in each `Thread` since the props, by `Thread` id. */
+    threads?: Record<number, ThreadUpdate>;
 };
 
 type Page = { messages: MessagePayload[]; has_older: boolean };
@@ -41,6 +46,8 @@ export default function MessageList({
     onMarkUnread,
     runsUrl,
     onRun,
+    onOpenThread,
+    threads = {},
 }: Props) {
     const [older, setOlder] = useState<MessagePayload[]>([]);
     const [hasOlder, setHasOlder] = useState(initialHasOlder);
@@ -60,7 +67,9 @@ export default function MessageList({
         }
         positioned.current = true;
         // Without unread `Message`s, `flex-col-reverse` already opens at the end.
-        (divider.current ?? (manyNew ? top.current : null))?.scrollIntoView({ block: 'start' });
+        (divider.current ?? (manyNew ? top.current : null))?.scrollIntoView({
+            block: 'start',
+        });
     }, [positioned, manyNew]);
 
     const loadOlder = () => {
@@ -129,6 +138,8 @@ export default function MessageList({
                                 runsUrl={runsUrl}
                                 onRun={onRun}
                                 onMarkUnread={onMarkUnread}
+                                thread={currentThread(message, threads)}
+                                onOpenThread={onOpenThread}
                             />
                         ) : (
                             <MessageItem
@@ -136,6 +147,8 @@ export default function MessageList({
                                 body={message.body}
                                 messageId={message.id}
                                 onMarkUnread={message.author.member_id === author.member_id ? undefined : onMarkUnread}
+                                thread={currentThread(message, threads)}
+                                onOpenThread={onOpenThread}
                             />
                         )}
                     </Fragment>
@@ -163,6 +176,8 @@ type ItemProps = {
     onRetry?: (clientId: string) => void;
     messageId?: number;
     onMarkUnread?: (messageId: number) => void;
+    thread?: ThreadSummary | null;
+    onOpenThread?: (messageId: number) => void;
 };
 
 const MessageItem = memo(function MessageItem({
@@ -173,6 +188,8 @@ const MessageItem = memo(function MessageItem({
     onRetry,
     messageId,
     onMarkUnread,
+    thread = null,
+    onOpenThread,
 }: ItemProps) {
     return (
         <li className="group flex gap-3 rounded-lg px-2 py-1.5">
@@ -182,6 +199,9 @@ const MessageItem = memo(function MessageItem({
                 <div className={clientId && !failed ? 'text-muted' : undefined}>
                     <MessageBody body={body} />
                 </div>
+                {messageId !== undefined && thread && onOpenThread && (
+                    <ThreadLink messageId={messageId} thread={thread} onOpen={onOpenThread} />
+                )}
                 {clientId &&
                     (failed ? (
                         <button
@@ -195,15 +215,20 @@ const MessageItem = memo(function MessageItem({
                         <p className="text-xs text-muted">Enviando…</p>
                     ))}
             </div>
-            {onMarkUnread && messageId !== undefined && (
-                <button
-                    type="button"
-                    onClick={() => onMarkUnread(messageId)}
-                    className="min-h-11 shrink-0 self-start rounded-lg px-2 text-xs text-muted hover:text-ink pointer-fine:opacity-0 group-hover:opacity-100 focus-visible:opacity-100"
-                >
-                    Marcar como não lida
-                </button>
-            )}
+            <div className="flex shrink-0 flex-col items-end self-start">
+                {messageId !== undefined && !thread && onOpenThread && (
+                    <ThreadReply messageId={messageId} onOpen={onOpenThread} />
+                )}
+                {onMarkUnread && messageId !== undefined && (
+                    <button
+                        type="button"
+                        onClick={() => onMarkUnread(messageId)}
+                        className="min-h-11 rounded-lg px-2 text-xs text-muted hover:text-ink pointer-fine:opacity-0 group-hover:opacity-100 focus-visible:opacity-100"
+                    >
+                        Marcar como não lida
+                    </button>
+                )}
+            </div>
         </li>
     );
 });

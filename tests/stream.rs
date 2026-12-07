@@ -83,7 +83,7 @@ async fn a_member_receives_message_created_from_their_channels_but_not_from_a_pr
     } = setup().await?;
     let (other, private) = private_channel_of_another_member(&workspace).await?;
     let stream = app.resolve::<WorkspaceStream>().await;
-    let mut connection = stream.connect(workspace.id, user.id, None);
+    let mut connection = stream.connect(workspace.id, user.id, vec![]);
 
     publish_message(
         &other,
@@ -125,7 +125,7 @@ async fn a_second_application_in_the_same_file_also_receives_events(app: Applica
         ..
     } = setup().await?;
     let stream = app.resolve::<WorkspaceStream>().await;
-    let mut connection = stream.connect(workspace.id, user.id, None);
+    let mut connection = stream.connect(workspace.id, user.id, vec![]);
 
     app.post(format!("/workspaces/{}/channels/{}/messages", workspace.id, general.id))
         .acting_as(&user)
@@ -143,7 +143,7 @@ async fn a_second_application_in_the_same_file_also_receives_events(app: Applica
 #[laravel::test]
 async fn membership_changed_arrives_and_then_the_connection_ends(app: Application) -> laravel::Result<()> {
     let stream = app.resolve::<WorkspaceStream>().await;
-    let mut connection = stream.connect(1, 7, None);
+    let mut connection = stream.connect(1, 7, vec![]);
 
     stream.deliver(&envelope(1, "membership.changed", vec![7]));
 
@@ -159,7 +159,7 @@ async fn membership_changed_arrives_and_then_the_connection_ends(app: Applicatio
 #[laravel::test]
 async fn a_connection_with_a_full_buffer_is_removed(app: Application) -> laravel::Result<()> {
     let stream = app.resolve::<WorkspaceStream>().await;
-    let mut connection = stream.connect(1, 7, None);
+    let mut connection = stream.connect(1, 7, vec![]);
 
     for _ in 0..257 {
         stream.deliver(&envelope(1, "message.created", vec![7]));
@@ -292,10 +292,10 @@ async fn an_envelope_with_an_open_channel_reaches_only_the_connections_with_that
     app: Application,
 ) -> laravel::Result<()> {
     let stream = app.resolve::<WorkspaceStream>().await;
-    let mut same = stream.connect(1, 7, Some(10));
-    let mut other_channel = stream.connect(1, 7, Some(11));
-    let mut none_open = stream.connect(1, 7, None);
-    let mut other_user = stream.connect(1, 8, Some(10));
+    let mut same = stream.connect(1, 7, vec![10]);
+    let mut other_channel = stream.connect(1, 7, vec![11]);
+    let mut none_open = stream.connect(1, 7, vec![]);
+    let mut other_user = stream.connect(1, 8, vec![10]);
 
     stream.deliver(&delta(1, vec![7], 10));
     stream.deliver(&envelope(1, "run.updated", vec![7]));
@@ -316,9 +316,9 @@ async fn dropping_the_recipients_closes_only_the_connections_that_would_receive_
     app: Application,
 ) -> laravel::Result<()> {
     let stream = app.resolve::<WorkspaceStream>().await;
-    let mut receives = stream.connect(1, 7, Some(10));
-    let _other_channel = stream.connect(1, 7, Some(11));
-    let _other_user = stream.connect(1, 8, Some(10));
+    let mut receives = stream.connect(1, 7, vec![10]);
+    let _other_channel = stream.connect(1, 7, vec![11]);
+    let _other_user = stream.connect(1, 8, vec![10]);
     assert_eq!(stream.open_connections(), 3);
 
     stream.drop_recipients(&delta(1, vec![7], 10));
@@ -456,7 +456,7 @@ async fn streams_close_when_the_subscription_comes_back_so_tabs_reload_what_they
     app: Application,
 ) -> laravel::Result<()> {
     let stream = app.resolve::<WorkspaceStream>().await;
-    let mut connection = stream.connect(1, 7, None);
+    let mut connection = stream.connect(1, 7, vec![]);
 
     let port = *REDIS_COMING_BACK.get().expect("the application picked a port");
     forward_to_redis(TcpListener::bind(("127.0.0.1", port)).expect("the port is still free"));
@@ -605,8 +605,8 @@ fn redis_subscription_cut_later() -> Application {
 async fn a_publish_no_subscriber_receives_closes_the_recipients_streams(app: Application) -> laravel::Result<()> {
     let stream = app.resolve::<WorkspaceStream>().await;
     stream.publish(&envelope(1, "message.created", vec![9])).await?;
-    let mut recipient = stream.connect(1, 7, None);
-    let _other = stream.connect(1, 8, None);
+    let mut recipient = stream.connect(1, 7, vec![]);
+    let _other = stream.connect(1, 8, vec![]);
 
     CUT.get().expect("the application started the proxy").cut_subscription();
 

@@ -13,7 +13,7 @@ use crate::http::current_member::CurrentMember;
 use crate::http::shell::shell_props;
 use crate::models::{
     Agent, AgentActivity, AgentChannelParticipant, Channel, ChannelParticipant, ChannelVisibility, ConversationKind,
-    Device, DeviceGrant, DirectInfo, Message, MessagePage, ReadMarker,
+    Device, DeviceGrant, DirectInfo, Member, Message, MessagePage, MessagePayload, ReadMarker,
 };
 
 #[laravel::input]
@@ -64,8 +64,18 @@ pub async fn store(current: CurrentMember, Valid(form): Valid<StoreChannel>) -> 
     }
 }
 
-pub async fn show(mut current: CurrentMember, Params((_, id)): Params<(i64, i64)>) -> laravel::Result<Page> {
+#[laravel::query]
+pub struct ShowQuery {
+    pub thread: Option<i64>,
+}
+
+pub async fn show(
+    mut current: CurrentMember,
+    Params((_, id)): Params<(i64, i64)>,
+    Query(query): Query<ShowQuery>,
+) -> laravel::Result<Page> {
     let (channel, is_participant) = current.visible_channel(id).await?;
+    laravel::abort_if(channel.kind == ConversationKind::Thread, 404)?;
 
     let (user, member) = (&mut current.user, &mut current.member);
     update!(user {
@@ -97,6 +107,10 @@ pub async fn show(mut current: CurrentMember, Params((_, id)): Params<(i64, i64)
         ),
         false => (MessagePage::default(), serde_json::Value::Null),
     };
+    let thread = match (is_participant, query.thread) {
+        (true, Some(parent_id)) => open_thread(&current.member, &channel, parent_id).await?,
+        _ => serde_json::Value::Null,
+    };
 
     Ok(inertia::render(
         "channels/Show",
@@ -114,12 +128,40 @@ pub async fn show(mut current: CurrentMember, Params((_, id)): Params<(i64, i64)
                 "messages": page.messages,
                 "has_older": page.has_older,
                 "read_marker": read_marker,
+                "thread": thread,
                 "addable_members": addable_members,
                 "agents": agents,
                 "addable_agents": addable_agents,
             }),
         },
     ))
+}
+
+/// The drawer of the `Thread` of the `Message` `parent_id` of `conversation`; `id` is null before the first reply.
+/// A `Message` of another conversation gives no drawer.
+async fn open_thread(member: &Member, conversation: &Channel, parent_id: i64) -> laravel::Result<serde_json::Value> {
+    let Some(parent) = MessagePayload::find(conversation, parent_id, member).await? else {
+        return Ok(serde_json::Value::Null);
+    };
+    let thread = Channel::query()
+        .filter(Channel::parent_message_id.eq(parent_id))
+        .first()
+        .await?;
+    let (page, marker) = match &thread {
+        Some(thread) => (
+            MessagePage::before(thread, None, member).await?,
+            read_marker(member.id, thread.id).await?,
+        ),
+        None => (MessagePage::default(), serde_json::Value::Null),
+    };
+
+    Ok(json!({
+        "parent": parent,
+        "id": thread.map(|thread| thread.id),
+        "messages": page.messages,
+        "has_older": page.has_older,
+        "read_marker": marker,
+    }))
 }
 
 /// The active `Member`s of the `Workspace` outside the `Channel`, by name.

@@ -5,9 +5,10 @@ use laravel::str::Uuid;
 use laravel::time::Timestamp;
 use serde::Serialize;
 
+use crate::actions::threads::summaries;
 use crate::models::{
-    Agent, ApprovalContext, ApprovalPayload, ApprovalRequest, ApprovalState, Channel, ConversationRef, Kit, Member,
-    ProjectedPart, Run, RunPayload,
+    Agent, ApprovalContext, ApprovalPayload, ApprovalRequest, ApprovalState, Channel, ConversationKind,
+    ConversationRef, Kit, Member, ProjectedPart, Run, RunPayload,
 };
 
 const PAGE_SIZE: u64 = 50;
@@ -50,6 +51,21 @@ pub struct MessagePayload {
     /// The `ApprovalRequest`s of the `Run`, only in a `Message` of an `Agent`.
     pub approvals: Option<Vec<ApprovalPayload>>,
     pub conversation: ConversationRef,
+    /// The `Thread` of the `Message`, only in a root `Message` that has one.
+    pub thread: Option<ThreadSummary>,
+}
+
+/// The `Thread` of a `Message` as the link under it shows it. `unread_count` is the viewer's: `None` without a
+/// `ReadMarker` in the `Thread`, and always `None` in `thread.updated`, where the client keeps the value it has.
+#[derive(Clone, Debug, Serialize)]
+pub struct ThreadSummary {
+    pub id: i64,
+    pub parent_message_id: i64,
+    pub reply_count: i64,
+    pub last_reply_at: Timestamp,
+    /// The authors of the 5 latest replies, each once, the latest first.
+    pub authors: Vec<Author>,
+    pub unread_count: Option<i64>,
 }
 
 /// A `Message` has exactly one author: the database enforces it (`messages_one_author`).
@@ -73,6 +89,15 @@ impl Author {
             agent_id: agent.id,
             name: agent.name.clone(),
             kit: agent.kit(),
+        }
+    }
+
+    /// The author of a `Message` whose `member` (with its `user`) and `agent` are loaded.
+    pub fn of(message: &Message) -> Self {
+        match (message.member.as_ref(), message.agent.as_ref()) {
+            (Some(member), _) => Self::member(member, &member.user.name),
+            (None, Some(agent)) => Self::agent(agent),
+            (None, None) => unreachable!("messages_one_author gives every message an author"),
         }
     }
 }
@@ -99,7 +124,31 @@ impl MessagePayload {
             last_event_sequence: run.map(|run| run.last_event_sequence),
             approvals,
             conversation,
+            thread: None,
         }
+    }
+}
+
+impl MessagePayload {
+    /// The `Message` `id` of `conversation` as `viewer` reads it, with its `Thread` link, for the drawer of a `Thread`.
+    pub async fn find(conversation: &Channel, id: i64, viewer: &Member) -> laravel::Result<Option<Self>> {
+        let Some(message) = Message::query()
+            .with((Message::member.with(Member::user), Message::agent, Message::run))
+            .filter(Message::id.eq(id) & Message::channel_id.eq(conversation.id))
+            .first()
+            .await?
+        else {
+            return Ok(None);
+        };
+        let mut approvals = approvals_of(std::slice::from_ref(&message), viewer).await?;
+        let mut payload = loaded_payload(
+            &message,
+            approvals.remove(&message.id),
+            ConversationRef::of(conversation).await?,
+        );
+        payload.thread = summaries(&[message.id], viewer).await?.remove(&message.id);
+
+        Ok(Some(payload))
     }
 }
 
@@ -126,12 +175,21 @@ impl MessagePage {
         messages.truncate(PAGE_SIZE as usize);
 
         let mut approvals = approvals_of(&messages, viewer).await?;
+        let parent_ids: Vec<i64> = messages.iter().map(|message| message.id).collect();
+        let mut threads = match conversation.kind {
+            ConversationKind::Thread => HashMap::new(),
+            ConversationKind::Channel | ConversationKind::Direct => summaries(&parent_ids, viewer).await?,
+        };
 
         Ok(Self {
             messages: messages
                 .iter()
                 .rev()
-                .map(|message| loaded_payload(message, approvals.remove(&message.id), reference.clone()))
+                .map(|message| {
+                    let mut payload = loaded_payload(message, approvals.remove(&message.id), reference.clone());
+                    payload.thread = threads.remove(&message.id);
+                    payload
+                })
                 .collect(),
             has_older,
         })
@@ -171,12 +229,6 @@ fn loaded_payload(
     approvals: Option<Vec<ApprovalPayload>>,
     conversation: ConversationRef,
 ) -> MessagePayload {
-    let author = match (message.member.as_ref(), message.agent.as_ref()) {
-        (Some(member), _) => Author::member(member, &member.user.name),
-        (None, Some(agent)) => Author::agent(agent),
-        (None, None) => unreachable!("messages_one_author gives every message an author"),
-    };
-
     let approvals = message.agent.as_ref().map(|_| approvals.unwrap_or_default());
     let pending = approvals
         .iter()
@@ -184,7 +236,14 @@ fn loaded_payload(
         .filter(|approval| approval.state == ApprovalState::Pending)
         .count() as i64;
 
-    MessagePayload::new(message, author, message.run.as_ref(), approvals, pending, conversation)
+    MessagePayload::new(
+        message,
+        Author::of(message),
+        message.run.as_ref(),
+        approvals,
+        pending,
+        conversation,
+    )
 }
 
 #[factory(Message)]

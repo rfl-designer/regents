@@ -384,7 +384,7 @@ async fn a_delta_not_saved_yet_is_published_but_not_acked_and_the_resend_complet
         world, mut daemon, run, ..
     } = live(&app).await?;
     let stream = app.resolve::<WorkspaceStream>().await;
-    let mut tab = stream.connect(world.workspace.id, world.owner.id, Some(world.general.id));
+    let mut tab = stream.connect(world.workspace.id, world.owner.id, vec![world.general.id]);
 
     event(&daemon, &run, 1, started()).await;
     event(&daemon, &run, 2, opened_text()).await;
@@ -786,7 +786,7 @@ async fn a_mention_in_the_final_text_of_a_run_creates_no_run(app: Application) -
 }
 
 fn tab_of(stream: &WorkspaceStream, world: &World, user_id: i64, channel_id: i64) -> StreamConnection {
-    stream.connect(world.workspace.id, user_id, Some(channel_id))
+    stream.connect(world.workspace.id, user_id, vec![channel_id])
 }
 
 /// The `run.*` envelopes that the tab already holds, as `kind` (`run.updated` only when it carries `completed`).
@@ -817,7 +817,7 @@ async fn run_delta_reaches_only_the_streams_with_that_channel_open_and_run_updat
     let mut participant = tab_of(&stream, &world, inside.id, world.general.id);
     let mut other_channel = tab_of(&stream, &world, world.owner.id, elsewhere.id);
     let mut stranger = tab_of(&stream, &world, outside.id, world.general.id);
-    let mut none_open = stream.connect(world.workspace.id, inside.id, None);
+    let mut none_open = stream.connect(world.workspace.id, inside.id, vec![]);
 
     event(&daemon, &run, 1, finished(FinishResult::Completed, None)).await;
     ack(&mut daemon, &run, 1).await;

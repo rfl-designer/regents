@@ -575,8 +575,8 @@ async fn device_updated_reaches_the_owners_streams_in_each_workspace(app: Applic
     let device = Device::factory().for_(Device::user, &user).online().create().await?;
     drop(setup_events);
     let stream = app.resolve::<WorkspaceStream>().await;
-    let mut in_first = stream.connect(first.id, user.id, None);
-    let mut in_second = stream.connect(second.id, user.id, None);
+    let mut in_first = stream.connect(first.id, user.id, vec![]);
+    let mut in_second = stream.connect(second.id, user.id, vec![]);
 
     app.delete(format!("/workspaces/{}/devices/{}", first.id, device.id))
         .acting_as(&user)
