@@ -950,8 +950,8 @@ fn passes_model_resume_cwd_environment_and_input_to_claude() {
         "--verbose",
         "--include-partial-messages",
         "--strict-mcp-config",
-        "--mcp-config",
-        "{\"mcpServers\":{}}",
+        "--allowedTools",
+        "mcp__regents",
         "--permission-mode",
         "acceptEdits",
         "--permission-prompt-tool",
@@ -959,10 +959,14 @@ fn passes_model_resume_cwd_environment_and_input_to_claude() {
         "--disallowedTools",
         "AskUserQuestion",
     ];
-    let with_extra = |extra: [&str; 2]| json!([common.as_slice(), extra.as_slice()].concat());
+    let with_extra = |extra: [&str; 2], run_id: i64| {
+        let config = setup.home.path().join(format!("run-{run_id}.mcp.json"));
+        let mcp = ["--mcp-config", config.to_str().unwrap()];
+        json!([common.as_slice(), extra.as_slice(), mcp.as_slice()].concat())
+    };
     let invocations = setup.invocations();
-    assert_eq!(invocations[0]["args"], with_extra(["--model", "haiku"]));
-    assert_eq!(invocations[1]["args"], with_extra(["--resume", "sessao-1"]));
+    assert_eq!(invocations[0]["args"], with_extra(["--model", "haiku"], 1));
+    assert_eq!(invocations[1]["args"], with_extra(["--resume", "sessao-1"], 2));
     assert_eq!(invocations[0]["cwd"], real(&first));
     assert_eq!(invocations[0]["foo"], "bar");
     let log = setup.log();
@@ -1127,4 +1131,84 @@ fn the_machine_stays_awake_only_while_a_run_is_alive() {
         assert!(Instant::now() < deadline, "o inibidor não foi solto");
         std::thread::sleep(Duration::from_millis(20));
     }
+}
+
+#[test]
+fn the_run_gets_the_regents_bridge_the_enabled_local_servers_and_the_secrets() {
+    let instance = Instance::start();
+    let setup = Setup::new(&instance);
+    let root = setup.dir("projeto");
+    let config = setup.home.path().join("config.json");
+    let mut saved: Value = serde_json::from_str(&std::fs::read_to_string(&config).unwrap()).unwrap();
+    saved["mcp_servers"] = json!({
+        "figma": { "command": "figma-mcp", "args": ["--stdio"] },
+        "notas": { "command": "notas-mcp" },
+    });
+    std::fs::write(&config, saved.to_string()).unwrap();
+    let script = setup.logs.path().join("mcp.ndjson");
+    let talk = json!({ "mcp": [
+        { "jsonrpc": "2.0", "id": 1, "method": "initialize", "params": { "protocolVersion": "2025-06-18" } },
+        { "jsonrpc": "2.0", "method": "notifications/initialized" },
+        { "jsonrpc": "2.0", "id": 2, "method": "tools/call", "params": { "name": "read_messages", "arguments": {} } },
+        { "jsonrpc": "2.0", "id": 3, "method": "resources/list" },
+    ] });
+    let lines = [init("sessao-1"), talk, success([1, 0, 0, 1])];
+    std::fs::write(&script, lines.map(|line| line.to_string()).join("\n")).unwrap();
+    setup.play_with(&script, &[("FAKE_CLAUDE_ENV", "GITHUB_TOKEN,ANTHROPIC_API_KEY")]);
+    let _daemon = setup.spawn();
+    instance.wait_for_hello();
+    assert_eq!(
+        instance.wait_for_hellos(1)[0]["inventory"]["mcp_servers"],
+        json!(["figma", "notas"])
+    );
+
+    let start = with(run_start(5, &root), "device_mcp", json!(["figma", "inexistente"]));
+    let env = json!({ "GITHUB_TOKEN": "segredo", "ANTHROPIC_API_KEY": "troca-de-login" });
+    instance.send(with(start, "env", env));
+
+    let inbox = instance.wait_until("mcp.request", |inbox| inbox.iter().any(|m| m["type"] == "mcp.request"));
+    let request = inbox.iter().find(|m| m["type"] == "mcp.request").unwrap();
+    assert_eq!(request["run_id"], 5);
+    assert_eq!(request["method"], "tools/call");
+    assert_eq!(request["params"]["name"], "read_messages");
+    instance.send(json!({
+        "type": "mcp.response", "run_id": 5, "request_id": request["request_id"],
+        "result": { "content": [{ "type": "text", "text": "oi" }] },
+    }));
+    instance.run_events(5);
+
+    let log = setup.log();
+    let found = log.iter().find(|entry| entry.get("mcp_config").is_some()).unwrap();
+    let servers = found["mcp_config"]["mcpServers"].as_object().unwrap();
+    assert_eq!(servers.keys().collect::<Vec<_>>(), ["figma", "regents"]);
+    assert_eq!(servers["figma"], json!({ "command": "figma-mcp", "args": ["--stdio"] }));
+    assert_eq!(found["env"], json!({ "GITHUB_TOKEN": "segredo" }));
+    let replies = &log.iter().find_map(|entry| entry.get("mcp_replies")).unwrap();
+    assert_eq!(replies[0]["result"]["serverInfo"]["name"], "regents");
+    assert_eq!(replies[1]["result"]["content"][0]["text"], "oi");
+    assert_eq!(replies[2]["error"]["code"], -32601);
+    assert!(!setup.home.path().join("run-5.sock").exists());
+    assert!(!setup.home.path().join("run-5.mcp.json").exists());
+}
+
+#[test]
+fn a_dropped_connection_fails_the_waiting_tool_call() {
+    let instance = Instance::start();
+    let setup = Setup::new(&instance);
+    let root = setup.dir("projeto");
+    let talk = json!({ "mcp": [
+        { "jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": { "name": "post_message" } },
+    ] });
+    setup.play_lines(&[init("sessao-1"), talk, success([1, 0, 0, 1])]);
+    let _daemon = setup.spawn();
+    instance.wait_for_hello();
+    instance.send(run_start(6, &root));
+    instance.wait_until("mcp.request", |inbox| inbox.iter().any(|m| m["type"] == "mcp.request"));
+
+    instance.drop_connection();
+    instance.run_events(6);
+
+    let log = setup.log();
+    let replies = log.iter().find_map(|entry| entry.get("mcp_replies")).unwrap();
+    assert_eq!(replies[0]["result"]["isError"], true);
 }

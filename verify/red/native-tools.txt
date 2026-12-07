@@ -1,0 +1,23 @@
+FAIL native-tools: defeito plantado à mão: o Agent lê os canais de outros Agents
+$ cargo test -q --test mcp_gateway -- post cascade
+
+running 3 tests
+read_and_post_stay_inside_the_conversations_of_the_agent --- FAILED
+..
+failures:
+
+---- read_and_post_stay_inside_the_conversations_of_the_agent stdout ----
+
+thread 'read_and_post_stay_inside_the_conversations_of_the_agent' (27407017) panicked at tests/mcp_gateway.rs:398:9:
+assertion `left == right` failed
+  left: Null
+ right: true
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+
+failures:
+    read_and_post_stay_inside_the_conversations_of_the_agent
+
+test result: FAILED. 2 passed; 1 failed; 0 ignored; 0 measured; 13 filtered out; finished in 0.67s
+
+error: test failed, to rerun pass `--test mcp_gateway`

@@ -29,6 +29,7 @@ struct Setup {
 
 fn inventory(installed: bool, logged_in: bool) -> Inventory {
     Inventory {
+        mcp_servers: vec![],
         claude: CliInventory {
             installed,
             version: installed.then(|| "2.0.1".to_owned()),

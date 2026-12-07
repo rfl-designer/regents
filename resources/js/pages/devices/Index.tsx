@@ -132,6 +132,15 @@ function Card({ device }: { device: DeviceCard }) {
                 </p>
             )}
             {!revoked && <InventoryLine inventory={device.inventory} />}
+            {!revoked && (
+                <p className="text-sm text-muted">
+                    Servidores MCP locais:{' '}
+                    <span className="font-mono">{device.inventory?.mcp_servers?.join(', ') ?? 'nenhum'}</span>. Declare
+                    na máquina com{' '}
+                    <code className="font-mono">regents-device mcp add &lt;nome&gt; -- &lt;comando&gt;</code> e reinicie{' '}
+                    <code className="font-mono">regents-device run</code>.
+                </p>
+            )}
             {!revoked && <Roots roots={device.roots} />}
             {!revoked && <Grants device={device} base={base} />}
             {!revoked && (

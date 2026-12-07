@@ -53,6 +53,8 @@ fn server_messages_roundtrip() {
         "native_session_id": "abc-123",
         "input": "@dev corrija o teste",
         "autonomy": "edits_allowed",
+        "device_mcp": ["figma"],
+        "env": { "GITHUB_TOKEN": "x" },
     }));
     roundtrip::<ServerMessage>(json!({
         "type": "run.start",
@@ -63,6 +65,14 @@ fn server_messages_roundtrip() {
         "native_session_id": null,
         "input": "oi",
         "autonomy": "supervised",
+        "device_mcp": [],
+        "env": {},
+    }));
+    roundtrip::<ServerMessage>(json!({
+        "type": "mcp.response", "run_id": 3, "request_id": 1, "result": { "tools": [] },
+    }));
+    roundtrip::<DaemonMessage>(json!({
+        "type": "mcp.request", "run_id": 3, "request_id": 1, "method": "tools/list", "params": null,
     }));
     roundtrip::<ServerMessage>(json!({ "type": "run.stop", "run_id": 3 }));
     roundtrip::<ServerMessage>(json!({ "type": "inventory.refresh" }));
@@ -329,7 +339,7 @@ fn version_parses_and_displays() {
     let version = Version::parse("1.3").unwrap();
     assert_eq!(version, Version { major: 1, minor: 3 });
     assert_eq!(version.to_string(), "1.3");
-    assert_eq!(PROTOCOL_VERSION.to_string(), "2.1");
+    assert_eq!(PROTOCOL_VERSION.to_string(), "2.2");
 }
 
 #[test]
@@ -417,4 +427,41 @@ fn a_hello_without_approvals_parses_with_an_empty_list() {
         "runs": [],
     }));
     assert!(hello.approvals.is_empty());
+}
+
+#[test]
+fn the_debug_of_the_secrets_shows_only_the_names() {
+    let secrets = regents_protocol::channel::Secrets([("GITHUB_TOKEN".to_owned(), "ghp_x".to_owned())].into());
+    assert_eq!(format!("{secrets:?}"), r#"{"GITHUB_TOKEN"}"#);
+}
+
+#[test]
+fn only_a_credential_name_reaches_the_environment_of_a_run() {
+    use regents_protocol::channel::is_secret_name;
+
+    for name in [
+        "NPM_TOKEN",
+        "AWS_ACCESS_KEY_ID",
+        "AWS_SECRET_ACCESS_KEY",
+        "GITHUB_PAT",
+        "PGPASSWORD",
+        "DATABASE_URL",
+    ] {
+        assert!(is_secret_name(name), "{name}");
+    }
+    for name in [
+        "ANTHROPIC_API_KEY",
+        "CLAUDE_CODE_OAUTH_TOKEN",
+        "PATH",
+        "HTTPS_PROXY",
+        "https_proxy",
+        "NODE_OPTIONS",
+        "XDG_CONFIG_HOME",
+        "NPM_CONFIG_SCRIPT_SHELL",
+        "PIP_INDEX_URL",
+        "RUSTC_WRAPPER",
+        "EDITOR",
+    ] {
+        assert!(!is_secret_name(name), "{name}");
+    }
 }

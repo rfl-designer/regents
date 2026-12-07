@@ -5,6 +5,7 @@ mod channel;
 mod device;
 mod device_grant;
 mod invitation;
+mod mcp_server;
 mod member;
 mod message;
 mod pairing_request;
@@ -30,6 +31,7 @@ pub use channel::{
 pub use device::{Device, DeviceFactory, DevicePlatform, DeviceState};
 pub use device_grant::{DeviceGrant, DeviceGrantFactory};
 pub use invitation::{Invitation, InvitationFactory, InvitationRole, InvitationStatus};
+pub use mcp_server::{AgentMcpServer, AgentSecret, McpServer, McpTool, ToolRisk};
 pub use member::{Member, MemberFactory, MemberRole};
 pub use message::{Author, Message, MessageFactory, MessagePage, MessagePayload, ThreadSummary};
 pub use pairing_request::{PairingRequest, PairingState};

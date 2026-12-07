@@ -1,0 +1,4 @@
+baseline sem defeito: verde (cargo test -q --test mcp_gateway the_risk_of_an_agent)
+killed: o Agent afrouxa em vez de apertar (src/models/mcp_server.rs: 'base.max(*own)')
+killed: ferramenta que escreve nasce livre (src/models/mcp_server.rs: 'false => ToolRisk::Approval,')
+killed: o aperto do Agent substitui o catálogo (src/models/mcp_server.rs: 'map_or(base, |own| base.max(*own))')

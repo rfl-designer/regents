@@ -8,6 +8,7 @@ import Preview from '@/components/Preview';
 import { ThreadLink, ThreadReply } from '@/components/ThreadLink';
 import { useApprovals } from '@/hooks/useApprovals';
 import { useRunParts } from '@/hooks/useRunParts';
+import { toolName } from '@/lib/tools';
 import type { AgentAuthor, MessagePayload, ThreadSummary } from '@/types/messages';
 import type { PlanItem, ProjectedPart, RunPayload, ToolState } from '@/types/runs';
 
@@ -121,7 +122,7 @@ function PartView({ part }: { part: ProjectedPart }) {
             return (
                 <details className="text-sm">
                     <summary className="min-h-11 cursor-pointer py-2">
-                        <span className="font-medium">{part.name}</span>{' '}
+                        <span className="font-medium">{toolName(part.name)}</span>{' '}
                         <span className="text-muted">{TOOL_STATES[part.state]}</span>
                     </summary>
                     <Preview label="Entrada" text={input ?? ''} />
@@ -198,6 +199,11 @@ function AgentMessage({ message, author, runsUrl, onRun, onMarkUnread, thread = 
                     </p>
                 )}
                 {end && <p className="text-xs text-muted">{end}</p>}
+                {run?.warnings.map((server) => (
+                    <p key={server} className="text-xs text-(--warn-fg)">
+                        O servidor MCP {server} não respondeu: este Run seguiu sem as ferramentas dele.
+                    </p>
+                ))}
                 {run?.blocked_mentions.map((mention) => (
                     <p key={mention.agent_id} className="text-xs text-muted">
                         A menção a @{mention.name} não disparou: a cadeia entre Agents chegou a 10 disparos sem uma

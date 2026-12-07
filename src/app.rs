@@ -37,6 +37,10 @@ pub fn configure() -> ApplicationBuilder {
                 .name("approval-expiry")
                 .when(|host| host.is_server());
         })
+        // A failed form never flashes a token or a secret back to the session.
+        .with_errors(|errors, _| {
+            errors.dont_flash(["credential", "value"]);
+        })
         .with_routing(|routing, config| {
             if config.section::<Features>().workspace {
                 routing.web(routes::web::routes);

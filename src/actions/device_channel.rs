@@ -14,6 +14,7 @@ use tokio::time::{Instant, MissedTickBehavior, interval_at, timeout};
 use crate::actions::approvals;
 use crate::actions::device_grants::active_workspace_ids;
 use crate::actions::devices::device_recipients;
+use crate::actions::mcp_gateway::{self, Origin};
 use crate::actions::messages::recipient_user_ids;
 use crate::actions::runs::{
     LiveRuns, apply, dispatch, flush, interrupt_away, reconcile, reject, release_held_and_dispatch, saved_sequences,
@@ -192,6 +193,18 @@ async fn converse(
                 Some(DaemonMessage::RunRejected { run_id, reason }) => {
                     live.forget(run_id);
                     reject(device, run_id, reason).await?;
+                }
+                Some(DaemonMessage::McpRequest { run_id, request_id, method, params }) => {
+                    // A call may wait minutes for an approval, so it never runs inside the loop of the connection.
+                    let origin = Origin { device_id, connection_id: connection.id };
+                    let part = params["name"]
+                        .as_str()
+                        .and_then(|name| live.open_tool(run_id, &format!("mcp__regents__{name}")));
+                    task::spawn(async move {
+                        if let Err(error) = mcp_gateway::answer(origin, run_id, request_id, part, method, params).await {
+                            tracing::error!(%error, run_id, "the gateway failed");
+                        }
+                    });
                 }
                 Some(other) => tracing::warn!(?other, "the daemon sent a message the server ignores"),
             },

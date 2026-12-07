@@ -284,7 +284,7 @@ async fn enqueue_does_nothing_for_an_agent_paused_after_it_was_loaded(app: Appli
                 .lock_for_update()
                 .first_or_fail()
                 .await?;
-            enqueue(tx, &trigger, agent, &mut channel).await
+            enqueue(tx, &trigger, agent, &mut channel, None).await
         })
         .await
     };

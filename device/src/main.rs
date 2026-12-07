@@ -5,6 +5,7 @@ mod connection;
 mod environment;
 mod inventory;
 mod logging;
+mod mcp;
 mod pairing;
 mod power;
 mod runner;
@@ -25,6 +26,10 @@ Comandos:
   roots add <pasta>    Libera uma pasta para os Agents
   roots remove <pasta> Remove uma pasta liberada
   roots list           Lista as pastas liberadas
+  mcp add <nome> -- <comando> [args…]
+                       Declara um servidor MCP local que os Agents podem ligar
+  mcp remove <nome>    Remove um servidor MCP local
+  mcp list             Lista os servidores MCP locais
   --version            Mostra a versão do daemon e a do protocolo
 ";
 
@@ -52,6 +57,15 @@ fn main() -> ExitCode {
         ["roots", "add", folder] => Paths::from_env().and_then(|paths| roots_add(&paths, folder)),
         ["roots", "remove", folder] => Paths::from_env().and_then(|paths| roots_remove(&paths, folder)),
         ["roots", "list"] => Paths::from_env().and_then(|paths| roots_list(&paths)),
+        ["mcp", "add", name, "--", command, ref rest @ ..] => Paths::from_env()
+            .and_then(|paths| paths.add_mcp_server(name, command, rest))
+            .map(|()| println!("Servidor MCP declarado: {name}\n{RESTART}")),
+        ["mcp", "remove", name] => Paths::from_env()
+            .and_then(|paths| paths.remove_mcp_server(name))
+            .map(|()| println!("Servidor MCP removido.\n{RESTART}")),
+        ["mcp", "list"] => Paths::from_env().and_then(|paths| mcp_list(&paths)),
+        // A ponte que o `claude` de um `Run` inicia; não é um comando para pessoas.
+        ["mcp", "--run", run_id] => Paths::from_env().and_then(|paths| mcp::bridge(&paths, run_id.parse()?)),
         _ => {
             eprint!("{USAGE}");
             return ExitCode::from(2);
@@ -95,6 +109,17 @@ where
         .enable_all()
         .build()?
         .block_on(command(paths))
+}
+
+fn mcp_list(paths: &Paths) -> Result<()> {
+    let servers = paths.load()?.mcp_servers;
+    if servers.is_empty() {
+        println!("Nenhum servidor MCP local.");
+    }
+    for (name, server) in servers {
+        println!("{name}: {} {}", server.command, server.args.join(" "));
+    }
+    Ok(())
 }
 
 fn roots_add(paths: &Paths, folder: &str) -> Result<()> {

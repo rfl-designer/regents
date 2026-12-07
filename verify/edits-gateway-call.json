@@ -1,0 +1,32 @@
+[
+    {
+        "file": "src/actions/mcp_gateway.rs",
+        "find": "if risk == ToolRisk::Approval {",
+        "replace": "if risk == ToolRisk::Blocked && false {",
+        "why": "a aprovação é pulada"
+    },
+    {
+        "file": "src/actions/mcp_gateway.rs",
+        "find": "    if risk == ToolRisk::Blocked {\n        return Err(refused());",
+        "replace": "    if false {\n        return Err(refused());",
+        "why": "ferramenta bloqueada passa"
+    },
+    {
+        "file": "src/actions/mcp_gateway.rs",
+        "find": "ApprovalState::Approved => return Ok(()),",
+        "replace": "ApprovalState::Approved | ApprovalState::Rejected => return Ok(()),",
+        "why": "rejeitar vale como aprovar"
+    },
+    {
+        "file": "src/actions/mcp_gateway.rs",
+        "find": "if run.status != RunStatus::Running || run.stopping {",
+        "replace": "if run.status != RunStatus::Running {",
+        "why": "Run parando ainda usa ferramentas"
+    },
+    {
+        "file": "src/actions/mcp_gateway.rs",
+        "find": "Ok(redacted(result, credential))",
+        "replace": "Ok(result)",
+        "why": "a credencial ecoada chega ao Device"
+    }
+]

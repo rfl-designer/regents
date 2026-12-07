@@ -50,6 +50,12 @@ impl DeviceHub {
         self.entries().remove(&device_id);
     }
 
+    pub fn is_current(&self, device_id: i64, connection_id: u64) -> bool {
+        self.entries()
+            .get(&device_id)
+            .is_some_and(|entry| entry.id == connection_id)
+    }
+
     /// `true` when the connection was still the current one.
     pub fn remove(&self, device_id: i64, connection_id: u64) -> bool {
         let mut entries = self.entries();

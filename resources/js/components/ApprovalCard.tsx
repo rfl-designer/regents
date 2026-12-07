@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from 'react';
 
 import Preview from '@/components/Preview';
 import { approvalStore } from '@/hooks/useApprovals';
+import { toolName } from '@/lib/tools';
 import type { ApprovalAction, ApprovalPayload } from '@/types/approvals';
 import type { Shell } from '@/types/shell';
 
@@ -13,6 +14,11 @@ function asText(input: unknown): string {
     return typeof input === 'string' ? input : (JSON.stringify(input, null, 2) ?? '');
 }
 
+/** A gateway tool reads `server__tool`; the ones the CLI runs on the `Device` read `mcp__server__tool` or a bare name. */
+function runsOnServer(action: ApprovalAction): boolean {
+    return action.kind === 'tool' && action.name.includes('__') && !action.name.startsWith('mcp__');
+}
+
 export function title(action: ApprovalAction): string {
     switch (action.kind) {
         case 'command':
@@ -20,7 +26,7 @@ export function title(action: ApprovalAction): string {
         case 'edit':
             return 'Edição';
         case 'tool':
-            return `Ferramenta ${action.name}`;
+            return `Ferramenta ${toolName(action.name)}`;
     }
 }
 
@@ -154,7 +160,9 @@ export default function ApprovalCard({
         >
             <p className="font-medium">{title(approval.action)}</p>
             <p className="break-all text-xs text-muted">
-                {approval.device_name} · {approval.root}
+                {runsOnServer(approval.action)
+                    ? 'Roda pelo gateway do Regents, fora do Device'
+                    : `${approval.device_name} · ${approval.root}`}
             </p>
             <Content action={approval.action} />
             {approval.cli_reason && <p className="mt-1 text-xs text-muted">{approval.cli_reason}</p>}
@@ -196,7 +204,7 @@ export default function ApprovalCard({
                             </div>
                             {approval.session_rules.length > 0 && (
                                 <p className="break-all text-xs text-muted">
-                                    Permite {approval.session_rules.join(', ')} até o fim deste Run
+                                    Permite {approval.session_rules.map(toolName).join(', ')} até o fim deste Run
                                 </p>
                             )}
                             {rejecting && (

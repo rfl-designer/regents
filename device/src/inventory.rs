@@ -1,3 +1,4 @@
+use crate::config::Paths;
 use crate::environment::login_env;
 use regents_protocol::inventory::{CliInventory, Inventory};
 use std::collections::HashMap;
@@ -5,10 +6,15 @@ use std::path::Path;
 use std::time::Duration;
 use tokio::process::Command;
 
-pub async fn collect() -> Inventory {
+pub async fn collect(paths: &Paths) -> Inventory {
     let env = login_env().await;
+    let mcp_servers = paths
+        .load()
+        .map(|config| config.mcp_servers.into_keys().collect())
+        .unwrap_or_default();
     let version_text = claude_version(&env).await;
     Inventory {
+        mcp_servers,
         claude: CliInventory {
             installed: version_text.is_some(),
             version: version_text.as_deref().and_then(parse_version),

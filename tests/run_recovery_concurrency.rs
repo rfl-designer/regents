@@ -115,7 +115,7 @@ async fn a_revocation_waits_for_the_run_a_mention_is_creating_and_then_stops_it(
                     last_sequence: trigger.sequence
                 })
                 .await?;
-                enqueue(tx, &trigger, &agent_for_task, &mut channel).await?;
+                enqueue(tx, &trigger, &agent_for_task, &mut channel, None).await?;
                 queued_here.notify_one();
                 release_here.notified().await;
 

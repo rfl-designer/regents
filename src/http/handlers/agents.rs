@@ -10,8 +10,8 @@ use crate::actions::approvals::pending_counts;
 use crate::http::current_member::CurrentMember;
 use crate::http::shell::shell_props;
 use crate::models::{
-    Agent, AgentChannelParticipant, AutonomyLevel, Channel, ChannelVisibility, ConversationKind, Device, DeviceGrant,
-    Kit, Run, RunPayload, RunStatus, Workspace, queue_label,
+    Agent, AgentChannelParticipant, AgentMcpServer, AgentSecret, AutonomyLevel, Channel, ChannelVisibility,
+    ConversationKind, Device, DeviceGrant, Kit, McpServer, Run, RunPayload, RunStatus, Workspace, queue_label,
 };
 
 #[laravel::input]
@@ -144,6 +144,10 @@ pub async fn show(current: CurrentMember, Params((_, id)): Params<(i64, i64)>) -
                 "device": { "name": grant.device.name, "state": grant.device.state },
             }),
             edit => current.member.can_manage_agents().then(|| json!({ "folders": grant.folders.0 })),
+            tools => match current.member.can_manage_agents() {
+                true => Some(tools_of(&agent, &grant).await?),
+                false => None,
+            },
             channels => visible_channels(&current, &agent).await?,
             queue => queue,
             hidden_count => hidden_count,
@@ -207,6 +211,62 @@ async fn visible_channels(current: &CurrentMember, agent: &Agent) -> laravel::Re
     }
 
     Ok(visible)
+}
+
+/// The catalog and the `Device` of the `Agent` with what it enables, and the names of its secrets.
+async fn tools_of(agent: &Agent, grant: &DeviceGrant) -> laravel::Result<serde_json::Value> {
+    let servers = McpServer::query()
+        .filter(McpServer::workspace_id.eq(agent.workspace_id))
+        .order_by(McpServer::name)
+        .get()
+        .await?;
+    let chosen = AgentMcpServer::query()
+        .filter(AgentMcpServer::agent_id.eq(agent.id))
+        .get()
+        .await?;
+    let secrets = AgentSecret::query()
+        .filter(AgentSecret::agent_id.eq(agent.id))
+        .order_by(AgentSecret::name)
+        .get()
+        .await?;
+    let declared = grant
+        .device
+        .inventory
+        .as_ref()
+        .map(|inventory| inventory.0.mcp_servers.clone())
+        .unwrap_or_default();
+    let mut local = declared.clone();
+    local.extend(
+        agent
+            .device_mcp
+            .0
+            .iter()
+            .filter(|name| !declared.contains(name))
+            .cloned(),
+    );
+
+    Ok(json!({
+        "servers": servers.iter().map(|server| {
+            let choice = chosen.iter().find(|choice| choice.mcp_server_id == server.id);
+            json!({
+                "id": server.id,
+                "name": server.name,
+                "down": server.last_error.is_some() || server.checked_at.is_none(),
+                "enabled": choice.is_some(),
+                "tools": server.offered().map(|tool| json!({
+                    "name": tool.name,
+                    "risk": tool.base_risk(),
+                    "restriction": choice.and_then(|choice| choice.restrictions.0.get(&tool.name)),
+                })).collect::<Vec<_>>(),
+            })
+        }).collect::<Vec<_>>(),
+        "device": local.iter().map(|name| json!({
+            "name": name,
+            "enabled": agent.device_mcp.0.contains(name),
+            "declared": declared.contains(name),
+        })).collect::<Vec<_>>(),
+        "secrets": secrets.iter().map(|secret| json!({ "id": secret.id, "name": secret.name })).collect::<Vec<_>>(),
+    }))
 }
 
 async fn agents_of(workspace: &Workspace) -> laravel::Result<Vec<Agent>> {

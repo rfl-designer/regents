@@ -26,6 +26,8 @@ export type RunPayload = {
     started_at: string | null;
     pending_approvals: number;
     blocked_mentions: BlockedMention[];
+    /** The `McpServer`s that did not answer when the `Run` started. */
+    warnings: string[];
     session_start: SessionStart | null;
     /** The first `Run` of its `Session`: no "Session nova" seal, because there is nothing to renew. */
     first_in_session: boolean;

@@ -5,7 +5,7 @@ use std::time::{Duration, Instant};
 use laravel::db::{self, AnyTransaction, Json};
 use laravel::model::{create, update};
 use laravel::time::{Timestamp, ToSpan};
-use regents_protocol::channel::{LiveRun, RejectReason, ServerMessage};
+use regents_protocol::channel::{LiveRun, RejectReason, Secrets, ServerMessage};
 use regents_protocol::run::{FinishResult, Part, PlanState, RunEvent, ToolState};
 use serde_json::json;
 
@@ -16,9 +16,9 @@ use crate::actions::run_input;
 use crate::actions::threads::summary;
 use crate::events::{AgentUpdated, MessageCreated, RunUpdated, ThreadUpdated};
 use crate::models::{
-    Agent, AgentActivity, AgentSession, Author, Channel, ConversationKind, ConversationRef, Device, DeviceGrant,
-    DeviceState, Message, MessagePayload, ProjectedPart, Run, RunCause, RunPayload, RunStatus, SessionStart,
-    WaitReason,
+    Agent, AgentActivity, AgentSecret, AgentSession, Author, Channel, ConversationKind, ConversationRef, Device,
+    DeviceGrant, DeviceState, Message, MessagePayload, ProjectedPart, Run, RunCause, RunPayload, RunStatus,
+    SessionStart, WaitReason,
 };
 use crate::services::device_hub::DeviceHub;
 
@@ -29,6 +29,7 @@ pub async fn enqueue(
     trigger: &Message,
     agent: &Agent,
     channel: &mut Channel,
+    cascade_id: Option<i64>,
 ) -> laravel::Result<Option<i64>> {
     let agent = Agent::query()
         .filter(Agent::id.eq(agent.id))
@@ -74,6 +75,7 @@ pub async fn enqueue(
         device_name: device.name.clone(),
         cli: agent.cli,
         triggered_at: trigger.created_at,
+        cascade_id: cascade_id,
     })
     .await?;
     add_trigger(tx, &run, trigger).await?;
@@ -211,6 +213,15 @@ struct Live {
 }
 
 impl LiveRuns {
+    /// The last open `tool` part with this name: where the card of a gateway approval belongs.
+    pub fn open_tool(&self, run_id: i64, name: &str) -> Option<u32> {
+        let index = self.0.get(&run_id)?.parts.iter().rposition(|projected| {
+            projected.open && matches!(&projected.part, Part::Tool { name: own, .. } if own == name)
+        })?;
+
+        u32::try_from(index).ok()
+    }
+
     /// Forgets a `Run` whose projection restarts, so the next event loads it again.
     pub fn forget(&mut self, run_id: i64) {
         self.0.remove(&run_id);
@@ -924,6 +935,8 @@ async fn start_runs(device_id: i64, release: bool) -> laravel::Result<Vec<Server
                     native_session_id: resume,
                     input,
                     autonomy: autonomy.into(),
+                    device_mcp: agent.device_mcp.0.clone(),
+                    env: secrets_of(agent.id).await?,
                 });
             }
         }
@@ -944,6 +957,20 @@ fn overlaps(first: &str, second: &str) -> bool {
 fn inside(path: &str, folder: &str) -> bool {
     path.strip_prefix(folder.trim_end_matches('/'))
         .is_some_and(|rest| rest.is_empty() || rest.starts_with('/'))
+}
+
+async fn secrets_of(agent_id: i64) -> laravel::Result<Secrets> {
+    let secrets = AgentSecret::query()
+        .filter(AgentSecret::agent_id.eq(agent_id))
+        .get()
+        .await?;
+
+    Ok(Secrets(
+        secrets
+            .iter()
+            .map(|secret| (secret.name.clone(), secret.value.as_str().to_owned()))
+            .collect(),
+    ))
 }
 
 /// Inside a transaction, the event waits for the commit.

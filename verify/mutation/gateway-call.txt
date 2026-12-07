@@ -1,0 +1,6 @@
+baseline sem defeito: verde (cargo test -q --test mcp_gateway a_call_leaves)
+killed: a aprovação é pulada (src/actions/mcp_gateway.rs: 'if risk == ToolRisk::Approval {')
+killed: ferramenta bloqueada passa (src/actions/mcp_gateway.rs: '    if risk == ToolRisk::Blocked {\n        return Err(refused());')
+killed: rejeitar vale como aprovar (src/actions/mcp_gateway.rs: 'ApprovalState::Approved => return Ok(()),')
+killed: Run parando ainda usa ferramentas (src/actions/mcp_gateway.rs: 'if run.status != RunStatus::Running || run.stopping {')
+killed: a credencial ecoada chega ao Device (src/actions/mcp_gateway.rs: 'Ok(redacted(result, credential))')

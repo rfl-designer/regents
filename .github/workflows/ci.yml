@@ -50,6 +50,12 @@ jobs:
         steps:
             - uses: actions/checkout@v7
 
+            # The test binaries do not fit next to the preinstalled SDKs: ld dies with a bus error.
+            - name: Free disk space
+              run: |
+                  sudo rm -rf /usr/local/lib/android /usr/share/dotnet /opt/ghc /usr/local/.ghcup
+                  df -h /
+
             - uses: dtolnay/rust-toolchain@stable
               with:
                   components: rustfmt, clippy

@@ -1,0 +1,14 @@
+[
+    {
+        "file": "src/actions/mcp_servers.rs",
+        "find": "old.map_or(first, |old| old.read_only)",
+        "replace": "true",
+        "why": "o servidor afrouxa uma ferramenta mudando o hint"
+    },
+    {
+        "file": "src/actions/mcp_servers.rs",
+        "find": "    tools.extend(gone);\n",
+        "replace": "    drop(gone);\n",
+        "why": "a ferramenta bloqueada some e volta livre"
+    }
+]

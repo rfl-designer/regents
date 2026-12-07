@@ -111,7 +111,7 @@ async fn session(
             Platform::Linux
         },
         roots: live_roots(&config.roots),
-        inventory: inventory::collect().await,
+        inventory: inventory::collect(paths).await,
         runs: runner.hello_runs(),
         approvals: runner.pending_approvals(),
     };
@@ -159,7 +159,7 @@ async fn session(
             } => runner.decide(run_id, key, decision, message),
             ServerMessage::Ping => send(&mut tx, &DaemonMessage::Pong).await?,
             ServerMessage::InventoryRefresh => {
-                let inventory = inventory::collect().await;
+                let inventory = inventory::collect(paths).await;
                 send(&mut tx, &DaemonMessage::Inventory { inventory }).await?;
             }
             ServerMessage::Incompatible { expected } => return Ok(Outcome::Incompatible(expected)),
@@ -172,6 +172,8 @@ async fn session(
                 native_session_id,
                 input,
                 autonomy,
+                device_mcp,
+                env,
             } => runner.start(StartRun {
                 run_id,
                 cli,
@@ -180,7 +182,14 @@ async fn session(
                 native_session_id,
                 input,
                 autonomy,
+                device_mcp,
+                env,
             }),
+            ServerMessage::McpResponse {
+                run_id,
+                request_id,
+                result,
+            } => runner.mcp_response(run_id, request_id, result),
             other => tracing::info!("mensagem ainda sem tratamento: {other:?}"),
         }
     }

@@ -1,5 +1,6 @@
 //! `claude` falso dos testes. `$FAKE_CLAUDE_SCRIPT` é um NDJSON: cada linha vai ao `stdout`,
-//! exceto `{"await":"control_response"}`, `{"sleep_ms":N}`, `{"grandchild_sleep_s":N}` (um `sleep` que o `claude` deixa vivo), `{"stderr":"…"}` e `{"exit":N}`.
+//! exceto `{"await":"control_response"}`, `{"sleep_ms":N}`, `{"grandchild_sleep_s":N}` (um `sleep` que o `claude` deixa vivo), `{"stderr":"…"}`, `{"exit":N}`
+//! e `{"mcp":[…]}`, que inicia o servidor `regents` do `--mcp-config` e troca essas mensagens com ele.
 //! Argumentos, ambiente, `pid` e entrada vão para `$FAKE_CLAUDE_LOG`.
 
 use serde_json::{Value, json};
@@ -18,6 +19,18 @@ fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
     let cwd = std::env::current_dir().unwrap();
     record(json!({ "args": args, "cwd": cwd, "foo": std::env::var("FOO").ok(), "pid": std::process::id() }));
+    let mcp_config: Value = args
+        .iter()
+        .position(|arg| arg == "--mcp-config")
+        .and_then(|at| std::fs::read_to_string(&args[at + 1]).ok())
+        .and_then(|text| serde_json::from_str(&text).ok())
+        .unwrap_or_default();
+    let secrets: serde_json::Map<String, Value> = std::env::var("FAKE_CLAUDE_ENV")
+        .unwrap_or_default()
+        .split(',')
+        .filter_map(|name| Some((name.to_owned(), json!(std::env::var(name).ok()?))))
+        .collect();
+    record(json!({ "mcp_config": mcp_config, "env": secrets }));
 
     let mut stdin = std::io::stdin().lock();
     let mut input = String::new();
@@ -37,6 +50,8 @@ fn main() {
             let mut reply = String::new();
             stdin.read_line(&mut reply).unwrap();
             record(json!({ "control_response": serde_json::from_str::<Value>(&reply).unwrap_or(Value::Null) }));
+        } else if let Some(messages) = command["mcp"].as_array() {
+            record(json!({ "mcp_replies": talk(&mcp_config["mcpServers"]["regents"], messages) }));
         } else if let Some(seconds) = command["grandchild_sleep_s"].as_u64() {
             let child = std::process::Command::new("/bin/sleep")
                 .arg(seconds.to_string())
@@ -55,4 +70,37 @@ fn main() {
             stdout.flush().unwrap();
         }
     }
+}
+
+/// Cada mensagem com `id` espera a resposta antes da próxima.
+fn talk(server: &Value, messages: &[Value]) -> Vec<Value> {
+    let text = |value: &Value| value.as_str().unwrap().to_owned();
+    let mut bridge = std::process::Command::new(text(&server["command"]))
+        .args(server["args"].as_array().unwrap().iter().map(text))
+        .envs(
+            server["env"]
+                .as_object()
+                .unwrap()
+                .iter()
+                .map(|(name, value)| (name, text(value))),
+        )
+        .stdin(std::process::Stdio::piped())
+        .stdout(std::process::Stdio::piped())
+        .spawn()
+        .unwrap();
+    let mut to_bridge = bridge.stdin.take().unwrap();
+    let mut from_bridge = std::io::BufReader::new(bridge.stdout.take().unwrap());
+    let mut replies = Vec::new();
+    for message in messages {
+        writeln!(to_bridge, "{message}").unwrap();
+        if message.get("id").is_some() {
+            let mut line = String::new();
+            from_bridge.read_line(&mut line).unwrap();
+            replies.push(serde_json::from_str(&line).unwrap_or(Value::Null));
+        }
+    }
+    drop(to_bridge);
+    let _ = bridge.kill();
+    let _ = bridge.wait();
+    replies
 }

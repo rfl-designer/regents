@@ -1,0 +1,23 @@
+FAIL gateway-risk: defeito plantado à mão: o Agent afrouxa em vez de apertar
+$ cargo test -q --test mcp_gateway the_risk_of_an_agent
+
+running 1 test
+the_risk_of_an_agent_is_never_looser_than_the_catalog --- FAILED
+
+failures:
+
+---- the_risk_of_an_agent_is_never_looser_than_the_catalog stdout ----
+
+thread 'the_risk_of_an_agent_is_never_looser_than_the_catalog' (27396773) panicked at tests/mcp_gateway.rs:189:17:
+assertion `left == right` failed
+  left: Allowed
+ right: Approval
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+
+failures:
+    the_risk_of_an_agent_is_never_looser_than_the_catalog
+
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 15 filtered out; finished in 0.00s
+
+error: test failed, to rerun pass `--test mcp_gateway`

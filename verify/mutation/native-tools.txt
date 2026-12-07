@@ -1,0 +1,4 @@
+baseline sem defeito: verde (cargo test -q --test mcp_gateway -- post cascade)
+killed: o Agent lê os canais de outros Agents (src/actions/mcp_tools.rs: '.filter(AgentChannelParticipant::agent_id.eq(agent.id))')
+killed: uma Thread de outra conversa é aceita (src/actions/mcp_tools.rs: '.filter(Message::id.eq(id) & Message::channel_id.eq(root.id))')
+killed: cada conversa nova zera o limite da cascata (src/actions/messages.rs: '|| spawned >= AGENT_CHAIN_LIMIT as u64')

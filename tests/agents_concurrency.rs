@@ -39,6 +39,7 @@ async fn rows() -> laravel::Result<Rows> {
         .await?;
     update!(device {
         inventory: Json(Inventory {
+            mcp_servers: vec![],
             claude: CliInventory {
                 installed: true,
                 version: None,

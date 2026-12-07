@@ -17,20 +17,27 @@ const NO_TOKENS: Tokens = Tokens {
     output: 0,
 };
 
+/// Acima dos 30 minutos que um `ApprovalRequest` do gateway pode esperar.
+const MCP_TOOL_TIMEOUT_MS: &str = "1900000";
+
 pub fn command(
     model: Option<&str>,
     resume: Option<&str>,
     autonomy: Autonomy,
     root: &Path,
     env: &HashMap<String, String>,
+    mcp_config: &Path,
 ) -> Command {
     let binary = std::env::var("REGENTS_CLAUDE_BIN").unwrap_or_else(|_| "claude".to_owned());
     let mut command = Command::new(binary);
     command
         .args(args(model, resume, autonomy))
+        .arg("--mcp-config")
+        .arg(mcp_config)
         .current_dir(root)
         .env_clear()
         .envs(env)
+        .env("MCP_TOOL_TIMEOUT", MCP_TOOL_TIMEOUT_MS)
         .process_group(0)
         .kill_on_drop(true)
         .stdin(Stdio::piped())
@@ -49,8 +56,9 @@ fn args(model: Option<&str>, resume: Option<&str>, autonomy: Autonomy) -> Vec<St
         "--verbose",
         "--include-partial-messages",
         "--strict-mcp-config",
-        "--mcp-config",
-        r#"{"mcpServers":{}}"#,
+        // O gateway já aplica a política do `McpServer`.
+        "--allowedTools",
+        "mcp__regents",
         "--permission-mode",
         permission_mode(autonomy),
         "--permission-prompt-tool",
