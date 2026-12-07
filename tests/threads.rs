@@ -1148,7 +1148,9 @@ async fn the_queue_of_the_agent_names_the_thread_for_a_participant_of_the_channe
         .equals(
             "queue.0.conversation_label",
             format!("Thread em #{}", world.general.name),
-        );
+        )
+        .equals("queue.0.root_id", world.general.id)
+        .equals("queue.0.thread_parent_message_id", parent.id);
 
     Ok(())
 }

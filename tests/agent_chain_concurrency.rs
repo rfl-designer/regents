@@ -3,11 +3,12 @@ mod support;
 use std::time::Duration;
 
 use app::actions::channel_agents::remove_agent;
+use app::actions::messages::{PublishTarget, publish_message};
 use app::actions::runs::apply;
-use app::models::{Member, Message, Run, RunStatus, Workspace};
+use app::models::{Agent, Member, Message, Run, RunStatus, Workspace};
 use laravel::model::{create, update};
 use laravel::testing::prelude::*;
-use laravel::{event, task};
+use laravel::{db, event, task};
 use regents_protocol::run::{FinishResult, Part, RunEvent, Tokens};
 use support::world::{World, world};
 
@@ -134,4 +135,63 @@ async fn a_finished_run_and_the_removal_of_its_own_agent_end_without_a_deadlock(
     _app: Application,
 ) -> laravel::Result<()> {
     finish_while_removing("a").await
+}
+
+/// `lock_chain` locks the `Agent`s by id. A post that locked them in the order of its mentions would hold `b` while it
+/// waits for `a`, and deadlock against a `Run` of another conversation that holds `a` and waits for `b`.
+#[laravel::test(app = shared_database)]
+async fn a_post_locks_the_mentioned_agents_by_id(_app: Application) -> laravel::Result<()> {
+    let _events = event::fake();
+    let world = world().await?;
+    let a = world.agent("a", "/r/a").await?;
+    let b = world.agent("b", "/r/b").await?;
+    assert!(a.id < b.id);
+
+    let (member, channel, a_id, b_id) = (world.member.clone(), world.general.clone(), a.id, b.id);
+    let checked = task::spawn(async move {
+        let (warm_a, warm_b, warm_c) = tokio::join!(Run::query().count(), Run::query().count(), Run::query().count());
+        warm_a?;
+        warm_b?;
+        warm_c?;
+        let (locked_tx, locked) = tokio::sync::oneshot::channel();
+        let (release, released) = tokio::sync::oneshot::channel::<()>();
+        let holder = task::spawn(async move {
+            db::transaction(async |_| {
+                Agent::query()
+                    .filter(Agent::id.eq(a_id))
+                    .lock_for_update()
+                    .first_or_fail()
+                    .await?;
+                let _ = locked_tx.send(());
+                let _ = released.await;
+                laravel::Result::Ok(())
+            })
+            .await
+        });
+        locked.await.expect("the holder locks a");
+
+        let post = task::spawn(async move {
+            publish_message(
+                &member,
+                PublishTarget::Conversation(&channel),
+                "@b @a oi",
+                laravel::str::uuid(),
+            )
+            .await
+        });
+        tokio::time::sleep(Duration::from_millis(300)).await;
+        let b_free = db::query!("SELECT id FROM agents WHERE id = {b_id} FOR UPDATE SKIP LOCKED")
+            .scalar::<i64>()
+            .await?;
+        let _ = release.send(());
+        holder.await.expect("the holder ends")?;
+        post.await.expect("the post ends").expect("the post publishes");
+
+        assert_eq!(b_free, Some(b_id), "the post must not hold b while it waits for a");
+
+        laravel::Result::Ok(())
+    })
+    .await;
+
+    checked_then_deleted(checked, world).await
 }

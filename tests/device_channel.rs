@@ -62,6 +62,21 @@ async fn an_incompatible_hello_gets_incompatible_and_marks_the_device_outdated(
 }
 
 #[laravel::test]
+async fn a_hello_of_protocol_2_0_connects_without_incompatible(_app: Application) -> laravel::Result<()> {
+    let device = Device::factory().create().await?;
+    let mut daemon = FakeDaemon::connect(&device, Presence::default());
+
+    daemon.send(FakeDaemon::hello_with_protocol("2.0")).await;
+
+    assert!(matches!(daemon.recv().await, Some(ServerMessage::Welcome { .. })));
+    let device = reload(&device).await?;
+    assert_eq!(device.state, DeviceState::Online);
+    assert!(!device.outdated);
+
+    Ok(())
+}
+
+#[laravel::test]
 async fn a_valid_hello_records_roots_and_inventory_and_marks_the_device_online(
     _app: Application,
 ) -> laravel::Result<()> {

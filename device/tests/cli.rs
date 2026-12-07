@@ -14,7 +14,7 @@ fn version_shows_daemon_and_protocol_versions() {
     assert!(output.status.success());
     assert_eq!(
         String::from_utf8(output.stdout).unwrap(),
-        format!("regents-device {} (protocolo 2.0)\n", env!("CARGO_PKG_VERSION"))
+        format!("regents-device {} (protocolo 2.1)\n", env!("CARGO_PKG_VERSION"))
     );
 }
 

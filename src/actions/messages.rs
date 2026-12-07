@@ -237,6 +237,8 @@ async fn enqueue_triggers(
                     chosen.extend(available.iter().find(|agent| agent.id == only));
                 }
             }
+            // `enqueue` locks each `Agent` in the order of the mentions: lock them by id first, or two conversations deadlock.
+            lock_agents(chosen.iter().map(|agent| agent.id).collect()).await?;
 
             let mut devices = Vec::new();
             for agent in chosen {
@@ -278,14 +280,19 @@ pub(crate) async fn lock_chain(run: &Run, text: &str) -> laravel::Result<()> {
         lock(conversation.id).await?;
     }
 
-    let mut agent_ids: Vec<i64> = mentioned_in(&root, text)
+    let agent_ids = mentioned_in(&root, text)
         .await?
         .iter()
         .map(|agent| agent.id)
         .filter(|id| *id != run.agent_id)
         .collect();
+
+    lock_agents(agent_ids).await
+}
+
+/// Locks the `Agent`s by id, the order every path that locks several of them follows.
+async fn lock_agents(agent_ids: Vec<i64>) -> laravel::Result<()> {
     if !agent_ids.is_empty() {
-        agent_ids.sort_unstable();
         Agent::query()
             .filter(Agent::id.is_in(&agent_ids))
             .order_by(Agent::id)

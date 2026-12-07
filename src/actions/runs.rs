@@ -350,6 +350,28 @@ pub async fn reject(device: &Device, run_id: i64, reason: RejectReason) -> larav
                 last_event_sequence: 0,
             })
             .await?;
+        } else if reason == RejectReason::SessionLost {
+            let mut session = AgentSession::query()
+                .filter(AgentSession::agent_id.eq(run.agent_id) & AgentSession::channel_id.eq(run.channel_id))
+                .lock_for_update()
+                .first_or_fail()
+                .await?;
+            update!(session {
+                native_session_id: None::<String>,
+                reseed: true,
+                version: session.version + 1,
+            })
+            .await?;
+            update!(run {
+                status: RunStatus::Queued,
+                wait_reason: None::<WaitReason>,
+                held: false,
+                started_at: None::<Timestamp>,
+                root: None::<String>,
+                parts: Json(Vec::<ProjectedPart>::new()),
+                last_event_sequence: 0,
+            })
+            .await?;
         } else {
             let root = run.root.clone().unwrap_or_else(|| agent.root.clone());
             update!(run {
@@ -363,7 +385,7 @@ pub async fn reject(device: &Device, run_id: i64, reason: RejectReason) -> larav
         publish_run(&agent, &run).await?;
         publish_activity(&agent, before).await?;
 
-        Ok((run.status != RunStatus::Queued).then_some(device.id))
+        Ok((run.status != RunStatus::Queued || reason == RejectReason::SessionLost).then_some(device.id))
     })
     .await?;
 
@@ -410,7 +432,9 @@ fn rejection_error(reason: RejectReason, root: &str) -> String {
         RejectReason::RootOutside => format!("a pasta {root} está fora dos DeviceRoots do Device"),
         RejectReason::RootMissing => format!("a pasta {root} não existe no Device"),
         RejectReason::CliUnavailable => "o claude não está disponível no Device".to_owned(),
-        RejectReason::RootBusy | RejectReason::Unknown => "o Device recusou o Run".to_owned(),
+        RejectReason::RootBusy | RejectReason::SessionLost | RejectReason::Unknown => {
+            "o Device recusou o Run".to_owned()
+        }
     }
 }
 
