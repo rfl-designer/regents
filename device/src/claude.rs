@@ -1,14 +1,14 @@
+use crate::approval;
 use regents_protocol::channel::Autonomy;
-use regents_protocol::run::{FinishResult, Part, PlanItem, PlanState, RunEvent, Tokens, ToolState};
+use regents_protocol::run::{ApprovalAsk, FinishResult, Part, PlanItem, PlanState, RunEvent, Tokens, ToolState};
 use serde_json::{Value, json};
 use std::collections::{HashMap, HashSet};
 use std::path::Path;
 use std::process::Stdio;
 use tokio::process::Command;
 
-pub const DENIAL: &str = "human approval is not available yet";
 pub const NO_CONVERSATION: &str = "No conversation found";
-const OUTPUT_LIMIT: usize = 64 * 1024;
+pub(crate) const OUTPUT_LIMIT: usize = 64 * 1024;
 const MESSAGE_LIMIT: usize = 500;
 const NO_TOKENS: Tokens = Tokens {
     input: 0,
@@ -87,7 +87,7 @@ pub fn interrupt() -> String {
 
 pub enum Step {
     Event(RunEvent),
-    Reply(String),
+    Ask { request: Value, ask: ApprovalAsk },
     CloseInput,
 }
 
@@ -145,7 +145,15 @@ impl Translator {
         let mut steps = Vec::new();
         if message["type"] == "control_request" {
             if message["request"]["subtype"] == "can_use_tool" {
-                steps.push(Step::Reply(denial(message)));
+                let part = message["request"]["tool_use_id"]
+                    .as_str()
+                    .and_then(|id| self.tools.get(id))
+                    .map(|tool| tool.part);
+                steps.extend(self.flush().map(Step::Event));
+                steps.push(Step::Ask {
+                    request: message.clone(),
+                    ask: approval::ask(message, part),
+                });
             }
             return steps;
         }
@@ -413,18 +421,6 @@ fn content(message: &Value) -> impl Iterator<Item = &Value> {
     message["message"]["content"].as_array().into_iter().flatten()
 }
 
-fn denial(request: &Value) -> String {
-    json!({
-        "type": "control_response",
-        "response": {
-            "subtype": "success",
-            "request_id": request["request_id"],
-            "response": { "behavior": "deny", "message": DENIAL },
-        },
-    })
-    .to_string()
-}
-
 fn plan_items(todos: &Value) -> Vec<PlanItem> {
     todos
         .as_array()
@@ -453,7 +449,7 @@ fn result_text(content: &Value) -> String {
     }
 }
 
-fn cut_output(text: &str) -> String {
+pub(crate) fn cut_output(text: &str) -> String {
     if text.len() <= OUTPUT_LIMIT {
         return text.to_owned();
     }

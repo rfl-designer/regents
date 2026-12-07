@@ -1,9 +1,11 @@
+use crate::approval;
 use crate::claude::{self, NO_CONVERSATION, Step, Translator};
 use crate::config::Paths;
 use crate::environment::login_env;
 use crate::power;
-use regents_protocol::channel::{Autonomy, DaemonMessage, LiveRun, RejectReason};
+use regents_protocol::channel::{Autonomy, DaemonMessage, Decision, LiveRun, PendingApproval, RejectReason};
 use regents_protocol::run::{FinishResult, RunEvent, Tokens};
+use serde_json::Value;
 use std::collections::{HashMap, VecDeque};
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
@@ -18,6 +20,7 @@ const DELTA_WINDOW: Duration = Duration::from_millis(100);
 const STDERR_GRACE: Duration = Duration::from_secs(2);
 const STDERR_KEPT: usize = 4096;
 const STOP_GRACE: Duration = Duration::from_secs(10);
+const STOPPED: &str = "the Run was stopped";
 
 pub struct StartRun {
     pub run_id: i64,
@@ -34,7 +37,10 @@ struct Process {
     since: u64,
     pid: Option<u32>,
     stop: Arc<Notify>,
+    decisions: UnboundedSender<Verdict>,
 }
+
+type Verdict = (String, Decision, Option<String>);
 
 /// Eventos de um `Run` que o servidor ainda não confirmou com `ack`.
 #[derive(Default)]
@@ -48,6 +54,7 @@ struct Journal {
 struct Live {
     runs: HashMap<i64, Process>,
     journals: HashMap<i64, Journal>,
+    open: HashMap<i64, Vec<String>>,
     awake: Option<Child>,
     connected: bool,
     since: u64,
@@ -87,14 +94,14 @@ impl Runner {
             return;
         }
         match self.admit(&start) {
-            Ok(root) => {
-                tokio::spawn(self.clone().execute(start, root));
+            Ok((root, decisions)) => {
+                tokio::spawn(self.clone().execute(start, root, decisions));
             }
             Err(reason) => self.reject(start.run_id, reason),
         }
     }
 
-    fn admit(&self, start: &StartRun) -> Result<PathBuf, RejectReason> {
+    fn admit(&self, start: &StartRun) -> Result<(PathBuf, UnboundedReceiver<Verdict>), RejectReason> {
         let config = self.paths.load().map_err(|error| {
             tracing::warn!("não li o config.json: {error}");
             RejectReason::RootOutside
@@ -122,6 +129,7 @@ impl Runner {
         if overlaps {
             return Err(RejectReason::RootBusy);
         }
+        let (decisions, verdicts) = unbounded_channel();
         live.runs.insert(
             start.run_id,
             Process {
@@ -129,6 +137,7 @@ impl Runner {
                 since: unix_now(),
                 pid: None,
                 stop: Arc::default(),
+                decisions,
             },
         );
         live.journals.insert(start.run_id, Journal::default());
@@ -136,10 +145,10 @@ impl Runner {
             live.awake = power::hold();
         }
         self.persist(&live);
-        Ok(root)
+        Ok((root, verdicts))
     }
 
-    async fn execute(self, start: StartRun, root: PathBuf) {
+    async fn execute(self, start: StartRun, root: PathBuf, mut decisions: UnboundedReceiver<Verdict>) {
         let env = login_env().await;
         let mut emitter = Emitter {
             run_id: start.run_id,
@@ -164,7 +173,7 @@ impl Runner {
         };
         let last_events = loop {
             let resuming = resume.is_some();
-            match converse(child, &start.input, resuming, &mut emitter, &stop).await {
+            match converse(child, &start.input, resuming, &mut emitter, &stop, &mut decisions).await {
                 Conversation::Finished(events) => break events,
                 Conversation::MissingConversation => {
                     tracing::info!("o `claude` não achou a conversa; rodo de novo sem `--resume`");
@@ -183,6 +192,7 @@ impl Runner {
     fn release(&self, run_id: i64) {
         let mut live = self.live();
         live.runs.remove(&run_id);
+        live.open.remove(&run_id);
         if live.runs.is_empty() {
             live.awake = None;
         }
@@ -200,6 +210,32 @@ impl Runner {
             Some(process) => process.stop.notify_one(),
             None => tracing::info!("o run {run_id} não está neste daemon; ignoro o `run.stop`"),
         }
+    }
+
+    pub fn decide(&self, run_id: i64, key: String, decision: Decision, message: Option<String>) {
+        match self.live().runs.get(&run_id) {
+            Some(process) => {
+                let _ = process.decisions.send((key, decision, message));
+            }
+            None => tracing::info!("o run {run_id} não está neste daemon; ignoro o `approval.decided`"),
+        }
+    }
+
+    /// Os pedidos de permissão que o `claude` ainda espera, dos `Run`s vivos.
+    pub fn pending_approvals(&self) -> Vec<PendingApproval> {
+        let live = self.live();
+        let mut approvals: Vec<PendingApproval> = live
+            .open
+            .iter()
+            .flat_map(|(&run_id, keys)| {
+                keys.iter().map(move |key| PendingApproval {
+                    run_id,
+                    key: key.clone(),
+                })
+            })
+            .collect();
+        approvals.sort_by_key(|approval| approval.run_id);
+        approvals
     }
 
     /// Mata os processos vivos sem esperar e deixa o estado como o de um daemon parado.
@@ -332,6 +368,17 @@ impl Emitter {
     fn send(&mut self, event: RunEvent) {
         self.runner.record(self.run_id, event);
     }
+
+    fn open(&self, key: &str) {
+        let mut live = self.runner.live();
+        live.open.entry(self.run_id).or_default().push(key.to_owned());
+    }
+
+    fn close(&self, key: &str) {
+        if let Some(keys) = self.runner.live().open.get_mut(&self.run_id) {
+            keys.retain(|open| open != key);
+        }
+    }
 }
 
 fn unix_now() -> u64 {
@@ -361,7 +408,14 @@ fn failed(error: String) -> Vec<RunEvent> {
     }]
 }
 
-async fn converse(mut child: Child, input: &str, resuming: bool, emitter: &mut Emitter, stop: &Notify) -> Conversation {
+async fn converse(
+    mut child: Child,
+    input: &str,
+    resuming: bool,
+    emitter: &mut Emitter,
+    stop: &Notify,
+    decisions: &mut UnboundedReceiver<Verdict>,
+) -> Conversation {
     let mut stdin = child.stdin.take();
     let mut lines = BufReader::new(child.stdout.take().expect("stdout em pipe")).lines();
     let stderr = tokio::spawn(read_tail(child.stderr.take().expect("stderr em pipe")));
@@ -371,6 +425,7 @@ async fn converse(mut child: Child, input: &str, resuming: bool, emitter: &mut E
     let mut window: Option<Instant> = None;
     let mut stopped = false;
     let mut kill_at: Option<Instant> = None;
+    let mut requests: HashMap<String, Value> = HashMap::new();
     loop {
         let line = tokio::select! {
             line = lines.next_line() => line,
@@ -382,7 +437,21 @@ async fn converse(mut child: Child, input: &str, resuming: bool, emitter: &mut E
             () = stop.notified(), if !stopped => {
                 stopped = true;
                 kill_at = Some(Instant::now() + STOP_GRACE);
+                for (key, request) in requests.drain() {
+                    write_line(&mut stdin, &approval::reply(&request, Decision::Reject, Some(STOPPED))).await;
+                    emitter.close(&key);
+                }
                 write_line(&mut stdin, &claude::interrupt()).await;
+                continue;
+            }
+            Some((key, decision, message)) = decisions.recv() => {
+                match requests.remove(&key) {
+                    Some(request) => {
+                        write_line(&mut stdin, &approval::reply(&request, decision, message.as_deref())).await;
+                        emitter.close(&key);
+                    }
+                    None => tracing::info!("ignoro a decisão da chave `{key}`: não há pedido aberto"),
+                }
                 continue;
             }
             () = tokio::time::sleep_until(kill_at.unwrap_or_else(Instant::now)), if kill_at.is_some() => {
@@ -398,7 +467,11 @@ async fn converse(mut child: Child, input: &str, resuming: bool, emitter: &mut E
         for step in translator.feed(&message) {
             match step {
                 Step::Event(event) => emitter.send(event),
-                Step::Reply(reply) => write_line(&mut stdin, &reply).await,
+                Step::Ask { request, ask } => {
+                    emitter.open(&ask.key);
+                    requests.insert(ask.key.clone(), request);
+                    emitter.send(RunEvent::ApprovalRequested(ask));
+                }
                 Step::CloseInput => stdin = None,
             }
         }

@@ -113,7 +113,7 @@ async fn session(
         roots: live_roots(&config.roots),
         inventory: inventory::collect().await,
         runs: runner.hello_runs(),
-        approvals: Vec::new(),
+        approvals: runner.pending_approvals(),
     };
     send(&mut tx, &DaemonMessage::Hello(hello)).await?;
 
@@ -151,6 +151,12 @@ async fn session(
             }
             ServerMessage::Ack { run_id, sequence } => runner.ack(run_id, sequence),
             ServerMessage::RunStop { run_id } => runner.stop(run_id),
+            ServerMessage::ApprovalDecided {
+                run_id,
+                key,
+                decision,
+                message,
+            } => runner.decide(run_id, key, decision, message),
             ServerMessage::Ping => send(&mut tx, &DaemonMessage::Pong).await?,
             ServerMessage::InventoryRefresh => {
                 let inventory = inventory::collect().await;
