@@ -5,6 +5,7 @@ use crate::actions::approvals::attention;
 use crate::actions::direct_messages::agent_directs;
 use crate::actions::read_markers::unread_counts;
 use crate::actions::runs::activities;
+use crate::actions::tasks::{WaitingTask, waiting_in};
 use crate::http::current_member::CurrentMember;
 use crate::models::{
     Agent, AgentActivity, AgentCli, ApprovalPayload, Channel, ChannelParticipant, ChannelVisibility, ConversationKind,
@@ -20,6 +21,7 @@ pub struct Shell {
     direct_messages: Vec<DirectItem>,
     agents: Vec<AgentItem>,
     attention: Vec<ApprovalPayload>,
+    waiting_tasks: Vec<WaitingTask>,
 }
 
 #[derive(Serialize)]
@@ -153,6 +155,12 @@ pub async fn shell_props(current: &CurrentMember) -> laravel::Result<Shell> {
         .collect();
     let agent_directs = agent_directs(&current.member).await?;
     let attention = attention(&agent_ids, &current.member, &channel_ids).await?;
+    let own: Vec<Channel> = channels
+        .iter()
+        .filter(|channel| channel.workspace_id == current.workspace.id)
+        .cloned()
+        .collect();
+    let waiting_tasks = waiting_in(&own).await?;
 
     Ok(Shell {
         workspace: current.workspace.clone().into(),
@@ -181,5 +189,6 @@ pub async fn shell_props(current: &CurrentMember) -> laravel::Result<Shell> {
             })
             .collect(),
         attention,
+        waiting_tasks,
     })
 }

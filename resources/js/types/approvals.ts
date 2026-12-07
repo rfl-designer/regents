@@ -37,5 +37,7 @@ export type ApprovalPayload = {
     /** Set when the `Run` is in a `Thread` and `channel` is not `null`; `channel` is then the root conversation. */
     thread_id: number | null;
     thread_parent_message_id: number | null;
+    /** The conversation is the `Thread` of this `Task`. */
+    task_id: number | null;
     can_decide: boolean;
 };

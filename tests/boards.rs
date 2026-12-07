@@ -721,3 +721,58 @@ async fn a_direct_message_has_no_board_and_the_channel_page_carries_it(app: Appl
 
     Ok(())
 }
+
+#[laravel::test]
+async fn a_task_that_waits_for_a_person_is_listed_only_to_who_sees_its_channel(
+    app: Application,
+) -> laravel::Result<()> {
+    let line = line(&app).await?;
+    line.create(&app, line.backlog, "Parada no Backlog").await?;
+    let task = line.create(&app, line.approval, "Falta aprovar").await?;
+    let general = line.world.channel_url(&line.world.general);
+
+    app.get(&general)
+        .acting_as(&line.world.owner)
+        .await
+        .assert_inertia()
+        .has_count("shell.waiting_tasks", 1)
+        .equals("shell.waiting_tasks.0.id", task.id)
+        .equals("shell.waiting_tasks.0.state", "review");
+    app.post(url(&line.world, &format!("tasks/{}/pause", task.id)))
+        .acting_as(&line.world.owner)
+        .await
+        .assert_redirect();
+    app.get(&general)
+        .acting_as(&line.world.owner)
+        .await
+        .assert_inertia()
+        .has_count("shell.waiting_tasks", 0);
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn a_new_column_can_take_the_tasks_of_the_one_before_it(app: Application) -> laravel::Result<()> {
+    let line = line(&app).await?;
+    let publish = column(
+        &app,
+        &line.world,
+        json!({ "name": "Publicar", "kind": "review", "next_column_id": line.done, "position": 4, "after_column_id": line.approval }),
+    )
+    .await?;
+
+    assert_eq!(named("Aprovação").await?.next_column_id, Some(publish));
+    column(
+        &app,
+        &line.world,
+        json!({ "name": "Ideias", "kind": "passive", "after_column_id": line.backlog }),
+    )
+    .await?;
+    assert_eq!(
+        named("Backlog").await?.next_column_id,
+        None,
+        "a passive Column has no destination"
+    );
+
+    Ok(())
+}

@@ -39,35 +39,31 @@ type Props = {
     onClose: () => void;
 };
 
-const dialogClass =
-    'm-0 h-dvh max-h-dvh w-full max-w-full flex-col overflow-hidden border border-line bg-panel p-0 text-ink shadow-lg backdrop:bg-black/40 open:flex min-[431px]:ml-auto min-[431px]:w-[min(32rem,100vw)] min-[431px]:border-y-0 min-[431px]:border-r-0';
+type DrawerMessages = {
+    data: { messages: MessagePayload[]; read_marker: ThreadData['read_marker'] };
+    /** `null` until the first reply creates the `Thread`. */
+    threadId: number | null;
+    threadUrl: string;
+    postUrl: string;
+    /** Whether a `Message` of the stream belongs to this drawer. */
+    mine: (message: MessagePayload) => boolean;
+    onSent?: () => void;
+};
 
-/** The drawer of a `Thread`: full screen up to 430 px, on the right above. Keyed by the parent `Message`. */
-export default function ThreadDrawer({
-    thread,
-    rootUrl,
-    rootLabel,
-    closedNotice,
-    agents,
-    composer,
-    pausedNotice,
-    onClose,
-}: Props) {
-    const { shell } = usePage<{ shell: Shell }>().props;
+/** The `Message`s of a conversation open in a drawer: what the page loaded, what the stream brought and what is being sent. */
+export function useDrawerMessages({ data, threadId, threadUrl, postUrl, mine, onSent }: DrawerMessages) {
     const dialog = useRef<HTMLDialogElement>(null);
     const [sent, setSent] = useState<MessagePayload[]>([]);
     const [pending, setPending] = useState<PendingMessage[]>([]);
     const [runs, setRuns] = useState<Record<number, RunPayload>>({});
-    const [loaded, setLoaded] = useState(thread.messages);
+    const [loaded, setLoaded] = useState(data.messages);
     // A reload brings the `Run`s as they are now, newer than any event the drawer held.
-    if (loaded !== thread.messages) {
-        setLoaded(thread.messages);
+    if (loaded !== data.messages) {
+        setLoaded(data.messages);
         setRuns({});
     }
     const positioned = useRef(false);
     const http = useHttp<object, { message: MessagePayload }>();
-    const parentId = thread.parent.id;
-    const threadUrl = thread.id === null ? '' : `/workspaces/${shell.workspace.id}/channels/${thread.id}`;
 
     useEffect(() => {
         dialog.current?.showModal();
@@ -83,7 +79,7 @@ export default function ThreadDrawer({
     }, []);
 
     useStreamEvent<MessagePayload>('message.created', (message) => {
-        if (message.conversation.thread_parent_message_id === parentId) {
+        if (mine(message)) {
             confirm(message);
         }
     });
@@ -92,50 +88,39 @@ export default function ThreadDrawer({
         [],
     );
     useStreamEvent<RunPayload>('run.updated', (run) => {
-        if (thread.id !== null && run.channel_id === thread.id) {
+        if (threadId !== null && run.channel_id === threadId) {
             updateRun(run);
         }
     });
-    // A reply of someone else created the `Thread` while the drawer was open: the page needs its id.
-    useStreamEvent<ThreadSummary>('thread.updated', (summary) => {
-        if (summary.parent_message_id === parentId && thread.id === null) {
-            router.reload({ only: ['conversation'] });
-        }
-    });
 
-    const publish = useCallback(
-        ({ client_id, body }: { client_id: string; body: string }) => {
-            const mark = (failed: boolean) =>
-                setPending((current) =>
-                    current.map((message) => (message.client_id === client_id ? { ...message, failed } : message)),
-                );
-            mark(false);
-            http.transform(() => ({ body, client_id }));
-            http.post(`${rootUrl}/messages/${parentId}/replies`).then(
-                (response) => {
-                    if (!response) {
-                        return mark(true);
-                    }
-                    confirm(response.message);
-                    if (thread.id === null) {
-                        router.reload({ only: ['conversation'] });
-                    }
-                },
-                () => mark(true),
+    const publish = ({ client_id, body }: { client_id: string; body: string }) => {
+        const mark = (failed: boolean) =>
+            setPending((current) =>
+                current.map((message) => (message.client_id === client_id ? { ...message, failed } : message)),
             );
-        },
-        [http, rootUrl, parentId, thread.id, confirm],
-    );
+        mark(false);
+        http.transform(() => ({ body, client_id }));
+        http.post(postUrl).then(
+            (response) => {
+                if (!response) {
+                    return mark(true);
+                }
+                confirm(response.message);
+                onSent?.();
+            },
+            () => mark(true),
+        );
+    };
 
-    const lastLoaded = thread.messages.at(-1)?.sequence ?? 0;
+    const lastLoaded = data.messages.at(-1)?.sequence ?? 0;
     const withRun = (message: MessagePayload) => (runs[message.id] ? { ...message, run: runs[message.id] } : message);
-    const messages = [...thread.messages, ...sent.filter((message) => message.sequence > lastLoaded)].map(withRun);
+    const messages = [...data.messages, ...sent.filter((message) => message.sequence > lastLoaded)].map(withRun);
     const shown = new Set(messages.map((message) => message.client_id));
     const readMarker = useReadMarker(
         threadUrl,
-        thread.id ?? 0,
-        thread.id === null ? undefined : messages.at(-1)?.id,
-        thread.read_marker,
+        threadId ?? 0,
+        threadId === null ? undefined : messages.at(-1)?.id,
+        data.read_marker,
     );
 
     const send = (message: { client_id: string; body: string }) => {
@@ -151,8 +136,56 @@ export default function ThreadDrawer({
         }
     };
 
+    return {
+        dialog,
+        positioned,
+        messages,
+        pending: pending.filter((message) => !shown.has(message.client_id)),
+        send,
+        retry,
+        updateRun,
+        readMarker,
+    };
+}
+
+export const drawerDialogClass =
+    'm-0 h-dvh max-h-dvh w-full max-w-full flex-col overflow-hidden border border-line bg-panel p-0 text-ink shadow-lg backdrop:bg-black/40 open:flex min-[431px]:ml-auto min-[431px]:w-[min(32rem,100vw)] min-[431px]:border-y-0 min-[431px]:border-r-0';
+
+/** The drawer of a `Thread`: full screen up to 430 px, on the right above. Keyed by the parent `Message`. */
+export default function ThreadDrawer({
+    thread,
+    rootUrl,
+    rootLabel,
+    closedNotice,
+    agents,
+    composer,
+    pausedNotice,
+    onClose,
+}: Props) {
+    const { shell } = usePage<{ shell: Shell }>().props;
+    const parentId = thread.parent.id;
+    const threadUrl = thread.id === null ? '' : `/workspaces/${shell.workspace.id}/channels/${thread.id}`;
+    const { dialog, positioned, messages, pending, send, retry, updateRun, readMarker } = useDrawerMessages({
+        data: thread,
+        threadId: thread.id,
+        threadUrl,
+        postUrl: `${rootUrl}/messages/${parentId}/replies`,
+        mine: (message) => message.conversation.thread_parent_message_id === parentId,
+        onSent: () => {
+            if (thread.id === null) {
+                router.reload({ only: ['conversation'] });
+            }
+        },
+    });
+    // A reply of someone else created the `Thread` while the drawer was open: the page needs its id.
+    useStreamEvent<ThreadSummary>('thread.updated', (summary) => {
+        if (summary.parent_message_id === parentId && thread.id === null) {
+            router.reload({ only: ['conversation'] });
+        }
+    });
+
     return (
-        <dialog ref={dialog} aria-labelledby="thread-title" onClose={onClose} className={dialogClass}>
+        <dialog ref={dialog} aria-labelledby="thread-title" onClose={onClose} className={drawerDialogClass}>
             <header className="flex min-h-14 items-center gap-2 border-b border-line px-4">
                 <div className="min-w-0 flex-1 leading-tight">
                     <h2 id="thread-title" className="font-display text-lg font-semibold">
@@ -178,7 +211,7 @@ export default function ThreadDrawer({
                 url={thread.id === null ? '' : `${threadUrl}/messages`}
                 messages={messages}
                 hasOlder={thread.has_older}
-                pending={pending.filter((message) => !shown.has(message.client_id))}
+                pending={pending}
                 author={{ member_id: shell.member.id, name: shell.member.name }}
                 onRetry={retry}
                 marker={null}

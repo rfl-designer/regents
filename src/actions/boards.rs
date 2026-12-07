@@ -42,6 +42,8 @@ pub struct ColumnInput {
     pub next_column_id: Option<i64>,
     /// The place in the `Board`, from 0. `None` keeps it, and puts a new `Column` before the last one.
     pub position: Option<i32>,
+    /// A `Column` whose destination becomes this one.
+    pub after_column_id: Option<i64>,
 }
 
 /// The `Board` of `channel`, created with Backlog and Done by the first call.
@@ -155,6 +157,15 @@ pub async fn save_column(
             None => columns.len() as i32 - 1,
         };
         let place = input.position.unwrap_or(default).clamp(0, columns.len() as i32) as usize;
+        if let Some(before) = columns
+            .iter_mut()
+            .find(|other| Some(other.id) == input.after_column_id && other.kind != ColumnKind::Passive)
+        {
+            update!(before {
+                next_column_id: column.id
+            })
+            .await?;
+        }
         columns.insert(place, column);
         renumber(columns).await?;
         publish(&channel).await?;

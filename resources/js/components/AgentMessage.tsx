@@ -88,6 +88,10 @@ function footer(run: RunPayload): string | null {
                 ? 'Interrompido: o Device perdeu o processo do Run'
                 : 'Interrompido: o Device ficou fora por mais de 10 min';
         case 'stopped':
+            if (run.cause === 'task_moved') {
+                return 'Parado: a Task saiu da coluna';
+            }
+
             return run.started_at === null ? 'Parado na fila' : 'Parado por um Member';
         default:
             return null;

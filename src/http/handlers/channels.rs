@@ -9,7 +9,7 @@ use serde_json::json;
 
 use crate::actions::channels::{ChannelError, create_channel};
 use crate::actions::runs::{active_agent_ids, activities};
-use crate::actions::tasks::{BoardPayload, path};
+use crate::actions::tasks::BoardPayload;
 use crate::actions::threads::thread_agent_ids;
 use crate::http::current_member::CurrentMember;
 use crate::http::shell::shell_props;
@@ -180,7 +180,6 @@ async fn open_task(member: &Member, board_id: i64, id: i64) -> laravel::Result<s
     Ok(json!({
         "id": task.id,
         "thread_id": thread.id,
-        "path": path(&task).await?,
         "messages": page.messages,
         "has_older": page.has_older,
         "read_marker": read_marker(member.id, thread.id).await?,

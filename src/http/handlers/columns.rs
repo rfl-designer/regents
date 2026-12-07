@@ -18,6 +18,7 @@ pub struct StoreColumn {
     pub instruction: Option<String>,
     pub next_column_id: Option<i64>,
     pub position: Option<i32>,
+    pub after_column_id: Option<i64>,
 }
 
 pub async fn store(
@@ -78,6 +79,7 @@ async fn save(
         instruction: form.instruction.map(|text| text.replace('\0', "")),
         next_column_id: form.next_column_id,
         position: form.position,
+        after_column_id: form.after_column_id,
     };
     let saved = save_column(channel, &board_of(channel).await?, column, input).await;
 

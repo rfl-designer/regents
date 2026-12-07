@@ -16,7 +16,8 @@ export type StreamKind =
     | 'run.updated'
     | 'run.delta'
     | 'approval.updated'
-    | 'session.reset';
+    | 'session.reset'
+    | 'board.updated';
 
 type Handler = (data: unknown) => void;
 
@@ -34,20 +35,22 @@ const KINDS: StreamKind[] = [
     'run.delta',
     'approval.updated',
     'session.reset',
+    'board.updated',
 ];
 
 /** Owns the `Workspace`'s one `EventSource` and passes each event to the handlers of its kind. */
 export function WorkspaceStreamProvider({ workspaceId, children }: { workspaceId: number; children: ReactNode }) {
     const [handlers] = useState(() => new Map<StreamKind, Set<Handler>>());
     const [gone, setGone] = useState(false);
-    const { conversation } = usePage<{
+    const { conversation, task } = usePage<{
+        task?: { thread_id: number } | null;
         conversation?: {
             channel: { id: number };
             thread: { id: number | null } | null;
         };
     }>().props;
     const channelId = conversation?.channel.id;
-    const threadId = conversation?.thread?.id ?? undefined;
+    const threadId = conversation?.thread?.id ?? task?.thread_id;
     const openQuery =
         channelId === undefined ? '' : `?channel=${channelId}${threadId === undefined ? '' : `&thread=${threadId}`}`;
 
@@ -78,7 +81,7 @@ export function WorkspaceStreamProvider({ workspaceId, children }: { workspaceId
             if (channel_visible) {
                 // Inertia keeps the old prop when the reload brings an equal value, so the page effect may not run.
                 router.reload({
-                    only: ['shell', 'conversation'],
+                    only: ['shell', 'conversation', 'board', 'task'],
                     onSuccess: (page) => {
                         const conversation = page.props.conversation as
                             | {
@@ -86,7 +89,12 @@ export function WorkspaceStreamProvider({ workspaceId, children }: { workspaceId
                                   thread: { messages: MessagePayload[] } | null;
                               }
                             | undefined;
-                        const messages = [...(conversation?.messages ?? []), ...(conversation?.thread?.messages ?? [])];
+                        const task = page.props.task as { messages: MessagePayload[] } | null | undefined;
+                        const messages = [
+                            ...(conversation?.messages ?? []),
+                            ...(conversation?.thread?.messages ?? []),
+                            ...(task?.messages ?? []),
+                        ];
                         runStore.rebase(messages);
                         approvalStore.rebase(messages);
                     },

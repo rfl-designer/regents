@@ -662,6 +662,9 @@ pub struct TaskPayload {
     pub state: TaskState,
     pub paused: bool,
     pub handoffs: i32,
+    pub thread_id: i64,
+    /// Where a reviewer may send it back, the latest origin first.
+    pub path: Vec<i64>,
 }
 
 impl BoardPayload {
@@ -685,6 +688,8 @@ impl BoardPayload {
                 .expect("a Task is in a Column of its Board");
             tasks.push(TaskPayload {
                 state: state_of(&task, column, board.handoff_limit).await?,
+                path: path(&task).await?,
+                thread_id: task.channel_id,
                 id: task.id,
                 column_id: task.column_id,
                 paused: task.paused_at.is_some(),
@@ -713,4 +718,57 @@ impl BoardPayload {
             tasks,
         }))
     }
+}
+
+/// A `Task` that waits for a person, for "Atenção imediata". Derived from the state, as ADR 0013 asks.
+#[derive(Serialize)]
+pub struct WaitingTask {
+    pub id: i64,
+    pub channel_id: i64,
+    pub channel_name: String,
+    pub column: String,
+    pub title: String,
+    pub state: TaskState,
+}
+
+pub async fn waiting_in(channels: &[Channel]) -> laravel::Result<Vec<WaitingTask>> {
+    let ids: Vec<i64> = channels.iter().map(|channel| channel.id).collect();
+    let boards = Board::query().filter(Board::channel_id.is_in(&ids)).get().await?;
+    let mut waiting = Vec::new();
+    for board in boards {
+        let Some(channel) = channels.iter().find(|channel| channel.id == board.channel_id) else {
+            continue;
+        };
+        let columns = columns_of(board.id).await?;
+        // Only the `Column`s that can leave a `Task` waiting: a passive one never does.
+        let active: Vec<i64> = columns
+            .iter()
+            .filter(|column| column.kind != ColumnKind::Passive)
+            .map(|column| column.id)
+            .collect();
+        for task in Task::query()
+            .filter(Task::column_id.is_in(&active) & Task::paused_at.is_null())
+            .order_by(Task::updated_at)
+            .get()
+            .await?
+        {
+            let column = columns
+                .iter()
+                .find(|column| column.id == task.column_id)
+                .expect("a Task is in a Column of its Board");
+            let state = state_of(&task, column, board.handoff_limit).await?;
+            if state.waits_for_a_person() {
+                waiting.push(WaitingTask {
+                    id: task.id,
+                    channel_id: channel.id,
+                    channel_name: channel.name.clone(),
+                    column: column.name.clone(),
+                    title: task.title,
+                    state,
+                });
+            }
+        }
+    }
+
+    Ok(waiting)
 }
