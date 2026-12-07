@@ -129,7 +129,7 @@ function ServerCard({ server, base }: { server: Server; base: string }) {
                         <li key={tool.name} className="flex flex-wrap items-center gap-2 py-2">
                             <div className="min-w-0 flex-1 basis-48">
                                 <p className="truncate font-mono text-sm">{tool.name}</p>
-                                <p className="truncate text-xs text-muted" title={tool.description}>
+                                <p className="line-clamp-2 text-xs break-words text-muted" title={tool.description}>
                                     {tool.read_only ? 'só leitura' : 'pode alterar dados'}
                                     {tool.description && ` · ${tool.description}`}
                                 </p>

@@ -6,6 +6,8 @@ export type AgentToolsProps = {
     servers: {
         id: number;
         name: string;
+        /** The last read of its tools failed. */
+        down: boolean;
         enabled: boolean;
         tools: { name: string; risk: ToolRisk; restriction: ToolRisk | null }[];
     }[];
@@ -95,9 +97,13 @@ function Tools({ base, workspaceId, tools }: Props) {
                                 className="size-4 accent-accent"
                             />
                             <span className="font-mono">{server.name}</span>
-                            <span className="font-normal text-muted">
-                                {server.tools.length === 1 ? '1 ferramenta' : `${server.tools.length} ferramentas`}
-                            </span>
+                            {server.down ? (
+                                <span className="font-normal text-danger">não respondeu na última consulta</span>
+                            ) : (
+                                <span className="font-normal text-muted">
+                                    {server.tools.length === 1 ? '1 ferramenta' : `${server.tools.length} ferramentas`}
+                                </span>
+                            )}
                         </label>
                         {chosen && server.tools.length > 0 && (
                             <ul className="flex flex-col divide-y divide-line border-t border-line">
@@ -109,13 +115,19 @@ function Tools({ base, workspaceId, tools }: Props) {
                                             <span className="min-w-0 flex-1 basis-40 truncate font-mono text-sm">
                                                 {tool.name}
                                             </span>
-                                            <RiskPicker
-                                                name={`agent-risk-${server.id}-${tool.name}`}
-                                                label={`Risco de ${tool.name} para este Agent`}
-                                                min={tool.risk}
-                                                value={stricter(tool.risk, own?.risk ?? null)}
-                                                onChange={(risk) => restrict(server.id, tool.name, tool.risk, risk)}
-                                            />
+                                            {tool.risk === 'blocked' ? (
+                                                <span className="flex min-h-11 items-center text-xs text-danger">
+                                                    Bloqueada no catálogo
+                                                </span>
+                                            ) : (
+                                                <RiskPicker
+                                                    name={`agent-risk-${server.id}-${tool.name}`}
+                                                    label={`Risco de ${tool.name} para este Agent`}
+                                                    min={tool.risk}
+                                                    value={stricter(tool.risk, own?.risk ?? null)}
+                                                    onChange={(risk) => restrict(server.id, tool.name, tool.risk, risk)}
+                                                />
+                                            )}
                                         </li>
                                     );
                                 })}

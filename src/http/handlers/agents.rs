@@ -251,6 +251,7 @@ async fn tools_of(agent: &Agent, grant: &DeviceGrant) -> laravel::Result<serde_j
             json!({
                 "id": server.id,
                 "name": server.name,
+                "down": server.last_error.is_some(),
                 "enabled": choice.is_some(),
                 "tools": server.tools.0.iter().map(|tool| json!({
                     "name": tool.name,
