@@ -86,7 +86,7 @@ function ServerCard({ server, base }: { server: Server; base: string }) {
                         />
                         <span className="truncate">{server.name}</span>
                     </h2>
-                    <p className="truncate text-sm text-muted">
+                    <p className="text-sm break-all text-muted">
                         {server.url} · {server.has_credential ? 'com token' : 'sem token'}
                     </p>
                     <p className="truncate text-sm text-muted">
@@ -157,7 +157,7 @@ function ServerCard({ server, base }: { server: Server; base: string }) {
             )}
             <details>
                 <summary className="flex min-h-11 cursor-pointer items-center text-sm text-muted">
-                    Trocar o token
+                    {server.has_credential ? 'Trocar o token' : 'Informar um token'}
                 </summary>
                 <Form action={base} method="put" resetOnSuccess options={{ preserveScroll: true }}>
                     {({ errors, processing }) => (
