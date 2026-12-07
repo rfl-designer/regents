@@ -1,0 +1,2 @@
+baseline sem defeito: verde (cargo build -q -p regents-device --example fake_claude && cargo test -q -p regents-device --test runner the_run_gets_the_regents_bridge)
+killed: um AgentSecret troca o login da CLI (protocol/src/channel.rs: 'NAMES.contains(&name) || PREFIXES.iter().any(|prefix| name.starts_with(prefix))')

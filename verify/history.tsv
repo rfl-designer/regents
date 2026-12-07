@@ -1,0 +1,55 @@
+ts	id	event	commit	hash	note	result
+2026-12-07T19:28:19Z	gateway-risk	add	e990d12	3d6b382c054db51e	O risco efetivo de uma ferramenta é o mais severo entre o do catálogo (ajuste do Admin ou readOnlyHint) e o aperto do Agent	unchecked
+2026-12-07T19:28:19Z	gateway-call	add	e990d12	77b69fe8dd10d467	Uma chamada só chega ao McpServer com Run vivo e risco efetivo allowed, ou approval já aprovada; todo pedido recebe resposta, sem a credencial	unchecked
+2026-12-07T19:28:19Z	gateway-risk	run	e990d12	3d6b382c054db51e	exit 0, 0.3 s	holds
+2026-12-07T19:28:19Z	gateway-call	run	e990d12	77b69fe8dd10d467	exit 0, 8.2 s	holds
+2026-12-07T19:30:44Z	native-tools	add	e990d12	47730748f8e2e847	read_messages e post_message só alcançam as conversas do próprio Agent, e a menção conta no limite da cadeia	unchecked
+2026-12-07T19:30:44Z	catalog-secrets	add	e990d12	0b6ccbe3ca963899	Só Owner/Admin mexe no catálogo, nas ferramentas e nos segredos, e nenhuma página devolve credencial ou segredo	unchecked
+2026-12-07T19:30:44Z	device-env	add	e990d12	f5cce46327d00eeb	O Run recebe a ponte regents, só os MCP locais ligados e os AgentSecrets, sem nome reservado que troque o login da CLI	unchecked
+2026-12-07T19:32:51Z	waived-resources-js-components-agentmessage-tsx	waive	e990d12		layout e texto de tela; a regra de risco é decidida no servidor e a tela só a mostra	waived
+2026-12-07T19:32:51Z	waived-resources-js-components-agenttools-tsx	waive	e990d12		layout e texto de tela; a regra de risco é decidida no servidor e a tela só a mostra	waived
+2026-12-07T19:32:51Z	waived-resources-js-components-approvalcard-tsx	waive	e990d12		layout e texto de tela; a regra de risco é decidida no servidor e a tela só a mostra	waived
+2026-12-07T19:32:51Z	waived-resources-js-components-riskpicker-tsx	waive	e990d12		layout e texto de tela; a regra de risco é decidida no servidor e a tela só a mostra	waived
+2026-12-07T19:32:51Z	waived-resources-js-layouts-shelllayout-tsx	waive	e990d12		layout e texto de tela; a regra de risco é decidida no servidor e a tela só a mostra	waived
+2026-12-07T19:32:51Z	waived-resources-js-lib-tools-ts	waive	e990d12		layout e texto de tela; a regra de risco é decidida no servidor e a tela só a mostra	waived
+2026-12-07T19:32:51Z	waived-resources-js-pages-agents-show-tsx	waive	e990d12		layout e texto de tela; a regra de risco é decidida no servidor e a tela só a mostra	waived
+2026-12-07T19:32:51Z	waived-resources-js-pages-devices-index-tsx	waive	e990d12		layout e texto de tela; a regra de risco é decidida no servidor e a tela só a mostra	waived
+2026-12-07T19:32:51Z	waived-resources-js-pages-mcp-index-tsx	waive	e990d12		layout e texto de tela; a regra de risco é decidida no servidor e a tela só a mostra	waived
+2026-12-07T19:32:51Z	waived-resources-js-types-devices-ts	waive	e990d12		layout e texto de tela; a regra de risco é decidida no servidor e a tela só a mostra	waived
+2026-12-07T19:32:51Z	waived-resources-js-types-runs-ts	waive	e990d12		layout e texto de tela; a regra de risco é decidida no servidor e a tela só a mostra	waived
+2026-12-07T19:32:51Z	waived-database-migrations-2026-12-08-000001-create-mcp-tables-rs	waive	e990d12		esquema, registro de módulos, rotas e encanamento sem regra própria; os testes HTTP e do daemon os exercitam	waived
+2026-12-07T19:32:51Z	waived-src-actions-mod-rs	waive	e990d12		esquema, registro de módulos, rotas e encanamento sem regra própria; os testes HTTP e do daemon os exercitam	waived
+2026-12-07T19:32:51Z	waived-src-http-handlers-mod-rs	waive	e990d12		esquema, registro de módulos, rotas e encanamento sem regra própria; os testes HTTP e do daemon os exercitam	waived
+2026-12-07T19:32:51Z	waived-src-models-mod-rs	waive	e990d12		esquema, registro de módulos, rotas e encanamento sem regra própria; os testes HTTP e do daemon os exercitam	waived
+2026-12-07T19:32:51Z	waived-src-services-mod-rs	waive	e990d12		esquema, registro de módulos, rotas e encanamento sem regra própria; os testes HTTP e do daemon os exercitam	waived
+2026-12-07T19:32:51Z	waived-src-routes-web-rs	waive	e990d12		esquema, registro de módulos, rotas e encanamento sem regra própria; os testes HTTP e do daemon os exercitam	waived
+2026-12-07T19:32:51Z	waived-src-models-agent-rs	waive	e990d12		esquema, registro de módulos, rotas e encanamento sem regra própria; os testes HTTP e do daemon os exercitam	waived
+2026-12-07T19:32:51Z	waived-src-models-run-rs	waive	e990d12		esquema, registro de módulos, rotas e encanamento sem regra própria; os testes HTTP e do daemon os exercitam	waived
+2026-12-07T19:32:51Z	waived-device-src-main-rs	waive	e990d12		esquema, registro de módulos, rotas e encanamento sem regra própria; os testes HTTP e do daemon os exercitam	waived
+2026-12-07T19:32:51Z	waived-device-src-inventory-rs	waive	e990d12		esquema, registro de módulos, rotas e encanamento sem regra própria; os testes HTTP e do daemon os exercitam	waived
+2026-12-07T19:32:51Z	waived-device-src-connection-rs	waive	e990d12		esquema, registro de módulos, rotas e encanamento sem regra própria; os testes HTTP e do daemon os exercitam	waived
+2026-12-07T19:32:51Z	waived-device-examples-fake-claude-rs	waive	e990d12		esquema, registro de módulos, rotas e encanamento sem regra própria; os testes HTTP e do daemon os exercitam	waived
+2026-12-07T19:32:51Z	waived-protocol-src-inventory-rs	waive	e990d12		esquema, registro de módulos, rotas e encanamento sem regra própria; os testes HTTP e do daemon os exercitam	waived
+2026-12-07T19:32:51Z	waived-protocol-src-lib-rs	waive	e990d12		esquema, registro de módulos, rotas e encanamento sem regra própria; os testes HTTP e do daemon os exercitam	waived
+2026-12-07T19:32:52Z	waived-src-actions-approvals-rs	waive	e990d12		a mudança do M5 só encaminha o pedido ao gateway; a regra está em mcp_gateway.rs (gateway-call)	waived
+2026-12-07T19:32:52Z	waived-src-actions-device-channel-rs	waive	e990d12		a mudança do M5 só encaminha o pedido ao gateway; a regra está em mcp_gateway.rs (gateway-call)	waived
+2026-12-07T19:32:52Z	waived-src-actions-runs-rs	waive	e990d12		a mudança do M5 só encaminha o pedido ao gateway; a regra está em mcp_gateway.rs (gateway-call)	waived
+2026-12-07T19:32:52Z	waived-src-services-device-hub-rs	waive	e990d12		a mudança do M5 só encaminha o pedido ao gateway; a regra está em mcp_gateway.rs (gateway-call)	waived
+2026-12-07T19:32:52Z	waived-src-http-handlers-agents-rs	waive	e990d12		a mudança do M5 só encaminha o pedido ao gateway; a regra está em mcp_gateway.rs (gateway-call)	waived
+2026-12-07T19:32:52Z	gateway-risk	run	e990d12	3d6b382c054db51e	exit 0, 0.8 s	holds
+2026-12-07T19:32:53Z	gateway-call	run	e990d12	77b69fe8dd10d467	exit 0, 8.2 s	holds
+2026-12-07T19:33:01Z	native-tools	run	e990d12	47730748f8e2e847	exit 101, 0.4 s	broken
+2026-12-07T19:33:02Z	catalog-secrets	run	e990d12	0b6ccbe3ca963899	exit 0, 3.6 s	holds
+2026-12-07T19:33:05Z	device-env	run	e990d12	f5cce46327d00eeb	exit 101, 20.5 s	broken
+2026-12-07T19:33:42Z	gateway-risk	run	e990d12	3d6b382c054db51e	exit 0, 20.4 s	holds
+2026-12-07T19:34:03Z	gateway-call	run	e990d12	77b69fe8dd10d467	exit 0, 9 s	holds
+2026-12-07T19:34:12Z	native-tools	run	e990d12	47730748f8e2e847	exit 0, 0.5 s	holds
+2026-12-07T19:34:12Z	catalog-secrets	run	e990d12	0b6ccbe3ca963899	exit 0, 3.4 s	holds
+2026-12-07T19:34:15Z	device-env	run	e990d12	f5cce46327d00eeb	exit 101, 23.6 s	broken
+2026-12-07T19:34:44Z	device-env	amend	e990d12	f5cce46327d00eeb	was {"property":"O Run recebe a ponte regents, só os MCP locais ligados e os AgentSecrets, sem nome reservado que troque o login da CLI","covers":"protocol/src/channel.rs,device/src/runner.rs,device/src/mcp.rs,device/src/claude.rs,device/src/config.rs","command":"cargo test -q -p regents-device --test runner the_run_gets_the_regents_bridge","level":"sampled"} evidence: o teste usa o exemplo fake_claude, que --test runner sozinho não compila	unchecked
+2026-12-07T19:34:45Z	device-env	run	e990d12	f5cce46327d00eeb	exit 0, 1.4 s	holds
+2026-12-07T19:38:09Z	gateway-risk	run	30c40ec	3d6b382c054db51e	exit 0, 20.3 s	holds
+2026-12-07T19:38:29Z	gateway-call	run	30c40ec	77b69fe8dd10d467	exit 0, 8.9 s	holds
+2026-12-07T19:38:38Z	native-tools	run	30c40ec	47730748f8e2e847	exit 0, 0.5 s	holds
+2026-12-07T19:38:38Z	catalog-secrets	run	30c40ec	0b6ccbe3ca963899	exit 0, 3.4 s	holds
+2026-12-07T19:38:42Z	device-env	run	30c40ec	f5cce46327d00eeb	exit 0, 4.2 s	holds

@@ -1,0 +1,4 @@
+[
+  { "file": "src/actions/mcp_tools.rs", "find": ".filter(AgentChannelParticipant::agent_id.eq(agent.id))", "replace": ".filter(AgentChannelParticipant::agent_id.gt(0))", "why": "o Agent lê os canais de outros Agents" },
+  { "file": "src/actions/mcp_tools.rs", "find": ".filter(Message::id.eq(id) & Message::channel_id.eq(root.id))", "replace": ".filter(Message::id.eq(id))", "why": "uma Thread de outra conversa é aceita" }
+]

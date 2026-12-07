@@ -1,0 +1,5 @@
+[
+  { "file": "src/models/mcp_server.rs", "find": "base.max(*own)", "replace": "base.min(*own)", "why": "o Agent afrouxa em vez de apertar" },
+  { "file": "src/models/mcp_server.rs", "find": "false => ToolRisk::Approval,", "replace": "false => ToolRisk::Allowed,", "why": "ferramenta que escreve nasce livre" },
+  { "file": "src/models/mcp_server.rs", "find": "map_or(base, |own| base.max(*own))", "replace": "map_or(base, |own| *own)", "why": "o aperto do Agent substitui o catálogo" }
+]

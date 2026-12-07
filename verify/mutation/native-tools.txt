@@ -1,0 +1,3 @@
+baseline sem defeito: verde (cargo test -q --test mcp_gateway post)
+killed: o Agent lê os canais de outros Agents (src/actions/mcp_tools.rs: '.filter(AgentChannelParticipant::agent_id.eq(agent.id))')
+killed: uma Thread de outra conversa é aceita (src/actions/mcp_tools.rs: '.filter(Message::id.eq(id) & Message::channel_id.eq(root.id))')

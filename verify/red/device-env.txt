@@ -1,0 +1,43 @@
+FAIL device-env: defeito plantado à mão: um AgentSecret troca o login da CLI
+$ cargo build -q -p regents-device --example fake_claude && cargo test -q -p regents-device --test runner the_run_gets_the_regents_bridge
+
+running 1 test
+the_run_gets_the_regents_bridge_the_enabled_local_servers_and_the_secrets --- FAILED
+
+failures:
+
+---- the_run_gets_the_regents_bridge_the_enabled_local_servers_and_the_secrets stdout ----
+
+thread 'the_run_gets_the_regents_bridge_the_enabled_local_servers_and_the_secrets' (27248079) panicked at device/tests/runner.rs:1185:5:
+assertion `left == right` failed
+  left: Object {"ANTHROPIC_API_KEY": String("troca-de-login"), "GITHUB_TOKEN": String("segredo")}
+ right: Object {"GITHUB_TOKEN": String("segredo")}
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+
+failures:
+    the_run_gets_the_regents_bridge_the_enabled_local_servers_and_the_secrets
+
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 24 filtered out; finished in 0.87s
+
+warning: constant `PREFIXES` is never used
+  --> protocol/src/channel.rs:38:11
+   |
+38 |     const PREFIXES: [&str; 7] = ["ANTHROPIC_", "CLAUDE", "MCP_", "REGENTS_", "LD_", "DYLD_", "GIT_"];
+   |           ^^^^^^^^
+   |
+   = note: `#[warn(dead_code)]` (part of `#[warn(unused)]`) on by default
+
+warning: constant `PREFIXES` is never used
+  --> protocol/src/channel.rs:38:11
+   |
+38 |     const PREFIXES: [&str; 7] = ["ANTHROPIC_", "CLAUDE", "MCP_", "REGENTS_", "LD_", "DYLD_", "GIT_"];
+   |           ^^^^^^^^
+   |
+   = note: `#[warn(dead_code)]` (part of `#[warn(unused)]`) on by default
+
+Error reading the log directory/files: No such file or directory (os error 2)
+2026-12-07T19:38:03.219911Z  INFO regents_device::connection: conectando a http://127.0.0.1:55083
+2026-12-07T19:38:03.586545Z  INFO regents_device::connection: conectado como `Mac` (#7)
+2026-12-07T19:38:03.615114Z  WARN regents_device::runner: o `Agent` pede o servidor MCP `inexistente`, que este `Device` não declara
+error: test failed, to rerun pass `-p regents-device --test runner`

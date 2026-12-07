@@ -1,0 +1,3 @@
+[
+  { "file": "protocol/src/channel.rs", "find": "NAMES.contains(&name) || PREFIXES.iter().any(|prefix| name.starts_with(prefix))", "replace": "NAMES.contains(&name)", "why": "um AgentSecret troca o login da CLI" }
+]
