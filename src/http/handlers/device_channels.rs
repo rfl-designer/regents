@@ -35,7 +35,7 @@ async fn relay(device: Device, mut socket: WebSocket) {
             frame = socket.recv() => match frame {
                 Some(Ok(Message::Text(text))) => match decode(text.as_str(), device_id) {
                     Decoded::Message(message) => {
-                        if incoming_sender.send(message).await.is_err() {
+                        if incoming_sender.send(*message).await.is_err() {
                             break;
                         }
                     }
@@ -66,7 +66,7 @@ async fn relay(device: Device, mut socket: WebSocket) {
 }
 
 enum Decoded {
-    Message(DaemonMessage),
+    Message(Box<DaemonMessage>),
     Ignore,
     Close,
 }
@@ -78,7 +78,7 @@ fn decode(text: &str, device_id: i64) -> Decoded {
     };
 
     match serde_json::from_value(json) {
-        Ok(message) => Decoded::Message(message),
+        Ok(message) => Decoded::Message(Box::new(message)),
         Err(error) => {
             tracing::warn!(device_id, %error, "the daemon sent a message the server does not understand");
             Decoded::Ignore

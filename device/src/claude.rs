@@ -1,3 +1,4 @@
+use regents_protocol::channel::Autonomy;
 use regents_protocol::run::{FinishResult, Part, PlanItem, PlanState, RunEvent, Tokens, ToolState};
 use serde_json::{Value, json};
 use std::collections::{HashMap, HashSet};
@@ -16,11 +17,17 @@ const NO_TOKENS: Tokens = Tokens {
     output: 0,
 };
 
-pub fn command(model: Option<&str>, resume: Option<&str>, root: &Path, env: &HashMap<String, String>) -> Command {
+pub fn command(
+    model: Option<&str>,
+    resume: Option<&str>,
+    autonomy: Autonomy,
+    root: &Path,
+    env: &HashMap<String, String>,
+) -> Command {
     let binary = std::env::var("REGENTS_CLAUDE_BIN").unwrap_or_else(|_| "claude".to_owned());
     let mut command = Command::new(binary);
     command
-        .args(args(model, resume))
+        .args(args(model, resume, autonomy))
         .current_dir(root)
         .env_clear()
         .envs(env)
@@ -32,7 +39,7 @@ pub fn command(model: Option<&str>, resume: Option<&str>, root: &Path, env: &Has
     command
 }
 
-fn args(model: Option<&str>, resume: Option<&str>) -> Vec<String> {
+fn args(model: Option<&str>, resume: Option<&str>, autonomy: Autonomy) -> Vec<String> {
     let mut args: Vec<String> = [
         "-p",
         "--input-format",
@@ -45,7 +52,7 @@ fn args(model: Option<&str>, resume: Option<&str>) -> Vec<String> {
         "--mcp-config",
         r#"{"mcpServers":{}}"#,
         "--permission-mode",
-        "acceptEdits",
+        permission_mode(autonomy),
         "--permission-prompt-tool",
         "stdio",
         "--disallowedTools",
@@ -59,6 +66,14 @@ fn args(model: Option<&str>, resume: Option<&str>) -> Vec<String> {
         }
     }
     args
+}
+
+fn permission_mode(autonomy: Autonomy) -> &'static str {
+    match autonomy {
+        Autonomy::EditsAllowed => "acceptEdits",
+        Autonomy::Autonomous => "bypassPermissions",
+        Autonomy::Supervised | Autonomy::Unknown => "default",
+    }
 }
 
 pub fn user_message(input: &str) -> String {

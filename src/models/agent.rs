@@ -3,6 +3,7 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 
 use laravel::model::{BelongsTo, Faker, IntoCreate, create, factory, model};
 use laravel::time::Timestamp;
+use regents_protocol::channel::Autonomy;
 use serde::{Deserialize, Serialize};
 
 use crate::models::{Channel, DeviceGrant, Workspace};
@@ -16,6 +17,8 @@ pub struct Agent {
     pub cli: AgentCli,
     pub model: Option<String>,
     pub root: String,
+    #[default]
+    pub autonomy: AutonomyLevel,
     pub kit_shape: AgentShape,
     pub kit_color: AgentColor,
     pub kit_eyes: AgentEyes,
@@ -80,6 +83,32 @@ pub enum AgentEyes {
     Moon,
     Pixel,
     Cyclops,
+}
+
+/// Which CLI-native actions of an `Agent` need an `ApprovalRequest`. The variants run from the strictest to the loosest.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize, laravel::Enum)]
+#[serde(rename_all = "snake_case")]
+pub enum AutonomyLevel {
+    Supervised,
+    EditsAllowed,
+    Autonomous,
+}
+
+impl AutonomyLevel {
+    /// The lower of the level of the `Agent` and the cap of its `DeviceGrant`.
+    pub fn effective(self, cap: Self) -> Self {
+        self.min(cap)
+    }
+}
+
+impl From<AutonomyLevel> for Autonomy {
+    fn from(level: AutonomyLevel) -> Self {
+        match level {
+            AutonomyLevel::Supervised => Self::Supervised,
+            AutonomyLevel::EditsAllowed => Self::EditsAllowed,
+            AutonomyLevel::Autonomous => Self::Autonomous,
+        }
+    }
 }
 
 /// What the `Agent` is doing, for the ring of its avatar.

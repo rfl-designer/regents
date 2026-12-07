@@ -123,7 +123,7 @@ A pause of a **Run** before a single tool action of its **Agent** (a CLI-native 
 _Avoid_: Permission prompt, confirmation, gate, question
 
 **AutonomyLevel**:
-The setting of an **Agent** that decides which of its CLI-native actions need an **ApprovalRequest**: `Supervised` (every edit and command), `Edits allowed` (commands and **DeviceMcpServer** tools only), or `Autonomous` (none); it never exceeds the cap of the **Agent**'s **DeviceGrant**.
+The setting of an **Agent** that decides which of its CLI-native actions need an **ApprovalRequest**: `Supervised` (every edit and command, reads outside the root, and other tools the CLI marks as sensitive), `Edits allowed` (commands, edits and reads outside the root, other tools the CLI marks as sensitive, and **DeviceMcpServer** tools), or `Autonomous` (none); it never exceeds the cap of the **Agent**'s **DeviceGrant**.
 _Avoid_: Permission mode, approval policy, sandbox mode, trust level
 
 **Routine**:

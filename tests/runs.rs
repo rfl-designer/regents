@@ -3,11 +3,14 @@ mod support;
 use app::actions::device_channel::Presence;
 use app::actions::read_markers::unread_count;
 use app::events::{AgentUpdated, RunUpdated};
-use app::models::{AgentActivity, Member, Message, Run, RunCause, RunStatus, WaitReason};
+use app::models::{
+    Agent, AgentActivity, AutonomyLevel, DeviceGrant, Member, Message, Run, RunCause, RunStatus, WaitReason,
+};
 use laravel::event;
 use laravel::model::update;
 use laravel::testing::prelude::*;
-use regents_protocol::channel::ServerMessage;
+use regents_protocol::channel::{Autonomy, DaemonMessage, ServerMessage};
+use regents_protocol::run::{FinishResult, RunEvent, Tokens};
 use support::fake_daemon::FakeDaemon;
 use support::world::{World, runs_of, world};
 
@@ -481,4 +484,134 @@ async fn an_agent_without_a_run_is_idle(app: Application) -> laravel::Result<()>
         .equals("shell.agents.0.activity", "idle");
 
     Ok(())
+}
+
+async fn next_autonomy(daemon: &mut FakeDaemon) -> Autonomy {
+    loop {
+        match daemon.recv().await {
+            Some(ServerMessage::RunStart { autonomy, .. }) => return autonomy,
+            Some(_) => {}
+            None => panic!("expected run.start, the daemon channel closed"),
+        }
+    }
+}
+
+#[laravel::test]
+async fn the_defaults_of_an_agent_and_a_grant_are_edits_allowed_with_the_lock_on(
+    _app: Application,
+) -> laravel::Result<()> {
+    let world = world().await?;
+    let agent = world.agent("revisor", "/r").await?;
+
+    let agent = Agent::find_or_fail(agent.id).await?;
+    let grant = DeviceGrant::find_or_fail(world.grant.id).await?;
+
+    assert_eq!(agent.autonomy, AutonomyLevel::EditsAllowed);
+    assert_eq!(grant.autonomy_cap, AutonomyLevel::EditsAllowed);
+    assert!(grant.approvals_locked);
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn the_run_start_carries_edits_allowed_with_the_defaults_and_the_run_records_it(
+    app: Application,
+) -> laravel::Result<()> {
+    let world = world().await?;
+    let agent = world.agent("revisor", "/r").await?;
+    let mut daemon = daemon_of(&world).await;
+
+    world.say(&app, &world.general, "@revisor oi").await.assert_status(201);
+
+    assert_eq!(next_autonomy(&mut daemon).await, Autonomy::EditsAllowed);
+    let run = runs_of(&agent).await?.remove(0);
+    assert_eq!(run.autonomy, Some(AutonomyLevel::EditsAllowed));
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn the_run_start_carries_the_lower_of_the_agent_level_and_the_grant_cap(app: Application) -> laravel::Result<()> {
+    let world = world().await?;
+    let mut agent = world.agent("revisor", "/r").await?;
+    let mut grant = DeviceGrant::find_or_fail(world.grant.id).await?;
+    update!(agent {
+        autonomy: AutonomyLevel::Autonomous
+    })
+    .await?;
+    let mut daemon = daemon_of(&world).await;
+
+    world.say(&app, &world.general, "@revisor um").await.assert_status(201);
+    assert_eq!(next_autonomy(&mut daemon).await, Autonomy::EditsAllowed);
+    finish(&daemon, run_id_of(&agent).await?, 1).await;
+
+    update!(grant {
+        autonomy_cap: AutonomyLevel::Supervised
+    })
+    .await?;
+    world
+        .say(&app, &world.general, "@revisor dois")
+        .await
+        .assert_status(201);
+    assert_eq!(next_autonomy(&mut daemon).await, Autonomy::Supervised);
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn lowering_the_cap_keeps_the_level_of_a_running_run_and_changes_the_next_run_start(
+    app: Application,
+) -> laravel::Result<()> {
+    let world = world().await?;
+    let agent = world.agent("revisor", "/r").await?;
+    let mut grant = DeviceGrant::find_or_fail(world.grant.id).await?;
+    let mut daemon = daemon_of(&world).await;
+    world.say(&app, &world.general, "@revisor um").await.assert_status(201);
+    assert_eq!(next_autonomy(&mut daemon).await, Autonomy::EditsAllowed);
+    let first = runs_of(&agent).await?.remove(0);
+
+    update!(grant {
+        autonomy_cap: AutonomyLevel::Supervised
+    })
+    .await?;
+
+    assert_eq!(
+        Run::find_or_fail(first.id).await?.autonomy,
+        Some(AutonomyLevel::EditsAllowed)
+    );
+    world
+        .say(&app, &world.general, "@revisor dois")
+        .await
+        .assert_status(201);
+    finish(&daemon, first.id, 1).await;
+    assert_eq!(next_autonomy(&mut daemon).await, Autonomy::Supervised);
+    let runs = runs_of(&agent).await?;
+    assert_eq!(runs[0].autonomy, Some(AutonomyLevel::EditsAllowed));
+    assert_eq!(runs[1].autonomy, Some(AutonomyLevel::Supervised));
+
+    Ok(())
+}
+
+async fn run_id_of(agent: &Agent) -> laravel::Result<i64> {
+    Ok(runs_of(agent).await?.remove(0).id)
+}
+
+async fn finish(daemon: &FakeDaemon, run_id: i64, sequence: i64) {
+    daemon
+        .send(DaemonMessage::Event {
+            run_id,
+            sequence,
+            event: RunEvent::Finished {
+                result: FinishResult::Completed,
+                exit_code: Some(0),
+                error: None,
+                tokens: Tokens {
+                    input: 0,
+                    cache_write: 0,
+                    cache_read: 0,
+                    output: 0,
+                },
+            },
+        })
+        .await;
 }

@@ -267,12 +267,13 @@ fn hello_carries_the_token_the_live_roots_and_the_claude_inventory() {
         *hello,
         json!({
             "type": "hello",
-            "protocol": "1.0",
+            "protocol": "2.0",
             "daemon_version": env!("CARGO_PKG_VERSION"),
             "platform": if cfg!(target_os = "macos") { "macos" } else { "linux" },
             "roots": [real(&live)],
             "inventory": { "claude": { "installed": true, "version": "2.1.0", "logged_in": true } },
             "runs": [],
+            "approvals": [],
         })
     );
     assert_eq!(
@@ -374,7 +375,7 @@ fn a_401_on_open_deletes_the_token_and_exits_with_code_1() {
 #[test]
 fn incompatible_exits_with_code_2_and_names_the_expected_protocol() {
     let instance = Instance::start(vec![Script::say(vec![
-        json!({ "type": "incompatible", "expected": "2.0" }),
+        json!({ "type": "incompatible", "expected": "3.0" }),
     ])]);
     let setup = Setup::new(&instance.url);
     let mut daemon = setup.spawn();
@@ -383,7 +384,7 @@ fn incompatible_exits_with_code_2_and_names_the_expected_protocol() {
 
     assert_eq!(code, Some(2), "{stderr}");
     assert!(
-        stderr.contains("Daemon desatualizado: o servidor espera o protocolo 2.0. Atualize o `regents-device`."),
+        stderr.contains("Daemon desatualizado: o servidor espera o protocolo 3.0. Atualize o `regents-device`."),
         "{stderr}"
     );
     assert!(setup.path("token").exists());

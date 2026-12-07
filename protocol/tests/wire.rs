@@ -1,6 +1,6 @@
-use regents_protocol::channel::{DaemonMessage, Platform, RejectReason, ServerMessage};
+use regents_protocol::channel::{Autonomy, DaemonMessage, Decision, Hello, Platform, RejectReason, ServerMessage};
 use regents_protocol::pairing::{PairingStarted, StartPairing, TokenPoll, TokenStatus};
-use regents_protocol::run::{FinishResult, Part, PlanState, RunEvent, ToolState};
+use regents_protocol::run::{ApprovalAction, FinishResult, Part, PlanState, RunEvent, ToolState};
 use regents_protocol::{PROTOCOL_VERSION, Version};
 use serde::Serialize;
 use serde::de::DeserializeOwned;
@@ -43,7 +43,7 @@ fn server_messages_roundtrip() {
         "device": { "id": 7, "name": "mac-do-rafa" },
         "runs": [{ "run_id": 3, "last_sequence": 12 }],
     }));
-    roundtrip::<ServerMessage>(json!({ "type": "incompatible", "expected": "1.0" }));
+    roundtrip::<ServerMessage>(json!({ "type": "incompatible", "expected": "2.0" }));
     roundtrip::<ServerMessage>(json!({
         "type": "run.start",
         "run_id": 3,
@@ -52,6 +52,7 @@ fn server_messages_roundtrip() {
         "root": "/Users/rafa/code/app",
         "native_session_id": "abc-123",
         "input": "@dev corrija o teste",
+        "autonomy": "edits_allowed",
     }));
     roundtrip::<ServerMessage>(json!({
         "type": "run.start",
@@ -61,10 +62,25 @@ fn server_messages_roundtrip() {
         "root": "/Users/rafa/code/app",
         "native_session_id": null,
         "input": "oi",
+        "autonomy": "supervised",
     }));
     roundtrip::<ServerMessage>(json!({ "type": "run.stop", "run_id": 3 }));
     roundtrip::<ServerMessage>(json!({ "type": "inventory.refresh" }));
     roundtrip::<ServerMessage>(json!({ "type": "ack", "run_id": 3, "sequence": 12 }));
+    roundtrip::<ServerMessage>(json!({
+        "type": "approval.decided",
+        "run_id": 3,
+        "key": "toolu_1",
+        "decision": "approve_once",
+        "message": null,
+    }));
+    roundtrip::<ServerMessage>(json!({
+        "type": "approval.decided",
+        "run_id": 3,
+        "key": "toolu_2",
+        "decision": "reject",
+        "message": "não mexa nisso",
+    }));
     roundtrip::<ServerMessage>(json!({ "type": "revoked" }));
     roundtrip::<ServerMessage>(json!({ "type": "ping" }));
 }
@@ -73,21 +89,23 @@ fn server_messages_roundtrip() {
 fn daemon_messages_roundtrip() {
     roundtrip::<DaemonMessage>(json!({
         "type": "hello",
-        "protocol": "1.0",
+        "protocol": "2.0",
         "daemon_version": "0.1.0",
         "platform": "linux",
         "roots": ["/home/rafa/code"],
         "inventory": { "claude": { "installed": true, "version": "2.1.0", "logged_in": true } },
         "runs": [{ "run_id": 3, "last_sequence": 12 }],
+        "approvals": [{ "run_id": 3, "key": "toolu_1" }],
     }));
     roundtrip::<DaemonMessage>(json!({
         "type": "hello",
-        "protocol": "1.0",
+        "protocol": "2.0",
         "daemon_version": "0.1.0",
         "platform": "macos",
         "roots": [],
         "inventory": { "claude": { "installed": false, "version": null, "logged_in": false } },
         "runs": [],
+        "approvals": [],
     }));
     roundtrip::<DaemonMessage>(json!({
         "type": "run.event",
@@ -295,7 +313,7 @@ fn version_parses_and_displays() {
     let version = Version::parse("1.3").unwrap();
     assert_eq!(version, Version { major: 1, minor: 3 });
     assert_eq!(version.to_string(), "1.3");
-    assert_eq!(PROTOCOL_VERSION.to_string(), "1.0");
+    assert_eq!(PROTOCOL_VERSION.to_string(), "2.0");
 }
 
 #[test]
@@ -307,9 +325,10 @@ fn version_rejects_malformed_text() {
 
 #[test]
 fn version_compatibility_follows_the_major() {
-    assert!(Version::parse("1.3").unwrap().is_compatible_with(&PROTOCOL_VERSION));
-    assert!(PROTOCOL_VERSION.is_compatible_with(&Version::parse("1.3").unwrap()));
-    assert!(!Version::parse("2.0").unwrap().is_compatible_with(&PROTOCOL_VERSION));
+    assert!(Version::parse("2.3").unwrap().is_compatible_with(&PROTOCOL_VERSION));
+    assert!(PROTOCOL_VERSION.is_compatible_with(&Version::parse("2.3").unwrap()));
+    assert!(!Version::parse("1.0").unwrap().is_compatible_with(&PROTOCOL_VERSION));
+    assert!(!Version::parse("3.0").unwrap().is_compatible_with(&PROTOCOL_VERSION));
 }
 
 #[test]
@@ -323,4 +342,63 @@ fn version_serializes_as_text() {
         Version { major: 2, minor: 1 }
     );
     assert!(serde_json::from_value::<Version>(json!("x")).is_err());
+}
+
+#[test]
+fn approval_requests_roundtrip() {
+    roundtrip::<RunEvent>(json!({
+        "kind": "approval.requested",
+        "key": "toolu_1",
+        "part": 2,
+        "action": { "kind": "command", "command": "cargo test" },
+        "reason": "o comando escreve fora da raiz",
+        "session_rules": ["Bash(cargo test:*)"],
+    }));
+    roundtrip::<RunEvent>(json!({
+        "kind": "approval.requested",
+        "key": "toolu_2",
+        "part": null,
+        "action": { "kind": "edit", "path": "/work/a.rs", "diff": "@@ -1 +1 @@\n-a\n+b\n", "input": null },
+        "reason": null,
+        "session_rules": [],
+    }));
+    roundtrip::<RunEvent>(json!({
+        "kind": "approval.requested",
+        "key": "toolu_3",
+        "part": 0,
+        "action": { "kind": "edit", "path": "/work/n.ipynb", "diff": null, "input": { "cell": 1 } },
+        "reason": null,
+        "session_rules": [],
+    }));
+    roundtrip::<RunEvent>(json!({
+        "kind": "approval.requested",
+        "key": "toolu_4",
+        "part": 1,
+        "action": { "kind": "tool", "name": "WebFetch", "input": { "url": "https://example.com" } },
+        "reason": null,
+        "session_rules": ["WebFetch"],
+    }));
+}
+
+#[test]
+fn unknown_values_in_the_approval_enums_do_not_break_parsing() {
+    assert_eq!(parse::<Autonomy>(json!("paranoid")), Autonomy::Unknown);
+    assert_eq!(parse::<Decision>(json!("defer")), Decision::Unknown);
+    assert_eq!(
+        parse::<ApprovalAction>(json!({ "kind": "mcp", "server": "x" })),
+        ApprovalAction::Unknown
+    );
+}
+
+#[test]
+fn a_hello_without_approvals_parses_with_an_empty_list() {
+    let hello: Hello = parse(json!({
+        "protocol": "2.0",
+        "daemon_version": "0.1.0",
+        "platform": "macos",
+        "roots": [],
+        "inventory": { "claude": { "installed": false, "version": null, "logged_in": false } },
+        "runs": [],
+    }));
+    assert!(hello.approvals.is_empty());
 }
