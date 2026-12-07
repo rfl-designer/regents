@@ -19,6 +19,7 @@ export type RunPayload = {
     tokens: RunTokens | null;
     triggered_at: string;
     started_at: string | null;
+    pending_approvals: number;
 };
 
 export type ToolState = 'running' | 'completed' | 'failed';

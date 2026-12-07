@@ -133,10 +133,11 @@ pub struct RunPayload {
     pub tokens: Option<RunTokens>,
     pub triggered_at: Timestamp,
     pub started_at: Option<Timestamp>,
+    pub pending_approvals: i64,
 }
 
 impl RunPayload {
-    pub fn new(run: &Run) -> Self {
+    pub fn new(run: &Run, pending_approvals: i64) -> Self {
         Self {
             id: run.id,
             message_id: run.message_id,
@@ -155,6 +156,7 @@ impl RunPayload {
             }),
             triggered_at: run.triggered_at,
             started_at: run.started_at,
+            pending_approvals,
         }
     }
 }

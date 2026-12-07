@@ -8,7 +8,7 @@ export type AutonomyLevel = 'supervised' | 'edits_allowed' | 'autonomous';
 
 export type Kit = { shape: AgentShape; color: AgentColor; eyes: AgentEyes };
 
-export type AgentActivity = 'idle' | 'running' | 'queued';
+export type AgentActivity = 'idle' | 'running' | 'queued' | 'awaiting_approval';
 
 export type AgentItem = {
     id: number;

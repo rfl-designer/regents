@@ -3,6 +3,7 @@ use laravel::model::{create, update};
 use laravel::prelude::*;
 
 use crate::actions::agents::pause_agents;
+use crate::actions::approvals;
 use crate::actions::runs::{stop_for_revocation, stop_in_daemons};
 use crate::models::{AutonomyLevel, Device, DeviceGrant, DeviceState, Member, Run, Workspace};
 use crate::support::paths::{contains, normalize_absolute};
@@ -88,11 +89,15 @@ pub async fn update_grant(
             .first()
             .await?
             .or_abort(404)?;
+        let lock_changed = current.approvals_locked != approvals_locked;
         update!(current {
             autonomy_cap: autonomy_cap,
             approvals_locked: approvals_locked,
         })
         .await?;
+        if lock_changed {
+            approvals::republish(current.id).await?;
+        }
 
         Ok(current)
     })
