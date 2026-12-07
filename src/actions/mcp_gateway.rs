@@ -186,15 +186,12 @@ async fn call(
         return mcp_tools::run(&run, &agent, name, &arguments).await;
     };
 
-    let asked = risk_of(&agent, server_name, tool_name).await?.0;
-    if asked == ToolRisk::Approval {
+    let (risk, mut server) = risk_of(&agent, server_name, tool_name).await?;
+    if risk == ToolRisk::Approval {
         approve(origin, &run, request_id, part, name, &arguments).await?;
-    }
-    // The wait may be long: check the `Run` and read the catalog again before the call leaves.
-    live_run(origin, run_id).await?.ok_or_else(ended)?;
-    let (risk, server) = risk_of(&agent, server_name, tool_name).await?;
-    if risk > asked {
-        return Err(Failure::Tool(format!("{name} now asks for approval: call it again.")));
+        // The wait may be long: check the `Run` and read the catalog again before the call leaves.
+        live_run(origin, run_id).await?.ok_or_else(ended)?;
+        server = risk_of(&agent, server_name, tool_name).await?.1;
     }
     if !laravel::resolve::<DeviceHub>()
         .await?

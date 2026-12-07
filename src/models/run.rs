@@ -40,6 +40,8 @@ pub struct Run {
     /// The `McpServer`s that did not answer when the `Run` started.
     #[default]
     pub warnings: Json<Vec<String>>,
+    /// The first `Run` of the chain of mentions that queued this one; `None` for a `Run` that a person asked for.
+    pub cascade_id: Option<i64>,
     /// The `version` of the `Session` when the `Run` started.
     pub session_version: Option<i32>,
     pub resumed_session_id: Option<String>,

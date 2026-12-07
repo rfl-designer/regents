@@ -17,38 +17,14 @@ impl fmt::Debug for Secrets {
     }
 }
 
-/// Um `AgentSecret` não troca o login da CLI nem o que a `Device` executa: o `Owner` ou `Admin` que o grava
-/// não é o dono do computador.
-pub fn is_reserved_env_name(name: &str) -> bool {
-    const NAMES: [&str; 13] = [
-        "PATH",
-        "HOME",
-        "SHELL",
-        "USER",
-        "TMPDIR",
-        "ENV",
-        "BASH_ENV",
-        "ZDOTDIR",
-        "PYTHONPATH",
-        "PERL5OPT",
-        "RUBYOPT",
-        "REQUESTS_CA_BUNDLE",
-        "CURL_CA_BUNDLE",
-    ];
-    const PREFIXES: [&str; 9] = [
-        "ANTHROPIC_",
-        "CLAUDE",
-        "MCP_",
-        "REGENTS_",
-        "LD_",
-        "DYLD_",
-        "GIT_",
-        "NODE_",
-        "SSL_",
-    ];
-    // Um proxy veria o login da CLI.
-    let name = name.to_ascii_uppercase();
-    NAMES.contains(&name.as_str()) || PREFIXES.iter().any(|prefix| name.starts_with(prefix)) || name.ends_with("_PROXY")
+/// Só um nome com cara de credencial chega ao `Run`. O `Owner` ou `Admin` que o grava não é o dono do computador, e
+/// quase toda outra variável muda o que o `Device` executa ou por onde passa o login da CLI.
+pub fn is_secret_name(name: &str) -> bool {
+    const SUFFIXES: [&str; 6] = ["_TOKEN", "_KEY", "_KEY_ID", "_SECRET", "_PASSWORD", "_PAT"];
+    const NAMES: [&str; 2] = ["DATABASE_URL", "REDIS_URL"];
+    const CLI: [&str; 4] = ["ANTHROPIC_", "CLAUDE", "MCP_", "REGENTS_"];
+    (NAMES.contains(&name) || SUFFIXES.iter().any(|suffix| name.ends_with(suffix)))
+        && !CLI.iter().any(|prefix| name.starts_with(prefix))
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]

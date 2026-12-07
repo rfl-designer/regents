@@ -3,7 +3,9 @@
 use std::time::Duration;
 
 use laravel::http::client;
+use laravel::http::client::reqwest;
 use serde_json::{Value, json};
+use url::{Host, Url};
 
 const PROTOCOL: &str = "2025-06-18";
 const LIST_TIMEOUT: Duration = Duration::from_secs(8);
@@ -19,8 +21,35 @@ pub enum McpError {
     Status(u16),
     #[error("o servidor respondeu algo que não é MCP")]
     Garbled,
+    #[error("Use uma URL que começa com https:// ou http://, fora dos endereços link-local.")]
+    Forbidden,
+    #[error("Com token, use https://. O http:// só serve em localhost.")]
+    ClearText,
     #[error("{0}")]
     Refused(String),
+}
+
+/// http(s), never link-local (where cloud metadata lives), and a credential only over https or to this machine.
+// shortcut: private networks and names that resolve to them stay open, for self-hosted servers; filter the resolved
+// addresses when an instance serves `Workspace`s that do not trust each other.
+pub fn check_url(url: &str, has_credential: bool) -> Result<(), McpError> {
+    let url = Url::parse(url).map_err(|_| McpError::Forbidden)?;
+    let (link_local, loopback) = match url.host() {
+        Some(Host::Domain(domain)) => (false, domain == "localhost"),
+        Some(Host::Ipv4(ip)) => (ip.is_link_local(), ip.is_loopback()),
+        Some(Host::Ipv6(ip)) => match ip.to_ipv4_mapped() {
+            Some(ip) => (ip.is_link_local(), ip.is_loopback()),
+            None => (ip.is_unicast_link_local(), ip.is_loopback()),
+        },
+        None => return Err(McpError::Forbidden),
+    };
+    match url.scheme() {
+        _ if link_local => Err(McpError::Forbidden),
+        "https" => Ok(()),
+        "http" if !has_credential || loopback => Ok(()),
+        "http" => Err(McpError::ClearText),
+        _ => Err(McpError::Forbidden),
+    }
 }
 
 pub async fn list_tools(url: &str, credential: Option<&str>) -> Result<Vec<Value>, McpError> {
@@ -63,6 +92,7 @@ struct Session<'a> {
 
 impl<'a> Session<'a> {
     async fn open(url: &'a str, credential: Option<&'a str>, timeout: Duration) -> Result<Self, McpError> {
+        check_url(url, credential.is_some())?;
         let mut session = Self {
             url,
             credential,
@@ -95,6 +125,10 @@ impl<'a> Session<'a> {
         let mut reply = reply_to(&response.text(), 2).ok_or(McpError::Garbled)?;
         if let Some(error) = reply.get("error") {
             let message = error["message"].as_str().unwrap_or("o servidor recusou o pedido");
+            let message = match self.credential.filter(|credential| !credential.is_empty()) {
+                Some(credential) => message.replace(credential, "[redacted]"),
+                None => message.to_owned(),
+            };
             return Err(McpError::Refused(message.chars().take(300).collect()));
         }
 
@@ -106,6 +140,8 @@ impl<'a> Session<'a> {
             .header("Accept", "application/json, text/event-stream")
             .header("MCP-Protocol-Version", PROTOCOL)
             .timeout(self.timeout)
+            // A redirect would leave the address that `check_url` accepted.
+            .configure_transport(|transport| transport.redirect(reqwest::redirect::Policy::none()))
             .json(body);
         if let Some(credential) = self.credential {
             request = request.token(credential);

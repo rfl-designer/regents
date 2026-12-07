@@ -2,13 +2,12 @@
 
 use std::collections::BTreeMap;
 
-use axum::http::Uri;
 use laravel::db::{self, Json};
 use laravel::model::{create, update};
 use serde_json::{Value, json};
 
 use crate::models::{Agent, AgentMcpServer, McpServer, McpTool, ToolRisk, Workspace};
-use crate::services::mcp_client;
+use crate::services::mcp_client::{self, McpError, check_url};
 
 #[derive(Debug, thiserror::Error)]
 pub enum CatalogError {
@@ -16,10 +15,8 @@ pub enum CatalogError {
     InvalidName,
     #[error("Já existe um servidor com este nome.")]
     NameTaken,
-    #[error("Use uma URL que começa com https:// ou http://.")]
-    InvalidUrl,
-    #[error("Com token, use https://. O http:// só serve em localhost.")]
-    ClearTextCredential,
+    #[error("{0}")]
+    Url(#[from] McpError),
     #[error("{0}")]
     Database(laravel::Error),
 }
@@ -37,28 +34,6 @@ fn is_valid_name(name: &str) -> bool {
         && name
             .bytes()
             .all(|byte| byte.is_ascii_lowercase() || byte.is_ascii_digit() || byte == b'-')
-}
-
-/// shortcut: private network addresses stay open, for self-hosted servers; resolve and filter them when an instance
-/// serves `Workspace`s that do not trust each other.
-pub fn check_url(url: &str, has_credential: bool) -> Result<(), CatalogError> {
-    let uri: Uri = url.parse().map_err(|_| CatalogError::InvalidUrl)?;
-    let host = uri
-        .host()
-        .unwrap_or_default()
-        .trim_matches(['[', ']'])
-        .to_ascii_lowercase();
-    // Link-local is where cloud metadata lives.
-    if host.is_empty() || host.starts_with("169.254.") || host.starts_with("fe80:") {
-        return Err(CatalogError::InvalidUrl);
-    }
-    let loopback = host == "localhost" || host == "::1" || host.starts_with("127.");
-    match uri.scheme_str() {
-        Some("https") => Ok(()),
-        Some("http") if !has_credential || loopback => Ok(()),
-        Some("http") => Err(CatalogError::ClearTextCredential),
-        _ => Err(CatalogError::InvalidUrl),
-    }
 }
 
 /// Registers the server and reads its tools. A server that does not answer stays in the catalog with the error.
@@ -97,11 +72,13 @@ pub async fn refresh(server: &mut McpServer) -> laravel::Result<bool> {
         Ok(listed) => {
             db::transaction(async |_| {
                 let mut current = lock(server.id).await?;
-                let tools = merge(&listed, &current.tools.0);
+                let tools = merge(&listed, &current.tools.0, current.listed_at.is_none());
+                let listed_at = current.listed_at.unwrap_or_else(|| laravel::now().into());
                 update!(current {
                     tools: Json(tools),
                     last_error: None::<String>,
                     checked_at: laravel::now(),
+                    listed_at: listed_at,
                 })
                 .await?;
                 *server = current;
@@ -124,8 +101,8 @@ pub async fn refresh(server: &mut McpServer) -> laravel::Result<bool> {
     }
 }
 
-fn merge(listed: &[Value], known: &[McpTool]) -> Vec<McpTool> {
-    let mut tools: Vec<McpTool> = listed.iter().filter_map(|tool| parse(tool, known)).collect();
+fn merge(listed: &[Value], known: &[McpTool], first: bool) -> Vec<McpTool> {
+    let mut tools: Vec<McpTool> = listed.iter().filter_map(|tool| parse(tool, known, first)).collect();
     let gone: Vec<McpTool> = known
         .iter()
         .filter(|old| !tools.iter().any(|tool| tool.name == old.name))
@@ -139,9 +116,9 @@ fn merge(listed: &[Value], known: &[McpTool]) -> Vec<McpTool> {
     tools
 }
 
-/// The hint is the word of the server, so only the first listing of the catalog trusts it: after that, a new tool asks
+/// The hint is the word of the server, so only the first listing that answers trusts it: after that, a new tool asks
 /// for approval and a known one only gets stricter.
-fn parse(tool: &Value, known: &[McpTool]) -> Option<McpTool> {
+fn parse(tool: &Value, known: &[McpTool], first: bool) -> Option<McpTool> {
     let name = tool["name"].as_str().filter(|name| !name.is_empty())?;
     let old = known.iter().find(|old| old.name == name);
 
@@ -152,7 +129,7 @@ fn parse(tool: &Value, known: &[McpTool]) -> Option<McpTool> {
             Value::Object(schema) => Value::Object(schema.clone()),
             _ => json!({ "type": "object" }),
         },
-        read_only: tool["annotations"]["readOnlyHint"] == true && old.map_or(known.is_empty(), |old| old.read_only),
+        read_only: tool["annotations"]["readOnlyHint"] == true && old.map_or(first, |old| old.read_only),
         missing: false,
         risk: old.and_then(|old| old.risk),
     })

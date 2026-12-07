@@ -1,14 +1,14 @@
 [
     {
         "file": "protocol/src/channel.rs",
-        "find": "|| PREFIXES.iter().any(|prefix| name.starts_with(prefix))",
+        "find": "&& !CLI.iter().any(|prefix| name.starts_with(prefix))",
         "replace": "",
         "why": "um AgentSecret troca o login da CLI"
     },
     {
         "file": "protocol/src/channel.rs",
-        "find": "|| name.ends_with(\"_PROXY\")",
-        "replace": "",
-        "why": "um AgentSecret manda o login da CLI por um proxy"
+        "find": "SUFFIXES.iter().any(|suffix| name.ends_with(suffix)))",
+        "replace": "!SUFFIXES.is_empty())",
+        "why": "qualquer variável entra no ambiente do Run"
     }
 ]

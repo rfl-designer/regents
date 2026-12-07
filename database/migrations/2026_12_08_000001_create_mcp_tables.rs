@@ -11,6 +11,7 @@ pub async fn migrate(tx: &mut AnyTransaction<'_>) -> laravel::Result<()> {
             table.json("tools").default("[]");
             table.text("last_error").nullable();
             table.timestamp("checked_at").nullable();
+            table.timestamp("listed_at").nullable();
             table.timestamps();
 
             table.unique(["workspace_id", "name"]);
@@ -50,6 +51,8 @@ pub async fn migrate(tx: &mut AnyTransaction<'_>) -> laravel::Result<()> {
     tx.schema()
         .alter("runs", |table| {
             table.json("warnings").default("[]");
+            table.big_integer("cascade_id").nullable();
+            table.index(["cascade_id"]);
         })
         .await
 }

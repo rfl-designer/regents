@@ -1,7 +1,7 @@
 [
     {
         "file": "src/actions/mcp_servers.rs",
-        "find": "old.map_or(known.is_empty(), |old| old.read_only)",
+        "find": "old.map_or(first, |old| old.read_only)",
         "replace": "true",
         "why": "o servidor afrouxa uma ferramenta mudando o hint"
     },

@@ -13,8 +13,8 @@
     },
     {
         "file": "src/actions/messages.rs",
-        "find": "&& origin.agent_chain > conversation.agent_chain",
-        "replace": "&& false",
-        "why": "uma Thread nova zera o limite da cadeia"
+        "find": "|| spawned >= AGENT_CHAIN_LIMIT as u64",
+        "replace": "",
+        "why": "cada conversa nova zera o limite da cascata"
     }
 ]

@@ -29,6 +29,7 @@ pub async fn enqueue(
     trigger: &Message,
     agent: &Agent,
     channel: &mut Channel,
+    cascade_id: Option<i64>,
 ) -> laravel::Result<Option<i64>> {
     let agent = Agent::query()
         .filter(Agent::id.eq(agent.id))
@@ -74,6 +75,7 @@ pub async fn enqueue(
         device_name: device.name.clone(),
         cli: agent.cli,
         triggered_at: trigger.created_at,
+        cascade_id: cascade_id,
     })
     .await?;
     add_trigger(tx, &run, trigger).await?;
@@ -957,7 +959,6 @@ fn inside(path: &str, folder: &str) -> bool {
         .is_some_and(|rest| rest.is_empty() || rest.starts_with('/'))
 }
 
-/// Inside a transaction, the event waits for the commit.
 async fn secrets_of(agent_id: i64) -> laravel::Result<Secrets> {
     let secrets = AgentSecret::query()
         .filter(AgentSecret::agent_id.eq(agent_id))
@@ -972,6 +973,7 @@ async fn secrets_of(agent_id: i64) -> laravel::Result<Secrets> {
     ))
 }
 
+/// Inside a transaction, the event waits for the commit.
 pub(crate) async fn publish_run(agent: &Agent, run: &Run) -> laravel::Result<()> {
     RunUpdated {
         workspace_id: agent.workspace_id,

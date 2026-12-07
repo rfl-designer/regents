@@ -1,7 +1,7 @@
 use laravel::model::{create, update};
 use laravel::prelude::*;
 use laravel::validation::InvalidInput;
-use regents_protocol::channel::is_reserved_env_name;
+use regents_protocol::channel::is_secret_name;
 
 use crate::http::current_member::CurrentMember;
 use crate::models::{Agent, AgentSecret};
@@ -31,7 +31,11 @@ pub async fn store(
             .all(|byte| byte.is_ascii_uppercase() || byte.is_ascii_digit() || byte == b'_');
     let refusal = match () {
         () if !valid => Some(("name", "Use maiúsculas, números e _, sem começar com número.")),
-        () if is_reserved_env_name(&form.name) => Some(("name", "Este nome é reservado.")),
+        () if !is_secret_name(&form.name) => Some((
+            "name",
+            "Use o nome de uma credencial: termina em _TOKEN, _KEY, _KEY_ID, _SECRET, _PASSWORD ou _PAT, ou é \
+             DATABASE_URL ou REDIS_URL. Os nomes da CLI (ANTHROPIC_, CLAUDE) são reservados.",
+        )),
         () if form.value.contains('\0') => Some(("value", "O valor tem um caractere inválido.")),
         () => None,
     };

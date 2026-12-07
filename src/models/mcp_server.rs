@@ -23,6 +23,8 @@ pub struct McpServer {
     pub tools: Json<Vec<McpTool>>,
     pub last_error: Option<String>,
     pub checked_at: Option<Timestamp>,
+    /// The first listing that answered: only it trusts the `readOnlyHint`s.
+    pub listed_at: Option<Timestamp>,
     pub created_at: Timestamp,
     pub updated_at: Timestamp,
 

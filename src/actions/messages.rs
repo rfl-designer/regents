@@ -219,11 +219,6 @@ pub(crate) async fn publish_from_agent(
         };
         // The order of `lock_chain`: the conversations, then the `Agent`s by id, then the `Run`.
         let mentioned = mentioned_in(&root, body).await?;
-        let origin = Run::find_or_fail(run_id).await?.channel_id;
-        let mut origin = match origin != conversation.id && !mentioned.is_empty() {
-            true => Some(lock(origin).await?),
-            false => None,
-        };
         lock_agents(mentioned.iter().map(|agent| agent.id).collect()).await?;
         let mut run = Run::query()
             .filter(Run::id.eq(run_id))
@@ -281,25 +276,8 @@ pub(crate) async fn publish_from_agent(
         })
         .await?;
 
-        // The limit follows the `Run`, not the place: a mention elsewhere continues the count of where the `Run` is.
-        if let Some(origin) = &origin
-            && origin.agent_chain > conversation.agent_chain
-        {
-            update!(conversation {
-                agent_chain: origin.agent_chain
-            })
-            .await?;
-        }
         let blocked = run.blocked_mentions.0.len();
         let devices = trigger_from_agent(tx, &mut conversation, &message, &mut run).await?;
-        if let Some(origin) = &mut origin
-            && conversation.agent_chain > origin.agent_chain
-        {
-            update!(origin {
-                agent_chain: conversation.agent_chain
-            })
-            .await?;
-        }
         if run.blocked_mentions.0.len() != blocked {
             publish_run(&agent, &run).await?;
         }
@@ -342,7 +320,10 @@ async fn enqueue_triggers(
         (ConversationKind::Direct, Some(agent_id)) => {
             let agent = Agent::find_or_fail(agent_id).await?;
 
-            Ok(enqueue(tx, message, &agent, conversation).await?.into_iter().collect())
+            Ok(enqueue(tx, message, &agent, conversation, None)
+                .await?
+                .into_iter()
+                .collect())
         }
         (ConversationKind::Direct, None) => Ok(Vec::new()),
         _ => {
@@ -364,7 +345,7 @@ async fn enqueue_triggers(
 
             let mut devices = Vec::new();
             for agent in chosen {
-                if let Some(device_id) = enqueue(tx, message, agent, conversation).await?
+                if let Some(device_id) = enqueue(tx, message, agent, conversation, None).await?
                     && !devices.contains(&device_id)
                 {
                     devices.push(device_id);
@@ -438,11 +419,25 @@ pub(crate) async fn trigger_from_agent(
     let root = Channel::find_or_fail(conversation.root_id()).await?;
     let (mut chain, mut blocked, mut devices) = (conversation.agent_chain, run.blocked_mentions.0.clone(), Vec::new());
 
-    for agent in mentioned_in(&root, &message.body).await? {
+    let mentioned = mentioned_in(&root, &message.body).await?;
+    // A conversation counts its own chain; the cascade counts across the conversations that `post_message` reaches.
+    let cascade = run.cascade_id.unwrap_or(run.id);
+    let mut spawned = 0;
+    if !mentioned.is_empty() {
+        // The lock makes the `Run`s of one cascade that finish together count one after the other.
+        Run::query()
+            .filter(Run::id.eq(cascade))
+            .lock_for_update()
+            .first()
+            .await?;
+        spawned = Run::query().filter(Run::cascade_id.eq(cascade)).count().await?;
+    }
+
+    for agent in mentioned {
         if agent.id == run.agent_id {
             continue;
         }
-        if chain >= AGENT_CHAIN_LIMIT {
+        if chain >= AGENT_CHAIN_LIMIT || spawned >= AGENT_CHAIN_LIMIT as u64 {
             blocked.push(BlockedMention {
                 agent_id: agent.id,
                 name: agent.name,
@@ -451,10 +446,11 @@ pub(crate) async fn trigger_from_agent(
         }
 
         chain += 1;
-        if let Some(device_id) = enqueue(tx, message, &agent, conversation).await?
-            && !devices.contains(&device_id)
-        {
-            devices.push(device_id);
+        if let Some(device_id) = enqueue(tx, message, &agent, conversation, Some(cascade)).await? {
+            spawned += 1;
+            if !devices.contains(&device_id) {
+                devices.push(device_id);
+            }
         }
     }
 

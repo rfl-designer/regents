@@ -436,19 +436,31 @@ fn the_debug_of_the_secrets_shows_only_the_names() {
 }
 
 #[test]
-fn reserved_environment_names_cannot_reach_the_login_of_the_cli() {
+fn only_a_credential_name_reaches_the_environment_of_a_run() {
+    use regents_protocol::channel::is_secret_name;
+
+    for name in [
+        "NPM_TOKEN",
+        "AWS_ACCESS_KEY_ID",
+        "AWS_SECRET_ACCESS_KEY",
+        "GITHUB_PAT",
+        "DATABASE_URL",
+    ] {
+        assert!(is_secret_name(name), "{name}");
+    }
     for name in [
         "ANTHROPIC_API_KEY",
-        "CLAUDE_CONFIG_DIR",
+        "CLAUDE_CODE_OAUTH_TOKEN",
+        "PATH",
         "HTTPS_PROXY",
         "https_proxy",
-        "NODE_TLS_REJECT_UNAUTHORIZED",
-        "NODE_EXTRA_CA_CERTS",
-        "SSL_CERT_FILE",
-        "CURL_CA_BUNDLE",
-        "PATH",
+        "NODE_OPTIONS",
+        "XDG_CONFIG_HOME",
+        "NPM_CONFIG_SCRIPT_SHELL",
+        "PIP_INDEX_URL",
+        "RUSTC_WRAPPER",
+        "EDITOR",
     ] {
-        assert!(regents_protocol::channel::is_reserved_env_name(name), "{name}");
+        assert!(!is_secret_name(name), "{name}");
     }
-    assert!(!regents_protocol::channel::is_reserved_env_name("NPM_TOKEN"));
 }

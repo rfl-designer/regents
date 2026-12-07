@@ -439,11 +439,6 @@ async fn a_post_is_a_message_of_the_agent_and_its_mention_counts_in_the_chain(ap
     let run = Run::find_or_fail(live.run.id).await?;
     assert_eq!(run.blocked_mentions.0[0].name, "docs");
 
-    // A new Thread is not a new count.
-    live.call("post_message", json!({ "text": "@docs na thread", "thread": parent }))
-        .await;
-    assert!(runs_of(&blocked).await?.is_empty());
-
     Ok(())
 }
 
@@ -575,4 +570,31 @@ async fn a_new_listing_never_loosens_a_tool(_app: Application) -> laravel::Resul
 
 fn tool(name: &str, read_only: bool) -> Value {
     json!({ "name": name, "annotations": { "readOnlyHint": read_only } })
+}
+
+/// Each mention in a new `Thread` is a new conversation with its own count: the cascade is what stops it.
+#[laravel::test]
+async fn a_mention_in_each_new_thread_stops_at_the_limit_of_the_cascade(app: Application) -> laravel::Result<()> {
+    let _http = remote();
+    let mut live = live(&app).await?;
+    let docs = live.world.agent("docs", "/r").await?;
+
+    for number in 0..12 {
+        let body = format!("assunto {number}");
+        live.call("post_message", json!({ "text": body })).await;
+        let parent = Message::query()
+            .filter(Message::body.eq(body.as_str()))
+            .first_or_fail()
+            .await?;
+        live.call("post_message", json!({ "text": "@docs veja", "thread": parent.id }))
+            .await;
+    }
+
+    let queued = runs_of(&docs).await?;
+    assert_eq!(queued.len(), 10);
+    assert!(queued.iter().all(|run| run.cascade_id == Some(live.run.id)));
+    let run = Run::find_or_fail(live.run.id).await?;
+    assert_eq!(run.blocked_mentions.0[0].name, "docs");
+
+    Ok(())
 }

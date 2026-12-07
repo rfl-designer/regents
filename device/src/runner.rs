@@ -4,7 +4,7 @@ use crate::config::{self, Paths};
 use crate::environment::login_env;
 use crate::{mcp, power};
 use regents_protocol::channel::{
-    Autonomy, DaemonMessage, Decision, LiveRun, PendingApproval, RejectReason, Secrets, is_reserved_env_name,
+    Autonomy, DaemonMessage, Decision, LiveRun, PendingApproval, RejectReason, Secrets, is_secret_name,
 };
 use regents_protocol::run::RunEvent;
 use serde_json::{Value, json};
@@ -177,7 +177,7 @@ impl Runner {
 
     async fn execute(self, start: StartRun, root: PathBuf, mut decisions: UnboundedReceiver<Verdict>) {
         let mut env = login_env().await;
-        let secrets = start.env.0.iter().filter(|(name, _)| !is_reserved_env_name(name));
+        let secrets = start.env.0.iter().filter(|(name, _)| is_secret_name(name));
         env.extend(secrets.map(|(name, value)| (name.clone(), value.clone())));
         let gateway = match self.open_gateway(&start) {
             Ok(gateway) => gateway,

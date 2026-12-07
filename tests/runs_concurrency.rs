@@ -62,7 +62,7 @@ async fn two_dispatches_at_once_start_the_run_once(_app: Application) -> laravel
             last_sequence: trigger.sequence
         })
         .await?;
-        enqueue(tx, &trigger, &agent, &mut channel).await
+        enqueue(tx, &trigger, &agent, &mut channel, None).await
     })
     .await?;
 

@@ -8,6 +8,7 @@ use crate::actions::mcp_servers::{self, CatalogError};
 use crate::http::current_member::CurrentMember;
 use crate::http::shell::shell_props;
 use crate::models::{AgentMcpServer, McpServer};
+use crate::services::mcp_client;
 
 pub async fn index(current: CurrentMember) -> laravel::Result<Page> {
     laravel::abort_unless(current.member.can_manage_agents(), 403)?;
@@ -73,9 +74,7 @@ pub async fn store(current: CurrentMember, Valid(form): Valid<StoreMcpServer>) -
     match mcp_servers::add(&current.workspace, &form.name, &form.url, credential).await {
         Ok(_) => Ok(redirect(&current)),
         Err(CatalogError::Database(error)) => Err(error),
-        Err(refusal @ (CatalogError::InvalidUrl | CatalogError::ClearTextCredential)) => {
-            Err(InvalidInput::new().with("url", refusal.to_string()).into())
-        }
+        Err(refusal @ CatalogError::Url(_)) => Err(InvalidInput::new().with("url", refusal.to_string()).into()),
         Err(refusal) => Err(InvalidInput::new().with("name", refusal.to_string()).into()),
     }
 }
@@ -94,7 +93,7 @@ pub async fn update(
     Valid(form): Valid<UpdateMcpServer>,
 ) -> laravel::Result<Redirect> {
     let mut server = own(&current, id).await?;
-    if let Err(refusal) = mcp_servers::check_url(&server.url, true) {
+    if let Err(refusal) = mcp_client::check_url(&server.url, true) {
         return Err(InvalidInput::new().with("credential", refusal.to_string()).into());
     }
     update!(server {

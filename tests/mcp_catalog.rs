@@ -74,6 +74,8 @@ async fn the_name_and_the_url_are_checked(app: Application) -> laravel::Result<(
         ("git__hub", "https://mcp.test/mcp", "name"),
         ("local", "file:///etc/passwd", "url"),
         ("metadata", "https://169.254.169.254/latest", "url"),
+        ("decimal", "https://2852039166/latest", "url"),
+        ("mapeado", "https://[::ffff:a9fe:a9fe]/x", "url"),
         ("claro", "http://mcp.test/mcp", "url"),
     ] {
         add(&app, &world, &world.owner, name, url)
