@@ -90,7 +90,7 @@ export function BoardStrip({
                                 type="button"
                                 popoverTarget={popover}
                                 style={{ anchorName: `--${popover}` }}
-                                className={`flex min-h-9 items-center gap-2 rounded-full border py-1 pr-3 pl-1.5 text-sm hover:bg-canvas ${attention ? 'border-(--warn-border) bg-(--warn-bg)' : 'border-line'}`}
+                                className={`flex min-h-11 items-center gap-2 rounded-full border py-1 pr-3 pl-1.5 text-sm hover:bg-canvas ${attention ? 'border-(--warn-border) bg-(--warn-bg)' : 'border-line'}`}
                             >
                                 <Responsible column={column} agents={agents} size={24} />
                                 <span>{column.name}</span>
@@ -133,11 +133,13 @@ export function BoardLens({
     url,
     agents,
     onOpenTask,
+    onClose,
 }: {
     board: Board;
     url: string;
     agents: ChannelAgent[];
     onOpenTask: (id: number) => void;
+    onClose: () => void;
 }) {
     const [over, setOver] = useState<number | null>(null);
     const [editing, setEditing] = useState<BoardColumn | 'new' | null>(null);
@@ -155,7 +157,15 @@ export function BoardLens({
     };
 
     return (
-        <section aria-label="Board" className="flex min-h-0 flex-1 flex-col">
+        <section aria-label="Board" className="flex min-h-0 flex-1 flex-col max-[820px]:overflow-y-auto">
+            {/* On a phone the header has no room for the switch of the views. */}
+            <button
+                type="button"
+                onClick={onClose}
+                className={`shrink-0 border-b border-line min-[821px]:hidden ${quiet}`}
+            >
+                ‹ Conversa
+            </button>
             {noAgentYet && board.can_configure && (
                 <div className="m-3 flex flex-wrap items-center gap-3 rounded-xl border border-accent/40 bg-accent/10 p-4">
                     <p className="min-w-48 flex-1 text-sm">
@@ -174,7 +184,7 @@ export function BoardLens({
                     </button>
                 </div>
             )}
-            <ol className="flex min-h-0 flex-1 flex-col gap-2 overflow-auto p-3 min-[821px]:flex-row">
+            <ol className="flex shrink-0 flex-col gap-2 p-3 min-[821px]:min-h-0 min-[821px]:flex-1 min-[821px]:shrink min-[821px]:flex-row min-[821px]:overflow-auto">
                 {board.columns.map((column) => {
                     const tasks = board.tasks.filter((task) => task.column_id === column.id);
                     const agent = agents.find((item) => item.id === column.agent_id);
@@ -220,7 +230,7 @@ export function BoardLens({
                                     </button>
                                 )}
                             </header>
-                            <ul className="flex flex-col gap-2 p-2 min-[821px]:min-h-0 min-[821px]:overflow-y-auto">
+                            <ul className="flex flex-col gap-2 p-2 empty:hidden min-[821px]:min-h-0 min-[821px]:overflow-y-auto min-[821px]:empty:flex">
                                 {tasks.map((task) => (
                                     <TaskCard key={task.id} task={task} onOpen={() => onOpenTask(task.id)} />
                                 ))}

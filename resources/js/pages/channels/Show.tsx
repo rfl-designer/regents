@@ -112,7 +112,11 @@ export default function Show({ conversation, board = null, task = null, can_crea
                     </div>
                 )}
                 {board && (
-                    <div role="group" aria-label="Visão do canal" className="flex rounded-lg border border-line">
+                    <div
+                        role="group"
+                        aria-label="Visão do canal"
+                        className="flex rounded-lg border border-line max-[820px]:hidden"
+                    >
                         {[
                             { label: 'Conversa', query: '', on: !lens },
                             { label: 'Board', query: '?view=board', on: lens },
@@ -174,7 +178,14 @@ export default function Show({ conversation, board = null, task = null, can_crea
                 />
             )}
             {lens ? (
-                <BoardLens key={channel.id} board={board} url={url} agents={agents} onOpenTask={openTask} />
+                <BoardLens
+                    key={channel.id}
+                    board={board}
+                    url={url}
+                    agents={agents}
+                    onOpenTask={openTask}
+                    onClose={() => visit('', ['conversation', 'board', 'task'])}
+                />
             ) : (
                 <Messages key={channel.id} conversation={conversation} agents={agents} />
             )}

@@ -20,7 +20,7 @@ export type TaskState =
 export const TASK_STATES: Record<TaskState, string> = {
     idle: '',
     paused: 'Pausada',
-    review: 'Esperando sua revisão',
+    review: 'Esperando você',
     queued: 'Na fila',
     blocked: 'Bloqueada: Agent indisponível',
     running: 'Em execução',

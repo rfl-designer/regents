@@ -43,7 +43,10 @@ export default function TaskDrawer({ task, open, board, url, agents, onClose }: 
                     <h2 id="task-title" className="font-display text-lg leading-tight font-semibold break-words">
                         {task.title}
                     </h2>
-                    <p className="font-mono text-xs text-muted">
+                    <p className="flex flex-wrap items-center gap-2 pt-1 font-mono text-xs text-muted">
+                        <span role="status" className="font-sans empty:hidden">
+                            <StateChip state={task.state} />
+                        </span>
                         Task {task.id}
                         {task.handoffs > 0 && ` · ${task.handoffs} de ${board.handoff_limit} Handoffs`}
                     </p>
@@ -53,19 +56,19 @@ export default function TaskDrawer({ task, open, board, url, agents, onClose }: 
                 </button>
             </header>
             <div className="flex max-h-[55%] shrink-0 flex-col [@media(max-height:500px)]:max-h-[30%] gap-3 overflow-y-auto border-b border-line p-4">
-                <ol aria-label="Caminho no Board" className="flex flex-wrap items-center gap-1.5">
+                <ol aria-label="Caminho no Board" className="flex flex-wrap items-center gap-1">
                     {board.columns.map((item) => (
                         <li
                             key={item.id}
                             aria-current={item.id === task.column_id ? 'step' : undefined}
-                            className={`flex items-center gap-1.5 rounded-full border py-0.5 pr-2.5 pl-1 text-xs ${item.id === task.column_id ? 'border-accent bg-accent/10 font-semibold' : task.path.includes(item.id) ? 'border-line text-ink' : 'border-line text-muted'}`}
+                            className={`flex shrink-0 items-center gap-1 rounded-full border py-0.5 pr-2 pl-1 text-xs ${item.id === task.column_id ? 'border-accent bg-accent/10 font-semibold' : task.path.includes(item.id) ? 'border-line text-ink' : 'border-line text-muted'}`}
                         >
-                            <Responsible column={item} agents={agents} size={20} />
+                            <Responsible column={item} agents={agents} size={18} />
                             {item.name}
                         </li>
                     ))}
                 </ol>
-                <StateRow task={task} />
+                {REASONS[task.state] && <p className="text-sm text-muted">{REASONS[task.state]}</p>}
                 {column?.kind === 'review' && !task.paused && (
                     <ReviewActions key={task.column_id} task={task} board={board} url={url} />
                 )}
@@ -164,19 +167,6 @@ const REASONS: Partial<Record<BoardTask['state'], string>> = {
     not_started: 'Nenhum Run começou nesta coluna. Confira se o Agent está no canal.',
     blocked: 'O Agent está pausado ou o Device está offline. O Run começa quando ele voltar.',
 };
-
-function StateRow({ task }: { task: BoardTask }) {
-    if (task.state === 'idle') {
-        return null;
-    }
-
-    return (
-        <p role="status" className="flex flex-wrap items-center gap-2 text-sm text-muted">
-            <StateChip state={task.state} />
-            {REASONS[task.state]}
-        </p>
-    );
-}
 
 function ReviewActions({ task, board, url }: { task: BoardTask; board: Board; url: string }) {
     const [rejecting, setRejecting] = useState(false);
