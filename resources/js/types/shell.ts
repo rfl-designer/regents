@@ -1,19 +1,37 @@
-import type { AgentItem } from '@/types/agents';
+import type { AgentItem, Kit } from '@/types/agents';
 import type { ApprovalPayload } from '@/types/approvals';
 
 export type MemberRole = 'owner' | 'admin' | 'member';
 
 export type ChannelVisibility = 'public' | 'private';
 
+export type ConversationKind = 'channel' | 'direct' | 'thread';
+
+export type DirectInfo = {
+    members: { id: number; name: string; removed: boolean }[];
+    agent: {
+        id: number;
+        name: string;
+        kit: Kit;
+        paused: boolean;
+        device_name: string;
+        owner_name: string;
+    } | null;
+};
+
 export type WorkspaceItem = { id: number; name: string };
 
 export type ChannelItem = { id: number; name: string; visibility: ChannelVisibility; unread_count: number };
+
+export type DirectItem = { id: number; direct: DirectInfo; unread_count: number };
 
 export type Shell = {
     workspace: WorkspaceItem;
     workspaces: WorkspaceItem[];
     member: { id: number; name: string; role: MemberRole };
     channels: ChannelItem[];
+    /** The `DirectMessage`s of this `Member` with a `Message`, the most recently active first. */
+    direct_messages: DirectItem[];
     agents: AgentItem[];
     /** The `Pending` requests that this `Member` may decide, soonest deadline first. */
     attention: ApprovalPayload[];

@@ -1,5 +1,5 @@
 use app::actions::channels::join_channel;
-use app::actions::messages::publish_message;
+use app::actions::messages::{PublishTarget, publish_message};
 use app::actions::read_markers::unread_count;
 use app::actions::workspaces::create_workspace;
 use app::events::MembershipChanged;
@@ -55,9 +55,14 @@ async fn channel_with(
         .await?;
     db::transaction(async |tx| join_channel(tx, member, &channel).await).await?;
     for _ in 0..messages {
-        publish_message(member, &channel, "Oi", laravel::str::uuid())
-            .await
-            .map_err(|error| laravel::Error::msg(error.to_string()))?;
+        publish_message(
+            member,
+            PublishTarget::Conversation(&channel),
+            "Oi",
+            laravel::str::uuid(),
+        )
+        .await
+        .map_err(|error| laravel::Error::msg(error.to_string()))?;
     }
 
     Channel::find_or_fail(channel.id).await

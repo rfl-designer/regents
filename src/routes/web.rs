@@ -5,8 +5,8 @@ use crate::http::handlers::messages;
 use crate::http::handlers::setup;
 use crate::http::handlers::{
     agent_runs, agents, approval_decisions, channel_agents, channel_participants, channel_participations, channel_runs,
-    channels, device_approvals, device_grants, devices, home, inventory_checks, members, memberships, sessions,
-    streams, workspaces,
+    channels, device_approvals, device_grants, devices, direct_messages, home, inventory_checks, members, memberships,
+    sessions, streams, workspaces,
 };
 use crate::http::handlers::{invitation_acceptances, invitations};
 use crate::http::handlers::{read_markers, unread_marks};
@@ -63,6 +63,11 @@ pub fn routes(route: &mut Router) {
             "/workspaces/{workspace}/approvals/{approval}/decision",
             approval_decisions::store,
         );
+        route.get(
+            "/workspaces/{workspace}/direct-messages/create",
+            direct_messages::create,
+        );
+        route.post("/workspaces/{workspace}/direct-messages", direct_messages::store);
         route.get("/workspaces/{workspace}/channels", channels::index);
         route.post("/workspaces/{workspace}/channels", channels::store);
         route.get("/workspaces/{workspace}/channels/{channel}", channels::show);

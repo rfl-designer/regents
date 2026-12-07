@@ -1,5 +1,5 @@
 use app::actions::channels::join_channel;
-use app::actions::messages::publish_message;
+use app::actions::messages::{PublishTarget, publish_message};
 use app::actions::workspaces::create_workspace;
 use app::models::{Channel, Member, Message, User, Workspace};
 use app::services::workspace_stream::{StreamConnection, StreamEnvelope, WorkspaceStream};
@@ -85,8 +85,20 @@ async fn a_member_receives_message_created_from_their_channels_but_not_from_a_pr
     let stream = app.resolve::<WorkspaceStream>().await;
     let mut connection = stream.connect(workspace.id, user.id, None);
 
-    publish_message(&other, &private, "segredo", laravel::str::uuid()).await?;
-    publish_message(&member, &general, "Olá, orquestra", laravel::str::uuid()).await?;
+    publish_message(
+        &other,
+        PublishTarget::Conversation(&private),
+        "segredo",
+        laravel::str::uuid(),
+    )
+    .await?;
+    publish_message(
+        &member,
+        PublishTarget::Conversation(&general),
+        "Olá, orquestra",
+        laravel::str::uuid(),
+    )
+    .await?;
 
     // Both go through the same Redis channel in order, so the private one would arrive first.
     let received = next(&mut connection).await.expect("a message.created envelope");

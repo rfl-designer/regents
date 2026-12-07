@@ -1,7 +1,7 @@
 mod support;
 
 use app::actions::device_channel::Presence;
-use app::actions::messages::publish_message;
+use app::actions::messages::{PublishTarget, publish_message};
 use app::actions::runs::{dispatch, enqueue};
 use app::models::{Channel, Member, Message, Run, RunStatus, RunTrigger, User, Workspace};
 use laravel::model::{create, update};
@@ -107,8 +107,18 @@ async fn two_members_mentioning_at_once_share_one_queued_run(_app: Application) 
         warm_a?;
         warm_b?;
         let (first, second) = tokio::join!(
-            publish_message(&owner, &channel, "@revisor um", laravel::str::uuid()),
-            publish_message(&bia_for_task, &channel, "@revisor dois", laravel::str::uuid()),
+            publish_message(
+                &owner,
+                PublishTarget::Conversation(&channel),
+                "@revisor um",
+                laravel::str::uuid()
+            ),
+            publish_message(
+                &bia_for_task,
+                PublishTarget::Conversation(&channel),
+                "@revisor dois",
+                laravel::str::uuid()
+            ),
         );
         assert!(first.is_ok() && second.is_ok());
 

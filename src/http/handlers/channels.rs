@@ -12,8 +12,8 @@ use crate::actions::runs::{active_agent_ids, activities};
 use crate::http::current_member::CurrentMember;
 use crate::http::shell::shell_props;
 use crate::models::{
-    Agent, AgentActivity, AgentChannelParticipant, Channel, ChannelParticipant, ChannelVisibility, Device, DeviceGrant,
-    Message, MessagePage, ReadMarker,
+    Agent, AgentActivity, AgentChannelParticipant, Channel, ChannelParticipant, ChannelVisibility, ConversationKind,
+    Device, DeviceGrant, DirectInfo, Message, MessagePage, ReadMarker,
 };
 
 #[laravel::input]
@@ -33,7 +33,11 @@ pub async fn index(current: CurrentMember) -> laravel::Result<Page> {
         .map(|participant| participant.channel_id)
         .collect();
     let channels: Vec<_> = Channel::query()
-        .filter(Channel::workspace_id.eq(current.workspace.id) & Channel::visibility.eq(ChannelVisibility::Public))
+        .filter(
+            Channel::workspace_id.eq(current.workspace.id)
+                & Channel::visibility.eq(ChannelVisibility::Public)
+                & Channel::kind.eq(ConversationKind::Channel),
+        )
         .order_by(Channel::name)
         .get()
         .await?
@@ -73,17 +77,22 @@ pub async fn show(mut current: CurrentMember, Params((_, id)): Params<(i64, i64)
     })
     .await?;
 
-    let addable_members = match (channel.visibility, is_participant) {
+    let is_direct = channel.kind == ConversationKind::Direct;
+    let direct = match is_direct {
+        true => Some(DirectInfo::of(&channel).await?),
+        false => None,
+    };
+    let addable_members = match (channel.visibility, is_participant && !is_direct) {
         (ChannelVisibility::Private, true) => addable_members(current.workspace.id, channel.id).await?,
         _ => Vec::new(),
     };
-    let (agents, addable_agents) = match is_participant {
+    let (agents, addable_agents) = match is_participant && !is_direct {
         true => channel_agents(current.workspace.id, channel.id).await?,
         false => Default::default(),
     };
     let (page, read_marker) = match is_participant {
         true => (
-            MessagePage::before(channel.id, None, &current.member).await?,
+            MessagePage::before(&channel, None, &current.member).await?,
             read_marker(current.member.id, channel.id).await?,
         ),
         false => (MessagePage::default(), serde_json::Value::Null),
@@ -98,6 +107,8 @@ pub async fn show(mut current: CurrentMember, Params((_, id)): Params<(i64, i64)
                     "id": channel.id,
                     "name": channel.name,
                     "visibility": channel.visibility,
+                    "kind": channel.kind,
+                    "direct": direct,
                     "is_participant": is_participant,
                 },
                 "messages": page.messages,

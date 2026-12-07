@@ -10,14 +10,13 @@ import MentionAutocomplete, {
 import type { ChannelAgent } from '@/types/agents';
 
 type Props = {
-    channelId: number;
-    channelName: string;
+    draftKey: string;
+    placeholder: string;
     agents: ChannelAgent[];
     onSend: (message: { client_id: string; body: string }) => void;
 };
 
-export default function Composer({ channelId, channelName, agents, onSend }: Props) {
-    const draftKey = `regents:draft:${channelId}`;
+export default function Composer({ draftKey, placeholder, agents, onSend }: Props) {
     const [text, setText] = useState('');
     const field = useRef<HTMLTextAreaElement>(null);
     const [cursor, setCursor] = useState(0);
@@ -116,8 +115,8 @@ export default function Composer({ channelId, channelName, agents, onSend }: Pro
                 aria-activedescendant={selected ? optionId(selected) : undefined}
                 rows={1}
                 maxLength={40_000}
-                aria-label={`Mensagem para #${channelName}`}
-                placeholder={`Mensagem para #${channelName}`}
+                aria-label={placeholder}
+                placeholder={placeholder}
                 className="field-sizing-content max-h-48 min-h-11 flex-1 resize-none rounded-lg border border-line bg-panel px-3 py-2.5 text-sm outline-none focus:border-accent"
             />
             <button

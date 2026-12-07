@@ -15,8 +15,8 @@ use crate::actions::messages::recipient_user_ids;
 use crate::actions::run_input;
 use crate::events::{AgentUpdated, MessageCreated, RunUpdated};
 use crate::models::{
-    Agent, AgentActivity, AgentSession, Author, Channel, Device, DeviceGrant, DeviceState, Message, MessagePayload,
-    ProjectedPart, Run, RunCause, RunPayload, RunStatus, WaitReason,
+    Agent, AgentActivity, AgentSession, Author, Channel, ConversationRef, Device, DeviceGrant, DeviceState, Message,
+    MessagePayload, ProjectedPart, Run, RunCause, RunPayload, RunStatus, WaitReason,
 };
 use crate::services::device_hub::DeviceHub;
 
@@ -79,7 +79,14 @@ pub async fn enqueue(
 
     MessageCreated {
         workspace_id: channel.workspace_id,
-        payload: MessagePayload::new(&reply, Author::agent(&agent), Some(&run), Some(Vec::new()), 0),
+        payload: MessagePayload::new(
+            &reply,
+            Author::agent(&agent),
+            Some(&run),
+            Some(Vec::new()),
+            0,
+            ConversationRef::of(channel).await?,
+        ),
         recipient_user_ids: recipient_user_ids(channel.id).await?,
     }
     .dispatch()

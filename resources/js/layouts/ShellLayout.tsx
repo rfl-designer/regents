@@ -6,6 +6,7 @@ import { clock, summary, title, useSecondsLeft } from '@/components/ApprovalCard
 import ApprovalDrawer from '@/components/ApprovalDrawer';
 import MemberAvatar from '@/components/MemberAvatar';
 import NewAgentDrawer from '@/components/NewAgentDrawer';
+import NewDirectMessageDrawer from '@/components/NewDirectMessageDrawer';
 import { advancesNow, type ReadMarkerState } from '@/hooks/useReadMarker';
 import { useStreamEvent, WorkspaceStreamGate, WorkspaceStreamProvider } from '@/hooks/useWorkspaceStream';
 import { getTheme, setTheme, type Theme } from '@/theme';
@@ -13,7 +14,7 @@ import type { AgentItem, AgentUpdate } from '@/types/agents';
 import type { ApprovalPayload } from '@/types/approvals';
 import type { DeviceState } from '@/types/devices';
 import type { MessagePayload } from '@/types/messages';
-import type { Shell } from '@/types/shell';
+import type { DirectItem, Shell } from '@/types/shell';
 
 const ShowChannelList = createContext<() => void>(() => {});
 
@@ -154,6 +155,7 @@ function Sidebar({ shell, url, className, onOpen }: SidebarProps) {
     const devices = `/workspaces/${shell.workspace.id}/devices`;
     const unread = useUnreadCounts(shell);
     const agents = useAgents(shell);
+    const directMessages = useDirectMessages(shell);
     const link =
         'flex min-h-11 items-center rounded-lg px-3 text-sm text-muted hover:bg-canvas hover:text-ink aria-[current=page]:bg-canvas aria-[current=page]:font-medium aria-[current=page]:text-ink';
 
@@ -193,6 +195,48 @@ function Sidebar({ shell, url, className, onOpen }: SidebarProps) {
                         );
                     })}
                 </nav>
+                <section
+                    aria-labelledby="direct-messages-title"
+                    className="flex flex-col gap-0.5 border-t border-line p-2"
+                >
+                    <div className="flex items-center">
+                        <h2
+                            id="direct-messages-title"
+                            className="px-3 pt-1 pb-0.5 text-xs font-medium uppercase tracking-wide text-muted"
+                        >
+                            DirectMessages
+                        </h2>
+                        <NewDirectMessageDrawer workspaceId={shell.workspace.id} />
+                    </div>
+                    {directMessages.map((item) => {
+                        const href = `${base}/${item.id}`;
+                        const other = item.direct.members.find((member) => member.id !== shell.member.id);
+                        if (!other) {
+                            return null;
+                        }
+
+                        return (
+                            <Link
+                                key={item.id}
+                                href={href}
+                                onClick={onOpen}
+                                aria-current={url === href ? 'page' : undefined}
+                                className="flex min-h-11 items-center gap-2.5 rounded-lg px-3 text-muted hover:bg-canvas hover:text-ink aria-[current=page]:bg-canvas aria-[current=page]:font-medium aria-[current=page]:text-ink"
+                            >
+                                <MemberAvatar memberId={other.id} name={other.name} size={24} />
+                                <span className={`truncate ${unread[item.id] > 0 ? 'font-semibold text-ink' : ''}`}>
+                                    {other.name}
+                                </span>
+                                {unread[item.id] > 0 && (
+                                    <span className="ml-auto rounded-full bg-accent px-2 text-xs font-semibold text-on-accent">
+                                        {unread[item.id]}
+                                        <span className="sr-only"> não lidas</span>
+                                    </span>
+                                )}
+                            </Link>
+                        );
+                    })}
+                </section>
                 <section aria-labelledby="agents-title" className="flex flex-col gap-0.5 border-t border-line p-2">
                     <h2
                         id="agents-title"
@@ -411,11 +455,12 @@ function useAgents(shell: Shell): AgentItem[] {
 
 /** The props' unread counts, kept current by the stream until the next page or reload brings new ones. */
 function useUnreadCounts(shell: Shell): Record<number, number> {
-    const fromProps = () => Object.fromEntries(shell.channels.map((channel) => [channel.id, channel.unread_count]));
+    const fromProps = () =>
+        Object.fromEntries([...shell.channels, ...shell.direct_messages].map((item) => [item.id, item.unread_count]));
     const [counts, setCounts] = useState(fromProps);
-    const [source, setSource] = useState(shell.channels);
-    if (source !== shell.channels) {
-        setSource(shell.channels);
+    const [source, setSource] = useState(shell);
+    if (source.channels !== shell.channels || source.direct_messages !== shell.direct_messages) {
+        setSource(shell);
         setCounts(fromProps());
     }
 
@@ -432,6 +477,29 @@ function useUnreadCounts(shell: Shell): Record<number, number> {
     });
 
     return counts;
+}
+
+/** The `DirectMessage`s from the props, with the one of a new root `Message` moved to the top until the next reload. */
+function useDirectMessages(shell: Shell): DirectItem[] {
+    const [items, setItems] = useState(shell.direct_messages);
+    const [source, setSource] = useState(shell.direct_messages);
+    if (source !== shell.direct_messages) {
+        setSource(shell.direct_messages);
+        setItems(shell.direct_messages);
+    }
+
+    useStreamEvent<MessagePayload>('message.created', ({ conversation }) => {
+        if (conversation.kind !== 'direct' || conversation.direct === null) {
+            return;
+        }
+        const { id, direct } = conversation;
+        setItems((current) => [
+            current.find((item) => item.id === id) ?? { id, direct, unread_count: 0 },
+            ...current.filter((item) => item.id !== id),
+        ]);
+    });
+
+    return items;
 }
 
 const input =

@@ -3,7 +3,7 @@ use laravel::prelude::*;
 use crate::actions::channels::add_participant;
 use crate::http::current_member::CurrentMember;
 use crate::http::handlers::channels;
-use crate::models::{ChannelVisibility, Member};
+use crate::models::{ChannelVisibility, ConversationKind, Member};
 
 #[laravel::input]
 #[validate(authenticated)]
@@ -17,6 +17,7 @@ pub async fn store(
     Valid(form): Valid<StoreParticipant>,
 ) -> laravel::Result<Redirect> {
     let channel = current.participating_channel(id).await?;
+    laravel::abort_unless(channel.kind == ConversationKind::Channel, 404)?;
     laravel::abort_if(channel.visibility != ChannelVisibility::Private, 403)?;
     let target = Member::query()
         .filter(

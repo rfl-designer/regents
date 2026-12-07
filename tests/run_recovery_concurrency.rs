@@ -4,7 +4,7 @@ use app::actions::device_grants::revoke_grant;
 use std::sync::Arc;
 use std::time::Duration;
 
-use app::actions::messages::publish_message;
+use app::actions::messages::{PublishTarget, publish_message};
 use app::actions::runs::enqueue;
 use app::models::{Agent, Channel, Member, Message, Run, RunStatus, Workspace};
 use laravel::model::{create, update};
@@ -54,7 +54,12 @@ async fn a_mention_and_the_grant_revocation_at_once_leave_the_agent_paused_with_
         warm_a?;
         warm_b?;
         let (mentioned, revoked) = tokio::join!(
-            publish_message(&owner, &channel, "@revisor oi", laravel::str::uuid()),
+            publish_message(
+                &owner,
+                PublishTarget::Conversation(&channel),
+                "@revisor oi",
+                laravel::str::uuid()
+            ),
             revoke_grant(&grant),
         );
         assert!(mentioned.is_ok(), "the mention failed");

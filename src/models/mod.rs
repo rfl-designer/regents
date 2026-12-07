@@ -23,7 +23,10 @@ pub use approval_request::{
     ApprovalAgent, ApprovalChannel, ApprovalContext, ApprovalKind, ApprovalPayload, ApprovalRequest, ApprovalScope,
     ApprovalState,
 };
-pub use channel::{Channel, ChannelFactory, ChannelParticipant, ChannelVisibility, is_valid_name, normalize_name};
+pub use channel::{
+    Channel, ChannelFactory, ChannelParticipant, ChannelVisibility, ConversationKind, ConversationRef, DirectAgent,
+    DirectInfo, DirectMember, is_valid_name, normalize_name,
+};
 pub use device::{Device, DeviceFactory, DevicePlatform, DeviceState};
 pub use device_grant::{DeviceGrant, DeviceGrantFactory};
 pub use invitation::{Invitation, InvitationFactory, InvitationRole, InvitationStatus};

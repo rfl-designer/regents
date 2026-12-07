@@ -6,8 +6,8 @@ use laravel::time::Timestamp;
 use serde::Serialize;
 
 use crate::models::{
-    Agent, ApprovalContext, ApprovalPayload, ApprovalRequest, ApprovalState, Channel, Kit, Member, ProjectedPart, Run,
-    RunPayload,
+    Agent, ApprovalContext, ApprovalPayload, ApprovalRequest, ApprovalState, Channel, ConversationRef, Kit, Member,
+    ProjectedPart, Run, RunPayload,
 };
 
 const PAGE_SIZE: u64 = 50;
@@ -49,6 +49,7 @@ pub struct MessagePayload {
     pub last_event_sequence: Option<i64>,
     /// The `ApprovalRequest`s of the `Run`, only in a `Message` of an `Agent`.
     pub approvals: Option<Vec<ApprovalPayload>>,
+    pub conversation: ConversationRef,
 }
 
 /// A `Message` has exactly one author: the database enforces it (`messages_one_author`).
@@ -83,6 +84,7 @@ impl MessagePayload {
         run: Option<&Run>,
         approvals: Option<Vec<ApprovalPayload>>,
         pending_approvals: i64,
+        conversation: ConversationRef,
     ) -> Self {
         Self {
             id: message.id,
@@ -96,6 +98,7 @@ impl MessagePayload {
             parts: run.map(|run| run.parts.0.clone()),
             last_event_sequence: run.map(|run| run.last_event_sequence),
             approvals,
+            conversation,
         }
     }
 }
@@ -109,7 +112,9 @@ pub struct MessagePage {
 
 impl MessagePage {
     /// The `ApprovalRequest`s are the ones `viewer` sees, who participates in the `Channel`.
-    pub async fn before(channel_id: i64, before: Option<i64>, viewer: &Member) -> laravel::Result<Self> {
+    pub async fn before(conversation: &Channel, before: Option<i64>, viewer: &Member) -> laravel::Result<Self> {
+        let channel_id = conversation.id;
+        let reference = ConversationRef::of(conversation).await?;
         let mut messages = Message::query()
             .with((Message::member.with(Member::user), Message::agent, Message::run))
             .filter(Message::channel_id.eq(channel_id) & Message::sequence.lt(before.unwrap_or(i64::MAX)))
@@ -126,7 +131,7 @@ impl MessagePage {
             messages: messages
                 .iter()
                 .rev()
-                .map(|message| loaded_payload(message, approvals.remove(&message.id)))
+                .map(|message| loaded_payload(message, approvals.remove(&message.id), reference.clone()))
                 .collect(),
             has_older,
         })
@@ -161,7 +166,11 @@ async fn approvals_of(messages: &[Message], viewer: &Member) -> laravel::Result<
 }
 
 /// The payload of a `Message` whose `member` (with its `user`), `agent` and `run` are loaded.
-fn loaded_payload(message: &Message, approvals: Option<Vec<ApprovalPayload>>) -> MessagePayload {
+fn loaded_payload(
+    message: &Message,
+    approvals: Option<Vec<ApprovalPayload>>,
+    conversation: ConversationRef,
+) -> MessagePayload {
     let author = match (message.member.as_ref(), message.agent.as_ref()) {
         (Some(member), _) => Author::member(member, &member.user.name),
         (None, Some(agent)) => Author::agent(agent),
@@ -175,7 +184,7 @@ fn loaded_payload(message: &Message, approvals: Option<Vec<ApprovalPayload>>) ->
         .filter(|approval| approval.state == ApprovalState::Pending)
         .count() as i64;
 
-    MessagePayload::new(message, author, message.run.as_ref(), approvals, pending)
+    MessagePayload::new(message, author, message.run.as_ref(), approvals, pending, conversation)
 }
 
 #[factory(Message)]

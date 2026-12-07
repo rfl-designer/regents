@@ -7,7 +7,8 @@ use crate::actions::read_markers::unread_count;
 use crate::actions::runs::{dispatch, enqueue};
 use crate::events::{MessageCreated, ReadMarkerUpdated};
 use crate::models::{
-    AgentChannelParticipant, Author, Channel, ChannelParticipant, Member, Message, MessagePayload, User,
+    AgentChannelParticipant, Author, Channel, ChannelParticipant, ConversationRef, Member, Message, MessagePayload,
+    User,
 };
 
 pub enum Published {
@@ -20,6 +21,8 @@ pub enum PublishError {
     #[error("client_id já usado com outro conteúdo")]
     ClientIdConflict,
     #[error("{0}")]
+    DirectClosed(String),
+    #[error("{0}")]
     Database(laravel::Error),
 }
 
@@ -30,12 +33,17 @@ impl From<laravel::Error> for PublishError {
     }
 }
 
+pub enum PublishTarget<'a> {
+    Conversation(&'a Channel),
+}
+
 pub async fn publish_message(
     member: &Member,
-    channel: &Channel,
+    target: PublishTarget<'_>,
     body: &str,
     client_id: Uuid,
 ) -> Result<Published, PublishError> {
+    let PublishTarget::Conversation(channel) = target;
     let author = Author::member(member, &User::find_or_fail(member.user_id).await?.name);
 
     let (published, devices) = match attempt(member, channel, body, client_id, &author).await {
@@ -62,12 +70,14 @@ async fn attempt(
     client_id: Uuid,
     author: &Author,
 ) -> Result<(Published, Vec<i64>), PublishError> {
-    let published = db::transaction(async |tx| {
+    db::transaction(async |tx| {
         let mut channel = Channel::query()
             .filter(Channel::id.eq(channel.id))
             .lock_for_update()
             .first_or_fail()
             .await?;
+
+        let conversation = ConversationRef::of(&channel).await?;
 
         if let Some(message) = Message::query()
             .filter(Message::member_id.eq(member.id) & Message::client_id.eq(client_id))
@@ -75,12 +85,24 @@ async fn attempt(
             .await?
         {
             let same = message.channel_id == channel.id && message.body == body;
-            return Ok(same.then(|| {
-                (
-                    Published::Existing(MessagePayload::new(&message, author.clone(), None, None, 0)),
-                    Vec::new(),
-                )
-            }));
+            return Ok(if same {
+                let payload = MessagePayload::new(&message, author.clone(), None, None, 0, conversation);
+                Ok((Published::Existing(payload), Vec::new()))
+            } else {
+                Err(PublishError::ClientIdConflict)
+            });
+        }
+
+        let closed_by = conversation
+            .direct
+            .iter()
+            .flat_map(|direct| &direct.members)
+            .find(|other| other.removed);
+        if let Some(removed) = closed_by {
+            return Ok(Err(PublishError::DirectClosed(format!(
+                "{} não faz mais parte do Workspace",
+                removed.name
+            ))));
         }
 
         let sequence = channel.last_sequence + 1;
@@ -108,7 +130,7 @@ async fn attempt(
         .insert()
         .await?;
 
-        let payload = MessagePayload::new(&message, author.clone(), None, None, 0);
+        let payload = MessagePayload::new(&message, author.clone(), None, None, 0, conversation);
         let created = MessageCreated {
             workspace_id: channel.workspace_id,
             payload: payload.clone(),
@@ -130,11 +152,9 @@ async fn attempt(
 
         let devices = enqueue_mentions(tx, &message, &mut channel).await?;
 
-        Ok(Some((Published::Created(payload), devices)))
+        Ok(Ok((Published::Created(payload), devices)))
     })
-    .await?;
-
-    published.ok_or(PublishError::ClientIdConflict)
+    .await?
 }
 
 /// Queues a `Run` for each active `Agent` of the `Channel` that `message` mentions, in the order of the mentions.

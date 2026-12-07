@@ -12,6 +12,7 @@ pub mod device_grants;
 pub mod device_pairing_tokens;
 pub mod device_pairings;
 pub mod devices;
+pub mod direct_messages;
 pub mod home;
 pub mod inventory_checks;
 pub mod invitation_acceptances;

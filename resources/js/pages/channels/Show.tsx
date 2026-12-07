@@ -3,6 +3,7 @@ import { type ReactNode, useCallback, useEffect, useRef, useState } from 'react'
 
 import AgentAvatar from '@/components/AgentAvatar';
 import Composer from '@/components/Composer';
+import MemberAvatar from '@/components/MemberAvatar';
 import MessageList from '@/components/MessageList';
 import { useReadMarker } from '@/hooks/useReadMarker';
 import { approvalStore } from '@/hooks/useApprovals';
@@ -13,10 +14,17 @@ import type { AddableAgent, AgentUpdate, ChannelAgent } from '@/types/agents';
 import type { ApprovalPayload } from '@/types/approvals';
 import type { MessagePayload, PendingMessage } from '@/types/messages';
 import type { RunPayload } from '@/types/runs';
-import type { ChannelVisibility, Shell } from '@/types/shell';
+import type { ChannelVisibility, ConversationKind, DirectInfo, Shell } from '@/types/shell';
 
 type Conversation = {
-    channel: { id: number; name: string; visibility: ChannelVisibility; is_participant: boolean };
+    channel: {
+        id: number;
+        name: string;
+        visibility: ChannelVisibility;
+        kind: ConversationKind;
+        direct: DirectInfo | null;
+        is_participant: boolean;
+    };
     messages: MessagePayload[];
     has_older: boolean;
     read_marker: { sequence: number | null; message_id: number | null } | null;
@@ -31,10 +39,11 @@ export default function Show({ conversation }: { conversation: Conversation }) {
     const { channel } = conversation;
     const url = `/workspaces/${shell.workspace.id}/channels/${channel.id}`;
     const agents = useChannelAgents(conversation);
+    const other = otherMember(conversation, shell);
 
     return (
         <>
-            <Head title={channel.name} />
+            <Head title={other?.name ?? channel.name} />
             <header className="flex min-h-14 flex-wrap items-center gap-2 border-b border-line px-2 min-[821px]:px-4">
                 <button
                     type="button"
@@ -43,13 +52,20 @@ export default function Show({ conversation }: { conversation: Conversation }) {
                 >
                     ← Voltar
                 </button>
-                <h1 className="truncate font-display text-lg font-semibold">
-                    <span aria-hidden="true" className="mr-1 font-mono text-muted">
-                        {channel.visibility === 'private' ? <LockIcon /> : '#'}
-                    </span>
-                    {channel.name}
-                </h1>
-                {channel.is_participant && (
+                {other ? (
+                    <h1 className="flex min-w-0 items-center gap-2 font-display text-lg font-semibold">
+                        <MemberAvatar memberId={other.id} name={other.name} size={28} />
+                        <span className="truncate">{other.name}</span>
+                    </h1>
+                ) : (
+                    <h1 className="truncate font-display text-lg font-semibold">
+                        <span aria-hidden="true" className="mr-1 font-mono text-muted">
+                            {channel.visibility === 'private' ? <LockIcon /> : '#'}
+                        </span>
+                        {channel.name}
+                    </h1>
+                )}
+                {channel.is_participant && channel.kind === 'channel' && (
                     <div className="ml-auto flex flex-wrap items-center justify-end gap-1">
                         {channel.visibility === 'private' && (
                             <AddPeople url={`${url}/participants`} members={conversation.addable_members} />
@@ -83,6 +99,13 @@ export default function Show({ conversation }: { conversation: Conversation }) {
             )}
         </>
     );
+}
+
+/** The other `Member` of a `DirectMessage` with a `Member`; `null` in any other conversation. */
+function otherMember(conversation: Conversation, shell: Shell) {
+    const { direct } = conversation.channel;
+
+    return direct?.members.find((member) => member.id !== shell.member.id) ?? null;
 }
 
 /** The `Agent`s of the `Channel` from the props, kept current by `agent.updated` and `run.updated` until the next reload. */
@@ -325,6 +348,7 @@ function AddAgent({ url, agents }: { url: string; agents: AddableAgent[] }) {
 function Messages({ conversation, agents }: { conversation: Conversation; agents: ChannelAgent[] }) {
     const { shell } = usePage<{ shell: Shell }>().props;
     const { channel } = conversation;
+    const other = otherMember(conversation, shell);
     const channelUrl = `/workspaces/${shell.workspace.id}/channels/${channel.id}`;
     const url = `${channelUrl}/messages`;
     const [sent, setSent] = useState<MessagePayload[]>([]);
@@ -393,7 +417,7 @@ function Messages({ conversation, agents }: { conversation: Conversation; agents
 
     // The divider and the "Mais de 50 novas" bar stay where the conversation opened until it closes.
     const [marker] = useState(() =>
-        (shell.channels.find((item) => item.id === channel.id)?.unread_count ?? 0) > 0
+        ([...shell.channels, ...shell.direct_messages].find((item) => item.id === channel.id)?.unread_count ?? 0) > 0
             ? (conversation.read_marker?.sequence ?? 0)
             : null,
     );
@@ -443,9 +467,19 @@ function Messages({ conversation, agents }: { conversation: Conversation; agents
                 runsUrl={`${channelUrl}/runs`}
                 onRun={updateRun}
             />
-            {channel.is_participant && (
-                <Composer channelId={channel.id} channelName={channel.name} agents={agents} onSend={send} />
-            )}
+            {channel.is_participant &&
+                (other?.removed ? (
+                    <p className="border-t border-line p-4 text-center text-sm text-muted">
+                        {other.name} não faz mais parte do Workspace
+                    </p>
+                ) : (
+                    <Composer
+                        draftKey={`regents:draft:${channel.id}`}
+                        placeholder={other ? `Mensagem para ${other.name}` : `Mensagem para #${channel.name}`}
+                        agents={agents}
+                        onSend={send}
+                    />
+                ))}
         </>
     );
 }

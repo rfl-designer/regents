@@ -10,8 +10,8 @@ use crate::actions::approvals::pending_counts;
 use crate::http::current_member::CurrentMember;
 use crate::http::shell::shell_props;
 use crate::models::{
-    Agent, AgentChannelParticipant, AutonomyLevel, Channel, ChannelVisibility, Device, DeviceGrant, Kit, Run,
-    RunPayload, RunStatus, Workspace,
+    Agent, AgentChannelParticipant, AutonomyLevel, Channel, ChannelVisibility, ConversationKind, Device, DeviceGrant,
+    Kit, Run, RunPayload, RunStatus, Workspace,
 };
 
 #[laravel::input]
@@ -192,6 +192,9 @@ async fn visible_channels(current: &CurrentMember, agent: &Agent) -> laravel::Re
     channels.sort_by(|a, b| a.name.cmp(&b.name));
     let mut visible = Vec::new();
     for channel in channels {
+        if channel.kind != ConversationKind::Channel {
+            continue;
+        }
         if channel.visibility == ChannelVisibility::Public || current.participates(channel.id).await? {
             visible.push(json!({ "id": channel.id, "name": channel.name, "visibility": channel.visibility }));
         }
