@@ -2,7 +2,7 @@ use laravel::prelude::*;
 use laravel::validation::InvalidInput;
 use serde_json::json;
 
-use crate::actions::direct_messages::{DirectTarget, open_direct_message};
+use crate::actions::direct_messages::{DirectTarget, agent_directs, open_direct_message};
 use crate::http::current_member::CurrentMember;
 use crate::http::handlers::channels;
 use crate::models::{Agent, Device, DeviceGrant, Member};
@@ -14,7 +14,7 @@ pub struct OpenDirectMessage {
     pub agent_id: Option<i64>,
 }
 
-/// The people the `Member` may open a `DirectMessage` with, and the `Agent`s of the `Workspace`.
+/// The people the `Member` may open a `DirectMessage` with, and the `Agent`s of the `Workspace`, each with its `DirectMessage` when it is open.
 pub async fn create(current: CurrentMember) -> laravel::Result<Response> {
     let members = Member::query()
         .with(Member::user)
@@ -37,6 +37,7 @@ pub async fn create(current: CurrentMember) -> laravel::Result<Response> {
         .get()
         .await?;
     agents.sort_by(|a, b| a.name.cmp(&b.name));
+    let opened = agent_directs(&current.member).await?;
 
     Ok(Json(json!({
         "members": members.into_iter().map(|(id, name)| json!({ "id": id, "name": name })).collect::<Vec<_>>(),
@@ -49,7 +50,7 @@ pub async fn create(current: CurrentMember) -> laravel::Result<Response> {
                 "paused": agent.is_paused(),
                 "device_name": device.name,
                 "owner_name": device.user.name,
-                "direct_message_id": null,
+                "direct_message_id": opened.get(&agent.id),
             })
         }).collect::<Vec<_>>(),
     }))
@@ -74,7 +75,7 @@ pub async fn store(current: CurrentMember, Valid(form): Valid<OpenDirectMessage>
                     .or_abort(404)?,
             )
         }
-        (None, Some(_)) => return Err(laravel::abort(404)),
+        (None, Some(agent_id)) => DirectTarget::Agent(current.agent(agent_id).await?),
         _ => {
             return Err(InvalidInput::new()
                 .with("target", "Escolha uma pessoa ou um Agent.")

@@ -13,10 +13,13 @@ type Props = {
     draftKey: string;
     placeholder: string;
     agents: ChannelAgent[];
+    /** Turns on the `@` autocomplete: off in a `DirectMessage`, where no mention is read. */
+    mentions?: boolean;
+    hint?: string | null;
     onSend: (message: { client_id: string; body: string }) => void;
 };
 
-export default function Composer({ draftKey, placeholder, agents, onSend }: Props) {
+export default function Composer({ draftKey, placeholder, agents, mentions = true, hint = null, onSend }: Props) {
     const [text, setText] = useState('');
     const field = useRef<HTMLTextAreaElement>(null);
     const [cursor, setCursor] = useState(0);
@@ -24,7 +27,7 @@ export default function Composer({ draftKey, placeholder, agents, onSend }: Prop
     const [closedAt, setClosedAt] = useState<number | null>(null);
     const nextCursor = useRef<number | null>(null);
 
-    const mention = findMention(text, cursor);
+    const mention = mentions ? findMention(text, cursor) : null;
     const matches = mention && mention.start !== closedAt ? mentionMatches(agents, mention) : [];
     const selected = matches[Math.min(active, matches.length - 1)];
 
@@ -95,37 +98,40 @@ export default function Composer({ draftKey, placeholder, agents, onSend }: Prop
                 event.preventDefault();
                 send(text);
             }}
-            className="relative flex items-end gap-2 border-t border-line p-2 min-[821px]:p-4"
+            className="relative flex flex-col gap-1.5 border-t border-line p-2 min-[821px]:p-4"
         >
-            {selected && <MentionAutocomplete matches={matches} active={matches.indexOf(selected)} onPick={pick} />}
-            <textarea
-                ref={field}
-                value={text}
-                onChange={(event) => {
-                    setCursor(event.target.selectionStart);
-                    setActive(0);
-                    change(event.target.value);
-                }}
-                onSelect={(event) => setCursor(event.currentTarget.selectionStart)}
-                onKeyDown={keyDown}
-                role="combobox"
-                aria-expanded={selected !== undefined}
-                aria-controls={selected ? MENTION_LIST_ID : undefined}
-                aria-autocomplete="list"
-                aria-activedescendant={selected ? optionId(selected) : undefined}
-                rows={1}
-                maxLength={40_000}
-                aria-label={placeholder}
-                placeholder={placeholder}
-                className="field-sizing-content max-h-48 min-h-11 flex-1 resize-none rounded-lg border border-line bg-panel px-3 py-2.5 text-sm outline-none focus:border-accent"
-            />
-            <button
-                type="submit"
-                className="min-h-11 rounded-lg bg-accent px-4 text-sm font-semibold text-on-accent disabled:opacity-50"
-                disabled={text.trim() === ''}
-            >
-                Enviar
-            </button>
+            <div className="flex items-end gap-2">
+                {selected && <MentionAutocomplete matches={matches} active={matches.indexOf(selected)} onPick={pick} />}
+                <textarea
+                    ref={field}
+                    value={text}
+                    onChange={(event) => {
+                        setCursor(event.target.selectionStart);
+                        setActive(0);
+                        change(event.target.value);
+                    }}
+                    onSelect={(event) => setCursor(event.currentTarget.selectionStart)}
+                    onKeyDown={keyDown}
+                    role="combobox"
+                    aria-expanded={selected !== undefined}
+                    aria-controls={selected ? MENTION_LIST_ID : undefined}
+                    aria-autocomplete="list"
+                    aria-activedescendant={selected ? optionId(selected) : undefined}
+                    rows={1}
+                    maxLength={40_000}
+                    aria-label={placeholder}
+                    placeholder={placeholder}
+                    className="field-sizing-content max-h-48 min-h-11 flex-1 resize-none rounded-lg border border-line bg-panel px-3 py-2.5 text-sm outline-none focus:border-accent"
+                />
+                <button
+                    type="submit"
+                    className="min-h-11 rounded-lg bg-accent px-4 text-sm font-semibold text-on-accent disabled:opacity-50"
+                    disabled={text.trim() === ''}
+                >
+                    Enviar
+                </button>
+            </div>
+            {hint && <p className="px-1 text-xs text-muted">{hint}</p>}
         </form>
     );
 }

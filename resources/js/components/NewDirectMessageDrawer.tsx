@@ -1,58 +1,109 @@
 import { router, useHttp } from '@inertiajs/react';
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
+
+import AgentAvatar from '@/components/AgentAvatar';
 
 import { drawerClass, fieldClass } from '@/components/AgentFormParts';
 import MemberAvatar from '@/components/MemberAvatar';
+import type { Kit } from '@/types/agents';
 
-type Choices = { members: { id: number; name: string }[] };
+type AgentChoice = {
+    id: number;
+    name: string;
+    kit: Kit;
+    paused: boolean;
+    device_name: string;
+    owner_name: string;
+    direct_message_id: number | null;
+};
+
+type Choices = {
+    members: { id: number; name: string }[];
+    agents: AgentChoice[];
+};
+
+type Props = {
+    workspaceId: number;
+    /** An `Agent` to open the drawer for, at the step that warns where its `Message`s go. */
+    agentId?: number | null;
+    onClose?: () => void;
+};
 
 /** The "+" of the `DirectMessage`s section and its drawer: on the right, and a bottom sheet up to 430 px. */
-export default function NewDirectMessageDrawer({ workspaceId }: { workspaceId: number }) {
+export default function NewDirectMessageDrawer({ workspaceId, agentId = null, onClose }: Props) {
     const dialog = useRef<HTMLDialogElement>(null);
     const [choices, setChoices] = useState<Choices | null>(null);
     const [loadFailed, setLoadFailed] = useState(false);
     const [search, setSearch] = useState('');
     const [error, setError] = useState<string | null>(null);
     const [processing, setProcessing] = useState(false);
+    const [warned, setWarned] = useState<AgentChoice | null>(null);
     const http = useHttp<object, Choices>();
 
-    const open = () => {
+    const open = (forAgent: number | null = null) => {
         dialog.current?.showModal();
         setLoadFailed(false);
         setChoices(null);
         setSearch('');
         setError(null);
-        void http.get(`/workspaces/${workspaceId}/direct-messages/create`).then(setChoices, () => setLoadFailed(true));
+        setWarned(null);
+        void http.get(`/workspaces/${workspaceId}/direct-messages/create`).then(
+            (loaded) => {
+                setChoices(loaded);
+                const agent = loaded.agents.find((item) => item.id === forAgent);
+                if (agent) {
+                    chooseAgent(agent);
+                }
+            },
+            () => setLoadFailed(true),
+        );
     };
 
-    const choose = (memberId: number) => {
+    useEffect(() => {
+        if (agentId !== null) {
+            open(agentId);
+        }
+        // Only a new `agentId` opens the drawer.
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [agentId]);
+
+    const chooseMember = (memberId: number) => post({ member_id: memberId });
+
+    const chooseAgent = (agent: AgentChoice) => {
+        if (agent.direct_message_id === null) {
+            setWarned(agent);
+
+            return;
+        }
+        dialog.current?.close();
+        router.visit(`/workspaces/${workspaceId}/channels/${agent.direct_message_id}`);
+    };
+
+    const post = (target: { member_id: number } | { agent_id: number }) => {
         setProcessing(true);
-        router.post(
-            `/workspaces/${workspaceId}/direct-messages`,
-            { member_id: memberId },
-            {
-                onSuccess: () => dialog.current?.close(),
-                onError: (errors) => setError(errors.target ?? 'Não foi possível abrir a conversa.'),
-                onFinish: () => setProcessing(false),
-            },
-        );
+        router.post(`/workspaces/${workspaceId}/direct-messages`, target, {
+            onSuccess: () => dialog.current?.close(),
+            onError: (errors) => setError(errors.target ?? 'Não foi possível abrir a conversa.'),
+            onFinish: () => setProcessing(false),
+        });
     };
 
     const query = search.trim().toLowerCase();
     const members = choices?.members.filter((member) => member.name.toLowerCase().includes(query)) ?? [];
+    const agents = choices?.agents.filter((agent) => agent.name.toLowerCase().includes(query)) ?? [];
 
     return (
         <>
             <button
                 type="button"
-                onClick={open}
+                onClick={() => open()}
                 aria-label="Nova DirectMessage"
                 title="Nova DirectMessage"
                 className="ml-auto flex size-11 items-center justify-center rounded-lg text-lg text-muted hover:bg-canvas hover:text-ink"
             >
                 +
             </button>
-            <dialog ref={dialog} aria-labelledby="new-direct-message-title" className={drawerClass}>
+            <dialog ref={dialog} aria-labelledby="new-direct-message-title" onClose={onClose} className={drawerClass}>
                 <div className="flex items-center justify-between gap-2 pb-4">
                     <h2 id="new-direct-message-title" className="font-display text-lg font-semibold">
                         Nova DirectMessage
@@ -71,7 +122,39 @@ export default function NewDirectMessageDrawer({ workspaceId }: { workspaceId: n
                     </p>
                 )}
                 {choices === null && !loadFailed && <p className="text-sm text-muted">Carregando…</p>}
-                {choices !== null && (
+                {warned !== null && (
+                    <div className="flex flex-col gap-3">
+                        <p className="flex items-center gap-2 text-sm font-medium">
+                            <AgentAvatar kit={warned.kit} size={24} ring="idle" agentId={warned.id} />@{warned.name}
+                        </p>
+                        <p className="rounded-lg border border-line p-3 text-sm">
+                            As Messages desta conversa vão para o Device {warned.device_name} de {warned.owner_name}.
+                        </p>
+                        {error && (
+                            <p role="alert" className="text-sm text-danger">
+                                {error}
+                            </p>
+                        )}
+                        <div className="flex justify-end gap-2">
+                            <button
+                                type="button"
+                                onClick={() => setWarned(null)}
+                                className="min-h-11 rounded-lg px-4 text-sm text-muted hover:text-ink"
+                            >
+                                Voltar
+                            </button>
+                            <button
+                                type="button"
+                                disabled={processing}
+                                onClick={() => post({ agent_id: warned.id })}
+                                className="min-h-11 rounded-lg bg-accent px-4 text-sm font-semibold text-on-accent disabled:opacity-50"
+                            >
+                                Abrir
+                            </button>
+                        </div>
+                    </div>
+                )}
+                {choices !== null && warned === null && (
                     <>
                         <input
                             type="search"
@@ -101,11 +184,33 @@ export default function NewDirectMessageDrawer({ workspaceId }: { workspaceId: n
                                     key={member.id}
                                     type="button"
                                     disabled={processing}
-                                    onClick={() => choose(member.id)}
+                                    onClick={() => chooseMember(member.id)}
                                     className="flex min-h-11 items-center gap-2.5 rounded-lg px-2 text-left text-sm hover:bg-canvas disabled:opacity-50"
                                 >
                                     <MemberAvatar memberId={member.id} name={member.name} size={24} />
                                     <span className="truncate">{member.name}</span>
+                                </button>
+                            ))}
+                        </section>
+                        <section aria-labelledby="direct-agents-title" className="mt-3 flex flex-col gap-0.5">
+                            <h3
+                                id="direct-agents-title"
+                                className="px-2 pb-0.5 text-xs font-medium uppercase tracking-wide text-muted"
+                            >
+                                Agents
+                            </h3>
+                            {agents.length === 0 && <p className="px-2 py-2 text-sm text-muted">Nenhum Agent.</p>}
+                            {agents.map((agent) => (
+                                <button
+                                    key={agent.id}
+                                    type="button"
+                                    disabled={processing}
+                                    onClick={() => chooseAgent(agent)}
+                                    className="flex min-h-11 items-center gap-2.5 rounded-lg px-2 text-left text-sm hover:bg-canvas disabled:opacity-50"
+                                >
+                                    <AgentAvatar kit={agent.kit} size={24} ring="idle" agentId={agent.id} />
+                                    <span className="truncate">{agent.name}</span>
+                                    {agent.paused && <span className="text-xs text-muted">pausado</span>}
                                 </button>
                             ))}
                         </section>

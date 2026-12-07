@@ -133,6 +133,36 @@ impl DirectInfo {
     }
 }
 
+/// The name of a conversation for the person who reads it. A viewer outside a `DirectMessage` learns only its kind.
+pub fn conversation_label(
+    conversation: &Channel,
+    root: &Channel,
+    viewer_member_id: i64,
+    direct: Option<&DirectInfo>,
+) -> String {
+    let (ConversationKind::Direct, Some(direct)) = (conversation.kind, direct) else {
+        return format!("#{}", root.name);
+    };
+    if !direct.members.iter().any(|member| member.id == viewer_member_id) {
+        return "DirectMessage".to_owned();
+    }
+    match &direct.agent {
+        Some(agent) => format!("DirectMessage com @{}", agent.name),
+        None => match direct.members.iter().find(|member| member.id != viewer_member_id) {
+            Some(other) => format!("DirectMessage com {}", other.name),
+            None => "DirectMessage".to_owned(),
+        },
+    }
+}
+
+/// The name of a conversation in the queue of an `Agent`. Whoever sees the queue participates in the conversation.
+pub fn queue_label(conversation: &Channel, root: &Channel) -> String {
+    match conversation.kind {
+        ConversationKind::Direct => "DirectMessage".to_owned(),
+        ConversationKind::Channel | ConversationKind::Thread => format!("#{}", root.name),
+    }
+}
+
 #[model]
 pub struct ChannelParticipant {
     pub id: i64,

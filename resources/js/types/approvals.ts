@@ -1,4 +1,5 @@
 import type { Kit } from '@/types/agents';
+import type { ConversationKind } from '@/types/shell';
 
 export type ApprovalKind = 'command' | 'edit' | 'tool';
 export type ApprovalState = 'pending' | 'approved' | 'rejected' | 'expired' | 'cancelled';
@@ -30,5 +31,8 @@ export type ApprovalPayload = {
     root: string;
     owner_name: string;
     channel: { id: number; name: string } | null;
+    /** `#name`, `DirectMessage com @agent`, or `DirectMessage`/`Channel privado` for a viewer who does not participate. */
+    conversation_label: string;
+    conversation_kind: ConversationKind;
     can_decide: boolean;
 };

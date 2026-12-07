@@ -7,8 +7,8 @@ use crate::actions::read_markers::unread_count;
 use crate::actions::runs::{dispatch, enqueue};
 use crate::events::{MessageCreated, ReadMarkerUpdated};
 use crate::models::{
-    AgentChannelParticipant, Author, Channel, ChannelParticipant, ConversationRef, Member, Message, MessagePayload,
-    User,
+    Agent, AgentChannelParticipant, Author, Channel, ChannelParticipant, ConversationKind, ConversationRef, Member,
+    Message, MessagePayload, User,
 };
 
 pub enum Published {
@@ -150,11 +150,29 @@ async fn attempt(
         })
         .await?;
 
-        let devices = enqueue_mentions(tx, &message, &mut channel).await?;
+        let devices = enqueue_triggers(tx, &message, &mut channel).await?;
 
         Ok(Ok((Published::Created(payload), devices)))
     })
     .await?
+}
+
+/// Queues the `Run`s that `message` asks for: in a `Channel`, one for each mentioned `Agent`; in a `DirectMessage` with an
+/// `Agent`, one for that `Agent` and no mention is read. Returns the `Device`s to dispatch once.
+async fn enqueue_triggers(
+    tx: &mut db::AnyTransaction<'_>,
+    message: &Message,
+    conversation: &mut Channel,
+) -> laravel::Result<Vec<i64>> {
+    match (conversation.kind, conversation.direct_agent_id) {
+        (ConversationKind::Direct, Some(agent_id)) => {
+            let agent = Agent::find_or_fail(agent_id).await?;
+
+            Ok(enqueue(tx, message, &agent, conversation).await?.into_iter().collect())
+        }
+        (ConversationKind::Direct, None) => Ok(Vec::new()),
+        (ConversationKind::Channel | ConversationKind::Thread, _) => enqueue_mentions(tx, message, conversation).await,
+    }
 }
 
 /// Queues a `Run` for each active `Agent` of the `Channel` that `message` mentions, in the order of the mentions.

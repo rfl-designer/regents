@@ -495,7 +495,7 @@ async fn the_agent_page_lists_only_the_queue_of_channels_the_viewer_is_in(app: A
         .assert_inertia()
         .has_count("queue", 1)
         .equals("queue.0.id", running.id)
-        .equals("queue.0.channel_name", &world.general.name)
+        .equals("queue.0.conversation_label", format!("#{}", world.general.name))
         .equals("queue.0.status", "running")
         .equals("hidden_count", 1);
 
@@ -505,7 +505,7 @@ async fn the_agent_page_lists_only_the_queue_of_channels_the_viewer_is_in(app: A
         .assert_inertia()
         .has_count("queue", 2)
         .equals("queue.1.id", queued.id)
-        .equals("queue.1.channel_name", &apart.name)
+        .equals("queue.1.conversation_label", format!("#{}", apart.name))
         .equals("queue.1.wait_reason", "agent_busy")
         .equals("hidden_count", serde_json::Value::Null);
 

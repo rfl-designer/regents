@@ -2,6 +2,7 @@ use laravel::db::{self, AnyTransaction};
 use laravel::model::update;
 
 use crate::actions::device_grants::revoke_member_grants;
+use crate::actions::runs::{stop_in_conversations, stop_in_daemons};
 use crate::events::MembershipChanged;
 use crate::models::{Member, MemberRole, Workspace};
 
@@ -63,6 +64,18 @@ pub async fn remove_member(target: &Member) -> Result<(), MemberError> {
         .delete()
         .await?;
         revoke_member_grants(tx, &target).await?;
+        let directs = db::query!(
+            tx,
+            "SELECT channels.id FROM channels
+             JOIN channel_participants ON channel_participants.channel_id = channels.id
+             WHERE channels.kind = 'direct' AND channels.direct_agent_id IS NOT NULL
+               AND channel_participants.member_id = {member_id}"
+        )
+        .select_as::<(i64,)>()
+        .await?;
+        let directs: Vec<i64> = directs.into_iter().map(|(id,)| id).collect();
+        let running = stop_in_conversations(&directs).await?;
+        stop_in_daemons(tx, &running).await?;
         membership_changed(tx, &target).await?;
 
         Ok(true)

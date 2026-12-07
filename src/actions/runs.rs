@@ -979,6 +979,25 @@ pub(crate) async fn stop_for_revocation(agent_ids: &[i64]) -> laravel::Result<Ve
     Ok(was_running)
 }
 
+/// Every `Queued` or `Running` `Run` in these conversations stops now, as in [`stop_for_revocation`]. The caller holds
+/// the lock of the `Device`s of their `Agent`s. Returns the `Run`s that were `Running`.
+pub(crate) async fn stop_in_conversations(conversation_ids: &[i64]) -> laravel::Result<Vec<Run>> {
+    let active = Run::query()
+        .filter(Run::channel_id.is_in(conversation_ids) & Run::status.is_in(ACTIVE))
+        .order_by(Run::id)
+        .lock_for_update()
+        .get()
+        .await?;
+    let was_running = active
+        .iter()
+        .filter(|run| run.status == RunStatus::Running)
+        .cloned()
+        .collect();
+    end_runs(active, RunStatus::Stopped, Some(RunCause::Member)).await?;
+
+    Ok(was_running)
+}
+
 /// Tells the daemons, after the commit, to kill the processes of these `Run`s.
 pub(crate) async fn stop_in_daemons(tx: &mut AnyTransaction<'_>, runs: &[Run]) -> laravel::Result<()> {
     let mut targets = Vec::with_capacity(runs.len());
