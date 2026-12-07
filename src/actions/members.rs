@@ -67,15 +67,18 @@ pub async fn remove_member(target: &Member) -> Result<(), MemberError> {
         revoke_member_grants(tx, &target).await?;
         let directs = db::query!(
             tx,
-            "SELECT channels.id FROM channels
-             JOIN channel_participants ON channel_participants.channel_id = channels.id
-             WHERE channels.kind = 'direct' AND channels.direct_agent_id IS NOT NULL
-               AND channel_participants.member_id = {member_id}"
+            "WITH directs AS (
+                 SELECT channels.id FROM channels
+                 JOIN channel_participants ON channel_participants.channel_id = channels.id
+                 WHERE channels.kind = 'direct' AND channels.direct_agent_id IS NOT NULL
+                   AND channel_participants.member_id = {member_id})
+             SELECT id FROM directs
+             UNION SELECT id FROM channels WHERE root_channel_id IN (SELECT id FROM directs)"
         )
         .select_as::<(i64,)>()
         .await?;
-        let directs: Vec<i64> = directs.into_iter().map(|(id,)| id).collect();
-        let running = stop_in_conversations(&directs).await?;
+        let conversations: Vec<i64> = directs.into_iter().map(|(id,)| id).collect();
+        let running = stop_in_conversations(&conversations).await?;
         stop_in_daemons(tx, &running).await?;
         membership_changed(tx, &target).await?;
 

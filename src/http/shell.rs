@@ -152,7 +152,7 @@ pub async fn shell_props(current: &CurrentMember) -> laravel::Result<Shell> {
         .map(|channel| channel.id)
         .collect();
     let agent_directs = agent_directs(&current.member).await?;
-    let attention = attention(&agent_ids, current.user.id, &channel_ids).await?;
+    let attention = attention(&agent_ids, &current.member, &channel_ids).await?;
 
     Ok(Shell {
         workspace: current.workspace.clone().into(),

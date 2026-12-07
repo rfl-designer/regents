@@ -9,6 +9,7 @@ use serde_json::json;
 
 use crate::actions::channels::{ChannelError, create_channel};
 use crate::actions::runs::{active_agent_ids, activities};
+use crate::actions::threads::thread_agent_ids;
 use crate::http::current_member::CurrentMember;
 use crate::http::shell::shell_props;
 use crate::models::{
@@ -155,9 +156,12 @@ async fn open_thread(member: &Member, conversation: &Channel, parent_id: i64) ->
         None => (MessagePage::default(), serde_json::Value::Null),
     };
 
+    let agent_ids = thread_agent_ids(conversation, &Message::find_or_fail(parent_id).await?, thread.as_ref()).await?;
+
     Ok(json!({
         "parent": parent,
         "id": thread.map(|thread| thread.id),
+        "agent_ids": agent_ids,
         "messages": page.messages,
         "has_older": page.has_older,
         "read_marker": marker,

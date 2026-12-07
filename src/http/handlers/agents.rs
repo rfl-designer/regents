@@ -172,7 +172,11 @@ async fn queue_of(current: &CurrentMember, agent: &Agent) -> laravel::Result<(Ve
         }
         let count = pending.get(&run.id).copied().unwrap_or(0);
         let mut payload = serde_json::to_value(RunPayload::new(&run, count))?;
-        payload["conversation_label"] = json!(queue_label(&run.channel, &run.channel));
+        let root = match run.channel.root_channel_id {
+            Some(root_id) => Channel::find_or_fail(root_id).await?,
+            None => Channel::clone(&run.channel),
+        };
+        payload["conversation_label"] = json!(queue_label(&run.channel, &root));
         queue.push(payload);
     }
 

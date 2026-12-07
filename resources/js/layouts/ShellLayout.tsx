@@ -712,7 +712,8 @@ function AttentionList({ shell, onOpen }: { shell: Shell; onOpen: () => void }) 
         }
         onOpen();
         const url = `/workspaces/${shell.workspace.id}/channels/${approval.channel.id}`;
-        if (window.location.pathname === url) {
+        const target = approval.thread_parent_message_id ? `${url}?thread=${approval.thread_parent_message_id}` : url;
+        if (window.location.pathname + window.location.search === target) {
             window.history.replaceState(window.history.state, '', `#approval-${approval.id}`);
             // On a phone the conversation is hidden until `onOpen` renders.
             setTimeout(
@@ -720,7 +721,7 @@ function AttentionList({ shell, onOpen }: { shell: Shell; onOpen: () => void }) 
                 50,
             );
         } else {
-            router.visit(`${url}#approval-${approval.id}`);
+            router.visit(`${target}#approval-${approval.id}`);
         }
     };
 

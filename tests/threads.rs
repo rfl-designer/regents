@@ -1,20 +1,28 @@
 mod support;
 
+use app::actions::channel_agents::remove_agent;
 use app::actions::channels::join_channel;
+use app::actions::device_channel::Presence;
 use app::actions::direct_messages::{DirectTarget, open_direct_message};
 use app::actions::members::remove_member;
 use app::actions::read_markers::unread_count;
+use app::events::{ApprovalUpdated, ThreadUpdated};
 use app::http::current_member::CurrentMember;
 use app::models::{
-    Channel, ChannelVisibility, ConversationKind, DirectInfo, Member, MemberRole, Message, ReadMarker, User,
-    conversation_label,
+    Agent, AgentSession, ApprovalContext, ApprovalKind, ApprovalPayload, ApprovalRequest, ApprovalState, Channel,
+    ChannelVisibility, ConversationKind, DeviceGrant, DirectInfo, Member, MemberRole, Message, ReadMarker, Run,
+    RunStatus, RunTrigger, User, conversation_label, queue_label,
 };
 use app::services::workspace_stream::{StreamConnection, WorkspaceStream};
-use laravel::db;
-use laravel::task;
+use laravel::db::{self, Json};
+use laravel::model::{create, update};
 use laravel::testing::TestResponse;
 use laravel::testing::prelude::*;
-use support::world::{World, world};
+use laravel::{event, task};
+use regents_protocol::channel::{DaemonMessage, ServerMessage};
+use regents_protocol::run::{ApprovalAction, ApprovalAsk, RunEvent};
+use support::fake_daemon::FakeDaemon;
+use support::world::{World, runs_of, world};
 
 /// An active `Member` of the world's `Workspace`, in `general`.
 async fn person(world: &World, name: &'static str) -> laravel::Result<(User, Member)> {
@@ -645,6 +653,558 @@ async fn the_label_of_a_thread_adds_the_thread_suffix(app: Application) -> larav
         conversation_label(&direct, &direct, world.member.id, Some(&info)),
         "DirectMessage com Bia"
     );
+
+    Ok(())
+}
+
+async fn online_daemon(world: &World) -> FakeDaemon {
+    let mut daemon = FakeDaemon::connect(&world.device, Presence::default());
+    daemon.send(FakeDaemon::default_hello()).await;
+    daemon.recv().await.expect("the server welcomes the daemon");
+
+    daemon
+}
+
+/// A `Message` of `agent` in `channel`, as if its `Run` had posted it.
+async fn agent_message(channel: &Channel, agent: &Agent, body: &str) -> laravel::Result<Message> {
+    let mut channel = Channel::find_or_fail(channel.id).await?;
+    let sequence = channel.last_sequence + 1;
+    update!(channel {
+        last_sequence: sequence
+    })
+    .await?;
+
+    create!(Message {
+        channel_id: channel.id,
+        agent_id: agent.id,
+        sequence,
+        body,
+    })
+    .await
+}
+
+async fn session_in(agent: &Agent, thread: &Channel) -> laravel::Result<AgentSession> {
+    create!(AgentSession {
+        agent_id: agent.id,
+        channel_id: thread.id,
+    })
+    .await
+}
+
+async fn run_start(daemon: &mut FakeDaemon) -> (i64, String) {
+    let Some(ServerMessage::RunStart { run_id, input, .. }) = daemon.recv().await else {
+        panic!("expected run.start");
+    };
+
+    (run_id, input)
+}
+
+async fn runs_in(thread: &Channel) -> laravel::Result<Vec<Run>> {
+    Run::query()
+        .filter(Run::channel_id.eq(thread.id))
+        .order_by(Run::id)
+        .get()
+        .await
+}
+
+#[laravel::test]
+async fn a_reply_without_a_mention_runs_the_agent_of_the_parent_with_the_parent_in_its_input(
+    app: Application,
+) -> laravel::Result<()> {
+    let world = world().await?;
+    let agent = world.agent("revisor", "/r").await?;
+    let mut daemon = online_daemon(&world).await;
+    let parent = agent_message(&world.general, &agent, "Revisei o PR").await?;
+
+    reply(&world, &app, &parent, "Pode detalhar?").await.assert_status(201);
+
+    let thread = thread_of(&parent).await?;
+    let (run_id, input) = run_start(&mut daemon).await;
+    let run = Run::find_or_fail(run_id).await?;
+    assert_eq!((run.agent_id, run.channel_id), (agent.id, thread.id));
+    assert_eq!(Message::find_or_fail(run.message_id).await?.channel_id, thread.id);
+    assert!(input.starts_with(&format!("You are @revisor in a thread of #{}.\n", world.general.name)));
+    assert!(input.contains("Answer the new messages. Your final text is posted in the thread as your reply."));
+    let parent_at = input
+        .find("## The message this thread replies to\n")
+        .expect("the parent section");
+    assert!(input[parent_at..].contains("Revisei o PR"));
+    assert!(parent_at < input.find("## New messages\n").expect("the trigger section"));
+    assert!(input.contains("Pode detalhar?"));
+    assert!(!input.contains("thread:") && !input.contains("Messages that mention you"));
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn a_thread_with_two_agents_needs_a_mention_and_each_first_run_brings_the_parent(
+    app: Application,
+) -> laravel::Result<()> {
+    let world = world().await?;
+    let a = world.agent("revisor", "/r/a").await?;
+    let b = world.agent("implementador", "/r/b").await?;
+    let mut daemon = online_daemon(&world).await;
+    let parent = root_message(&world, &app, &world.general, "Raiz da Ana").await?;
+
+    reply(&world, &app, &parent, "@revisor comece").await.assert_status(201);
+    let (_, first) = run_start(&mut daemon).await;
+    assert!(first.contains("## The message this thread replies to\n"));
+    let thread = thread_of(&parent).await?;
+    session_in(&b, &thread).await?;
+
+    reply(&world, &app, &parent, "e agora?").await.assert_status(201);
+    assert_eq!(runs_in(&thread).await?.len(), 1);
+
+    reply(&world, &app, &parent, "@implementador vai")
+        .await
+        .assert_status(201);
+    let (run_id, input) = run_start(&mut daemon).await;
+    let run = Run::find_or_fail(run_id).await?;
+    assert_eq!((run.agent_id, run.channel_id), (b.id, thread.id));
+    assert!(input.contains("## The message this thread replies to\n"));
+    assert!(input.contains("Raiz da Ana"));
+    assert_eq!(runs_in(&thread).await?.len(), 2);
+    assert_eq!(runs_of(&a).await?.len(), 1);
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn an_agent_removed_from_the_channel_leaves_the_other_one_to_answer_without_a_mention(
+    app: Application,
+) -> laravel::Result<()> {
+    let world = world().await?;
+    let a = world.agent("revisor", "/r/a").await?;
+    let b = world.agent("implementador", "/r/b").await?;
+    let parent = root_message(&world, &app, &world.general, "Raiz").await?;
+    reply(&world, &app, &parent, "Primeira").await.assert_status(201);
+    let thread = thread_of(&parent).await?;
+    for agent in [&a, &b] {
+        session_in(agent, &thread).await?;
+    }
+    reply(&world, &app, &parent, "Sem menção").await.assert_status(201);
+    assert!(runs_in(&thread).await?.is_empty());
+
+    remove_agent(&world.general, &a).await?;
+    reply(&world, &app, &parent, "Agora sim").await.assert_status(201);
+
+    let runs = runs_in(&thread).await?;
+    assert_eq!(runs.iter().map(|run| run.agent_id).collect::<Vec<_>>(), [b.id]);
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn a_reply_starts_no_run_without_an_agent_of_the_thread_or_for_an_agent_outside_the_channel(
+    app: Application,
+) -> laravel::Result<()> {
+    let world = world().await?;
+    world.agent("revisor", "/r/a").await?;
+    let outsider = world.agent_outside("fora", "/r/b").await?;
+    let parent = root_message(&world, &app, &world.general, "Raiz de um Member").await?;
+
+    reply(&world, &app, &parent, "Sem Agent").await.assert_status(201);
+    reply(&world, &app, &parent, "@fora venha").await.assert_status(201);
+    reply(&world, &app, &parent, "@inexistente venha")
+        .await
+        .assert_status(201);
+
+    assert_eq!(Run::query().count().await?, 0);
+    assert_eq!(runs_of(&outsider).await?.len(), 0);
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn a_single_agent_with_a_session_answers_a_reply_without_a_mention(app: Application) -> laravel::Result<()> {
+    let world = world().await?;
+    let agent = world.agent("revisor", "/r").await?;
+    let parent = root_message(&world, &app, &world.general, "Raiz de um Member").await?;
+    reply(&world, &app, &parent, "Primeira").await.assert_status(201);
+    let thread = thread_of(&parent).await?;
+    session_in(&agent, &thread).await?;
+
+    reply(&world, &app, &parent, "Segunda").await.assert_status(201);
+
+    let runs = runs_in(&thread).await?;
+    assert_eq!(runs.iter().map(|run| run.agent_id).collect::<Vec<_>>(), [agent.id]);
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn every_reply_in_the_thread_of_a_direct_message_with_an_agent_triggers_it(
+    app: Application,
+) -> laravel::Result<()> {
+    let world = world().await?;
+    let agent = world.agent_outside("revisor", "/r").await?;
+    let direct = open_direct_message(&world.member, DirectTarget::Agent(agent.clone())).await?;
+    let parent = root_message(&world, &app, &direct, "Oi").await?;
+
+    reply(&world, &app, &parent, "Primeira").await.assert_status(201);
+    reply(&world, &app, &parent, "Segunda").await.assert_status(201);
+
+    let thread = thread_of(&parent).await?;
+    let runs = runs_in(&thread).await?;
+    assert_eq!(runs.len(), 1);
+    assert_eq!(runs[0].agent_id, agent.id);
+    let triggers = RunTrigger::query()
+        .filter(RunTrigger::run_id.eq(runs[0].id))
+        .count()
+        .await?;
+    assert_eq!(triggers, 2);
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn a_thread_of_a_direct_message_between_members_starts_no_run(app: Application) -> laravel::Result<()> {
+    let world = world().await?;
+    world.agent("revisor", "/r").await?;
+    let (_, bia) = person(&world, "Bia").await?;
+    let direct = open_direct_message(&world.member, DirectTarget::Member(bia)).await?;
+    let parent = root_message(&world, &app, &direct, "Oi, Bia").await?;
+
+    reply(&world, &app, &parent, "@revisor venha").await.assert_status(201);
+
+    assert_eq!(Run::query().count().await?, 0);
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn the_message_of_the_agent_in_the_queue_updates_the_thread_summary(app: Application) -> laravel::Result<()> {
+    let world = world().await?;
+    let agent = world.agent("revisor", "/r").await?;
+    let parent = agent_message(&world.general, &agent, "Revisei").await?;
+    let events = event::fake();
+
+    reply(&world, &app, &parent, "Detalhe?").await.assert_status(201);
+
+    events.assert_dispatched_times::<ThreadUpdated>(2);
+    events.assert_dispatched_where::<ThreadUpdated>(|event| {
+        event.payload.reply_count == 2 && event.payload.parent_message_id == parent.id
+    });
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn removing_the_agent_from_the_channel_stops_its_run_in_the_thread(app: Application) -> laravel::Result<()> {
+    let world = world().await?;
+    let agent = world.agent("revisor", "/r").await?;
+    let parent = root_message(&world, &app, &world.general, "Raiz").await?;
+    reply(&world, &app, &parent, "@revisor veja").await.assert_status(201);
+    let thread = thread_of(&parent).await?;
+    assert_eq!(runs_in(&thread).await?[0].status, RunStatus::Queued);
+
+    remove_agent(&world.general, &agent).await?;
+
+    assert_eq!(runs_in(&thread).await?[0].status, RunStatus::Stopped);
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn removing_a_member_stops_the_runs_in_the_threads_of_their_agent_direct_messages(
+    app: Application,
+) -> laravel::Result<()> {
+    let world = world().await?;
+    let agent = world.agent_outside("revisor", "/r").await?;
+    let (bia_user, bia) = person(&world, "Bia").await?;
+    let direct = open_direct_message(&bia, DirectTarget::Agent(agent)).await?;
+    let said = world.say_as(&app, &bia_user, &direct, "Oi", laravel::str::uuid()).await;
+    said.assert_status(201);
+    let parent = Message::find_or_fail(said.json()["message"]["id"].as_i64().expect("a message id")).await?;
+    reply_as(&world, &app, &bia_user, &parent, "Na Thread", laravel::str::uuid())
+        .await
+        .assert_status(201);
+    let thread = thread_of(&parent).await?;
+    assert_eq!(runs_in(&thread).await?[0].status, RunStatus::Queued);
+
+    remove_member(&bia).await.expect("the member is removed");
+
+    assert_eq!(runs_in(&thread).await?[0].status, RunStatus::Stopped);
+    assert_eq!(runs_in(&direct).await?[0].status, RunStatus::Stopped);
+
+    Ok(())
+}
+
+/// The `Run` of `revisor` started in the `Thread` of `root`, where `talker` mentions it, and the approval it asks.
+struct Asked {
+    world: World,
+    parent: Message,
+    approval: ApprovalRequest,
+    _daemon: FakeDaemon,
+}
+
+async fn asked_in(app: &Application, world: World, root: &Channel, talker: &User) -> laravel::Result<Asked> {
+    let agent = world.agent_outside("revisor", "/r").await?;
+    world.enroll(root, &agent).await?;
+    let mut daemon = online_daemon(&world).await;
+    let said = world.say_as(app, talker, root, "Raiz", laravel::str::uuid()).await;
+    said.assert_status(201);
+    let parent = Message::find_or_fail(said.json()["message"]["id"].as_i64().expect("a message id")).await?;
+    reply_as(&world, app, talker, &parent, "@revisor veja", laravel::str::uuid())
+        .await
+        .assert_status(201);
+    let (run_id, _) = run_start(&mut daemon).await;
+    daemon
+        .send(DaemonMessage::Event {
+            run_id,
+            sequence: 1,
+            event: RunEvent::ApprovalRequested(ApprovalAsk {
+                key: "call-1".to_owned(),
+                part: Some(0),
+                action: ApprovalAction::Command {
+                    command: "npm test".to_owned(),
+                },
+                reason: None,
+                session_rules: Vec::new(),
+            }),
+        })
+        .await;
+    daemon.recv().await.expect("the ack");
+    let approval = ApprovalRequest::query()
+        .filter(ApprovalRequest::run_id.eq(run_id))
+        .first_or_fail()
+        .await?;
+
+    Ok(Asked {
+        world,
+        parent,
+        approval,
+        _daemon: daemon,
+    })
+}
+
+async fn participant(world: &World, channel: &Channel) -> laravel::Result<User> {
+    let member = Member::factory()
+        .for_(Member::workspace, &world.workspace)
+        .state(|member, _| member.role(MemberRole::Member))
+        .create()
+        .await?;
+    db::transaction(async |tx| join_channel(tx, &member, channel).await).await?;
+
+    User::find_or_fail(member.user_id).await
+}
+
+#[laravel::test]
+async fn the_approval_of_a_run_in_a_thread_names_the_thread_and_shows_the_public_root_to_the_device_owner(
+    app: Application,
+) -> laravel::Result<()> {
+    let world = world().await?;
+    let public = Channel::factory()
+        .for_(Channel::workspace, &world.workspace)
+        .create()
+        .await?;
+    let inside = participant(&world, &public).await?;
+    let events = event::fake();
+
+    let asked = asked_in(&app, world, &public, &inside).await?;
+
+    let thread = thread_of(&asked.parent).await?;
+    events.assert_dispatched_where::<ApprovalUpdated>(|event| {
+        event.groups.iter().any(|(users, payload)| {
+            users == &[asked.world.owner.id]
+                && payload.channel.as_ref().is_some_and(|channel| channel.id == public.id)
+                && payload.thread_id == Some(thread.id)
+                && payload.thread_parent_message_id == Some(asked.parent.id)
+                && payload.conversation_label == format!("#{} · Thread", public.name)
+                && payload.conversation_kind == ConversationKind::Channel
+        })
+    });
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn the_device_owner_outside_a_private_root_sees_channel_privado_and_no_thread_ids(
+    app: Application,
+) -> laravel::Result<()> {
+    let world = world().await?;
+    let private = Channel::factory()
+        .private()
+        .for_(Channel::workspace, &world.workspace)
+        .create()
+        .await?;
+    let inside = participant(&world, &private).await?;
+    let events = event::fake();
+
+    let asked = asked_in(&app, world, &private, &inside).await?;
+
+    events.assert_dispatched_where::<ApprovalUpdated>(|event| {
+        event.groups.iter().any(|(users, payload)| {
+            users == &[asked.world.owner.id]
+                && payload.channel.is_none()
+                && payload.conversation_label == "Channel privado"
+                && payload.thread_id.is_none()
+                && payload.thread_parent_message_id.is_none()
+        }) && event.groups.iter().any(|(users, payload)| {
+            users == &[inside.id]
+                && payload.thread_parent_message_id == Some(asked.parent.id)
+                && payload.conversation_label == format!("#{} · Thread", private.name)
+        })
+    });
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn the_shell_lists_the_approval_of_a_thread_for_a_participant_of_the_root(
+    app: Application,
+) -> laravel::Result<()> {
+    let world = world().await?;
+    let public = Channel::factory()
+        .for_(Channel::workspace, &world.workspace)
+        .create()
+        .await?;
+    let inside = participant(&world, &public).await?;
+    let asked = asked_in(&app, world, &public, &inside).await?;
+    let mut grant = DeviceGrant::find_or_fail(asked.world.grant.id).await?;
+    update!(grant {
+        approvals_locked: false
+    })
+    .await?;
+
+    app.get(asked.world.channel_url(&public))
+        .acting_as(&inside)
+        .await
+        .assert_inertia()
+        .has_count("shell.attention", 1)
+        .equals("shell.attention.0.id", asked.approval.id)
+        .equals("shell.attention.0.channel.id", public.id)
+        .equals("shell.attention.0.thread_parent_message_id", asked.parent.id)
+        .equals(
+            "shell.attention.0.conversation_label",
+            format!("#{} · Thread", public.name),
+        );
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn the_approval_label_of_a_thread_of_a_direct_message_follows_the_viewer_member(
+    app: Application,
+) -> laravel::Result<()> {
+    let world = world().await?;
+    let agent = world.agent_outside("revisor", "/r").await?;
+    let (bia_user, bia) = person(&world, "Bia").await?;
+    let direct = open_direct_message(&world.member, DirectTarget::Member(bia.clone())).await?;
+    let parent = root_message(&world, &app, &direct, "Oi, Bia").await?;
+    reply(&world, &app, &parent, "Primeira").await.assert_status(201);
+    let thread = thread_of(&parent).await?;
+    let reply_message = Message::query()
+        .filter(Message::channel_id.eq(thread.id))
+        .first_or_fail()
+        .await?;
+    let run = Run::factory()
+        .for_(Run::agent, &agent)
+        .for_(Run::channel, &thread)
+        .for_(Run::message, &reply_message)
+        .create()
+        .await?;
+    let approval = create!(ApprovalRequest {
+        run_id: run.id,
+        message_id: run.message_id,
+        key: "call-1",
+        kind: ApprovalKind::Command,
+        action: Json(ApprovalAction::Command {
+            command: "ls".to_owned()
+        }),
+        state: ApprovalState::Pending,
+        expires_at: laravel::now() + 30.minutes(),
+        device_name: "mac-da-ana",
+        root: "/r",
+    })
+    .await?;
+    let context = ApprovalContext::of_run(&run).await?;
+
+    let seen_by = |member: &Member, user_id: i64| {
+        ApprovalPayload::for_viewer(&approval, &context, user_id, member.id, true).conversation_label
+    };
+
+    assert_eq!(seen_by(&bia, bia_user.id), "DirectMessage com Ana · Thread");
+    assert_eq!(seen_by(&world.member, world.owner.id), "DirectMessage com Bia · Thread");
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn the_queue_of_the_agent_names_the_thread_for_a_participant_of_the_channel(
+    app: Application,
+) -> laravel::Result<()> {
+    let world = world().await?;
+    let agent = world.agent("revisor", "/r").await?;
+    let third = participant(&world, &world.general).await?;
+    let parent = root_message(&world, &app, &world.general, "Raiz").await?;
+    reply(&world, &app, &parent, "@revisor veja").await.assert_status(201);
+
+    app.get(format!("/workspaces/{}/agents/{}", world.workspace.id, agent.id))
+        .acting_as(&third)
+        .await
+        .assert_inertia()
+        .has_count("queue", 1)
+        .equals(
+            "queue.0.conversation_label",
+            format!("Thread em #{}", world.general.name),
+        );
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn the_queue_label_of_a_thread_names_its_root(app: Application) -> laravel::Result<()> {
+    let world = world().await?;
+    let agent = world.agent_outside("revisor", "/r").await?;
+    let direct = open_direct_message(&world.member, DirectTarget::Agent(agent)).await?;
+    let in_channel = root_message(&world, &app, &world.general, "Raiz").await?;
+    let in_direct = root_message(&world, &app, &direct, "Oi").await?;
+    reply(&world, &app, &in_channel, "Primeira").await.assert_status(201);
+    reply(&world, &app, &in_direct, "Primeira").await.assert_status(201);
+
+    assert_eq!(
+        queue_label(&thread_of(&in_channel).await?, &world.general),
+        format!("Thread em #{}", world.general.name)
+    );
+    assert_eq!(
+        queue_label(&thread_of(&in_direct).await?, &direct),
+        "Thread em DirectMessage"
+    );
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn the_drawer_props_list_the_agents_that_answer_without_a_mention(app: Application) -> laravel::Result<()> {
+    let world = world().await?;
+    let a = world.agent("revisor", "/r/a").await?;
+    let b = world.agent("implementador", "/r/b").await?;
+    let by_member = root_message(&world, &app, &world.general, "Raiz do Member").await?;
+    let by_agent = agent_message(&world.general, &a, "Raiz do Agent").await?;
+    let page = |parent: &Message| format!("{}?thread={}", world.channel_url(&world.general), parent.id);
+
+    app.get(page(&by_member))
+        .acting_as(&world.owner)
+        .await
+        .assert_inertia()
+        .equals("conversation.thread.agent_ids", json!([]));
+    app.get(page(&by_agent))
+        .acting_as(&world.owner)
+        .await
+        .assert_inertia()
+        .equals("conversation.thread.agent_ids", json!([a.id]));
+
+    reply(&world, &app, &by_member, "@implementador vai")
+        .await
+        .assert_status(201);
+    let thread = thread_of(&by_member).await?;
+    session_in(&a, &thread).await?;
+    app.get(page(&by_member))
+        .acting_as(&world.owner)
+        .await
+        .assert_inertia()
+        .equals("conversation.thread.agent_ids", json!([b.id, a.id]));
 
     Ok(())
 }

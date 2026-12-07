@@ -5,11 +5,11 @@ use laravel::str::Uuid;
 use crate::actions::mentions::mentioned_names;
 use crate::actions::read_markers::unread_count;
 use crate::actions::runs::{dispatch, enqueue};
-use crate::actions::threads::{find_or_create, summary};
+use crate::actions::threads::{available_agents, find_or_create, summary, thread_agent_ids};
 use crate::events::{MessageCreated, ReadMarkerUpdated, ThreadUpdated};
 use crate::models::{
-    Agent, AgentChannelParticipant, Author, Channel, ChannelParticipant, ConversationKind, ConversationRef, Member,
-    Message, MessagePayload, User,
+    Agent, Author, Channel, ChannelParticipant, ConversationKind, ConversationRef, Member, Message, MessagePayload,
+    User,
 };
 
 pub enum Published {
@@ -187,7 +187,7 @@ async fn attempt(
         })
         .await?;
 
-        let devices = enqueue_triggers(tx, &message, &mut conversation).await?;
+        let devices = enqueue_triggers(tx, &message, &root, &mut conversation).await?;
 
         Ok(Ok((Published::Created(payload), devices)))
     })
@@ -202,58 +202,50 @@ async fn lock(id: i64) -> laravel::Result<Channel> {
         .await
 }
 
-/// Queues the `Run`s that `message` asks for: in a `Channel`, one for each mentioned `Agent`; in a `DirectMessage` with an
-/// `Agent`, one for that `Agent` and no mention is read. Returns the `Device`s to dispatch once.
+/// Queues the `Run`s that `message` asks for. Returns the `Device`s to dispatch once, in the order they appear.
+/// - `Channel`: one `Run` for each mentioned `Agent` that is active in it, in the order of the mentions.
+/// - `DirectMessage` with an `Agent`, and its `Thread`s: one `Run` for that `Agent`, and no mention is read.
+/// - `Thread` of a `Channel`: the mentioned `Agent`s as above; without one, the only `Agent` of the `Thread`, if any.
 async fn enqueue_triggers(
     tx: &mut db::AnyTransaction<'_>,
     message: &Message,
+    root: &Channel,
     conversation: &mut Channel,
 ) -> laravel::Result<Vec<i64>> {
-    match (conversation.kind, conversation.direct_agent_id) {
+    match (root.kind, root.direct_agent_id) {
         (ConversationKind::Direct, Some(agent_id)) => {
             let agent = Agent::find_or_fail(agent_id).await?;
 
             Ok(enqueue(tx, message, &agent, conversation).await?.into_iter().collect())
         }
         (ConversationKind::Direct, None) => Ok(Vec::new()),
-        (ConversationKind::Thread, _) => Ok(Vec::new()),
-        (ConversationKind::Channel, _) => enqueue_mentions(tx, message, conversation).await,
-    }
-}
+        _ => {
+            let available = available_agents(root.id).await?;
+            let mut chosen: Vec<&Agent> = mentioned_names(&message.body)
+                .iter()
+                .filter_map(|name| available.iter().find(|agent| agent.name == *name))
+                .collect();
+            if chosen.is_empty()
+                && let Some(parent_id) = conversation.parent_message_id
+            {
+                let parent = Message::find_or_fail(parent_id).await?;
+                if let [only] = thread_agent_ids(root, &parent, Some(conversation)).await?[..] {
+                    chosen.extend(available.iter().find(|agent| agent.id == only));
+                }
+            }
 
-/// Queues a `Run` for each active `Agent` of the `Channel` that `message` mentions, in the order of the mentions.
-/// Returns the `Device`s to dispatch once, in the order they appear.
-async fn enqueue_mentions(
-    tx: &mut db::AnyTransaction<'_>,
-    message: &Message,
-    channel: &mut Channel,
-) -> laravel::Result<Vec<i64>> {
-    let names = mentioned_names(&message.body);
-    if names.is_empty() {
-        return Ok(Vec::new());
-    }
+            let mut devices = Vec::new();
+            for agent in chosen {
+                if let Some(device_id) = enqueue(tx, message, agent, conversation).await?
+                    && !devices.contains(&device_id)
+                {
+                    devices.push(device_id);
+                }
+            }
 
-    let participants = AgentChannelParticipant::query()
-        .with(AgentChannelParticipant::agent)
-        .filter(AgentChannelParticipant::channel_id.eq(channel.id))
-        .get()
-        .await?;
-    let mut devices = Vec::new();
-    for name in names {
-        let Some(participant) = participants
-            .iter()
-            .find(|participant| participant.agent.name == name && !participant.agent.is_paused())
-        else {
-            continue;
-        };
-        if let Some(device_id) = enqueue(tx, message, &participant.agent, channel).await?
-            && !devices.contains(&device_id)
-        {
-            devices.push(device_id);
+            Ok(devices)
         }
     }
-
-    Ok(devices)
 }
 
 /// The users who read the conversation: the participants of its root, for a `Thread` too.
