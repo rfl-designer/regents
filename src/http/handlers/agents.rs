@@ -9,8 +9,8 @@ use crate::actions::agents::{AgentChanges, AgentError, NewAgent, create_agent, u
 use crate::http::current_member::CurrentMember;
 use crate::http::shell::shell_props;
 use crate::models::{
-    Agent, AgentChannelParticipant, Channel, ChannelVisibility, Device, DeviceGrant, Kit, Run, RunPayload, RunStatus,
-    Workspace,
+    Agent, AgentChannelParticipant, AutonomyLevel, Channel, ChannelVisibility, Device, DeviceGrant, Kit, Run,
+    RunPayload, RunStatus, Workspace,
 };
 
 #[laravel::input]
@@ -22,6 +22,7 @@ pub struct StoreAgent {
     pub model: Option<String>,
     pub kit: Kit,
     pub invite_default: bool,
+    pub autonomy: Option<AutonomyLevel>,
 }
 
 pub async fn create(current: CurrentMember) -> laravel::Result<Response> {
@@ -49,6 +50,7 @@ pub async fn create(current: CurrentMember) -> laravel::Result<Response> {
             "id": grant.id,
             "owner_name": grant.device.user.name,
             "folders": grant.folders.0,
+            "autonomy_cap": grant.autonomy_cap,
             "device": { "id": grant.device.id, "name": grant.device.name, "state": grant.device.state },
             "inventory": grant.device.inventory.as_ref().map(|inventory| &inventory.0),
         })).collect::<Vec<_>>(),
@@ -65,6 +67,7 @@ pub async fn store(current: CurrentMember, Valid(form): Valid<StoreAgent>) -> la
         model: trimmed(form.model),
         kit: form.kit,
         invite_default: form.invite_default,
+        autonomy: form.autonomy,
     };
 
     match create_agent(&current.member, input).await {
@@ -84,6 +87,7 @@ pub struct UpdateAgent {
     pub root: String,
     pub model: Option<String>,
     pub kit: Kit,
+    pub autonomy: AutonomyLevel,
 }
 
 pub async fn update(
@@ -98,6 +102,7 @@ pub async fn update(
         model: trimmed(form.model),
         kit: form.kit,
         root: form.root,
+        autonomy: form.autonomy,
     };
 
     match update_agent(&agent, input).await {
@@ -132,6 +137,9 @@ pub async fn show(current: CurrentMember, Params((_, id)): Params<(i64, i64)>) -
                 "paused": agent.is_paused(),
                 "paused_reason": agent.is_paused().then_some("DeviceGrant revogado"),
                 "root": agent.root,
+                "autonomy": agent.autonomy,
+                "effective": agent.autonomy.effective(grant.autonomy_cap),
+                "autonomy_cap": grant.autonomy_cap,
                 "device": { "name": grant.device.name, "state": grant.device.state },
             }),
             edit => current.member.can_manage_agents().then(|| json!({ "folders": grant.folders.0 })),
@@ -204,6 +212,7 @@ fn field_of(refusal: &AgentError) -> &'static str {
         AgentError::KitTaken => "kit",
         AgentError::RootOutside => "root",
         AgentError::InvalidModel => "model",
+        AgentError::AboveCap(_) => "autonomy",
         _ => "form",
     }
 }

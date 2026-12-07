@@ -1,6 +1,6 @@
 import AgentAvatar from '@/components/AgentAvatar';
 import { COLORS, EYES, randomFreeKit, SHAPES } from '@/lib/kit';
-import type { Kit } from '@/types/agents';
+import type { AutonomyLevel, Kit } from '@/types/agents';
 
 /** The drawer on the right, and a bottom sheet up to 430 px. `w-full max-w-full` beats the default `max-width` of `<dialog>`. */
 export const drawerClass =
@@ -8,6 +8,30 @@ export const drawerClass =
 
 export const fieldClass =
     'min-h-11 w-full rounded-lg border border-line bg-canvas px-3 text-base text-ink outline-none focus:border-accent focus:ring-2 focus:ring-accent/30';
+
+export const AUTONOMY_LEVELS: {
+    value: AutonomyLevel;
+    label: string;
+    hint: string;
+}[] = [
+    {
+        value: 'supervised',
+        label: 'Supervisionado',
+        hint: 'Pede aprovação para edições, comandos e ferramentas sensíveis.',
+    },
+    {
+        value: 'edits_allowed',
+        label: 'Edições permitidas',
+        hint: 'Edita na raiz sem pedir. Pede aprovação para comandos e ferramentas sensíveis.',
+    },
+    { value: 'autonomous', label: 'Autônomo', hint: 'Não pede aprovação.' },
+];
+
+export const AUTONOMY_LABEL: Record<AutonomyLevel, string> = {
+    supervised: 'Supervisionado',
+    edits_allowed: 'Edições permitidas',
+    autonomous: 'Autônomo',
+};
 
 export const KIT_TAKEN = 'Já existe um Agent com este visual.';
 
@@ -130,6 +154,57 @@ export function RootPicker({
                 onChange={(event) => onSubfolder(event.target.value)}
                 className={`${fieldClass} font-mono`}
             />
+            <Problem text={error} />
+        </fieldset>
+    );
+}
+
+/** The levels above `cap` stay `disabled`. A saved level above the cap shows as checked, with a note. */
+export function AutonomyPicker({
+    value,
+    cap,
+    onChange,
+    error,
+}: {
+    value: AutonomyLevel;
+    cap: AutonomyLevel;
+    onChange: (level: AutonomyLevel) => void;
+    error: string | undefined;
+}) {
+    const rank = (level: AutonomyLevel) => AUTONOMY_LEVELS.findIndex((option) => option.value === level);
+
+    return (
+        <fieldset className="flex flex-col gap-2">
+            <legend className="pb-1 text-sm font-medium">Autonomia</legend>
+            {AUTONOMY_LEVELS.map((option) => {
+                const above = rank(option.value) > rank(cap);
+
+                return (
+                    <label
+                        key={option.value}
+                        className={`flex min-h-11 items-start gap-3 rounded-lg border border-line p-3 text-sm ${above ? 'opacity-60' : ''}`}
+                    >
+                        <input
+                            type="radio"
+                            name="autonomy"
+                            checked={option.value === value}
+                            disabled={above && option.value !== value}
+                            onChange={() => onChange(option.value)}
+                            className="mt-1 size-4 shrink-0 accent-accent"
+                        />
+                        <span className="flex min-w-0 flex-col">
+                            <span className="font-medium">{option.label}</span>
+                            <span className="text-muted">{option.hint}</span>
+                            {above && option.value === value && (
+                                <span className="text-danger">acima do teto atual</span>
+                            )}
+                            {above && option.value !== value && (
+                                <span className="text-muted">teto do DeviceGrant: {AUTONOMY_LABEL[cap]}</span>
+                            )}
+                        </span>
+                    </label>
+                );
+            })}
             <Problem text={error} />
         </fieldset>
     );

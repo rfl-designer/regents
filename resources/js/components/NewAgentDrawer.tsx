@@ -2,6 +2,7 @@ import { useForm, useHttp } from '@inertiajs/react';
 import { useRef, useState } from 'react';
 
 import {
+    AutonomyPicker,
     drawerClass,
     fieldClass,
     joinRoot,
@@ -12,13 +13,14 @@ import {
     RootPicker,
 } from '@/components/AgentFormParts';
 import { sameKit } from '@/lib/kit';
-import type { Kit } from '@/types/agents';
+import type { AutonomyLevel, Kit } from '@/types/agents';
 import type { DeviceState, Inventory } from '@/types/devices';
 
 type FormGrant = {
     id: number;
     owner_name: string;
     folders: string[];
+    autonomy_cap: AutonomyLevel;
     device: { id: number; name: string; state: DeviceState };
     inventory: Inventory | null;
 };
@@ -39,7 +41,15 @@ type Fields = {
     model: string;
     kit: Kit;
     invite_default: boolean;
+    autonomy: AutonomyLevel;
 };
+
+const ORDER: AutonomyLevel[] = ['supervised', 'edits_allowed', 'autonomous'];
+
+/** The lower of the 2 levels. */
+function lowered(level: AutonomyLevel, cap: AutonomyLevel): AutonomyLevel {
+    return ORDER[Math.min(ORDER.indexOf(level), ORDER.indexOf(cap))];
+}
 
 function cliProblem(inventory: Inventory | null): 'missing' | 'logged_out' | null {
     if (!inventory?.claude.installed) {
@@ -111,6 +121,7 @@ function AgentForm({ workspaceId, data, onCancel }: { workspaceId: number; data:
         model: '',
         kit: data.suggested_kit,
         invite_default: data.default_channel !== null,
+        autonomy: lowered('edits_allowed', (firstUsable ?? grants[0])?.autonomy_cap ?? 'edits_allowed'),
     });
     const grant = grants.find((candidate) => candidate.id === form.data.device_grant_id);
     const blocked = grant === undefined || grant.device.state !== 'online' || cliProblem(grant.inventory) !== null;
@@ -119,11 +130,19 @@ function AgentForm({ workspaceId, data, onCancel }: { workspaceId: number; data:
     const errors: Partial<Record<string, string>> = form.errors;
 
     const choose = (next: FormGrant) => {
-        form.setData((current) => ({ ...current, device_grant_id: next.id, folder: next.folders[0] ?? '' }));
+        form.setData((current) => ({
+            ...current,
+            device_grant_id: next.id,
+            folder: next.folders[0] ?? '',
+            autonomy: lowered(current.autonomy, next.autonomy_cap),
+        }));
     };
     const submit = (event: { preventDefault: () => void }) => {
         event.preventDefault();
-        form.transform(({ folder, subfolder, ...rest }) => ({ ...rest, root: joinRoot(folder, subfolder) }));
+        form.transform(({ folder, subfolder, ...rest }) => ({
+            ...rest,
+            root: joinRoot(folder, subfolder),
+        }));
         form.post(`/workspaces/${workspaceId}/agents`, { onSuccess: onCancel });
     };
 
@@ -227,6 +246,15 @@ function AgentForm({ workspaceId, data, onCancel }: { workspaceId: number; data:
                 <span className="font-normal text-muted">vazio usa o padrão da CLI</span>
                 <Problem text={errors.model} />
             </label>
+
+            {grant && (
+                <AutonomyPicker
+                    value={form.data.autonomy}
+                    cap={grant.autonomy_cap}
+                    onChange={(autonomy) => form.setData('autonomy', autonomy)}
+                    error={errors.autonomy}
+                />
+            )}
 
             <KitPicker
                 kit={form.data.kit}

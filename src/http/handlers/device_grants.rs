@@ -1,14 +1,16 @@
 use laravel::prelude::*;
 use laravel::validation::InvalidInput;
 
-use crate::actions::device_grants::{GrantError, create_grant, revoke_grant};
+use crate::actions::device_grants::{GrantError, create_grant, revoke_grant, update_grant};
 use crate::http::current_member::CurrentMember;
-use crate::models::{Device, DeviceGrant};
+use crate::models::{AutonomyLevel, Device, DeviceGrant};
 
 #[laravel::input]
 #[validate(authenticated)]
 pub struct StoreGrant {
     pub folders: Vec<String>,
+    pub autonomy_cap: Option<AutonomyLevel>,
+    pub approvals_locked: Option<bool>,
 }
 
 pub async fn store(
@@ -17,7 +19,15 @@ pub async fn store(
     Valid(form): Valid<StoreGrant>,
 ) -> laravel::Result<Redirect> {
     let device = own_device(&current, device_id).await?;
-    match create_grant(&current.member, &device, &form.folders).await {
+    match create_grant(
+        &current.member,
+        &device,
+        &form.folders,
+        form.autonomy_cap.unwrap_or(AutonomyLevel::EditsAllowed),
+        form.approvals_locked.unwrap_or(true),
+    )
+    .await
+    {
         Ok(_) => Ok(redirect(&current)),
         Err(GrantError::NotMember) => Err(laravel::abort(404)),
         Err(GrantError::Database(error)) => Err(error),
@@ -25,12 +35,38 @@ pub async fn store(
     }
 }
 
+#[laravel::input]
+#[validate(authenticated)]
+pub struct UpdateGrant {
+    pub autonomy_cap: AutonomyLevel,
+    pub approvals_locked: bool,
+}
+
+pub async fn update(
+    current: CurrentMember,
+    Params((_, device_id, grant_id)): Params<(i64, i64, i64)>,
+    Valid(form): Valid<UpdateGrant>,
+) -> laravel::Result<Redirect> {
+    let grant = own_grant(&current, device_id, grant_id).await?;
+    update_grant(&grant, form.autonomy_cap, form.approvals_locked).await?;
+
+    Ok(redirect(&current))
+}
+
 pub async fn destroy(
     current: CurrentMember,
     Params((_, device_id, grant_id)): Params<(i64, i64, i64)>,
 ) -> laravel::Result<Redirect> {
-    let device = own_device(&current, device_id).await?;
-    let grant = DeviceGrant::query()
+    let grant = own_grant(&current, device_id, grant_id).await?;
+    revoke_grant(&grant).await?;
+
+    Ok(redirect(&current))
+}
+
+async fn own_grant(current: &CurrentMember, device_id: i64, grant_id: i64) -> laravel::Result<DeviceGrant> {
+    let device = own_device(current, device_id).await?;
+
+    DeviceGrant::query()
         .filter(
             DeviceGrant::id.eq(grant_id)
                 & DeviceGrant::device_id.eq(device.id)
@@ -38,10 +74,7 @@ pub async fn destroy(
         )
         .first()
         .await?
-        .or_abort(404)?;
-    revoke_grant(&grant).await?;
-
-    Ok(redirect(&current))
+        .or_abort(404)
 }
 
 async fn own_device(current: &CurrentMember, id: i64) -> laravel::Result<Device> {

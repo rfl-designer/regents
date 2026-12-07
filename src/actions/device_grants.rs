@@ -1,9 +1,10 @@
 use laravel::db::{self, AnyTransaction, Json};
 use laravel::model::{create, update};
+use laravel::prelude::*;
 
 use crate::actions::agents::pause_agents;
 use crate::actions::runs::{stop_for_revocation, stop_in_daemons};
-use crate::models::{Device, DeviceGrant, DeviceState, Member, Run, Workspace};
+use crate::models::{AutonomyLevel, Device, DeviceGrant, DeviceState, Member, Run, Workspace};
 use crate::support::paths::{contains, normalize_absolute};
 
 const MAX_FOLDERS: usize = 20;
@@ -37,7 +38,13 @@ impl From<laravel::Error> for GrantError {
 
 /// Locks the `Workspace` and then the `Device`: the insert takes a key share on both, and `remove_member` and
 /// `revoke_device` hold them in this order.
-pub async fn create_grant(member: &Member, device: &Device, folders: &[String]) -> Result<DeviceGrant, GrantError> {
+pub async fn create_grant(
+    member: &Member,
+    device: &Device,
+    folders: &[String],
+    autonomy_cap: AutonomyLevel,
+    approvals_locked: bool,
+) -> Result<DeviceGrant, GrantError> {
     db::transaction(async |_| {
         lock_workspace(member.workspace_id).await?;
         let device = lock_device(device.id).await?;
@@ -56,12 +63,40 @@ pub async fn create_grant(member: &Member, device: &Device, folders: &[String]) 
             device_id: device.id,
             workspace_id: member.workspace_id,
             folders: Json(folders),
+            autonomy_cap: autonomy_cap,
+            approvals_locked: approvals_locked,
         })
         .await?;
 
         Ok(Ok(grant))
     })
     .await?
+}
+
+/// Locks the `Device` and then the grant, as `create_agent` and `update_agent` do, so a new cap and a new level never
+/// cross. A grant that is revoked, or gone, is a 404.
+pub async fn update_grant(
+    grant: &DeviceGrant,
+    autonomy_cap: AutonomyLevel,
+    approvals_locked: bool,
+) -> laravel::Result<DeviceGrant> {
+    db::transaction(async |_| {
+        lock_device(grant.device_id).await?;
+        let mut current = DeviceGrant::query()
+            .filter(DeviceGrant::id.eq(grant.id) & DeviceGrant::revoked_at.is_null())
+            .lock_for_update()
+            .first()
+            .await?
+            .or_abort(404)?;
+        update!(current {
+            autonomy_cap: autonomy_cap,
+            approvals_locked: approvals_locked,
+        })
+        .await?;
+
+        Ok(current)
+    })
+    .await
 }
 
 fn checked_folders(device: &Device, folders: &[String]) -> Result<Vec<String>, GrantError> {

@@ -2,10 +2,11 @@ import { Form, Head, Link, router, useHttp, usePage } from '@inertiajs/react';
 import { type ReactNode, useState } from 'react';
 
 import AgentAvatar from '@/components/AgentAvatar';
+import { AUTONOMY_LABEL } from '@/components/AgentFormParts';
 import EditAgentDrawer from '@/components/EditAgentDrawer';
 import { useStreamEvent } from '@/hooks/useWorkspaceStream';
 import ShellLayout, { LockIcon, ringOf, useShowChannelList } from '@/layouts/ShellLayout';
-import type { AgentActivity, AgentUpdate, Kit } from '@/types/agents';
+import type { AgentActivity, AgentUpdate, AutonomyLevel, Kit } from '@/types/agents';
 import type { RunPayload } from '@/types/runs';
 import type { DeviceState } from '@/types/devices';
 import type { ChannelVisibility, Shell } from '@/types/shell';
@@ -19,6 +20,9 @@ type Agent = {
     paused: boolean;
     paused_reason: string | null;
     root: string;
+    autonomy: AutonomyLevel;
+    effective: AutonomyLevel;
+    autonomy_cap: AutonomyLevel;
     device: { name: string; state: DeviceState };
 };
 
@@ -40,9 +44,16 @@ function runState(run: QueueRun): string {
     return run.wait_reason ? WAITING[run.wait_reason] : 'Na fila';
 }
 
-const TRIGGERED = new Intl.DateTimeFormat('pt-BR', { dateStyle: 'short', timeStyle: 'short' });
+const TRIGGERED = new Intl.DateTimeFormat('pt-BR', {
+    dateStyle: 'short',
+    timeStyle: 'short',
+});
 
-const DEVICE_STATES: Record<DeviceState, string> = { online: 'Online', offline: 'Offline', revoked: 'Revogado' };
+const DEVICE_STATES: Record<DeviceState, string> = {
+    online: 'Online',
+    offline: 'Offline',
+    revoked: 'Revogado',
+};
 
 type Props = {
     agent: Agent;
@@ -113,6 +124,11 @@ export default function Show({ agent, edit, channels, queue, hidden_count }: Pro
                         </p>
                         <p className="text-sm text-muted">
                             Device {agent.device.name} · {DEVICE_STATES[agent.device.state]}
+                        </p>
+                        <p className="text-sm text-muted">
+                            {AUTONOMY_LABEL[agent.autonomy]}
+                            {agent.effective !== agent.autonomy &&
+                                ` (limitado a ${AUTONOMY_LABEL[agent.effective]} pelo DeviceGrant)`}
                         </p>
                         <p className="break-all font-mono text-sm text-muted">{agent.root}</p>
                         {paused && agent.paused_reason && <p className="text-sm">{agent.paused_reason}</p>}

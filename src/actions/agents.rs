@@ -5,8 +5,8 @@ use crate::actions::device_grants::{lock_device, lock_workspace};
 use crate::actions::runs::{activity, dispatch};
 use crate::events::AgentUpdated;
 use crate::models::{
-    Agent, AgentActivity, AgentChannelParticipant, AgentCli, AgentSession, Channel, DeviceGrant, DeviceState, Kit,
-    Member, is_valid_model, is_valid_name, normalize_name,
+    Agent, AgentActivity, AgentChannelParticipant, AgentCli, AgentSession, AutonomyLevel, Channel, DeviceGrant,
+    DeviceState, Kit, Member, is_valid_model, is_valid_name, normalize_name,
 };
 use crate::support::paths::{contains, normalize_absolute};
 
@@ -17,6 +17,8 @@ pub struct NewAgent {
     pub model: Option<String>,
     pub kit: Kit,
     pub invite_default: bool,
+    /// Without a level, the `Agent` starts at `EditsAllowed`, lowered to the cap of the `DeviceGrant`.
+    pub autonomy: Option<AutonomyLevel>,
 }
 
 #[derive(Debug, thiserror::Error)]
@@ -39,6 +41,8 @@ pub enum AgentError {
     RootOutside,
     #[error("Use letras, números, ponto, hífen, sublinhado e dois-pontos.")]
     InvalidModel,
+    #[error("O teto do DeviceGrant é {}.", .0.label())]
+    AboveCap(AutonomyLevel),
     #[error("{0}")]
     Database(laravel::Error),
 }
@@ -105,6 +109,12 @@ pub async fn create_agent(member: &Member, input: NewAgent) -> Result<Agent, Age
             return Ok(Err(AgentError::KitTaken));
         }
 
+        let autonomy = match input.autonomy {
+            Some(level) if level > grant.autonomy_cap => return Ok(Err(AgentError::AboveCap(grant.autonomy_cap))),
+            Some(level) => level,
+            None => AutonomyLevel::EditsAllowed.effective(grant.autonomy_cap),
+        };
+
         let agent = create!(Agent {
             workspace_id: member.workspace_id,
             device_grant_id: grant.id,
@@ -112,6 +122,7 @@ pub async fn create_agent(member: &Member, input: NewAgent) -> Result<Agent, Age
             cli: AgentCli::Claude,
             model: input.model.clone(),
             root,
+            autonomy: autonomy,
             kit_shape: input.kit.shape,
             kit_color: input.kit.color,
             kit_eyes: input.kit.eyes,
@@ -147,17 +158,22 @@ pub struct AgentChanges {
     pub model: Option<String>,
     pub kit: Kit,
     pub root: String,
+    pub autonomy: AutonomyLevel,
 }
 
 /// Edits the fields of the `Agent`. It does not look at the `Device`, the inventory or the pause: editing never
 /// reactivates a paused `Agent`. A new root clears the `claude` session of every `AgentSession`, because the session
 /// belongs to the old folder, and then tells the `Device` to start what the new root changes. The `Workspace` lock makes
-/// the name and kit checks safe against a concurrent creation, and comes before the `Agent` lock.
+/// the name and kit checks safe against a concurrent creation, and comes before the `Device` lock, which comes before the
+/// `Agent` lock. The cap is read after the `Device` lock, so a concurrent `update_grant` never crosses the new level.
+/// An `Agent` keeps a level above a lowered cap until someone raises it.
 pub async fn update_agent(agent: &Agent, input: AgentChanges) -> Result<Agent, AgentError> {
     let name = checked_name_and_model(&input.name, input.model.as_deref())?;
 
     let outcome = db::transaction(async |_| {
         lock_workspace(agent.workspace_id).await?;
+        let device_id = DeviceGrant::find_or_fail(agent.device_grant_id).await?.device_id;
+        lock_device(device_id).await?;
         let mut current = Agent::query()
             .filter(Agent::id.eq(agent.id))
             .lock_for_update()
@@ -168,6 +184,9 @@ pub async fn update_agent(agent: &Agent, input: AgentChanges) -> Result<Agent, A
             Some(root) if grant.folders.0.iter().any(|folder| contains(folder, &root)) => root,
             _ => return Ok(Err(AgentError::RootOutside)),
         };
+        if input.autonomy != current.autonomy && input.autonomy > grant.autonomy_cap {
+            return Ok(Err(AgentError::AboveCap(grant.autonomy_cap)));
+        }
         let others = Agent::query()
             .filter(Agent::workspace_id.eq(current.workspace_id) & Agent::id.ne(current.id))
             .get()
@@ -187,6 +206,7 @@ pub async fn update_agent(agent: &Agent, input: AgentChanges) -> Result<Agent, A
             kit_color: input.kit.color,
             kit_eyes: input.kit.eyes,
             root: root,
+            autonomy: input.autonomy,
         })
         .await?;
         if root_changed {
