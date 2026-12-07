@@ -2,10 +2,12 @@ mod support;
 
 use app::actions::channels::join_channel;
 use app::actions::device_channel::Presence;
-use app::events::ApprovalUpdated;
+use app::actions::device_grants::update_grant;
+use app::actions::runs::stop;
+use app::events::{AgentUpdated, ApprovalUpdated, RunUpdated};
 use app::models::{
-    ApprovalKind, ApprovalRequest, ApprovalScope, ApprovalState, Channel, Device, DeviceGrant, Member, MemberRole, Run,
-    User,
+    AgentActivity, ApprovalKind, ApprovalRequest, ApprovalScope, ApprovalState, Channel, Device, DeviceGrant, Member,
+    MemberRole, Run, User,
 };
 use laravel::model::update;
 use laravel::testing::TestResponse;
@@ -701,6 +703,187 @@ async fn a_hello_gets_nothing_for_a_cancelled_unknown_or_foreign_request(app: Ap
     foreign.send(hello_claiming(&live.run, "call-1")).await;
     assert!(matches!(foreign.recv().await, Some(ServerMessage::Welcome { .. })));
     assert!(foreign.recv().await.is_none());
+
+    Ok(())
+}
+
+fn awaiting(events: &event::EventFake, agent_id: i64, activity: AgentActivity, user_id: i64) {
+    events.assert_dispatched_where::<AgentUpdated>(|event| {
+        event.agent_id == agent_id && event.activity == activity && event.recipient_user_ids.contains(&user_id)
+    });
+}
+
+fn pending_of_run(events: &event::EventFake, run_id: i64, pending: i64) {
+    events.assert_dispatched_where::<RunUpdated>(|event| {
+        event.payload.id == run_id && event.payload.pending_approvals == pending
+    });
+}
+
+#[laravel::test]
+async fn a_pending_request_makes_the_agent_await_approval_until_it_is_decided(app: Application) -> laravel::Result<()> {
+    let mut live = live(&app).await?;
+    let (_, outside) = live.world.other_members().await?;
+    let agent_id = live.run.agent_id;
+    let events = event::fake();
+
+    let approval = live.ask("call-1", &[]).await?;
+
+    awaiting(&events, agent_id, AgentActivity::AwaitingApproval, outside.id);
+    pending_of_run(&events, live.run.id, 1);
+    let events = event::fake();
+    decide(
+        &app,
+        &live,
+        &live.world.owner,
+        &approval,
+        json!({ "decision": "approve_once" }),
+    )
+    .await
+    .assert_status(200);
+    awaiting(&events, agent_id, AgentActivity::Running, outside.id);
+    pending_of_run(&events, live.run.id, 0);
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn expiring_a_request_puts_the_agent_back_to_running(app: Application) -> laravel::Result<()> {
+    let mut live = live(&app).await?;
+    live.ask("call-1", &[]).await?;
+    app.travel(31.minutes());
+    let events = event::fake();
+
+    app.tick("approval-expiry").await?;
+
+    awaiting(&events, live.run.agent_id, AgentActivity::Running, live.world.owner.id);
+    pending_of_run(&events, live.run.id, 0);
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn stopping_the_run_cancels_the_request_and_puts_the_agent_back_to_running(
+    app: Application,
+) -> laravel::Result<()> {
+    let mut live = live(&app).await?;
+    live.ask("call-1", &[]).await?;
+    let events = event::fake();
+
+    stop(&live.run).await?;
+
+    awaiting(&events, live.run.agent_id, AgentActivity::Running, live.world.owner.id);
+    pending_of_run(&events, live.run.id, 0);
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn the_shell_lists_only_the_requests_the_member_can_decide(app: Application) -> laravel::Result<()> {
+    let world = world().await?;
+    let general = world.general.clone();
+    let inside = participant(&world, &general, MemberRole::Member).await?;
+    let talker = world.owner.clone();
+    let mut live = started_in(&app, world, general, talker).await?;
+    let approval = live.ask("call-1", &[]).await?;
+    let url = live.world.channel_url(&live.channel);
+
+    app.get(&url)
+        .acting_as(&live.world.owner)
+        .await
+        .assert_inertia()
+        .has_count("shell.attention", 1)
+        .equals("shell.attention.0.id", approval.id)
+        .equals("shell.attention.0.can_decide", true)
+        .equals("shell.attention.0.agent.name", "revisor");
+    app.get(&url)
+        .acting_as(&inside)
+        .await
+        .assert_inertia()
+        .has_count("shell.attention", 0);
+    unlock(&live.world).await?;
+    app.get(&url)
+        .acting_as(&inside)
+        .await
+        .assert_inertia()
+        .has_count("shell.attention", 1)
+        .equals("shell.attention.0.id", approval.id);
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn the_shell_of_the_owner_outside_a_private_channel_lists_the_request_without_the_channel(
+    app: Application,
+) -> laravel::Result<()> {
+    let world = world().await?;
+    let private = Channel::factory()
+        .private()
+        .for_(Channel::workspace, &world.workspace)
+        .create()
+        .await?;
+    let inside = participant(&world, &private, MemberRole::Member).await?;
+    let general_url = world.channel_url(&world.general);
+    let mut live = started_in(&app, world, private, inside).await?;
+    let approval = live.ask("call-1", &[]).await?;
+
+    app.get(&general_url)
+        .acting_as(&live.world.owner)
+        .await
+        .assert_inertia()
+        .has_count("shell.attention", 1)
+        .equals("shell.attention.0.id", approval.id)
+        .equals("shell.attention.0.channel", Value::Null);
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn the_shell_lists_the_requests_in_order_of_deadline(app: Application) -> laravel::Result<()> {
+    let mut live = live(&app).await?;
+    let first = live.ask("call-1", &[]).await?;
+    app.travel(5.minutes());
+    let second = live.ask("call-2", &[]).await?;
+    let mut sooner = reload(&second).await?;
+    update!(sooner {
+        expires_at: first.expires_at - 1.minutes()
+    })
+    .await?;
+
+    app.get(live.world.channel_url(&live.channel))
+        .acting_as(&live.world.owner)
+        .await
+        .assert_inertia()
+        .equals("shell.attention.0.id", second.id)
+        .equals("shell.attention.1.id", first.id);
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn unlocking_the_approvals_lets_a_participant_decide_at_once(app: Application) -> laravel::Result<()> {
+    let world = world().await?;
+    let general = world.general.clone();
+    let inside = participant(&world, &general, MemberRole::Member).await?;
+    let talker = world.owner.clone();
+    let mut live = started_in(&app, world, general, talker).await?;
+    let approval = live.ask("call-1", &[]).await?;
+    let grant = DeviceGrant::find_or_fail(live.world.grant.id).await?;
+    let events = event::fake();
+
+    update_grant(&grant, grant.autonomy_cap, true).await?;
+    events.assert_dispatched_times::<ApprovalUpdated>(0);
+    update_grant(&grant, grant.autonomy_cap, false).await?;
+
+    events.assert_dispatched_times::<ApprovalUpdated>(1);
+    events.assert_dispatched_where::<ApprovalUpdated>(|event| {
+        event
+            .groups
+            .iter()
+            .any(|(users, payload)| users.contains(&inside.id) && payload.id == approval.id && payload.can_decide)
+    });
+    decide(&app, &live, &inside, &approval, json!({ "decision": "approve_once" }))
+        .await
+        .assert_status(200);
 
     Ok(())
 }

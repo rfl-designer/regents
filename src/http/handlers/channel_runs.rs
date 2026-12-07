@@ -16,5 +16,7 @@ pub async fn destroy(
         .await?
         .or_abort(404)?;
 
-    Ok(Json(json!({ "run": RunPayload::new(&stop(&run).await?) })))
+    let run = stop(&run).await?;
+
+    Ok(Json(json!({ "run": RunPayload::new(&run, 0) })))
 }

@@ -6,7 +6,8 @@ use laravel::time::Timestamp;
 use serde::Serialize;
 
 use crate::models::{
-    Agent, ApprovalContext, ApprovalPayload, ApprovalRequest, Channel, Kit, Member, ProjectedPart, Run, RunPayload,
+    Agent, ApprovalContext, ApprovalPayload, ApprovalRequest, ApprovalState, Channel, Kit, Member, ProjectedPart, Run,
+    RunPayload,
 };
 
 const PAGE_SIZE: u64 = 50;
@@ -76,7 +77,13 @@ impl Author {
 }
 
 impl MessagePayload {
-    pub fn new(message: &Message, author: Author, run: Option<&Run>, approvals: Option<Vec<ApprovalPayload>>) -> Self {
+    pub fn new(
+        message: &Message,
+        author: Author,
+        run: Option<&Run>,
+        approvals: Option<Vec<ApprovalPayload>>,
+        pending_approvals: i64,
+    ) -> Self {
         Self {
             id: message.id,
             channel_id: message.channel_id,
@@ -85,7 +92,7 @@ impl MessagePayload {
             body: message.body.clone(),
             client_id: message.client_id,
             created_at: message.created_at,
-            run: run.map(RunPayload::new),
+            run: run.map(|run| RunPayload::new(run, pending_approvals)),
             parts: run.map(|run| run.parts.0.clone()),
             last_event_sequence: run.map(|run| run.last_event_sequence),
             approvals,
@@ -162,8 +169,13 @@ fn loaded_payload(message: &Message, approvals: Option<Vec<ApprovalPayload>>) ->
     };
 
     let approvals = message.agent.as_ref().map(|_| approvals.unwrap_or_default());
+    let pending = approvals
+        .iter()
+        .flatten()
+        .filter(|approval| approval.state == ApprovalState::Pending)
+        .count() as i64;
 
-    MessagePayload::new(message, author, message.run.as_ref(), approvals)
+    MessagePayload::new(message, author, message.run.as_ref(), approvals, pending)
 }
 
 #[factory(Message)]

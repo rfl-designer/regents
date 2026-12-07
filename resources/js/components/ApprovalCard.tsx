@@ -1,5 +1,5 @@
 import { useHttp, usePage } from '@inertiajs/react';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 
 import Preview from '@/components/Preview';
 import { approvalStore } from '@/hooks/useApprovals';
@@ -13,7 +13,7 @@ function asText(input: unknown): string {
     return typeof input === 'string' ? input : (JSON.stringify(input, null, 2) ?? '');
 }
 
-function title(action: ApprovalAction): string {
+export function title(action: ApprovalAction): string {
     switch (action.kind) {
         case 'command':
             return 'Comando';
@@ -40,8 +40,20 @@ function Content({ action }: { action: ApprovalAction }) {
     }
 }
 
+/** The start of what the `Agent` asks to do, in one line. */
+export function summary(action: ApprovalAction): string {
+    switch (action.kind) {
+        case 'command':
+            return action.command;
+        case 'edit':
+            return action.path;
+        case 'tool':
+            return asText(action.input);
+    }
+}
+
 /** The seconds left until `expiresAt`, once a second; only the card that shows it renders again. */
-function useSecondsLeft(expiresAt: string, active: boolean): number {
+export function useSecondsLeft(expiresAt: string, active: boolean): number {
     const left = () => Math.max(0, Math.ceil((new Date(expiresAt).getTime() - Date.now()) / 1000));
     const [seconds, setSeconds] = useState(left);
 
@@ -58,7 +70,7 @@ function useSecondsLeft(expiresAt: string, active: boolean): number {
     return seconds;
 }
 
-function clock(seconds: number): string {
+export function clock(seconds: number): string {
     const minutes = String(Math.floor(seconds / 60)).padStart(2, '0');
 
     return `${minutes}:${String(seconds % 60).padStart(2, '0')}`;
@@ -87,7 +99,13 @@ function outcome(approval: ApprovalPayload): string {
 const BUTTON = 'min-h-11 rounded-lg border border-line px-3 text-sm hover:bg-canvas disabled:opacity-60';
 
 /** The `ApprovalRequest` of a tool call: what the `Agent` asks to do and, while it waits, who may answer. */
-export default function ApprovalCard({ approval }: { approval: ApprovalPayload }) {
+export default function ApprovalCard({
+    approval,
+    onDecided,
+}: {
+    approval: ApprovalPayload;
+    onDecided?: (approval: ApprovalPayload) => void;
+}) {
     const { shell } = usePage<{ shell: Shell }>().props;
     const http = useHttp<{ decision: string; reason: string | null }, { approval: ApprovalPayload }>();
     const [rejecting, setRejecting] = useState(false);
@@ -95,6 +113,16 @@ export default function ApprovalCard({ approval }: { approval: ApprovalPayload }
     const [failed, setFailed] = useState(false);
     const pending = approval.state === 'pending';
     const seconds = useSecondsLeft(approval.expires_at, pending);
+    const card = useRef<HTMLElement>(null);
+
+    // A link from "Atenção imediata" ends in `#approval-<id>`: the card scrolls into view once it exists.
+    useEffect(() => {
+        if (window.location.hash === `#approval-${approval.id}`) {
+            const timer = setTimeout(() => card.current?.scrollIntoView({ block: 'center' }), 50);
+
+            return () => clearTimeout(timer);
+        }
+    }, [approval.id]);
 
     useEffect(() => {
         if (!failed) {
@@ -108,16 +136,21 @@ export default function ApprovalCard({ approval }: { approval: ApprovalPayload }
     const send = (decision: string, reason: string | null) => {
         http.transform(() => ({ decision, reason }));
         const fail = () => setFailed(true);
-        http.post(`/workspaces/${shell.workspace.id}/approvals/${approval.id}/decision`).then(
-            (response) => (response ? approvalStore.apply(response.approval) : fail()),
-            fail,
-        );
+        http.post(`/workspaces/${shell.workspace.id}/approvals/${approval.id}/decision`).then((response) => {
+            if (!response) {
+                return fail();
+            }
+            approvalStore.apply(response.approval);
+            onDecided?.(response.approval);
+        }, fail);
     };
 
     return (
         <section
+            id={`approval-${approval.id}`}
+            ref={card}
             aria-label={title(approval.action)}
-            className="my-1 rounded-lg border border-line bg-panel p-3 text-sm"
+            className={`my-1 scroll-mt-4 rounded-lg border p-3 text-sm ${pending ? 'border-(--warn-border) bg-(--warn-bg)' : 'border-line bg-panel'}`}
         >
             <p className="font-medium">{title(approval.action)}</p>
             <p className="break-all text-xs text-muted">
