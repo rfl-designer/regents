@@ -1,0 +1,23 @@
+FAIL catalog-refresh: defeito plantado à mão: o servidor afrouxa uma ferramenta mudando o hint
+$ cargo test -q --test mcp_gateway a_new_listing
+
+running 1 test
+a_new_listing_never_loosens_a_tool --- FAILED
+
+failures:
+
+---- a_new_listing_never_loosens_a_tool stdout ----
+
+thread 'a_new_listing_never_loosens_a_tool' (27331080) panicked at tests/mcp_gateway.rs:561:5:
+assertion `left == right` failed
+  left: [("write", Allowed), ("new", Allowed)]
+ right: [("write", Approval), ("new", Approval)]
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+
+failures:
+    a_new_listing_never_loosens_a_tool
+
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 14 filtered out; finished in 0.37s
+
+error: test failed, to rerun pass `--test mcp_gateway`

@@ -55,3 +55,16 @@ ts	id	event	commit	hash	note	result
 2026-12-07T19:38:42Z	device-env	run	30c40ec	f5cce46327d00eeb	exit 0, 4.2 s	holds
 2026-12-07T19:54:45Z	catalog-refresh	add	88e3684	f0e2c278c3577c95	Uma listagem nova do McpServer nunca afrouxa o risco de uma ferramenta, nem a de uma que sumiu e voltou	unchecked
 2026-12-07T19:54:46Z	device-env	amend	88e3684	4a39f481a8e17c06	was {"property":"O Run recebe a ponte regents, só os MCP locais ligados e os AgentSecrets, sem nome reservado que troque o login da CLI","covers":"protocol/src/channel.rs,device/src/runner.rs,device/src/mcp.rs,device/src/claude.rs,device/src/config.rs","command":"cargo build -q -p regents-device --example fake_claude && cargo test -q -p regents-device --test runner the_run_gets_the_regents_bridge","level":"sampled"} evidence: F3 da revisão: proxy e CA também são reservados	unchecked
+2026-12-07T19:58:53Z	gateway-risk	run	a47a9eb	262eb55d50a93470	exit 0, 20.7 s	holds
+2026-12-07T19:59:13Z	gateway-call	run	a47a9eb	5d45daaa0ff28567	exit 0, 9 s	holds
+2026-12-07T19:59:22Z	native-tools	run	a47a9eb	9cdc694e99384746	exit 0, 0.6 s	holds
+2026-12-07T19:59:23Z	catalog-secrets	run	a47a9eb	48584383e190071e	exit 0, 3.4 s	holds
+2026-12-07T19:59:26Z	device-env	run	a47a9eb	4a39f481a8e17c06	exit 0, 6 s	holds
+2026-12-07T19:59:32Z	catalog-refresh	run	a47a9eb	f0e2c278c3577c95	exit 0, 0.3 s	holds
+2026-12-07T19:59:33Z	gateway-risk	sync	a47a9eb	262eb55d50a93470	li o diff dos achados da revisão: a promessa não mudou; mutações refeitas, todas pegas	holds
+2026-12-07T19:59:33Z	gateway-call	sync	a47a9eb	5d45daaa0ff28567	li o diff dos achados da revisão: a promessa não mudou; mutações refeitas, todas pegas	holds
+2026-12-07T19:59:33Z	native-tools	sync	a47a9eb	9cdc694e99384746	li o diff dos achados da revisão: a promessa não mudou; mutações refeitas, todas pegas	holds
+2026-12-07T19:59:33Z	catalog-secrets	sync	a47a9eb	48584383e190071e	li o diff dos achados da revisão: a promessa não mudou; mutações refeitas, todas pegas	holds
+2026-12-07T19:59:33Z	device-env	sync	a47a9eb	4a39f481a8e17c06	li o diff dos achados da revisão: a promessa não mudou; mutações refeitas, todas pegas	holds
+2026-12-07T19:59:34Z	catalog-refresh	sync	a47a9eb	f0e2c278c3577c95	li o diff dos achados da revisão: a promessa não mudou; mutações refeitas, todas pegas	holds
+2026-12-07T19:59:34Z	waived-protocol-tests-wire-rs	waive	a47a9eb		é o próprio teste	waived
