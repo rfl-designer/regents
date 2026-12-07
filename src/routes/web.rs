@@ -8,7 +8,7 @@ use crate::http::handlers::{
     channel_participants, channel_participations, channel_runs, channels, device_approvals, device_grants, devices,
     direct_messages, home, inventory_checks, members, memberships, sessions, streams, thread_replies, workspaces,
 };
-use crate::http::handlers::{boards, columns, task_moves, task_pauses, task_reviews, tasks};
+use crate::http::handlers::{board_lines, boards, columns, task_moves, task_pauses, task_reviews, tasks};
 use crate::http::handlers::{invitation_acceptances, invitations};
 use crate::http::handlers::{mcp_server_checks, mcp_server_tools, mcp_servers};
 use crate::http::handlers::{read_markers, unread_marks};
@@ -121,6 +121,10 @@ pub fn routes(route: &mut Router) {
         );
         route.post("/workspaces/{workspace}/channels/{channel}/board", boards::store);
         route.put("/workspaces/{workspace}/channels/{channel}/board", boards::update);
+        route.post(
+            "/workspaces/{workspace}/channels/{channel}/board/line",
+            board_lines::store,
+        );
         route.post("/workspaces/{workspace}/channels/{channel}/columns", columns::store);
         route.put(
             "/workspaces/{workspace}/channels/{channel}/columns/{column}",

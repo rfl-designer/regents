@@ -285,3 +285,50 @@ export function ColumnDialog({
         </Dialog>
     );
 }
+
+/** The ready line: who implements and who reviews. A person approves at the end. */
+export function LineDialog({ url, agents, onClose }: { url: string; agents: ChannelAgent[]; onClose: () => void }) {
+    const form = useForm({
+        implementer_id: agents[0]?.id ?? null,
+        reviewer_id: (agents[1] ?? agents[0])?.id ?? null,
+    });
+    const submit = (event: FormEvent) => {
+        event.preventDefault();
+        form.post(`${url}/board/line`, { onSuccess: onClose, preserveScroll: true });
+    };
+    const errors = form.errors as Record<string, string | undefined>;
+    const pick = (name: 'implementer_id' | 'reviewer_id', title: string) => (
+        <label className={label}>
+            {title}
+            <select
+                value={form.data[name] ?? ''}
+                onChange={(event) => form.setData(name, Number(event.target.value))}
+                className={field}
+            >
+                {agents.map((agent) => (
+                    <option key={agent.id} value={agent.id}>
+                        @{agent.name}
+                    </option>
+                ))}
+            </select>
+        </label>
+    );
+
+    return (
+        <Dialog title="Esteira pronta" onClose={onClose}>
+            {agents.length === 0 ? (
+                <p className="text-sm text-(--warn-fg)">Adicione um Agent ao canal antes (botão no topo).</p>
+            ) : (
+                <form onSubmit={submit} className="flex flex-col gap-3">
+                    <p className="text-sm text-muted">Implementação → Revisão → Aprovação (sua) → Done.</p>
+                    {pick('implementer_id', 'Quem implementa')}
+                    {pick('reviewer_id', 'Quem revisa')}
+                    <Problem message={errors.line ?? errors.agent_id} />
+                    <button type="submit" disabled={form.processing} className={primary}>
+                        Montar esteira
+                    </button>
+                </form>
+            )}
+        </Dialog>
+    );
+}

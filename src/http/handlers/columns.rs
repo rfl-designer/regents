@@ -86,9 +86,14 @@ async fn save(
     respond(current, channel, saved)
 }
 
-fn respond(current: &CurrentMember, channel: &Channel, outcome: Result<(), BoardError>) -> laravel::Result<Redirect> {
+pub(crate) fn respond(
+    current: &CurrentMember,
+    channel: &Channel,
+    outcome: Result<(), BoardError>,
+) -> laravel::Result<Redirect> {
     let field = match &outcome {
         Err(BoardError::AgentOutside) => "agent_id",
+        Err(BoardError::LineTaken) => "line",
         Err(BoardError::BadDestination) => "next_column_id",
         _ => "name",
     };

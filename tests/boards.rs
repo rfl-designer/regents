@@ -776,3 +776,32 @@ async fn a_new_column_can_take_the_tasks_of_the_one_before_it(app: Application) 
 
     Ok(())
 }
+
+#[laravel::test]
+async fn the_ready_line_is_chained_and_only_for_a_board_without_one(app: Application) -> laravel::Result<()> {
+    let world = world().await?;
+    let dev = world.agent("dev", "/r/dev").await?;
+    post(&app, &world, "board", json!({})).await.assert_redirect();
+    let body = json!({ "implementer_id": dev.id, "reviewer_id": dev.id });
+
+    post(
+        &app,
+        &world,
+        "board/line",
+        json!({ "implementer_id": dev.id, "reviewer_id": dev.id + 99 }),
+    )
+    .await
+    .assert_invalid(&["agent_id"]);
+    assert_eq!(BoardColumn::query().count().await?, 2, "a refusal writes nothing");
+    post(&app, &world, "board/line", body.clone()).await.assert_redirect();
+
+    let columns = BoardColumn::query().order_by(BoardColumn::position).get().await?;
+    let names: Vec<&str> = columns.iter().map(|column| column.name.as_str()).collect();
+    assert_eq!(names, ["Backlog", "Implementação", "Revisão", "Aprovação", "Done"]);
+    for pair in columns[1..].windows(2) {
+        assert_eq!(pair[0].next_column_id, Some(pair[1].id));
+    }
+    post(&app, &world, "board/line", body).await.assert_invalid(&["line"]);
+
+    Ok(())
+}

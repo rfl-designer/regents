@@ -23,6 +23,8 @@ pub enum BoardError {
     LastColumn,
     #[error("Um Board tem no máximo 20 colunas.")]
     TooManyColumns,
+    #[error("A esteira pronta é para um Board que ainda não tem essas colunas.")]
+    LineTaken,
     #[error("{0}")]
     Database(laravel::Error),
 }
@@ -169,6 +171,82 @@ pub async fn save_column(
         columns.insert(place, column);
         renumber(columns).await?;
         publish(&channel).await?;
+
+        Ok(Ok(()))
+    })
+    .await?
+}
+
+const IMPLEMENT: &str = "Implementação";
+const REVIEW: &str = "Revisão";
+const APPROVAL: &str = "Aprovação";
+
+/// The ready line before the last `Column`: an implementer, a reviewer and the approval of a person, chained.
+pub async fn create_line(
+    channel: &Channel,
+    board: &Board,
+    implementer_id: i64,
+    reviewer_id: i64,
+) -> Result<(), BoardError> {
+    db::transaction(async |_| {
+        // Every refusal comes before the first write: a refusal commits the transaction.
+        let channel = lock(channel.id).await?;
+        let columns = columns_of(board.id).await?;
+        if columns
+            .iter()
+            .any(|column| column.kind != ColumnKind::Passive || [IMPLEMENT, REVIEW, APPROVAL].contains(&&*column.name))
+        {
+            return Ok(Err(BoardError::LineTaken));
+        }
+        for agent_id in [implementer_id, reviewer_id] {
+            let invited = AgentChannelParticipant::query()
+                .filter(
+                    AgentChannelParticipant::channel_id.eq(channel.id)
+                        & AgentChannelParticipant::agent_id.eq(agent_id),
+                )
+                .exists()
+                .await?;
+            if !invited {
+                return Ok(Err(BoardError::AgentOutside));
+            }
+        }
+        let Some(mut next) = columns.last().map(|column| column.id) else {
+            return Ok(Err(BoardError::LastColumn));
+        };
+        // From the end, so each `Column` already has its destination.
+        for (name, kind, agent_id, instruction) in [
+            (APPROVAL, ColumnKind::Review, None, None),
+            (
+                REVIEW,
+                ColumnKind::Agent,
+                Some(reviewer_id),
+                Some("Confira se o que foi feito atende à Task. Se atender, conclua a etapa; se não, rejeite com o motivo."),
+            ),
+            (
+                IMPLEMENT,
+                ColumnKind::Agent,
+                Some(implementer_id),
+                Some("Faça o que a Task pede, confira o resultado e conclua a etapa com um resumo curto."),
+            ),
+        ] {
+            let input = ColumnInput {
+                name: name.to_owned(),
+                kind,
+                agent_id,
+                instruction: instruction.map(str::to_owned),
+                next_column_id: Some(next),
+                position: Some(columns.len() as i32 - 1),
+                after_column_id: None,
+            };
+            if let Err(refusal) = save_column(&channel, board, None, input).await {
+                return Err(laravel::Error::msg(refusal.to_string()));
+            }
+            next = BoardColumn::query()
+                .filter(BoardColumn::board_id.eq(board.id) & BoardColumn::name.eq(name))
+                .first_or_fail()
+                .await?
+                .id;
+        }
 
         Ok(Ok(()))
     })

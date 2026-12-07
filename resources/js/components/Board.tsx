@@ -2,7 +2,7 @@ import { router, useForm } from '@inertiajs/react';
 import { type DragEvent, type ReactNode, useRef, useState } from 'react';
 
 import AgentAvatar from '@/components/AgentAvatar';
-import { ColumnDialog, NewTaskDialog } from '@/components/BoardForms';
+import { ColumnDialog, LineDialog, NewTaskDialog } from '@/components/BoardForms';
 import { ringOf } from '@/layouts/ShellLayout';
 import type { ChannelAgent } from '@/types/agents';
 import { type Board, type BoardColumn, type BoardTask, TASK_STATES, waitsForAPerson } from '@/types/board';
@@ -142,6 +142,7 @@ export function BoardLens({
     const [over, setOver] = useState<number | null>(null);
     const [editing, setEditing] = useState<BoardColumn | 'new' | null>(null);
     const [adding, setAdding] = useState<number | null>(null);
+    const [lining, setLining] = useState(false);
     const noAgentYet = !board.columns.some((column) => column.kind === 'agent');
 
     const drop = (event: DragEvent, column: BoardColumn) => {
@@ -163,10 +164,13 @@ export function BoardLens({
                     </p>
                     <button
                         type="button"
-                        onClick={() => setEditing('new')}
+                        onClick={() => setLining(true)}
                         className="min-h-11 rounded-lg bg-accent px-4 text-sm font-semibold text-on-accent"
                     >
-                        Adicionar coluna de Agent
+                        Montar esteira pronta
+                    </button>
+                    <button type="button" onClick={() => setEditing('new')} className={quiet}>
+                        Montar à mão
                     </button>
                 </div>
             )}
@@ -245,6 +249,7 @@ export function BoardLens({
                     onClose={() => setEditing(null)}
                 />
             )}
+            {lining && <LineDialog url={url} agents={agents} onClose={() => setLining(false)} />}
             {adding !== null && (
                 <NewTaskDialog
                     url={url}
