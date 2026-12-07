@@ -82,3 +82,11 @@ ts	id	event	commit	hash	note	result
 2026-12-07T20:20:01Z	catalog-secrets	sync	d538ff7	5b9ceed07a736640	rodada 1: li o diff; gateway com uma só leitura para chamada livre, limite por cascata, nomes por permissão, URL validada no cliente; mutações refeitas, 18 de 18 pegas	holds
 2026-12-07T20:20:02Z	device-env	sync	d538ff7	d3812b28f9dfc866	rodada 1: li o diff; gateway com uma só leitura para chamada livre, limite por cascata, nomes por permissão, URL validada no cliente; mutações refeitas, 18 de 18 pegas	holds
 2026-12-07T20:20:02Z	catalog-refresh	sync	d538ff7	7aa324f461d99d63	rodada 1: li o diff; gateway com uma só leitura para chamada livre, limite por cascata, nomes por permissão, URL validada no cliente; mutações refeitas, 18 de 18 pegas	holds
+2026-12-07T20:38:59Z	gateway-risk	run	290579f	1326e11eb3a8e50d	exit 0, 10.5 s	holds
+2026-12-07T20:39:09Z	gateway-call	run	290579f	003a18d6abfd3da3	exit 0, 9.1 s	holds
+2026-12-07T20:39:19Z	native-tools	run	290579f	801d1fb999e8043b	exit 0, 0.7 s	holds
+2026-12-07T20:39:19Z	catalog-secrets	run	290579f	2690984085c892de	exit 0, 3.3 s	holds
+2026-12-07T20:39:23Z	device-env	run	290579f	1223162947fc2726	exit 0, 4.3 s	holds
+2026-12-07T20:39:27Z	catalog-refresh	run	290579f	7aa324f461d99d63	exit 0, 0.3 s	holds
+2026-12-07T20:39:28Z	catalog-secrets	sync	290579f	2690984085c892de	rodada 2: PASSWORD sem _ e texto da regra; comentário do check_url; mutações refeitas	holds
+2026-12-07T20:39:28Z	device-env	sync	290579f	1223162947fc2726	rodada 2: PASSWORD sem _ e texto da regra; comentário do check_url; mutações refeitas	holds

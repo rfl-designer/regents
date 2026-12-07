@@ -13,7 +13,7 @@ failures:
 
 ---- only_a_credential_name_reaches_the_environment_of_a_run stdout ----
 
-thread 'only_a_credential_name_reaches_the_environment_of_a_run' (27414475) panicked at protocol/tests/wire.rs:464:9:
+thread 'only_a_credential_name_reaches_the_environment_of_a_run' (27512008) panicked at protocol/tests/wire.rs:465:9:
 ANTHROPIC_API_KEY
 note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
 
