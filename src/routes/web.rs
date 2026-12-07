@@ -4,11 +4,12 @@ use laravel::prelude::*;
 use crate::http::handlers::messages;
 use crate::http::handlers::setup;
 use crate::http::handlers::{
-    agent_runs, agent_sessions, agents, approval_decisions, channel_agents, channel_participants,
-    channel_participations, channel_runs, channels, device_approvals, device_grants, devices, direct_messages, home,
-    inventory_checks, members, memberships, sessions, streams, thread_replies, workspaces,
+    agent_runs, agent_secrets, agent_sessions, agent_tools, agents, approval_decisions, channel_agents,
+    channel_participants, channel_participations, channel_runs, channels, device_approvals, device_grants, devices,
+    direct_messages, home, inventory_checks, members, memberships, sessions, streams, thread_replies, workspaces,
 };
 use crate::http::handlers::{invitation_acceptances, invitations};
+use crate::http::handlers::{mcp_server_checks, mcp_server_tools, mcp_servers};
 use crate::http::handlers::{read_markers, unread_marks};
 
 pub fn routes(route: &mut Router) {
@@ -55,6 +56,24 @@ pub fn routes(route: &mut Router) {
         route.get("/workspaces/{workspace}/agents/{agent}", agents::show);
         route.put("/workspaces/{workspace}/agents/{agent}", agents::update);
         route.delete("/workspaces/{workspace}/agents/{agent}/runs", agent_runs::destroy);
+        route.put("/workspaces/{workspace}/agents/{agent}/tools", agent_tools::update);
+        route.post("/workspaces/{workspace}/agents/{agent}/secrets", agent_secrets::store);
+        route.delete(
+            "/workspaces/{workspace}/agents/{agent}/secrets/{secret}",
+            agent_secrets::destroy,
+        );
+        route.get("/workspaces/{workspace}/mcp-servers", mcp_servers::index);
+        route.post("/workspaces/{workspace}/mcp-servers", mcp_servers::store);
+        route.put("/workspaces/{workspace}/mcp-servers/{server}", mcp_servers::update);
+        route.delete("/workspaces/{workspace}/mcp-servers/{server}", mcp_servers::destroy);
+        route.post(
+            "/workspaces/{workspace}/mcp-servers/{server}/check",
+            mcp_server_checks::store,
+        );
+        route.put(
+            "/workspaces/{workspace}/mcp-servers/{server}/tool",
+            mcp_server_tools::update,
+        );
         route.post(
             "/workspaces/{workspace}/device-grants/{grant}/inventory",
             inventory_checks::store,

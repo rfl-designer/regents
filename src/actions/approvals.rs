@@ -242,6 +242,31 @@ pub async fn approval_expiry() -> laravel::Result<()> {
     expire_due().await
 }
 
+/// The caller of one gateway request is gone: nobody waits for the answer any more.
+pub(crate) async fn cancel_one(approval_id: i64) -> laravel::Result<()> {
+    db::transaction(async |_| {
+        let mut approval = ApprovalRequest::query()
+            .filter(ApprovalRequest::id.eq(approval_id))
+            .lock_for_update()
+            .first_or_fail()
+            .await?;
+        if approval.state.is_terminal() {
+            return Ok(());
+        }
+        let run = Run::find_or_fail(approval.run_id).await?;
+        let context = ApprovalContext::of_run(&run).await?;
+        let before = activity(run.agent_id).await?;
+        update!(approval {
+            state: ApprovalState::Cancelled,
+            decided_at: laravel::now(),
+        })
+        .await?;
+        publish(&approval, &context).await?;
+        publish_attention(&run, &context.agent, before).await
+    })
+    .await
+}
+
 /// The `Run` ended or is ending: its `Pending` requests become `Cancelled`. The caller holds the lock of the `Run` and
 /// publishes the `Run`; the daemon hears nothing, because its `Run` is gone or stops on its own.
 pub(crate) async fn cancel(run_id: i64) -> laravel::Result<()> {

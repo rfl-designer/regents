@@ -23,6 +23,9 @@ pub struct Agent {
     pub kit_color: AgentColor,
     pub kit_eyes: AgentEyes,
     pub paused_at: Option<Timestamp>,
+    /// The `DeviceMcpServer`s the `Agent` enables, by name.
+    #[default]
+    pub device_mcp: laravel::db::Json<Vec<String>>,
     pub created_at: Timestamp,
     pub updated_at: Timestamp,
 

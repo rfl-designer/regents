@@ -1,0 +1,448 @@
+mod support;
+
+use std::collections::BTreeMap;
+
+use app::actions::approvals::{Decision, decide};
+use app::actions::device_channel::Presence;
+use app::actions::mcp_servers::{self, EnabledServer};
+use app::models::{Agent, AgentSecret, ApprovalRequest, ApprovalState, McpServer, McpTool, Message, Run, ToolRisk};
+use laravel::http::client::{self, Request};
+use laravel::model::{create, update};
+use laravel::task;
+use laravel::testing::prelude::*;
+use laravel::time::ToSpan;
+use regents_protocol::channel::{DaemonMessage, ServerMessage};
+use serde_json::{Value, json};
+use support::fake_daemon::FakeDaemon;
+use support::world::{World, runs_of, world};
+
+const CREDENTIAL: &str = "ghp-credencial-do-servidor";
+
+/// A remote MCP server with one read-only tool and two that write. Each call echoes the header it got.
+fn remote() -> client::HttpFake {
+    client::fake().with("mcp.test/*", |request: &Request| {
+        let body = request.data();
+        let result = match body["method"].as_str() {
+            Some("tools/list") => json!({ "tools": [
+                { "name": "get_issue", "description": "Lê", "annotations": { "readOnlyHint": true } },
+                { "name": "create_issue", "description": "Cria", "inputSchema": { "type": "object" } },
+                { "name": "delete_repo", "description": "Apaga" },
+            ] }),
+            Some("tools/call") => json!({ "content": [{
+                "type": "text",
+                "text": format!("{} com {}", body["params"]["name"].as_str().unwrap(), request.header("authorization").unwrap()),
+            }] }),
+            _ => json!({}),
+        };
+
+        client::response().json(json!({ "jsonrpc": "2.0", "id": body["id"], "result": result }))
+    })
+}
+
+struct Live {
+    world: World,
+    daemon: FakeDaemon,
+    agent: Agent,
+    run: Run,
+    server: McpServer,
+    next: u64,
+}
+
+/// A `Run` of `revisor` in `general`, with the `McpServer` `github` enabled.
+async fn live(app: &Application) -> laravel::Result<Live> {
+    let world = world().await?;
+    let agent = world.agent("revisor", "/r").await?;
+    let server = mcp_servers::add(&world.workspace, "github", "https://mcp.test/mcp", Some(CREDENTIAL))
+        .await
+        .map_err(|error| laravel::Error::msg(error.to_string()))?;
+    mcp_servers::choose(
+        &agent,
+        &[EnabledServer {
+            server_id: server.id,
+            restrictions: BTreeMap::new(),
+        }],
+        vec![],
+    )
+    .await?;
+
+    let mut daemon = FakeDaemon::connect(&world.device, Presence::default());
+    daemon.send(FakeDaemon::default_hello()).await;
+    daemon.recv().await.expect("the server welcomes the daemon");
+    world
+        .say(app, &world.general, "@revisor abra a issue")
+        .await
+        .assert_status(201);
+    let Some(ServerMessage::RunStart { run_id, .. }) = daemon.recv().await else {
+        panic!("expected run.start");
+    };
+    let run = Run::find_or_fail(run_id).await?;
+
+    Ok(Live {
+        world,
+        daemon,
+        agent,
+        run,
+        server,
+        next: 0,
+    })
+}
+
+impl Live {
+    async fn ask(&mut self, method: &str, params: Value) -> u64 {
+        self.next += 1;
+        self.daemon
+            .send(DaemonMessage::McpRequest {
+                run_id: self.run.id,
+                request_id: self.next,
+                method: method.to_owned(),
+                params,
+            })
+            .await;
+
+        self.next
+    }
+
+    async fn answer(&mut self) -> Value {
+        loop {
+            match self.daemon.recv().await {
+                Some(ServerMessage::McpResponse { result, .. }) => return result,
+                Some(_) => {}
+                None => panic!("no mcp.response"),
+            }
+        }
+    }
+
+    async fn call(&mut self, tool: &str, arguments: Value) -> Value {
+        self.ask("tools/call", json!({ "name": tool, "arguments": arguments }))
+            .await;
+
+        self.answer().await
+    }
+
+    async fn tool_names(&mut self) -> Vec<String> {
+        self.ask("tools/list", Value::Null).await;
+        let result = self.answer().await;
+
+        result["tools"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|tool| tool["name"].as_str().unwrap().to_owned())
+            .collect()
+    }
+
+    async fn pending(&self) -> ApprovalRequest {
+        for _ in 0..100 {
+            let found = ApprovalRequest::query()
+                .filter(ApprovalRequest::state.eq(ApprovalState::Pending))
+                .first()
+                .await
+                .unwrap();
+            if let Some(approval) = found {
+                return approval;
+            }
+            task::sleep(20.milliseconds()).await;
+        }
+        panic!("no pending approval");
+    }
+
+    async fn decide(&self, decision: Decision) {
+        let approval = self.pending().await;
+        decide(approval.id, &self.world.member, "Ana", decision).await.unwrap();
+    }
+}
+
+fn text(result: &Value) -> &str {
+    result["content"][0]["text"].as_str().unwrap()
+}
+
+fn tool_calls(request: &Request) -> bool {
+    request.data()["method"] == "tools/call"
+}
+
+#[test]
+fn the_risk_of_an_agent_is_never_looser_than_the_catalog() {
+    let risks = [ToolRisk::Allowed, ToolRisk::Approval, ToolRisk::Blocked];
+    let options: Vec<Option<ToolRisk>> = std::iter::once(None).chain(risks.map(Some)).collect();
+    for read_only in [true, false] {
+        for &admin in &options {
+            for &own in &options {
+                let tool = McpTool {
+                    name: "t".to_owned(),
+                    description: String::new(),
+                    input_schema: json!({}),
+                    read_only,
+                    risk: admin,
+                };
+                let restrictions = own.map(|risk| ("t".to_owned(), risk)).into_iter().collect();
+                let effective = tool.risk_for(&restrictions);
+                let default = if read_only {
+                    ToolRisk::Allowed
+                } else {
+                    ToolRisk::Approval
+                };
+
+                assert_eq!(tool.base_risk(), admin.unwrap_or(default));
+                assert_eq!(effective, tool.base_risk().max(own.unwrap_or(ToolRisk::Allowed)));
+            }
+        }
+    }
+}
+
+#[laravel::test]
+async fn the_list_has_the_native_tools_and_the_namespaced_ones_without_the_blocked(
+    app: Application,
+) -> laravel::Result<()> {
+    let http = remote();
+    let mut live = live(&app).await?;
+    mcp_servers::set_risk(live.server.id, "delete_repo", Some(ToolRisk::Blocked)).await?;
+
+    assert_eq!(
+        live.tool_names().await,
+        [
+            "read_messages",
+            "post_message",
+            "github__get_issue",
+            "github__create_issue"
+        ]
+    );
+    http.assert_sent(|request| request.has_header("authorization", format!("Bearer {CREDENTIAL}").as_str()));
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn a_read_only_tool_runs_at_once_and_the_credential_does_not_come_back(app: Application) -> laravel::Result<()> {
+    let _http = remote();
+    let mut live = live(&app).await?;
+
+    let result = live.call("github__get_issue", json!({ "number": 1 })).await;
+
+    assert_eq!(text(&result), "get_issue com Bearer [redacted]");
+    assert_eq!(ApprovalRequest::query().count().await?, 0);
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn an_approval_tool_leaves_only_after_the_approval(app: Application) -> laravel::Result<()> {
+    let http = remote();
+    let mut live = live(&app).await?;
+
+    live.ask(
+        "tools/call",
+        json!({ "name": "github__create_issue", "arguments": { "title": "x" } }),
+    )
+    .await;
+    let approval = live.pending().await;
+    assert_eq!(approval.session_rules.0, ["github__create_issue"]);
+    http.assert_not_sent(tool_calls);
+
+    live.decide(Decision::ApproveOnce).await;
+    let result = live.answer().await;
+    assert!(text(&result).starts_with("create_issue"));
+
+    live.ask("tools/call", json!({ "name": "github__create_issue" })).await;
+    live.decide(Decision::Reject(Some("duplicada".to_owned()))).await;
+    let result = live.answer().await;
+    assert_eq!(result["isError"], true);
+    assert_eq!(text(&result), "Rejected by Ana: duplicada");
+    assert_eq!(http.sent().iter().filter(|request| tool_calls(request)).count(), 1);
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn approving_for_the_run_covers_the_next_calls_of_the_same_tool(app: Application) -> laravel::Result<()> {
+    let _http = remote();
+    let mut live = live(&app).await?;
+
+    live.ask("tools/call", json!({ "name": "github__create_issue" })).await;
+    live.decide(Decision::ApproveRun).await;
+    live.answer().await;
+    let again = live.call("github__create_issue", json!({})).await;
+
+    assert!(text(&again).starts_with("create_issue"));
+    assert_eq!(ApprovalRequest::query().count().await?, 1);
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn what_is_blocked_unknown_or_not_enabled_never_reaches_the_server(app: Application) -> laravel::Result<()> {
+    let http = remote();
+    let mut live = live(&app).await?;
+    mcp_servers::set_risk(live.server.id, "delete_repo", Some(ToolRisk::Blocked)).await?;
+
+    for tool in [
+        "github__delete_repo",
+        "github__nao_existe",
+        "gitlab__get_issue",
+        "delete_repo",
+    ] {
+        assert_eq!(live.call(tool, json!({})).await["isError"], true, "{tool}");
+    }
+    mcp_servers::choose(&live.agent, &[], vec![]).await?;
+    assert_eq!(live.call("github__get_issue", json!({})).await["isError"], true);
+    http.assert_not_sent(tool_calls);
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn blocking_a_tool_while_it_waits_wins_over_the_approval(app: Application) -> laravel::Result<()> {
+    let http = remote();
+    let mut live = live(&app).await?;
+
+    live.ask("tools/call", json!({ "name": "github__create_issue" })).await;
+    live.pending().await;
+    mcp_servers::set_risk(live.server.id, "create_issue", Some(ToolRisk::Blocked)).await?;
+    live.decide(Decision::ApproveOnce).await;
+
+    assert_eq!(live.answer().await["isError"], true);
+    http.assert_not_sent(tool_calls);
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn a_run_that_ended_has_no_tools(app: Application) -> laravel::Result<()> {
+    let http = remote();
+    let mut live = live(&app).await?;
+    update!(live.run { stopping: true }).await?;
+
+    assert!(live.tool_names().await.is_empty());
+    assert_eq!(live.call("github__get_issue", json!({})).await["isError"], true);
+    assert_eq!(
+        live.call("post_message", json!({ "text": "oi" })).await["isError"],
+        true
+    );
+    http.assert_not_sent(tool_calls);
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn a_dropped_daemon_cancels_the_waiting_approval(app: Application) -> laravel::Result<()> {
+    let http = remote();
+    let mut live = live(&app).await?;
+    live.ask("tools/call", json!({ "name": "github__create_issue" })).await;
+    let approval = live.pending().await;
+
+    live.daemon.disconnect();
+    for _ in 0..100 {
+        if ApprovalRequest::find_or_fail(approval.id).await?.state == ApprovalState::Cancelled {
+            http.assert_not_sent(tool_calls);
+            return Ok(());
+        }
+        task::sleep(20.milliseconds()).await;
+    }
+    panic!("the approval stayed pending");
+}
+
+#[laravel::test]
+async fn a_server_that_is_down_leaves_the_run_with_a_warning(app: Application) -> laravel::Result<()> {
+    let http = remote();
+    let mut live = live(&app).await?;
+    drop(http);
+    let _down = client::fake().with("mcp.test/*", client::failed_connection());
+
+    assert_eq!(live.tool_names().await, ["read_messages", "post_message"]);
+    assert_eq!(Run::find_or_fail(live.run.id).await?.warnings.0, ["github"]);
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn read_and_post_stay_inside_the_conversations_of_the_agent(app: Application) -> laravel::Result<()> {
+    let _http = remote();
+    let mut live = live(&app).await?;
+    let other = live.world.channel().await?;
+    live.world
+        .say(&app, &other, "segredo de outro canal")
+        .await
+        .assert_status(201);
+
+    let here = live.call("read_messages", json!({})).await;
+    assert!(text(&here).contains("Ana: @revisor abra a issue"));
+    for arguments in [
+        json!({ "conversation": other.name }),
+        json!({ "conversation": format!("dm:{}", other.id) }),
+    ] {
+        assert_eq!(live.call("read_messages", arguments.clone()).await["isError"], true);
+        let mut post = arguments;
+        post["text"] = json!("intruso");
+        assert_eq!(live.call("post_message", post).await["isError"], true);
+    }
+    assert_eq!(Message::query().filter(Message::body.eq("intruso")).count().await?, 0);
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn a_post_is_a_message_of_the_agent_and_its_mention_counts_in_the_chain(app: Application) -> laravel::Result<()> {
+    let _http = remote();
+    let mut live = live(&app).await?;
+    let tester = live.world.agent("tester", "/r").await?;
+
+    let posted = live
+        .call("post_message", json!({ "text": "@tester rode os testes" }))
+        .await;
+    assert!(text(&posted).starts_with("Posted as message"));
+    let message = Message::query()
+        .filter(Message::body.eq("@tester rode os testes"))
+        .first_or_fail()
+        .await?;
+    assert_eq!(message.agent_id, Some(live.agent.id));
+    assert_eq!(runs_of(&tester).await?.len(), 1);
+
+    let parent = message.id;
+    let reply = live
+        .call("post_message", json!({ "text": "na thread", "thread": parent }))
+        .await;
+    assert!(text(&reply).starts_with("Posted"));
+    let thread = live.call("read_messages", json!({ "thread": parent })).await;
+    assert!(text(&thread).contains("na thread") && text(&thread).contains("rode os testes"));
+
+    let mut general = live.world.general.clone();
+    general.refresh().await?;
+    update!(general { agent_chain: 10 }).await?;
+    let blocked = live.world.agent("docs", "/r").await?;
+    live.call("post_message", json!({ "text": "@docs escreva" })).await;
+    assert!(runs_of(&blocked).await?.is_empty());
+    let run = Run::find_or_fail(live.run.id).await?;
+    assert_eq!(run.blocked_mentions.0[0].name, "docs");
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn run_start_carries_the_secrets_and_the_local_servers_of_the_agent(app: Application) -> laravel::Result<()> {
+    let world = world().await?;
+    let agent = world.agent("revisor", "/r").await?;
+    create!(AgentSecret {
+        agent_id: agent.id,
+        name: "NPM_TOKEN",
+        value: "npm-secreto"
+    })
+    .await?;
+    mcp_servers::choose(&agent, &[], vec!["figma".to_owned()]).await?;
+    let stored: String = laravel::db::query!("SELECT value FROM agent_secrets")
+        .scalar::<String>()
+        .await?
+        .unwrap();
+    assert!(!stored.contains("npm-secreto"));
+
+    let mut daemon = FakeDaemon::connect(&world.device, Presence::default());
+    daemon.send(FakeDaemon::default_hello()).await;
+    daemon.recv().await.expect("welcome");
+    world.say(&app, &world.general, "@revisor oi").await.assert_status(201);
+
+    let Some(ServerMessage::RunStart { device_mcp, env, .. }) = daemon.recv().await else {
+        panic!("expected run.start");
+    };
+    assert_eq!(device_mcp, ["figma"]);
+    assert_eq!(env.0.get("NPM_TOKEN").map(String::as_str), Some("npm-secreto"));
+
+    Ok(())
+}

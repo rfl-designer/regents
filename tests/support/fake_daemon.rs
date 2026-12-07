@@ -81,6 +81,7 @@ impl FakeDaemon {
             platform: Platform::Macos,
             roots: vec!["/srv".to_owned()],
             inventory: Inventory {
+                mcp_servers: vec![],
                 claude: CliInventory {
                     installed: true,
                     version: Some("2.0.1".to_owned()),

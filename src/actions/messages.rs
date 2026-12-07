@@ -4,12 +4,12 @@ use laravel::str::Uuid;
 
 use crate::actions::mentions::mentioned_names;
 use crate::actions::read_markers::unread_count;
-use crate::actions::runs::{dispatch, enqueue};
+use crate::actions::runs::{dispatch, enqueue, publish_run};
 use crate::actions::threads::{available_agents, find_or_create, summary, thread_agent_ids};
 use crate::events::{MessageCreated, ReadMarkerUpdated, ThreadUpdated};
 use crate::models::{
-    Agent, Author, BlockedMention, Channel, ChannelParticipant, ConversationKind, ConversationRef, Member, Message,
-    MessagePayload, Run, User,
+    Agent, AgentChannelParticipant, Author, BlockedMention, Channel, ChannelParticipant, ConversationKind,
+    ConversationRef, Member, Message, MessagePayload, Run, RunStatus, User,
 };
 
 /// How many `Run`s `Agent`s may fire in a conversation, one after the other, before a `Member` speaks again.
@@ -196,6 +196,106 @@ async fn attempt(
         Ok(Ok((Published::Created(payload), devices)))
     })
     .await?
+}
+
+/// A `Message` that an `Agent` posts with `post_message`. It does not reset the chain, and its mentions count in it.
+/// `None` when the `Run` ended or the `Agent` left the conversation meanwhile.
+pub(crate) async fn publish_from_agent(
+    run_id: i64,
+    target: PublishTarget<'_>,
+    body: &str,
+) -> laravel::Result<Option<i64>> {
+    let published = db::transaction(async |tx| {
+        let (root, parent) = match target {
+            PublishTarget::Conversation(conversation) => (lock(conversation.id).await?, None),
+            PublishTarget::Reply { root, parent } => (lock(root.id).await?, Some(parent)),
+        };
+        let mut conversation = match parent {
+            Some(parent) => {
+                let thread = find_or_create(tx, &root, parent).await?;
+                lock(thread.id).await?
+            }
+            None => root.clone(),
+        };
+        // The order of `lock_chain`: the conversations, then the `Agent`s by id, then the `Run`.
+        let mentioned = mentioned_in(&root, body).await?;
+        lock_agents(mentioned.iter().map(|agent| agent.id).collect()).await?;
+        let mut run = Run::query()
+            .filter(Run::id.eq(run_id))
+            .lock_for_update()
+            .first_or_fail()
+            .await?;
+        let present = root.direct_agent_id == Some(run.agent_id)
+            || AgentChannelParticipant::query()
+                .filter(
+                    AgentChannelParticipant::channel_id.eq(root.id)
+                        & AgentChannelParticipant::agent_id.eq(run.agent_id),
+                )
+                .exists()
+                .await?;
+        if run.status != RunStatus::Running || run.stopping || !present {
+            return Ok(None);
+        }
+
+        let sequence = conversation.last_sequence + 1;
+        update!(conversation {
+            last_sequence: sequence
+        })
+        .await?;
+        let agent = Agent::find_or_fail(run.agent_id).await?;
+        let message = create!(Message {
+            channel_id: conversation.id,
+            agent_id: agent.id,
+            sequence,
+            body,
+        })
+        .await?;
+
+        let reference = ConversationRef::of(&conversation).await?;
+        let payload = MessagePayload::new(&message, Author::agent(&agent), None, Some(Vec::new()), 0, reference);
+        let recipient_user_ids = recipient_user_ids(conversation.id).await?;
+        let created = MessageCreated {
+            workspace_id: conversation.workspace_id,
+            payload,
+            recipient_user_ids: recipient_user_ids.clone(),
+        };
+        let updated = match conversation.kind {
+            ConversationKind::Thread => Some(ThreadUpdated {
+                workspace_id: conversation.workspace_id,
+                payload: summary(&conversation).await?,
+                recipient_user_ids,
+            }),
+            ConversationKind::Channel | ConversationKind::Direct => None,
+        };
+        tx.after_commit(|| async move {
+            created.dispatch().await?;
+            if let Some(updated) = updated {
+                updated.dispatch().await?;
+            }
+            Ok(())
+        })
+        .await?;
+
+        let blocked = run.blocked_mentions.0.len();
+        let devices = trigger_from_agent(tx, &mut conversation, &message, &mut run).await?;
+        if run.blocked_mentions.0.len() != blocked {
+            publish_run(&agent, &run).await?;
+        }
+
+        Ok(Some((message.id, devices)))
+    })
+    .await?;
+
+    let Some((message_id, devices)) = published else {
+        return Ok(None);
+    };
+    for device_id in devices {
+        if let Err(error) = dispatch(device_id).await {
+            tracing::error!(%error, device_id, "couldn't dispatch the Runs of the Device");
+        }
+    }
+
+    Ok(Some(message_id))
 }
 
 pub(crate) async fn lock(id: i64) -> laravel::Result<Channel> {

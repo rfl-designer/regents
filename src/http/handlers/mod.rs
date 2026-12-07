@@ -1,5 +1,7 @@
 pub mod agent_runs;
+pub mod agent_secrets;
 pub mod agent_sessions;
+pub mod agent_tools;
 pub mod agents;
 pub mod approval_decisions;
 pub mod channel_agents;
@@ -18,6 +20,9 @@ pub mod home;
 pub mod inventory_checks;
 pub mod invitation_acceptances;
 pub mod invitations;
+pub mod mcp_server_checks;
+pub mod mcp_server_tools;
+pub mod mcp_servers;
 pub mod members;
 pub mod memberships;
 pub mod messages;

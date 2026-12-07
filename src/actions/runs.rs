@@ -5,7 +5,7 @@ use std::time::{Duration, Instant};
 use laravel::db::{self, AnyTransaction, Json};
 use laravel::model::{create, update};
 use laravel::time::{Timestamp, ToSpan};
-use regents_protocol::channel::{LiveRun, RejectReason, ServerMessage};
+use regents_protocol::channel::{LiveRun, RejectReason, Secrets, ServerMessage};
 use regents_protocol::run::{FinishResult, Part, PlanState, RunEvent, ToolState};
 use serde_json::json;
 
@@ -16,9 +16,9 @@ use crate::actions::run_input;
 use crate::actions::threads::summary;
 use crate::events::{AgentUpdated, MessageCreated, RunUpdated, ThreadUpdated};
 use crate::models::{
-    Agent, AgentActivity, AgentSession, Author, Channel, ConversationKind, ConversationRef, Device, DeviceGrant,
-    DeviceState, Message, MessagePayload, ProjectedPart, Run, RunCause, RunPayload, RunStatus, SessionStart,
-    WaitReason,
+    Agent, AgentActivity, AgentSecret, AgentSession, Author, Channel, ConversationKind, ConversationRef, Device,
+    DeviceGrant, DeviceState, Message, MessagePayload, ProjectedPart, Run, RunCause, RunPayload, RunStatus,
+    SessionStart, WaitReason,
 };
 use crate::services::device_hub::DeviceHub;
 
@@ -924,6 +924,8 @@ async fn start_runs(device_id: i64, release: bool) -> laravel::Result<Vec<Server
                     native_session_id: resume,
                     input,
                     autonomy: autonomy.into(),
+                    device_mcp: agent.device_mcp.0.clone(),
+                    env: secrets_of(agent.id).await?,
                 });
             }
         }
@@ -947,6 +949,20 @@ fn inside(path: &str, folder: &str) -> bool {
 }
 
 /// Inside a transaction, the event waits for the commit.
+async fn secrets_of(agent_id: i64) -> laravel::Result<Secrets> {
+    let secrets = AgentSecret::query()
+        .filter(AgentSecret::agent_id.eq(agent_id))
+        .get()
+        .await?;
+
+    Ok(Secrets(
+        secrets
+            .iter()
+            .map(|secret| (secret.name.clone(), secret.value.as_str().to_owned()))
+            .collect(),
+    ))
+}
+
 pub(crate) async fn publish_run(agent: &Agent, run: &Run) -> laravel::Result<()> {
     RunUpdated {
         workspace_id: agent.workspace_id,

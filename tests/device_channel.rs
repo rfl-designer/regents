@@ -104,6 +104,7 @@ async fn a_valid_hello_records_roots_and_inventory_and_marks_the_device_online(
     assert_eq!(
         device.inventory.map(|inventory| inventory.0),
         Some(Inventory {
+            mcp_servers: vec![],
             claude: CliInventory {
                 installed: true,
                 version: Some("2.0.1".to_owned()),

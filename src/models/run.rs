@@ -37,6 +37,9 @@ pub struct Run {
     /// The `Agent`s the final text mentions that the chain limit kept from running.
     #[default]
     pub blocked_mentions: Json<Vec<BlockedMention>>,
+    /// The `McpServer`s that did not answer when the `Run` started.
+    #[default]
+    pub warnings: Json<Vec<String>>,
     /// The `version` of the `Session` when the `Run` started.
     pub session_version: Option<i32>,
     pub resumed_session_id: Option<String>,
@@ -159,6 +162,7 @@ pub struct RunPayload {
     pub started_at: Option<Timestamp>,
     pub pending_approvals: i64,
     pub blocked_mentions: Vec<BlockedMention>,
+    pub warnings: Vec<String>,
     pub session_start: Option<SessionStart>,
     pub first_in_session: bool,
 }
@@ -185,6 +189,7 @@ impl RunPayload {
             started_at: run.started_at,
             pending_approvals,
             blocked_mentions: run.blocked_mentions.0.clone(),
+            warnings: run.warnings.0.clone(),
             session_start: run.session_start,
             first_in_session: run.first_in_session,
         }
