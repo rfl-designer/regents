@@ -177,6 +177,8 @@ async fn queue_of(current: &CurrentMember, agent: &Agent) -> laravel::Result<(Ve
             None => Channel::clone(&run.channel),
         };
         payload["conversation_label"] = json!(queue_label(&run.channel, &root));
+        payload["root_id"] = json!(root.id);
+        payload["thread_parent_message_id"] = json!(run.channel.parent_message_id);
         queue.push(payload);
     }
 

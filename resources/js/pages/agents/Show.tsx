@@ -28,7 +28,7 @@ type Agent = {
 
 type AgentChannel = { id: number; name: string; visibility: ChannelVisibility };
 
-type QueueRun = RunPayload & { conversation_label: string };
+type QueueRun = RunPayload & { conversation_label: string; root_id: number; thread_parent_message_id: number | null };
 
 const WAITING: Record<NonNullable<RunPayload['wait_reason']>, string> = {
     device_offline: 'Aguardando o Device',
@@ -175,7 +175,7 @@ export default function Show({ agent, edit, channels, queue, hidden_count }: Pro
                                 <li key={run.id} className="flex items-center justify-between gap-2">
                                     <div className="flex min-w-0 flex-col py-1">
                                         <Link
-                                            href={`/workspaces/${shell.workspace.id}/channels/${run.channel_id}`}
+                                            href={`/workspaces/${shell.workspace.id}/channels/${run.root_id}${run.thread_parent_message_id ? `?thread=${run.thread_parent_message_id}` : ''}`}
                                             className="truncate text-sm font-medium hover:underline"
                                         >
                                             {run.conversation_label}
