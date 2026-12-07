@@ -1,10 +1,11 @@
 use regents_protocol::channel::DeviceRef;
 use serde::{Deserialize, Serialize};
+use std::collections::BTreeMap;
 use std::error::Error;
 use std::fs;
 use std::io::Write;
 use std::os::unix::fs::{DirBuilderExt, OpenOptionsExt, PermissionsExt};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 pub type Result<T> = std::result::Result<T, Box<dyn Error>>;
 
@@ -19,6 +20,16 @@ pub struct Config {
     pub instance_url: Option<String>,
     pub device: Option<DeviceRef>,
     pub roots: Vec<String>,
+    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
+    pub mcp_servers: BTreeMap<String, LocalMcpServer>,
+}
+
+/// Um `DeviceMcpServer`: o dono do `Device` escolhe o comando, o servidor Regents só conhece o nome.
+#[derive(Debug, Serialize, Deserialize)]
+pub struct LocalMcpServer {
+    pub command: String,
+    #[serde(default)]
+    pub args: Vec<String>,
 }
 
 impl Paths {
@@ -41,6 +52,18 @@ impl Paths {
         self.home.join("state.json")
     }
 
+    pub fn home(&self) -> &Path {
+        &self.home
+    }
+
+    pub fn socket(&self, run_id: i64) -> PathBuf {
+        self.home.join(format!("run-{run_id}.sock"))
+    }
+
+    pub fn mcp_config(&self, run_id: i64) -> PathBuf {
+        self.home.join(format!("run-{run_id}.mcp.json"))
+    }
+
     fn config(&self) -> PathBuf {
         self.home.join("config.json")
     }
@@ -49,7 +72,7 @@ impl Paths {
         self.home.join("token")
     }
 
-    fn ensure_home(&self) -> Result<()> {
+    pub fn ensure_home(&self) -> Result<()> {
         fs::DirBuilder::new().recursive(true).mode(0o700).create(&self.home)?;
         fs::set_permissions(&self.home, fs::Permissions::from_mode(0o700))?;
         Ok(())
@@ -95,6 +118,31 @@ impl Paths {
             Err(error) if error.kind() != std::io::ErrorKind::NotFound => Err(error.into()),
             _ => Ok(()),
         }
+    }
+
+    pub fn add_mcp_server(&self, name: &str, command: &str, args: &[&str]) -> Result<()> {
+        let valid = (1..=32).contains(&name.len())
+            && name.bytes().all(|byte| byte.is_ascii_lowercase() || byte.is_ascii_digit() || byte == b'-');
+        if !valid || name == "regents" {
+            return Err(format!("`{name}` não serve: use `a-z`, `0-9` e `-` (até 32), e não `regents`").into());
+        }
+        let mut config = self.load()?;
+        config.mcp_servers.insert(
+            name.to_owned(),
+            LocalMcpServer {
+                command: command.to_owned(),
+                args: args.iter().map(|arg| (*arg).to_owned()).collect(),
+            },
+        );
+        self.save(&config)
+    }
+
+    pub fn remove_mcp_server(&self, name: &str) -> Result<()> {
+        let mut config = self.load()?;
+        if config.mcp_servers.remove(name).is_none() {
+            return Err(format!("`{name}` não está declarado").into());
+        }
+        self.save(&config)
     }
 
     pub fn add_root(&self, raw: &str) -> Result<Option<PathBuf>> {

@@ -1,19 +1,26 @@
 use crate::approval;
 use crate::claude::{self, NO_CONVERSATION, Step, Translator};
-use crate::config::Paths;
+use crate::config::{self, Paths};
 use crate::environment::login_env;
-use crate::power;
-use regents_protocol::channel::{Autonomy, DaemonMessage, Decision, LiveRun, PendingApproval, RejectReason};
+use crate::{mcp, power};
+use regents_protocol::channel::{
+    Autonomy, DaemonMessage, Decision, LiveRun, PendingApproval, RejectReason, Secrets, is_reserved_env_name,
+};
 use regents_protocol::run::RunEvent;
-use serde_json::Value;
+use serde_json::{Value, json};
 use std::collections::{HashMap, VecDeque};
+use std::io::Write;
+use std::os::unix::fs::OpenOptionsExt;
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
+use tokio::net::UnixListener;
 use tokio::process::{Child, ChildStderr, ChildStdin};
 use tokio::sync::Notify;
 use tokio::sync::mpsc::{UnboundedReceiver, UnboundedSender, unbounded_channel};
+use tokio::sync::oneshot;
+use tokio::task::JoinHandle;
 use tokio::time::Instant;
 
 const DELTA_WINDOW: Duration = Duration::from_millis(100);
@@ -30,6 +37,8 @@ pub struct StartRun {
     pub native_session_id: Option<String>,
     pub input: String,
     pub autonomy: Autonomy,
+    pub device_mcp: Vec<String>,
+    pub env: Secrets,
 }
 
 struct Process {
@@ -58,6 +67,24 @@ struct Live {
     awake: Option<Child>,
     connected: bool,
     since: u64,
+    /// As chamadas MCP que esperam o servidor, por `request_id`.
+    calls: HashMap<u64, (i64, oneshot::Sender<Value>)>,
+    next_call: u64,
+}
+
+/// O MCP `regents` de um `Run`: o socket e o `--mcp-config`, apagados quando o `Run` acaba.
+struct Gateway {
+    server: JoinHandle<()>,
+    socket: PathBuf,
+    config: PathBuf,
+}
+
+impl Drop for Gateway {
+    fn drop(&mut self) {
+        self.server.abort();
+        let _ = std::fs::remove_file(&self.socket);
+        let _ = std::fs::remove_file(&self.config);
+    }
 }
 
 #[derive(Clone)]
@@ -149,7 +176,18 @@ impl Runner {
     }
 
     async fn execute(self, start: StartRun, root: PathBuf, mut decisions: UnboundedReceiver<Verdict>) {
-        let env = login_env().await;
+        let mut env = login_env().await;
+        let secrets = start.env.0.iter().filter(|(name, _)| !is_reserved_env_name(name));
+        env.extend(secrets.map(|(name, value)| (name.clone(), value.clone())));
+        let gateway = match self.open_gateway(&start) {
+            Ok(gateway) => gateway,
+            Err(error) => {
+                tracing::warn!("não abri o MCP `regents` do run {}: {error}", start.run_id);
+                self.release(start.run_id);
+                self.live().journals.remove(&start.run_id);
+                return self.reject(start.run_id, RejectReason::CliUnavailable);
+            }
+        };
         let mut emitter = Emitter {
             run_id: start.run_id,
             runner: self.clone(),
@@ -157,7 +195,8 @@ impl Runner {
         let stop = self.live().runs.get(&start.run_id).map(|process| process.stop.clone());
         let stop = stop.unwrap_or_default();
         let spawn = |resume: Option<&str>| {
-            let child = claude::command(start.model.as_deref(), resume, start.autonomy, &root, &env).spawn()?;
+            let (model, autonomy) = (start.model.as_deref(), start.autonomy);
+            let child = claude::command(model, resume, autonomy, &root, &env, &gateway.config).spawn()?;
             self.track(start.run_id, child.id());
             Ok::<_, std::io::Error>(child)
         };
@@ -193,10 +232,88 @@ impl Runner {
         last_events.into_iter().for_each(|event| emitter.send(event));
     }
 
+    fn open_gateway(&self, start: &StartRun) -> config::Result<Gateway> {
+        let run_id = start.run_id;
+        self.paths.ensure_home()?;
+        let socket = self.paths.socket(run_id);
+        let _ = std::fs::remove_file(&socket);
+        let listener = UnixListener::bind(&socket)?;
+
+        let mut servers = serde_json::Map::new();
+        let local = self.paths.load()?.mcp_servers;
+        for name in &start.device_mcp {
+            match local.get(name) {
+                Some(server) => {
+                    servers.insert(name.clone(), serde_json::to_value(server)?);
+                }
+                None => tracing::warn!("o `Agent` pede o servidor MCP `{name}`, que este `Device` não declara"),
+            }
+        }
+        servers.insert(
+            "regents".to_owned(),
+            json!({
+                "command": std::env::current_exe()?,
+                "args": ["mcp", "--run", run_id.to_string()],
+                "env": { "REGENTS_DEVICE_HOME": self.paths.home() },
+            }),
+        );
+        let config = self.paths.mcp_config(run_id);
+        let _ = std::fs::remove_file(&config);
+        std::fs::OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .mode(0o600)
+            .open(&config)?
+            .write_all(json!({ "mcpServers": servers }).to_string().as_bytes())?;
+
+        let runner = self.clone();
+        let server = mcp::serve(listener, move |method, params| {
+            let runner = runner.clone();
+            async move { runner.forward(run_id, method, params).await }
+        });
+        Ok(Gateway { server, socket, config })
+    }
+
+    async fn forward(&self, run_id: i64, method: String, params: Value) -> Value {
+        let (answer, answered) = oneshot::channel();
+        let list = method == "tools/list";
+        {
+            let mut live = self.live();
+            if live.connected {
+                live.next_call += 1;
+                let request_id = live.next_call;
+                live.calls.insert(request_id, (run_id, answer));
+                let _ = self.out.send(DaemonMessage::McpRequest {
+                    run_id,
+                    request_id,
+                    method,
+                    params,
+                });
+            }
+        }
+        answered.await.unwrap_or_else(|_| match list {
+            true => json!({ "tools": [] }),
+            false => json!({
+                "isError": true,
+                "content": [{ "type": "text", "text": "The connection to Regents was lost. The action may or may not have run: check before you retry." }],
+            }),
+        })
+    }
+
+    pub fn mcp_response(&self, run_id: i64, request_id: u64, result: Value) {
+        let mut live = self.live();
+        if live.calls.get(&request_id).is_some_and(|(owner, _)| *owner == run_id)
+            && let Some((_, answer)) = live.calls.remove(&request_id)
+        {
+            let _ = answer.send(result);
+        }
+    }
+
     fn release(&self, run_id: i64) {
         let mut live = self.live();
         live.runs.remove(&run_id);
         live.open.remove(&run_id);
+        live.calls.retain(|_, (owner, _)| *owner != run_id);
         if live.runs.is_empty() {
             live.awake = None;
         }
@@ -254,6 +371,10 @@ impl Runner {
     pub fn set_connected(&self, connected: bool) {
         let mut live = self.live();
         live.connected = connected;
+        if !connected {
+            // A resposta se perdeu com o canal: a chamada volta com erro, e o servidor não executa depois.
+            live.calls.clear();
+        }
         live.since = unix_now();
         self.persist(&live);
     }
@@ -289,7 +410,7 @@ impl Runner {
         let mut live = self.live();
         let mut backlog = Vec::new();
         while let Ok(message) = outgoing.try_recv() {
-            if !matches!(message, DaemonMessage::Event { .. }) {
+            if !matches!(message, DaemonMessage::Event { .. } | DaemonMessage::McpRequest { .. }) {
                 backlog.push(message);
             }
         }

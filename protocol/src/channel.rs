@@ -2,6 +2,31 @@ use crate::Version;
 use crate::inventory::Inventory;
 use crate::run::RunEvent;
 use serde::{Deserialize, Serialize};
+use serde_json::Value;
+use std::collections::BTreeMap;
+use std::fmt;
+
+/// Os valores dos `AgentSecret`s de um `Run`. O `Debug` mostra só os nomes.
+#[derive(Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(transparent)]
+pub struct Secrets(pub BTreeMap<String, String>);
+
+impl fmt::Debug for Secrets {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter.debug_set().entries(self.0.keys()).finish()
+    }
+}
+
+/// Um `AgentSecret` não troca o login da CLI nem o que a `Device` executa: o `Owner` ou `Admin` que o grava
+/// não é o dono do computador.
+pub fn is_reserved_env_name(name: &str) -> bool {
+    const NAMES: [&str; 13] = [
+        "PATH", "HOME", "SHELL", "USER", "TMPDIR", "ENV", "BASH_ENV", "ZDOTDIR", "NODE_OPTIONS", "NODE_PATH",
+        "PYTHONPATH", "PERL5OPT", "RUBYOPT",
+    ];
+    const PREFIXES: [&str; 7] = ["ANTHROPIC_", "CLAUDE", "MCP_", "REGENTS_", "LD_", "DYLD_", "GIT_"];
+    NAMES.contains(&name) || PREFIXES.iter().any(|prefix| name.starts_with(prefix))
+}
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -90,6 +115,18 @@ pub enum ServerMessage {
         native_session_id: Option<String>,
         input: String,
         autonomy: Autonomy,
+        /// Os `DeviceMcpServer`s que o `Agent` liga, por nome.
+        #[serde(default)]
+        device_mcp: Vec<String>,
+        #[serde(default)]
+        env: Secrets,
+    },
+    /// A resposta de um `mcp.request`: o `result` do JSON-RPC.
+    #[serde(rename = "mcp.response")]
+    McpResponse {
+        run_id: i64,
+        request_id: u64,
+        result: Value,
     },
     #[serde(rename = "run.stop")]
     RunStop { run_id: i64 },
@@ -122,6 +159,14 @@ pub enum DaemonMessage {
         run_id: i64,
         sequence: i64,
         event: RunEvent,
+    },
+    /// Um `tools/list` ou `tools/call` que a ponte MCP de um `Run` repassa.
+    #[serde(rename = "mcp.request")]
+    McpRequest {
+        run_id: i64,
+        request_id: u64,
+        method: String,
+        params: Value,
     },
     #[serde(rename = "run.rejected")]
     RunRejected { run_id: i64, reason: RejectReason },

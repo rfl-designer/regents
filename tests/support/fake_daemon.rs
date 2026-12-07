@@ -71,7 +71,7 @@ impl FakeDaemon {
     }
 
     pub fn default_hello() -> DaemonMessage {
-        Self::hello_with_protocol("2.1")
+        Self::hello_with_protocol("2.2")
     }
 
     pub fn hello_with_protocol(protocol: &str) -> DaemonMessage {
