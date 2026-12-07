@@ -1,3 +1,3 @@
-baseline sem defeito: verde (cargo build -q -p regents-device --example fake_claude && cargo test -q -p regents-protocol reserved && cargo test -q -p regents-device --test runner the_run_gets_the_regents_bridge)
-killed: um AgentSecret troca o login da CLI (protocol/src/channel.rs: '|| PREFIXES.iter().any(|prefix| name.starts_with(prefix))')
-killed: um AgentSecret manda o login da CLI por um proxy (protocol/src/channel.rs: '|| name.ends_with("_PROXY")')
+baseline sem defeito: verde (cargo build -q -p regents-device --example fake_claude && cargo test -q -p regents-protocol only_a_credential && cargo test -q -p regents-device --test runner the_run_gets_the_regents_bridge)
+killed: um AgentSecret troca o login da CLI (protocol/src/channel.rs: '&& !CLI.iter().any(|prefix| name.starts_with(prefix))')
+killed: qualquer variável entra no ambiente do Run (protocol/src/channel.rs: 'SUFFIXES.iter().any(|suffix| name.ends_with(suffix)))')

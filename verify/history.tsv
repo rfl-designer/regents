@@ -68,3 +68,17 @@ ts	id	event	commit	hash	note	result
 2026-12-07T19:59:33Z	device-env	sync	a47a9eb	4a39f481a8e17c06	li o diff dos achados da revisão: a promessa não mudou; mutações refeitas, todas pegas	holds
 2026-12-07T19:59:34Z	catalog-refresh	sync	a47a9eb	f0e2c278c3577c95	li o diff dos achados da revisão: a promessa não mudou; mutações refeitas, todas pegas	holds
 2026-12-07T19:59:34Z	waived-protocol-tests-wire-rs	waive	a47a9eb		é o próprio teste	waived
+2026-12-07T20:14:11Z	device-env	amend	d538ff7	d3812b28f9dfc866	was {"property":"O Run recebe a ponte regents, só os MCP locais ligados e os AgentSecrets, sem nome reservado que troque o login da CLI","covers":"protocol/src/channel.rs,device/src/runner.rs,device/src/mcp.rs,device/src/claude.rs,device/src/config.rs","command":"cargo build -q -p regents-device --example fake_claude && cargo test -q -p regents-protocol reserved && cargo test -q -p regents-device --test runner the_run_gets_the_regents_bridge","level":"sampled"} evidence: F2 da rodada 1: lista de permissão no lugar da lista de bloqueio; o teste mudou de nome	unchecked
+2026-12-07T20:14:11Z	native-tools	amend	d538ff7	801d1fb999e8043b	was {"property":"read_messages e post_message só alcançam as conversas do próprio Agent, e a menção conta no limite da cadeia","covers":"src/actions/mcp_tools.rs,src/actions/messages.rs","command":"cargo test -q --test mcp_gateway post","level":"sampled"} evidence: F1 da rodada 1: o limite vale por cascata	unchecked
+2026-12-07T20:19:20Z	gateway-risk	run	d538ff7	1326e11eb3a8e50d	exit 0, 21 s	holds
+2026-12-07T20:19:41Z	gateway-call	run	d538ff7	003a18d6abfd3da3	exit 0, 9.2 s	holds
+2026-12-07T20:19:50Z	native-tools	run	d538ff7	801d1fb999e8043b	exit 0, 0.6 s	holds
+2026-12-07T20:19:51Z	catalog-secrets	run	d538ff7	5b9ceed07a736640	exit 0, 3.4 s	holds
+2026-12-07T20:19:54Z	device-env	run	d538ff7	d3812b28f9dfc866	exit 0, 5.9 s	holds
+2026-12-07T20:20:00Z	catalog-refresh	run	d538ff7	7aa324f461d99d63	exit 0, 0.3 s	holds
+2026-12-07T20:20:01Z	gateway-risk	sync	d538ff7	1326e11eb3a8e50d	rodada 1: li o diff; gateway com uma só leitura para chamada livre, limite por cascata, nomes por permissão, URL validada no cliente; mutações refeitas, 18 de 18 pegas	holds
+2026-12-07T20:20:01Z	gateway-call	sync	d538ff7	003a18d6abfd3da3	rodada 1: li o diff; gateway com uma só leitura para chamada livre, limite por cascata, nomes por permissão, URL validada no cliente; mutações refeitas, 18 de 18 pegas	holds
+2026-12-07T20:20:01Z	native-tools	sync	d538ff7	801d1fb999e8043b	rodada 1: li o diff; gateway com uma só leitura para chamada livre, limite por cascata, nomes por permissão, URL validada no cliente; mutações refeitas, 18 de 18 pegas	holds
+2026-12-07T20:20:01Z	catalog-secrets	sync	d538ff7	5b9ceed07a736640	rodada 1: li o diff; gateway com uma só leitura para chamada livre, limite por cascata, nomes por permissão, URL validada no cliente; mutações refeitas, 18 de 18 pegas	holds
+2026-12-07T20:20:02Z	device-env	sync	d538ff7	d3812b28f9dfc866	rodada 1: li o diff; gateway com uma só leitura para chamada livre, limite por cascata, nomes por permissão, URL validada no cliente; mutações refeitas, 18 de 18 pegas	holds
+2026-12-07T20:20:02Z	catalog-refresh	sync	d538ff7	7aa324f461d99d63	rodada 1: li o diff; gateway com uma só leitura para chamada livre, limite por cascata, nomes por permissão, URL validada no cliente; mutações refeitas, 18 de 18 pegas	holds

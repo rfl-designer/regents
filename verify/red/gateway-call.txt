@@ -8,7 +8,7 @@ failures:
 
 ---- a_call_leaves_only_with_a_live_run_and_an_allowed_or_approved_tool stdout ----
 
-thread 'a_call_leaves_only_with_a_live_run_and_an_allowed_or_approved_tool' (27316490) panicked at tests/mcp_gateway.rs:148:9:
+thread 'a_call_leaves_only_with_a_live_run_and_an_allowed_or_approved_tool' (27400740) panicked at tests/mcp_gateway.rs:148:9:
 no pending approval
 note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
 
@@ -16,6 +16,6 @@ note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
 failures:
     a_call_leaves_only_with_a_live_run_and_an_allowed_or_approved_tool
 
-test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 14 filtered out; finished in 2.86s
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 15 filtered out; finished in 2.76s
 
 error: test failed, to rerun pass `--test mcp_gateway`
