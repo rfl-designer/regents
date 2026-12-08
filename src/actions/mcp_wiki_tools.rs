@@ -126,7 +126,6 @@ pub(crate) async fn run(run: &Run, agent: &Agent, name: &str, arguments: &Value)
     }
 }
 
-
 async fn render(page: &WikiPage, backlinks: &[Entry]) -> laravel::Result<String> {
     let channel_name = match page.channel_id {
         Some(id) => Some(Channel::find_or_fail(id).await?.name),

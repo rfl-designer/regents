@@ -637,22 +637,37 @@ async fn the_wiki_of_a_private_channel_stays_out_of_reach_of_an_agent_outside_it
     };
     let member = Writer::Member(live.world.member.id);
     let workspace = live.world.workspace.id;
-    wiki::write(workspace, Some(secret.id), &page("Cofre", "senha do cofre: 4242"), None, member)
-        .await?
-        .unwrap();
+    wiki::write(
+        workspace,
+        Some(secret.id),
+        &page("Cofre", "senha do cofre: 4242"),
+        None,
+        member,
+    )
+    .await?
+    .unwrap();
     wiki::write(workspace, None, &page("Aberta", "pública"), None, member)
         .await?
         .unwrap();
-    wiki::write(workspace, Some(secret.id), &page("Mapa", "veja [[Aberta]]"), None, member)
-        .await?
-        .unwrap();
+    wiki::write(
+        workspace,
+        Some(secret.id),
+        &page("Mapa", "veja [[Aberta]]"),
+        None,
+        member,
+    )
+    .await?
+    .unwrap();
 
     let found = live.call("wiki_search", json!({ "query": "cofre" })).await;
     assert_eq!(text(&found), "No pages.");
     let index = live.call("wiki_search", json!({})).await;
     assert!(text(&index).contains("[[Aberta]]") && !text(&index).contains("Cofre"));
     let open = live.call("wiki_read", json!({ "title": "Aberta" })).await;
-    assert!(!text(&open).contains("Mapa"), "a backlink from the private channel leaked");
+    assert!(
+        !text(&open).contains("Mapa"),
+        "a backlink from the private channel leaked"
+    );
     for arguments in [
         json!({ "title": "Cofre" }),
         json!({ "title": "Cofre", "channel": secret.name }),
@@ -665,7 +680,8 @@ async fn the_wiki_of_a_private_channel_stays_out_of_reach_of_an_agent_outside_it
         live.call("wiki_search", json!({ "channel": secret.name })).await["isError"],
         true
     );
-    let write = json!({ "title": "Cofre", "summary": "x", "content": "invadido", "channel": secret.name, "base_revision": 1 });
+    let write =
+        json!({ "title": "Cofre", "summary": "x", "content": "invadido", "channel": secret.name, "base_revision": 1 });
     assert_eq!(live.call("wiki_write", write).await["isError"], true);
     assert_eq!(WikiPageRevision::query().count().await?, 3);
 
@@ -701,13 +717,20 @@ async fn each_wiki_write_of_an_agent_is_one_revision_and_a_stale_one_returns_the
     assert!(text(&stale).contains("revision 2") && text(&stale).contains("14 dias"));
 
     let page = WikiPage::query().first_or_fail().await?;
-    assert_eq!((page.revision, page.content.as_str(), page.channel_id), (2, "14 dias", None));
+    assert_eq!(
+        (page.revision, page.content.as_str(), page.channel_id),
+        (2, "14 dias", None)
+    );
     let revisions = WikiPageRevision::query()
         .order_by(WikiPageRevision::revision)
         .get()
         .await?;
     assert_eq!(revisions.len(), 2);
-    assert!(revisions.iter().all(|revision| revision.agent_id == Some(live.agent.id)));
+    assert!(
+        revisions
+            .iter()
+            .all(|revision| revision.agent_id == Some(live.agent.id))
+    );
     assert_eq!(revisions[1].content, "14 dias");
 
     Ok(())
@@ -728,7 +751,10 @@ async fn the_memory_takes_16384_bytes_refuses_one_more_and_a_stale_base(app: App
         .await;
     assert_eq!(text(&saved), "Saved your memory at revision 1.");
     let over = live
-        .call("memory_write", json!({ "content": format!("{full}x"), "base_revision": 1 }))
+        .call(
+            "memory_write",
+            json!({ "content": format!("{full}x"), "base_revision": 1 }),
+        )
         .await;
     assert_eq!(over["isError"], true);
     assert!(text(&over).contains("16385 bytes") && text(&over).contains("Condense"));
