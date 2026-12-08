@@ -579,11 +579,77 @@ fn contents(content: &Value) -> String {
 
 #[cfg(test)]
 mod tests {
-    use super::{Launch, Verdict, command, verdict};
+    use super::{Launch, Translator, Verdict, command, verdict};
+    use crate::adapter::{Adapter, Step};
     use regents_protocol::channel::Autonomy;
-    use serde_json::{Map, json};
+    use regents_protocol::run::ApprovalAction;
+    use serde_json::{Map, Value, json};
     use std::collections::HashMap;
     use std::path::Path;
+
+    /// A gravação real de um `agy` 1.5.19: um plano de 2 passos que cria `um.txt` e `dois.txt`.
+    fn recorded(autonomy: Autonomy) -> (Vec<ApprovalAction>, Vec<String>) {
+        let env = HashMap::new();
+        let servers = Map::new();
+        let launch = Launch {
+            cli: "agy",
+            model: None,
+            resume: None,
+            autonomy,
+            root: Path::new("/w/proj"),
+            input: "faça",
+            env: &env,
+            mcp_config: Path::new("/nada"),
+            mcp_servers: &servers,
+            home: Path::new("/nada"),
+        };
+        let mut translator = Translator::new(&launch);
+        let (mut asks, mut writes) = (Vec::new(), Vec::new());
+        let script = include_str!("../tests/fixtures/agy/edit.ndjson").replace("__ROOT__", "/w/proj");
+        for line in script.lines().filter(|line| !line.contains("\"await\"")) {
+            for step in translator.feed(&serde_json::from_str::<Value>(line).unwrap()) {
+                match step {
+                    Step::Ask { ask, .. } => asks.push(ask.action),
+                    Step::Write(line) => writes.push(line),
+                    _ => {}
+                }
+            }
+        }
+        (asks, writes)
+    }
+
+    #[test]
+    fn the_cards_of_a_recorded_edit_name_each_file_and_its_new_text() {
+        let (asks, _) = recorded(Autonomy::Supervised);
+        let [
+            ApprovalAction::Edit {
+                path: um, diff: first, ..
+            },
+            ApprovalAction::Edit {
+                path: dois,
+                diff: second,
+                ..
+            },
+        ] = asks.as_slice()
+        else {
+            panic!("{asks:?}");
+        };
+        assert_eq!((um.as_str(), dois.as_str()), ("/w/proj/um.txt", "/w/proj/dois.txt"));
+        assert!(first.as_deref().unwrap().contains("+um"), "{first:?}");
+        assert!(second.as_deref().unwrap().contains("+dois"), "{second:?}");
+    }
+
+    #[test]
+    fn edits_allowed_answers_the_recorded_edits_inside_the_root_with_allow_once() {
+        let (asks, writes) = recorded(Autonomy::EditsAllowed);
+        assert!(asks.is_empty(), "{asks:?}");
+        let answers: Vec<_> = writes.iter().filter(|line| line.contains("optionId")).collect();
+        assert_eq!(answers.len(), 2, "{writes:?}");
+        assert!(
+            answers.iter().all(|line| line.contains(r#""optionId":"allow""#)),
+            "{answers:?}"
+        );
+    }
 
     #[test]
     fn the_agy_dir_of_the_daemon_holds_only_the_login_of_the_user() {
