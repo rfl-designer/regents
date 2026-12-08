@@ -206,7 +206,7 @@ pub async fn visible(current: &CurrentMember, id: i64) -> laravel::Result<(WikiP
     Ok((page, reach))
 }
 
-async fn reach_of(current: &CurrentMember) -> laravel::Result<Reach> {
+pub async fn reach_of(current: &CurrentMember) -> laravel::Result<Reach> {
     Reach::of_member(current.workspace.id, current.member.id).await
 }
 

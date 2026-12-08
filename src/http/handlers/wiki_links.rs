@@ -1,0 +1,28 @@
+use laravel::prelude::*;
+use url::form_urlencoded::Serializer;
+
+use crate::actions::wiki;
+use crate::http::current_member::CurrentMember;
+use crate::http::handlers::wiki_pages::{ScopeQuery, reach_of};
+
+/// Opens the page a `[[Title]]` of a `Message` names: in the `Channel` first, then in the `Workspace`, or the form
+/// that creates it.
+pub async fn show(current: CurrentMember, Query(query): Query<ScopeQuery>) -> laravel::Result<Redirect> {
+    let reach = reach_of(&current).await?;
+    let title = query.title.unwrap_or_default();
+    let channel = query.channel.filter(|id| reach.holds(Some(*id)));
+    let base = format!("/workspaces/{}/wiki", current.workspace.id);
+    let found = wiki::links(&reach, &format!("[[{title}]]"), channel).await?.pop();
+
+    Ok(match found {
+        Some((_, Some(id))) => Redirect::to(format!("{base}/{id}")),
+        _ => {
+            let mut form = Serializer::new(String::new());
+            form.append_pair("title", title.trim());
+            if let Some(channel) = channel {
+                form.append_pair("channel", &channel.to_string());
+            }
+            Redirect::to(format!("{base}/create?{}", form.finish()))
+        }
+    })
+}

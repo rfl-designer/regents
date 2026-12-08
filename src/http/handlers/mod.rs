@@ -43,6 +43,7 @@ pub mod tasks;
 pub mod thread_replies;
 pub mod unread_marks;
 pub mod welcome;
+pub mod wiki_links;
 pub mod wiki_page_restorations;
 pub mod wiki_pages;
 pub mod workspaces;

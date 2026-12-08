@@ -285,6 +285,45 @@ async fn a_link_opens_the_page_of_its_scope_then_of_the_workspace_and_a_missing_
 }
 
 #[laravel::test]
+async fn a_link_in_a_message_opens_the_page_of_the_channel_then_of_the_workspace_or_the_form_to_create_it(
+    app: Application,
+) -> laravel::Result<()> {
+    let world = world().await?;
+    let (_, outside) = world.other_members().await?;
+    let secret = private_channel(&world).await?;
+    let near = page_in(&world, Some(&world.general), "Prazo", "do canal").await?;
+    let wide = page_in(&world, None, "Prazo", "do workspace").await?;
+    page_in(&world, Some(&secret), "Cofre", "senha 4242").await?;
+    let link = |title: &str, channel: i64| {
+        format!(
+            "{}/links?title={}&channel={channel}",
+            wiki_url(&world),
+            title.replace(' ', "%20")
+        )
+    };
+    let create = |title: &str, channel: i64| format!("{}/create?title={title}&channel={channel}", wiki_url(&world));
+
+    app.get(link("prazo", world.general.id))
+        .acting_as(&world.owner)
+        .await
+        .assert_redirect_to(format!("{}/{}", wiki_url(&world), near.id));
+    app.get(link("Prazo", secret.id))
+        .acting_as(&world.owner)
+        .await
+        .assert_redirect_to(format!("{}/{}", wiki_url(&world), wide.id));
+    app.get(link("Cofre", world.general.id))
+        .acting_as(&outside)
+        .await
+        .assert_redirect_to(create("Cofre", world.general.id));
+    app.get(link("Cofre", secret.id))
+        .acting_as(&outside)
+        .await
+        .assert_redirect_to(format!("{}/create?title=Cofre", wiki_url(&world)));
+
+    Ok(())
+}
+
+#[laravel::test]
 async fn restoring_writes_an_old_revision_again_and_deleting_removes_the_page(app: Application) -> laravel::Result<()> {
     let events = event::fake();
     let world = world().await?;

@@ -3,7 +3,9 @@ use laravel::prelude::*;
 
 use crate::http::handlers::messages;
 use crate::http::handlers::setup;
-use crate::http::handlers::{agent_memories, agent_memory_restorations, wiki_page_restorations, wiki_pages};
+use crate::http::handlers::{
+    agent_memories, agent_memory_restorations, wiki_links, wiki_page_restorations, wiki_pages,
+};
 use crate::http::handlers::{
     agent_runs, agent_secrets, agent_sessions, agent_tools, agents, approval_decisions, channel_agents,
     channel_participants, channel_participations, channel_runs, channels, device_approvals, device_grants, devices,
@@ -170,6 +172,7 @@ pub fn routes(route: &mut Router) {
         route.post("/workspaces/{workspace}/channels/{channel}/unread", unread_marks::store);
         route.get("/workspaces/{workspace}/wiki", wiki_pages::index);
         route.get("/workspaces/{workspace}/wiki/create", wiki_pages::create);
+        route.get("/workspaces/{workspace}/wiki/links", wiki_links::show);
         route.post("/workspaces/{workspace}/wiki", wiki_pages::store);
         route.get("/workspaces/{workspace}/wiki/{page}", wiki_pages::show);
         route.get("/workspaces/{workspace}/wiki/{page}/edit", wiki_pages::edit);
