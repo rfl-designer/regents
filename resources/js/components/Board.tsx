@@ -69,9 +69,23 @@ export function BoardStrip({
 
     return (
         <nav aria-label="Colunas do Board" className="border-b border-line">
-            <button type="button" onClick={onOpenBoard} className={`w-full min-[821px]:hidden ${quiet}`}>
-                Board · {board.tasks.length} {board.tasks.length === 1 ? 'Task' : 'Tasks'}
-                {waiting > 0 && <span className="ml-2 text-(--warn-fg)">{waiting} esperando você</span>}
+            <button
+                type="button"
+                onClick={onOpenBoard}
+                className="flex min-h-11 w-full items-center gap-2 px-3 text-sm min-[821px]:hidden"
+            >
+                <span className="font-semibold">Board</span>
+                <span className="text-muted">
+                    {board.tasks.length} {board.tasks.length === 1 ? 'Task' : 'Tasks'}
+                </span>
+                {waiting > 0 && (
+                    <span className="rounded-full border border-(--warn-border) bg-(--warn-badge-bg) px-2 py-0.5 text-xs text-(--warn-fg)">
+                        {waiting} esperando você
+                    </span>
+                )}
+                <span aria-hidden="true" className="ml-auto text-accent">
+                    Abrir ›
+                </span>
             </button>
             <div className="hidden items-center gap-1.5 overflow-x-auto px-4 py-2 min-[821px]:flex">
                 {board.columns.map((column, index) => {
@@ -201,7 +215,7 @@ export function BoardLens({
                             onDrop={(event) => drop(event, column)}
                             className={`flex shrink-0 flex-col rounded-xl border bg-canvas min-[821px]:max-w-72 min-[821px]:min-w-44 min-[821px]:flex-1 min-[821px]:shrink min-[821px]:overflow-hidden ${over === column.id ? 'border-accent' : 'border-line'}`}
                         >
-                            <header className="relative flex gap-3 border-b border-line p-3 min-[821px]:flex-col min-[821px]:gap-2">
+                            <header className="relative flex gap-3 border-b border-line p-3 min-[821px]:flex-col min-[821px]:gap-2 [@media(max-height:500px)]:flex-row [@media(max-height:500px)]:p-2">
                                 <Responsible column={column} agents={agents} size={36} />
                                 <div className="min-w-0 flex-1 leading-tight">
                                     <h2 className="flex items-baseline gap-2 font-display font-semibold">
@@ -224,7 +238,7 @@ export function BoardLens({
                                         type="button"
                                         onClick={() => setEditing(column)}
                                         aria-label={`Editar a coluna ${column.name}`}
-                                        className="flex size-11 shrink-0 items-center justify-center rounded-lg text-muted hover:text-ink min-[821px]:absolute min-[821px]:top-1 min-[821px]:right-1"
+                                        className="flex size-11 shrink-0 items-center justify-center rounded-lg text-muted hover:text-ink min-[821px]:absolute min-[821px]:top-1 min-[821px]:right-1 [@media(max-height:500px)]:hidden"
                                     >
                                         ⋯
                                     </button>
@@ -243,7 +257,7 @@ export function BoardLens({
                 })}
             </ol>
             {board.can_configure && (
-                <footer className="flex flex-wrap items-center gap-x-4 border-t border-line px-3 py-1.5">
+                <footer className="flex flex-wrap items-center gap-x-4 border-t border-line px-3 py-1.5 [@media(max-height:500px)]:hidden">
                     <button type="button" onClick={() => setEditing('new')} className={quiet}>
                         + Coluna
                     </button>

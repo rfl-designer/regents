@@ -220,13 +220,13 @@ pub async fn create_line(
                 REVIEW,
                 ColumnKind::Agent,
                 Some(reviewer_id),
-                Some("Confira se o que foi feito atende à Task. Se atender, conclua a etapa; se não, rejeite com o motivo."),
+                Some("Confira se o que foi feito atende à Task, lendo com as ferramentas de arquivo; rode um comando só se for preciso. Se atender, conclua a etapa; se não, rejeite com o motivo."),
             ),
             (
                 IMPLEMENT,
                 ColumnKind::Agent,
                 Some(implementer_id),
-                Some("Faça o que a Task pede, confira o resultado e conclua a etapa com um resumo curto."),
+                Some("Faça o que a Task pede. Para ler e escrever, prefira as ferramentas de arquivo a comandos. Ao terminar, conclua a etapa com um resumo curto."),
             ),
         ] {
             let input = ColumnInput {

@@ -56,7 +56,10 @@ export default function TaskDrawer({ task, open, board, url, agents, onClose }: 
                 </button>
             </header>
             <div className="flex max-h-[55%] shrink-0 flex-col [@media(max-height:500px)]:max-h-[30%] gap-3 overflow-y-auto border-b border-line p-4">
-                <ol aria-label="Caminho no Board" className="flex flex-wrap items-center gap-1">
+                <ol
+                    aria-label="Caminho no Board"
+                    className="flex flex-wrap items-center gap-1 [@media(max-height:500px)]:hidden"
+                >
                     {board.columns.map((item) => (
                         <li
                             key={item.id}
@@ -121,7 +124,7 @@ export default function TaskDrawer({ task, open, board, url, agents, onClose }: 
                     </button>
                 </div>
                 {task.description !== '' && (
-                    <details className="text-sm">
+                    <details className="text-sm [@media(max-height:500px)]:hidden">
                         <summary className="min-h-11 cursor-pointer content-center text-muted">Descrição</summary>
                         <p className="mt-1 whitespace-pre-wrap break-words">{task.description}</p>
                     </details>
@@ -166,6 +169,8 @@ const REASONS: Partial<Record<BoardTask['state'], string>> = {
     failed: 'O Run falhou. Veja o motivo na conversa.',
     not_started: 'Nenhum Run começou nesta coluna. Confira se o Agent está no canal.',
     blocked: 'O Agent está pausado ou o Device está offline. O Run começa quando ele voltar.',
+    queued: 'O Agent está ocupado com outro Run. Este começa quando aquele terminar.',
+    approval: 'O Agent pede permissão para continuar. Responda no pedido, na conversa abaixo.',
 };
 
 function ReviewActions({ task, board, url }: { task: BoardTask; board: Board; url: string }) {
