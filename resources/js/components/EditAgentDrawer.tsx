@@ -165,6 +165,15 @@ function EditForm({
                 <Problem text={errors.name} />
             </label>
 
+            <RootPicker
+                folders={folders}
+                folder={form.data.folder}
+                subfolder={form.data.subfolder}
+                onFolder={(folder) => form.setData('folder', folder)}
+                onSubfolder={(subfolder) => form.setData('subfolder', subfolder)}
+                error={errors.root}
+            />
+
             <CliPicker
                 value={form.data.cli}
                 kept={agent.cli}
@@ -172,6 +181,12 @@ function EditForm({
                 onChange={(cli) => form.setData('cli', cli)}
                 error={errors.cli}
             />
+            {(root !== agent.root || form.data.cli !== agent.cli) && (
+                <p role="status" className="rounded-lg border border-line bg-canvas p-3 text-sm text-muted">
+                    Cada conversa recomeça no <code className="font-mono">{form.data.cli}</code>. A próxima resposta
+                    recebe o histórico da conversa como contexto.
+                </p>
+            )}
 
             <label className="flex flex-col gap-1.5 text-sm font-medium">
                 Modelo (opcional)
@@ -199,21 +214,6 @@ function EditForm({
                 onChange={(kit) => form.setData('kit', kit)}
                 error={kitTaken ? KIT_TAKEN : errors.kit}
             />
-
-            <RootPicker
-                folders={folders}
-                folder={form.data.folder}
-                subfolder={form.data.subfolder}
-                onFolder={(folder) => form.setData('folder', folder)}
-                onSubfolder={(subfolder) => form.setData('subfolder', subfolder)}
-                error={errors.root}
-            />
-            {(root !== agent.root || form.data.cli !== agent.cli) && (
-                <p role="status" className="rounded-lg border border-line bg-canvas p-3 text-sm text-muted">
-                    Cada conversa recomeça no <code className="font-mono">{form.data.cli}</code>. A próxima resposta
-                    recebe o histórico da conversa como contexto.
-                </p>
-            )}
 
             <Problem text={errors.form} />
             <div className="flex justify-end gap-2">
