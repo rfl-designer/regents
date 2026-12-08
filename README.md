@@ -1,5 +1,10 @@
 <p align="center"><a href="https://laravel.com" target="_blank"><img src="https://raw.githubusercontent.com/laravel/art/master/logo-lockup/5%20SVG/2%20CMYK/1%20Full%20Color/laravel-logolockup-cmyk-red.svg" width="400" alt="Laravel Logo"></a></p>
 
+## Requisitos do Regents
+
+- PostgreSQL com a extensão `unaccent` (pacote contrib). A migração da Wiki roda `CREATE EXTENSION IF NOT EXISTS unaccent`, então o usuário do banco precisa de permissão para criar extensões.
+- Redis, para a fila e o stream do Workspace.
+
 ## About Laravel
 
 Laravel for Rust is a full-stack web framework built for ambitious applications. We believe building software should be a productive, rewarding experience from day one. Laravel gives you everything you need out of the box by handling the foundational pieces of modern web development, such as:

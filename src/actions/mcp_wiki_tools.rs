@@ -16,7 +16,7 @@ pub(crate) fn definitions() -> Vec<Value> {
     vec![
         json!({
             "name": "wiki_search",
-            "description": "Search the wiki of this workspace: pages of the workspace and of the channels you are in. Accents and case do not matter. With no query, list the index (title and summary).",
+            "description": "Search the wiki of this workspace: pages of the workspace and of the channels you are in. Accents and case do not matter. Use 1 to 3 key words. With no query, list the index (title and summary).",
             "inputSchema": { "type": "object", "properties": {
                 "query": { "type": "string", "description": "Words to find in titles, summaries and content." },
                 "channel": channel,
@@ -37,7 +37,7 @@ pub(crate) fn definitions() -> Vec<Value> {
                 "title": { "type": "string", "description": "Up to 120 characters, no [ or ]." },
                 "summary": { "type": "string", "description": "One line, up to 200 characters." },
                 "content": { "type": "string", "description": "Markdown, up to 100 KB." },
-                "channel": { "type": "string", "description": "`workspace` (the default) or a #channel you are in." },
+                "channel": { "type": "string", "description": "`workspace` or a #channel you are in. Omit it to replace the page wiki_read finds (with base_revision) or to create in the workspace." },
                 "base_revision": { "type": "integer" },
             } },
         }),
@@ -103,6 +103,13 @@ pub(crate) async fn run(run: &Run, agent: &Agent, name: &str, arguments: &Value)
                 content: text("content"),
             };
             let base = arguments["base_revision"].as_i64().map(|base| base as i32);
+            // A replace with no channel finds the page as wiki_read does, so it never forks a copy into the workspace.
+            let scope = match (scope, base) {
+                (None, Some(_)) => wiki::find(&reach, draft.title.trim(), None, current)
+                    .await?
+                    .map(|page| page.channel_id),
+                (scope, _) => scope,
+            };
             match wiki::write(
                 agent.workspace_id,
                 scope.flatten(),

@@ -48,6 +48,45 @@ function PageIcon() {
     );
 }
 
+type MarkdownNode = { type: string; value?: string; url?: string; children?: MarkdownNode[] };
+
+/**
+ * A remark plugin that turns each `[[Title]]` of the text into a link to `href(title)`. It walks the Markdown tree, so
+ * `[[ ]]` inside code (bash tests, TOML tables) stays as written.
+ */
+export function wikiLinks(href: (title: string) => string) {
+    const split = (value: string): MarkdownNode[] => {
+        const nodes: MarkdownNode[] = [];
+        let last = 0;
+        for (const match of value.matchAll(/\[\[([^[\]\n]+?)\]\]/g)) {
+            const title = match[1].trim();
+            if (!title) {
+                continue;
+            }
+            nodes.push({ type: 'text', value: value.slice(last, match.index) });
+            nodes.push({ type: 'link', url: href(title), children: [{ type: 'text', value: title }] });
+            last = match.index + match[0].length;
+        }
+        nodes.push({ type: 'text', value: value.slice(last) });
+
+        return nodes.filter((node) => node.type !== 'text' || node.value);
+    };
+    const walk = (node: MarkdownNode) => {
+        node.children = node.children?.flatMap((child) => {
+            if (child.type === 'text') {
+                return split(child.value ?? '');
+            }
+            if (child.type !== 'link' && child.type !== 'linkReference') {
+                walk(child);
+            }
+
+            return [child];
+        });
+    };
+
+    return () => (tree: MarkdownNode) => walk(tree);
+}
+
 /**
  * The Markdown of a page, where each `[[Title]]` opens the page it names, or the form that creates it when no page has
  * that title.
@@ -64,9 +103,9 @@ export default function WikiBody({
     channelId: number | null;
 }) {
     const base = `/workspaces/${workspaceId}/wiki`;
-    const found = new Map(links.map((link) => [link.title, link]));
+    const found = new Map(links.map((link) => [link.title.toLowerCase(), link]));
     const href = (title: string) => {
-        const link = found.get(title);
+        const link = found.get(title.toLowerCase());
         const id = link?.id ?? link?.elsewhere?.id;
         if (id) {
             return `${base}/${id}`;
@@ -76,17 +115,11 @@ export default function WikiBody({
         return `${base}/create?title=${encodeURIComponent(title)}${scope}`;
     };
     const missing = `Nenhuma página com este título ${channelId ? 'neste canal, no Workspace ou em outro canal que você vê' : 'no Workspace ou num canal que você vê'}. Abrir para criar.`;
-    // shortcut: a `[[Title]]` inside a code block also becomes a link; parse the Markdown tree if that bothers anyone.
-    const markdown = content.replace(/\[\[([^[\]\n]+?)\]\]/g, (whole, raw: string) => {
-        const title = raw.trim();
-
-        return title ? `[${title}](<${href(title)}>)` : whole;
-    });
 
     return (
         <div className="max-w-prose break-words leading-relaxed [&_a]:underline [&_blockquote]:border-l-2 [&_blockquote]:border-line [&_blockquote]:pl-3 [&_blockquote]:text-muted [&_code]:font-mono [&_code]:text-[0.9em] [&_h1]:mt-4 [&_h1]:font-display [&_h1]:text-xl [&_h1]:font-semibold [&_h2]:mt-4 [&_h2]:font-display [&_h2]:text-lg [&_h2]:font-semibold [&_h3]:mt-3 [&_h3]:font-semibold [&_ol]:list-decimal [&_ol]:pl-5 [&_p]:my-2 [&_pre]:my-2 [&_pre]:overflow-x-auto [&_pre]:rounded-md [&_pre]:border [&_pre]:border-line [&_pre]:p-2 [&_table]:border-collapse [&_td]:border [&_td]:border-line [&_td]:px-2 [&_th]:border [&_th]:border-line [&_th]:px-2 [&_ul]:list-disc [&_ul]:pl-5">
             <Markdown
-                remarkPlugins={[remarkGfm]}
+                remarkPlugins={[remarkGfm, wikiLinks(href)]}
                 components={{
                     a: ({ href: target, children }) => {
                         if (!target) {
@@ -129,7 +162,7 @@ export default function WikiBody({
                     },
                 }}
             >
-                {markdown}
+                {content}
             </Markdown>
         </div>
     );

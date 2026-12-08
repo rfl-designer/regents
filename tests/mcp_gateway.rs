@@ -737,6 +737,48 @@ async fn each_wiki_write_of_an_agent_is_one_revision_and_a_stale_one_returns_the
 }
 
 #[laravel::test]
+async fn a_replace_with_no_channel_writes_the_page_wiki_read_finds_and_a_question_finds_its_page(
+    app: Application,
+) -> laravel::Result<()> {
+    let _http = remote();
+    let mut live = live(&app).await?;
+    let draft = Draft {
+        title: "Política de reembolso",
+        summary: "Prazo e forma",
+        content: "O prazo de reembolso é de 14 dias corridos.",
+    };
+    wiki::write(
+        live.world.workspace.id,
+        Some(live.world.general.id),
+        &draft,
+        None,
+        Writer::Member(live.world.member.id),
+    )
+    .await?
+    .unwrap();
+
+    let found = live
+        .call("wiki_search", json!({ "query": "qual o prazo de reembolso?" }))
+        .await;
+    assert!(text(&found).contains("[[Política de reembolso]]"), "{found}");
+    let written = live
+        .call(
+            "wiki_write",
+            json!({ "title": "Política de reembolso", "summary": "Prazo", "content": "30 dias.", "base_revision": 1 }),
+        )
+        .await;
+    assert_eq!(text(&written), "Saved [[Política de reembolso]] at revision 2.");
+    let page = WikiPage::query().first_or_fail().await?;
+    assert_eq!(
+        (page.channel_id, page.content.as_str()),
+        (Some(live.world.general.id), "30 dias.")
+    );
+    assert_eq!(WikiPage::query().count().await?, 1, "no copy in the workspace");
+
+    Ok(())
+}
+
+#[laravel::test]
 async fn the_memory_takes_16384_bytes_refuses_one_more_and_a_stale_base(app: Application) -> laravel::Result<()> {
     let _http = remote();
     let mut live = live(&app).await?;

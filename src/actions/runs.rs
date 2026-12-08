@@ -630,12 +630,13 @@ async fn record_session(run_id: i64, native_session_id: &str) -> laravel::Result
             .lock_for_update()
             .first_or_fail()
             .await?;
-        let session_start = match run.session_start {
-            Some(SessionStart::Resumed) if run.resumed_session_id.as_deref() != Some(native_session_id) => {
-                SessionStart::Fresh
-            }
-            Some(start) => start,
-            None => SessionStart::Fresh,
+        // A resume the CLI turned into a new session: that session never got the memory, so the next `Run` brings it.
+        let lost = run.session_start == Some(SessionStart::Resumed)
+            && run.resumed_session_id.as_deref() != Some(native_session_id);
+        let session_start = if lost {
+            SessionStart::Fresh
+        } else {
+            run.session_start.unwrap_or(SessionStart::Fresh)
         };
         update!(run {
             session_start: session_start
@@ -648,7 +649,7 @@ async fn record_session(run_id: i64, native_session_id: &str) -> laravel::Result
                 last_sequence: sequence,
                 reseed: false,
                 has_started: true,
-                memory_revision: run.memory_revision,
+                memory_revision: if lost { None } else { run.memory_revision },
             })
             .await?;
         } else {

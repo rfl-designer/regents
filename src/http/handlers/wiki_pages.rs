@@ -22,7 +22,9 @@ pub struct RevisionQuery {
 #[laravel::input]
 #[validate(authenticated)]
 pub struct StoreWikiPage {
+    #[validate(required.message("Dê um título à página."))]
     pub title: String,
+    #[validate(required.message("Escreva o resumo em uma linha."))]
     pub summary: String,
     pub content: Option<String>,
     pub channel_id: Option<i64>,
@@ -31,9 +33,12 @@ pub struct StoreWikiPage {
 #[laravel::input]
 #[validate(authenticated)]
 pub struct UpdateWikiPage {
+    #[validate(required.message("Dê um título à página."))]
     pub title: String,
+    #[validate(required.message("Escreva o resumo em uma linha."))]
     pub summary: String,
     pub content: Option<String>,
+    #[validate(required.message("Recarregue a página e grave de novo."))]
     pub base_revision: i32,
 }
 
@@ -161,9 +166,31 @@ pub async fn update(
     outcome(wiki::revise(page.id, &draft, form.base_revision, Writer::Member(current.member.id)).await?)
 }
 
-pub async fn destroy(current: CurrentMember, Params((_, id)): Params<(i64, i64)>) -> laravel::Result<Redirect> {
+#[laravel::input]
+#[validate(authenticated)]
+pub struct DestroyWikiPage {
+    #[validate(required.message("Recarregue a página e apague de novo."))]
+    pub base_revision: i32,
+}
+
+pub async fn destroy(
+    current: CurrentMember,
+    Params((_, id)): Params<(i64, i64)>,
+    Valid(form): Valid<DestroyWikiPage>,
+) -> laravel::Result<Redirect> {
     let (page, _) = visible(&current, id).await?;
-    wiki::destroy(&page).await?;
+    if !wiki::destroy(&page, form.base_revision).await? {
+        let current = WikiPage::find_or_fail(page.id).await?;
+        return Err(InvalidInput::new()
+            .with(
+                "base_revision",
+                format!(
+                    "Esta página mudou: agora está na revisão {}. Nada foi apagado; leia a revisão nova antes de apagar.",
+                    current.revision
+                ),
+            )
+            .into());
+    }
 
     Ok(Redirect::to(match page.channel_id {
         Some(channel) => format!("/workspaces/{}/wiki?channel={channel}", page.workspace_id),
@@ -244,7 +271,7 @@ fn refuse_invalid(draft: &Draft) -> laravel::Result<()> {
             .with(
                 field,
                 match field {
-                    "title" => "O título precisa de 1 a 120 caracteres, sem [, ] ou quebra de linha.",
+                    "title" => "O título precisa de 1 a 120 caracteres, com ao menos uma letra ou um número, sem [, ] ou quebra de linha.",
                     "summary" => "O resumo precisa de 1 a 200 caracteres, numa linha só.",
                     _ => "O conteúdo tem no máximo 100 KB.",
                 },

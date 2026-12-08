@@ -1,5 +1,5 @@
 import { Head, Link, router, useForm, usePage } from '@inertiajs/react';
-import type { FormEvent, ReactNode } from 'react';
+import { type FormEvent, type ReactNode, useEffect, useState } from 'react';
 
 import { useStreamEvent } from '@/hooks/useWorkspaceStream';
 import ShellLayout from '@/layouts/ShellLayout';
@@ -23,16 +23,44 @@ export default function Edit({ page, scopes, channel, title }: Props) {
         channel_id: page ? page.channel_id : channel,
         base_revision: page?.revision ?? 0,
     });
+    const [gone, setGone] = useState(false);
     useStreamEvent<WikiUpdate>('wiki.updated', (update) => {
-        if (page && update.id === page.id) {
+        if (!page || update.id !== page.id) {
+            return;
+        }
+        // A reload of a deleted page is a 404 that throws the text away: keep the form instead.
+        if (update.deleted) {
+            setGone(true);
+        } else {
             router.reload({ only: ['page'] });
         }
     });
-    const moved = page !== null && page.revision !== form.data.base_revision;
+    const dirty = form.isDirty && !form.processing;
+    useEffect(() => {
+        if (!dirty) {
+            return;
+        }
+        const warn = (event: BeforeUnloadEvent) => event.preventDefault();
+        window.addEventListener('beforeunload', warn);
+        const leave = router.on('before', (event) => {
+            if (
+                event.detail.visit.method === 'get' &&
+                !window.confirm('Sair sem gravar? O texto que você escreveu se perde.')
+            ) {
+                event.preventDefault();
+            }
+        });
+
+        return () => {
+            window.removeEventListener('beforeunload', warn);
+            leave();
+        };
+    }, [dirty]);
+    const moved = page !== null && !gone && page.revision !== form.data.base_revision;
     const submit = (event: FormEvent) => {
         event.preventDefault();
         const options = { preserveScroll: true };
-        if (page) {
+        if (page && !gone) {
             form.put(`${base}/${page.id}`, options);
         } else {
             form.post(base, options);
@@ -55,6 +83,14 @@ export default function Edit({ page, scopes, channel, title }: Props) {
                 </h1>
             </header>
             <form onSubmit={submit} className="flex max-w-3xl flex-col gap-4 overflow-y-auto p-4">
+                {gone && (
+                    <div role="alert" className="flex flex-col gap-2 rounded-lg border border-danger p-3 text-sm">
+                        <p>
+                            Outra pessoa apagou esta página agora. Seu texto continua aqui: “Criar a página de novo”
+                            grava o texto como uma página nova.
+                        </p>
+                    </div>
+                )}
                 {moved && (
                     <div role="alert" className="flex flex-col gap-2 rounded-lg border border-danger p-3 text-sm">
                         <p>
@@ -153,7 +189,7 @@ export default function Edit({ page, scopes, channel, title }: Props) {
                         disabled={form.processing}
                         className="flex min-h-11 items-center rounded-lg bg-accent px-4 text-sm font-medium text-on-accent disabled:opacity-60"
                     >
-                        {page ? 'Gravar' : 'Criar página'}
+                        {gone ? 'Criar a página de novo' : page ? 'Gravar' : 'Criar página'}
                     </button>
                     <Link href={cancel} className={button}>
                         Cancelar

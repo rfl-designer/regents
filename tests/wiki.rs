@@ -85,6 +85,11 @@ async fn a_title_is_unique_in_its_scope_whatever_the_case(_app: Application) -> 
             .is_ok()
     );
     assert_eq!(WikiPage::query().count().await?, 2);
+    let invisible = wiki::write(id, None, &draft("\u{200B}", "Termos", "d"), None, writer).await?;
+    assert!(
+        matches!(invisible, Err(WriteError::Invalid(_))),
+        "a title with no letter or digit"
+    );
 
     Ok(())
 }
@@ -227,7 +232,11 @@ async fn a_member_sees_the_pages_of_the_workspace_and_of_the_channels_it_sees(ap
         .json(json!({ "title": "Cofre", "summary": "x", "content": "invadido", "base_revision": 1 }))
         .await
         .assert_not_found();
-    app.delete(&url).acting_as(&outside).await.assert_not_found();
+    app.delete(&url)
+        .acting_as(&outside)
+        .json(json!({ "base_revision": 1 }))
+        .await
+        .assert_not_found();
     app.post(wiki_url(&world))
         .acting_as(&outside)
         .json(json!({ "title": "Intrusa", "summary": "x", "content": "", "channel_id": secret.id }))
@@ -300,14 +309,14 @@ async fn a_link_opens_the_page_of_its_scope_then_of_the_workspace_and_a_missing_
     let world = world().await?;
     let other = world.channel().await?;
     let near = page_in(&world, Some(&world.general), "Prazo", "do canal").await?;
-    page_in(&world, None, "Prazo", "do workspace").await?;
+    let shadowed = page_in(&world, None, "Prazo", "do workspace").await?;
     let wide = page_in(&world, None, "Glossário", "termos").await?;
     let far = page_in(&world, Some(&other), "Só do outro", "longe").await?;
     let page = page_in(
         &world,
         Some(&world.general),
         "Índice",
-        "Veja [[prazo]], [[Glossário]], [[Só do outro]] e [[Nada]].",
+        "Veja [[prazo]], [[Glossário]], [[ GLOSSÁRIO ]], [[Só do outro]] e [[Nada]].",
     )
     .await?;
 
@@ -331,6 +340,17 @@ async fn a_link_opens_the_page_of_its_scope_then_of_the_workspace_and_a_missing_
         .assert_inertia()
         .has_count("backlinks", 1)
         .equals("backlinks.0.title", "Índice");
+    // `[[prazo]]` in #general opens the page of #general, so it is not a backlink of the one of the workspace.
+    app.get(format!("{}/{}", wiki_url(&world), near.id))
+        .acting_as(&world.owner)
+        .await
+        .assert_inertia()
+        .has_count("backlinks", 1);
+    app.get(format!("{}/{}", wiki_url(&world), shadowed.id))
+        .acting_as(&world.owner)
+        .await
+        .assert_inertia()
+        .has_count("backlinks", 0);
 
     Ok(())
 }
@@ -411,6 +431,13 @@ async fn restoring_writes_an_old_revision_again_and_deleting_removes_the_page(ap
 
     app.delete(&url)
         .acting_as(&world.owner)
+        .json(json!({ "base_revision": 2 }))
+        .await
+        .assert_invalid(&["base_revision"]);
+    assert_eq!(WikiPage::query().count().await?, 1);
+    app.delete(&url)
+        .acting_as(&world.owner)
+        .json(json!({ "base_revision": 3 }))
         .await
         .assert_redirect_to(wiki_url(&world));
     assert_eq!(WikiPage::query().count().await?, 0);

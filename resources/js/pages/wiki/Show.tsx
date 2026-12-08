@@ -1,5 +1,5 @@
 import { Head, Link, router, usePage } from '@inertiajs/react';
-import { type ReactNode, useState } from 'react';
+import { type ReactNode, useRef, useState } from 'react';
 
 import WikiBody, { type WikiLink } from '@/components/WikiBody';
 import { useStreamEvent } from '@/hooks/useWorkspaceStream';
@@ -26,8 +26,10 @@ export default function Show({ page, viewing, links, backlinks, revisions }: Pro
     const url = `${base}/${page.id}`;
     const [busy, setBusy] = useState(false);
     const [gone, setGone] = useState(false);
+    // The event of a write this tab made races the redirect of that write: the redirect wins.
+    const acting = useRef(false);
     useStreamEvent<WikiUpdate>('wiki.updated', (update) => {
-        if (update.id !== page.id) {
+        if (update.id !== page.id || acting.current) {
             return;
         }
         if (update.deleted) {
@@ -37,12 +39,22 @@ export default function Show({ page, viewing, links, backlinks, revisions }: Pro
         }
     });
     const shown = viewing ?? page;
-    const pending = { onStart: () => setBusy(true), onFinish: () => setBusy(false), preserveScroll: true };
+    const pending = {
+        onStart: () => {
+            acting.current = true;
+            setBusy(true);
+        },
+        onFinish: () => {
+            acting.current = false;
+            setBusy(false);
+        },
+        preserveScroll: true,
+    };
     const restore = (revision: number) =>
         router.post(`${url}/restorations`, { revision, base_revision: page.revision }, pending);
     const destroy = () => {
         if (window.confirm(`Apagar a página “${page.title}” e todas as revisões dela?`)) {
-            router.delete(url, pending);
+            router.delete(url, { ...pending, data: { base_revision: page.revision } });
         }
     };
 

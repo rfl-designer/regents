@@ -79,7 +79,7 @@ impl Reach {
     }
 }
 
-#[derive(Debug, serde::Serialize, db::FromRow)]
+#[derive(Clone, Debug, serde::Serialize, db::FromRow)]
 pub struct Entry {
     pub id: i64,
     pub title: String,
@@ -139,20 +139,33 @@ pub async fn list(reach: &Reach, channel_id: Option<i64>) -> laravel::Result<Vec
     .await
 }
 
-/// Pages of the reach that hold the words of `query`, accents and case aside, the best first.
+/// Pages of the reach that hold the words of `query`, accents and case aside, the best first. When no page holds them
+/// all, as a question in plain words ("qual o prazo de reembolso"), the pages that hold any of them.
 pub async fn search(reach: &Reach, query: &str, channel_id: Option<i64>) -> laravel::Result<Vec<Entry>> {
+    let found = search_words(reach, query, channel_id, false).await?;
+    if !found.is_empty() {
+        return Ok(found);
+    }
+
+    search_words(reach, query, channel_id, true).await
+}
+
+async fn search_words(reach: &Reach, query: &str, channel_id: Option<i64>, any: bool) -> laravel::Result<Vec<Entry>> {
     let (workspace_id, ids) = (reach.workspace_id, reach.ids());
     let only = channel_id.unwrap_or(-1);
 
+    // `any` joins the words with OR, unless the query excludes a word: `a | !b` would match nearly every page.
     db::query!(
         "SELECT p.id, p.title, p.summary, p.channel_id, c.name AS channel_name, p.revision
          FROM wiki_pages p LEFT JOIN channels c ON c.id = p.channel_id,
-              websearch_to_tsquery('simple', regents_unaccent({query})) q
+              websearch_to_tsquery('simple', regents_unaccent({query})) w,
+              LATERAL (SELECT CASE WHEN {any} AND position('!' in w::text) = 0
+                                   THEN replace(w::text, ' & ', ' | ')::tsquery ELSE w END AS q) words
          WHERE p.workspace_id = {workspace_id}
            AND (p.channel_id IS NULL OR p.channel_id IN ({...ids}))
            AND ({only} = -1 OR coalesce(p.channel_id, 0) = {only})
-           AND p.search @@ q
-         ORDER BY ts_rank(p.search, q) DESC, p.updated_at DESC
+           AND p.search @@ words.q
+         ORDER BY ts_rank(p.search, words.q) DESC, p.updated_at DESC
          LIMIT {SEARCH_LIMIT}"
     )
     .select_as()
@@ -189,26 +202,51 @@ pub async fn find(
     }
 }
 
-/// Titles of the pages of the reach that link to `page` with `[[Title]]`.
+/// The pages of the reach whose `[[Title]]` opens `page`, by the same rule as `links`.
 pub async fn backlinks(reach: &Reach, page: &WikiPage) -> laravel::Result<Vec<Entry>> {
-    let (workspace_id, ids, link, id) = (
-        reach.workspace_id,
-        reach.ids(),
-        format!("[[{}]]", page.title.to_lowercase()),
-        page.id,
-    );
-
-    db::query!(
-        "SELECT p.id, p.title, p.summary, p.channel_id, c.name AS channel_name, p.revision
+    let (workspace_id, ids, title, id) = (reach.workspace_id, reach.ids(), page.title.to_lowercase(), page.id);
+    let candidates: Vec<Linking> = db::query!(
+        "SELECT p.id, p.title, p.summary, p.channel_id, c.name AS channel_name, p.revision, p.content
          FROM wiki_pages p LEFT JOIN channels c ON c.id = p.channel_id
          WHERE p.workspace_id = {workspace_id} AND p.id <> {id}
            AND (p.channel_id IS NULL OR p.channel_id IN ({...ids}))
-           AND position({link} in lower(p.content)) > 0
+           AND position({title} in lower(p.content)) > 0
          ORDER BY p.title
-         LIMIT {SEARCH_LIMIT}"
+         LIMIT 500"
     )
     .select_as()
-    .await
+    .await?;
+    let named = pages_titled(reach, std::slice::from_ref(&page.title)).await?;
+
+    Ok(candidates
+        .into_iter()
+        .filter(|candidate| {
+            link_titles(&candidate.content)
+                .iter()
+                .any(|link| link.to_lowercase() == title)
+                && opened(reach, &named, candidate.channel_id).is_some_and(|(id, _)| id == page.id)
+        })
+        .take(SEARCH_LIMIT as usize)
+        .map(|candidate| Entry {
+            id: candidate.id,
+            title: candidate.title,
+            summary: candidate.summary,
+            channel_id: candidate.channel_id,
+            channel_name: candidate.channel_name,
+            revision: candidate.revision,
+        })
+        .collect())
+}
+
+#[derive(db::FromRow)]
+struct Linking {
+    id: i64,
+    title: String,
+    summary: String,
+    channel_id: Option<i64>,
+    channel_name: Option<String>,
+    revision: i32,
+    content: String,
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -235,10 +273,13 @@ pub enum WriteError {
 /// The field that breaks a limit, and why, in the words of the tools.
 pub fn check(draft: &Draft) -> Result<(), (&'static str, &'static str)> {
     let title = draft.title.trim();
-    if title.is_empty() || title.chars().count() > TITLE_LIMIT || title.contains(['[', ']', '\n', '\r', '\0']) {
+    if !title.chars().any(char::is_alphanumeric)
+        || title.chars().count() > TITLE_LIMIT
+        || title.contains(['[', ']', '\n', '\r', '\0'])
+    {
         return Err((
             "title",
-            "The title needs 1 to 120 characters, with no [, ] or line break.",
+            "The title needs 1 to 120 characters, at least one letter or digit, and no [, ] or line break.",
         ));
     }
     if draft.summary.trim().is_empty()
@@ -278,7 +319,7 @@ pub async fn write(
         return match existing {
             Some(id) => revise(id, draft, base, writer).await,
             None => Ok(Err(WriteError::Invalid(
-                "There is no page with that title here: create it with no base revision.",
+                "There is no page with that title in that scope: find it with wiki_search, or create a new page with no base_revision.",
             ))),
         };
     }
@@ -385,10 +426,18 @@ pub async fn restore(
     revise(page.id, &draft, base_revision, writer).await
 }
 
-pub async fn destroy(page: &WikiPage) -> laravel::Result<()> {
-    WikiPage::query().filter(WikiPage::id.eq(page.id)).delete().await?;
+/// Deletes the page with its revisions when it is still at `base_revision`. `false`: it moved, nothing was deleted.
+pub async fn destroy(page: &WikiPage, base_revision: i32) -> laravel::Result<bool> {
+    let id = page.id;
+    let deleted = db::query!("DELETE FROM wiki_pages WHERE id = {id} AND revision = {base_revision} RETURNING id")
+        .scalar::<i64>()
+        .await?
+        .is_some();
+    if deleted {
+        announce(page, true).await?;
+    }
 
-    announce(page, true).await
+    Ok(deleted)
 }
 
 async fn add_revision(
@@ -464,37 +513,71 @@ pub struct Elsewhere {
     pub channel_name: String,
 }
 
-/// The `[[Title]]` links of `content`, each with the page it opens.
+/// The `[[Title]]` links of `content`, each with the page it opens, case aside. One query, however many links.
 pub async fn links(reach: &Reach, content: &str, channel_id: Option<i64>) -> laravel::Result<Vec<Link>> {
-    let mut found: Vec<Link> = Vec::new();
+    let mut titles: Vec<String> = Vec::new();
     for title in link_titles(content) {
-        if found.iter().any(|link| link.title.eq_ignore_ascii_case(&title)) {
-            continue;
+        if !titles.iter().any(|seen| seen.to_lowercase() == title.to_lowercase()) {
+            titles.push(title);
         }
-        let mut id = None;
-        for scope in [channel_id, None] {
-            if id.is_none() && reach.holds(scope) {
-                id = find(reach, &title, Some(scope), None).await?.map(|page| page.id);
-            }
-        }
-        let elsewhere = match id {
-            Some(_) => None,
-            None => match find(reach, &title, None, None).await? {
-                Some(WikiPage {
-                    id,
-                    channel_id: Some(channel_id),
-                    ..
-                }) => Channel::find(channel_id).await?.map(|channel| Elsewhere {
-                    id,
-                    channel_name: channel.name,
-                }),
-                _ => None,
-            },
-        };
-        found.push(Link { title, id, elsewhere });
     }
+    let pages = pages_titled(reach, &titles).await?;
 
-    Ok(found)
+    Ok(titles
+        .into_iter()
+        .map(|title| {
+            let key = title.to_lowercase();
+            let named: Vec<Entry> = pages
+                .iter()
+                .filter(|page| page.title.to_lowercase() == key)
+                .map(Entry::clone)
+                .collect();
+            let (id, elsewhere) = match opened(reach, &named, channel_id) {
+                Some((id, None)) => (Some(id), None),
+                Some((id, Some(channel_name))) => (None, Some(Elsewhere { id, channel_name })),
+                None => (None, None),
+            };
+
+            Link { title, id, elsewhere }
+        })
+        .collect())
+}
+
+/// The page a link to one title opens from `channel_id`, among `named` (the pages of the reach with that title): the
+/// one of that `Channel`, then the one of the `Workspace`, then, with the name of its `Channel`, the one of another
+/// `Channel`.
+fn opened(reach: &Reach, named: &[Entry], channel_id: Option<i64>) -> Option<(i64, Option<String>)> {
+    let channel_id = channel_id.filter(|id| reach.holds(Some(*id)));
+    [channel_id, None]
+        .iter()
+        .find_map(|scope| named.iter().find(|page| page.channel_id == *scope))
+        .map(|page| (page.id, None))
+        .or_else(|| {
+            named
+                .iter()
+                .filter(|page| page.channel_id.is_some())
+                .min_by_key(|page| page.channel_id)
+                .map(|page| (page.id, Some(page.channel_name.clone().unwrap_or_default())))
+        })
+}
+
+/// The pages of the reach with one of `titles`, case aside.
+async fn pages_titled(reach: &Reach, titles: &[String]) -> laravel::Result<Vec<Entry>> {
+    if titles.is_empty() {
+        return Ok(Vec::new());
+    }
+    let (workspace_id, ids) = (reach.workspace_id, reach.ids());
+    let lowered: Vec<String> = titles.iter().map(|title| title.to_lowercase()).collect();
+
+    db::query!(
+        "SELECT p.id, p.title, p.summary, p.channel_id, c.name AS channel_name, p.revision
+         FROM wiki_pages p LEFT JOIN channels c ON c.id = p.channel_id
+         WHERE p.workspace_id = {workspace_id}
+           AND (p.channel_id IS NULL OR p.channel_id IN ({...ids}))
+           AND lower(p.title) IN ({...lowered})"
+    )
+    .select_as()
+    .await
 }
 
 /// The titles between `[[` and `]]`, as written.
@@ -518,7 +601,7 @@ pub struct RevisionEntry {
     pub created_at: Timestamp,
 }
 
-/// The revisions of the page, the newest first, with who wrote each.
+/// The 100 latest revisions of the page, the newest first, with who wrote each.
 pub async fn revisions(page: &WikiPage) -> laravel::Result<Vec<RevisionEntry>> {
     let id = page.id;
 
@@ -529,7 +612,8 @@ pub async fn revisions(page: &WikiPage) -> laravel::Result<Vec<RevisionEntry>> {
          LEFT JOIN members m ON m.id = r.member_id LEFT JOIN users u ON u.id = m.user_id
          LEFT JOIN agents a ON a.id = r.agent_id
          WHERE r.wiki_page_id = {id}
-         ORDER BY r.revision DESC"
+         ORDER BY r.revision DESC
+         LIMIT 100"
     )
     .select_as()
     .await

@@ -23,11 +23,12 @@ export default function AgentMemory({ memory, url, agentName }: { memory: Memory
     const bytes = new TextEncoder().encode(form.data.content).length;
     const over = bytes > memory.limit;
     const moved = memory.revision !== form.data.base_revision;
-    // A write that lands moves the base to the revision it made.
+    // A write that lands moves the base to the revision it made. `reset()` here would read the defaults of this render.
     const settle = (page: { props: unknown }) => {
         const saved = (page.props as { memory: Memory }).memory;
-        form.setDefaults({ content: saved.content, base_revision: saved.revision });
-        form.reset();
+        const next = { content: saved.content, base_revision: saved.revision };
+        form.setDefaults(next);
+        form.setData(next);
     };
     const submit = (event: FormEvent) => {
         event.preventDefault();

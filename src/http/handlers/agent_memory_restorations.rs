@@ -10,6 +10,7 @@ use crate::models::{AgentMemory, AgentMemoryRevision};
 #[validate(authenticated)]
 pub struct StoreRestoration {
     pub revision: i32,
+    #[validate(required.message("Recarregue a página e grave de novo."))]
     pub base_revision: i32,
 }
 

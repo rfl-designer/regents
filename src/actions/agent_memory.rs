@@ -96,10 +96,11 @@ pub struct MemoryRevisionEntry {
     pub created_at: laravel::time::Timestamp,
 }
 
-/// The 20 latest revisions of the memory of `agent_id`, the newest first, with who wrote each.
+/// The 20 latest revisions of the memory of `agent_id`, the newest first, with who wrote each and the start of the
+/// text: the screen shows a preview, and a restore reads the whole revision.
 pub async fn revisions(agent_id: i64) -> laravel::Result<Vec<MemoryRevisionEntry>> {
     db::query!(
-        "SELECT r.revision, r.content, coalesce(u.name, a.name) AS author, r.agent_id IS NOT NULL AS by_agent,
+        "SELECT r.revision, left(r.content, 600) AS content, coalesce(u.name, a.name) AS author, r.agent_id IS NOT NULL AS by_agent,
                 r.created_at
          FROM agent_memory_revisions r JOIN agent_memories mem ON mem.id = r.agent_memory_id
          LEFT JOIN members m ON m.id = r.member_id LEFT JOIN users u ON u.id = m.user_id
