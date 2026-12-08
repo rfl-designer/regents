@@ -13,6 +13,7 @@ export type TaskState =
     | 'no_signal'
     | 'no_destination'
     | 'limit'
+    | 'held'
     | 'failed'
     | 'stopped'
     | 'not_started';
@@ -28,6 +29,7 @@ export const TASK_STATES: Record<TaskState, string> = {
     no_signal: 'Terminou sem avançar',
     no_destination: 'Sem destino configurado',
     limit: 'Limite de Handoffs',
+    held: 'Concluiu, não andou',
     failed: 'O Run falhou',
     stopped: 'Run parado',
     not_started: 'Não começou',

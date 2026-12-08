@@ -110,18 +110,20 @@ export default function TaskDrawer({ task, open, board, url, agents, onClose }: 
                             Rodar de novo
                         </button>
                     )}
-                    <button
-                        type="button"
-                        onClick={() =>
-                            router.visit(`${url}/tasks/${task.id}/pause`, {
-                                method: task.paused ? 'delete' : 'post',
-                                preserveScroll: true,
-                            })
-                        }
-                        className={`ml-auto ${quiet}`}
-                    >
-                        {task.paused ? 'Retomar' : 'Pausar'}
-                    </button>
+                    {(task.paused || column?.kind === 'agent') && (
+                        <button
+                            type="button"
+                            onClick={() =>
+                                router.visit(`${url}/tasks/${task.id}/pause`, {
+                                    method: task.paused ? 'delete' : 'post',
+                                    preserveScroll: true,
+                                })
+                            }
+                            className={`ml-auto ${quiet}`}
+                        >
+                            {task.paused ? 'Retomar' : 'Pausar'}
+                        </button>
+                    )}
                 </div>
                 {task.description !== '' && (
                     <details className="text-sm [@media(max-height:500px)]:hidden">
@@ -165,6 +167,7 @@ export default function TaskDrawer({ task, open, board, url, agents, onClose }: 
 const REASONS: Partial<Record<BoardTask['state'], string>> = {
     no_signal: 'O Agent terminou sem concluir a etapa. Responda abaixo, rode de novo ou mova.',
     no_destination: 'A etapa terminou, mas a coluna não tem destino. Mova a Task.',
+    held: 'O Agent concluiu quando a Task não podia andar. Mova ou rode de novo.',
     limit: 'Muitos Handoffs seguidos sem uma pessoa. Escreva, rode de novo ou mova.',
     failed: 'O Run falhou. Veja o motivo na conversa.',
     not_started: 'Nenhum Run começou nesta coluna. Confira se o Agent está no canal.',

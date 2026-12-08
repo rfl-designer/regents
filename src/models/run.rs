@@ -141,6 +141,7 @@ pub enum RunCause {
     DeviceAway,
     ProcessLost,
     TaskMoved,
+    TaskPaused,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]

@@ -13,7 +13,7 @@ use crate::events::{BoardUpdated, MessageCreated};
 use crate::models::{
     Agent, AgentChannelParticipant, Author, Board, BoardColumn, Channel, ChannelVisibility, ColumnKind,
     ConversationKind, ConversationRef, Device, DeviceGrant, DeviceState, Facts, Held, Member, Message, MessagePayload,
-    Run, RunStatus, Signal, Task, TaskMove, User, can_configure, handoff,
+    Run, RunCause, RunStatus, Signal, Task, TaskMove, User, can_configure, handoff,
 };
 
 #[derive(Debug, thiserror::Error)]
@@ -181,7 +181,7 @@ pub async fn pause_task(member: &Member, task: &Task) -> Result<(), TaskError> {
                 handoffs: 0
             })
             .await?;
-            let stopped = stop_for_task(thread.id).await?;
+            let stopped = stop_for_task(thread.id, RunCause::TaskPaused).await?;
             stop_in_daemons(tx, &stopped).await?;
             post(tx, thread, Writer::Member(member), "Pausou a Task.").await?;
         }
@@ -287,7 +287,7 @@ async fn enter(
     trigger: &Message,
 ) -> laravel::Result<Option<i64>> {
     let from = task.column_id;
-    let stopped = stop_for_task(thread.id).await?;
+    let stopped = stop_for_task(thread.id, RunCause::TaskMoved).await?;
     stop_in_daemons(tx, &stopped).await?;
     update!(task {
         column_id: to.id,
@@ -567,6 +567,8 @@ pub enum TaskState {
     NoSignal,
     NoDestination,
     Limit,
+    /// The `Agent` signalled when the `Task` could not move, and now it could: a `Handoff` is not applied twice.
+    Held,
     Failed,
     Stopped,
     /// The `Column` has no `Agent` in the `Channel`, or nobody asked it yet.
@@ -619,7 +621,7 @@ pub async fn state_of(task: &Task, column: &BoardColumn, limit: i32) -> laravel:
             Some(Signal::Complete) if column.next_column_id.is_none() => TaskState::NoDestination,
             Some(Signal::Reject) if origin(task).await?.is_none() => TaskState::NoDestination,
             Some(_) if task.handoffs >= limit => TaskState::Limit,
-            Some(_) => TaskState::NoSignal,
+            Some(_) => TaskState::Held,
         },
     })
 }
@@ -682,10 +684,9 @@ impl BoardPayload {
             .get()
             .await?
         {
-            let column = columns
-                .iter()
-                .find(|column| column.id == task.column_id)
-                .expect("a Task is in a Column of its Board");
+            let Some(column) = columns.iter().find(|column| column.id == task.column_id) else {
+                continue;
+            };
             tasks.push(TaskPayload {
                 state: state_of(&task, column, board.handoff_limit).await?,
                 path: path(&task).await?,
@@ -752,10 +753,9 @@ pub async fn waiting_in(channels: &[Channel]) -> laravel::Result<Vec<WaitingTask
             .get()
             .await?
         {
-            let column = columns
-                .iter()
-                .find(|column| column.id == task.column_id)
-                .expect("a Task is in a Column of its Board");
+            let Some(column) = columns.iter().find(|column| column.id == task.column_id) else {
+                continue;
+            };
             let state = state_of(&task, column, board.handoff_limit).await?;
             if state.waits_for_a_person() {
                 waiting.push(WaitingTask {

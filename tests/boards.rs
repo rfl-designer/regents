@@ -454,6 +454,13 @@ async fn the_handoff_limit_leaves_the_task_waiting_and_a_person_resets_it(app: A
 
     assert_eq!(fresh(&task).await?.column_id, line.check);
     assert_eq!(state(&task).await?, TaskState::Limit);
+    update!(board { handoff_limit: 5 }).await?;
+    assert_eq!(
+        state(&task).await?,
+        TaskState::Held,
+        "the Agent did conclude: the card does not say otherwise"
+    );
+    update!(board { handoff_limit: 1 }).await?;
 
     line.say(&app, &task, "Pode seguir.").await;
     assert_eq!(fresh(&task).await?.handoffs, 0);
@@ -516,7 +523,11 @@ async fn a_paused_task_stops_its_run_and_takes_no_trigger_until_resumed(app: App
     let pause = url(&line.world, &format!("tasks/{}/pause", task.id));
 
     app.post(&pause).acting_as(&line.world.owner).await.assert_redirect();
-    assert_eq!(Run::find_or_fail(build.run_id).await?.status, RunStatus::Stopped);
+    let stopped = Run::find_or_fail(build.run_id).await?;
+    assert_eq!(
+        (stopped.status, stopped.cause),
+        (RunStatus::Stopped, Some(RunCause::TaskPaused))
+    );
     line.say(&app, &task, "@dev @qa alguém?").await;
     assert_eq!(runs_in(&task).await?.len(), 1);
     assert_eq!(state(&task).await?, TaskState::Paused);
