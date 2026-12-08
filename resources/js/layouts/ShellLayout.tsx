@@ -1,3 +1,4 @@
+import { TASK_STATES } from '@/types/board';
 import { Form, Link, router, usePage } from '@inertiajs/react';
 import { createContext, type ReactNode, useContext, useEffect, useRef, useState } from 'react';
 
@@ -487,6 +488,8 @@ function useAgents(shell: Shell): AgentItem[] {
         setAgents(shell.agents);
     }
 
+    // The cards glide to their new `Column`; "Atenção imediata" follows the same event.
+    useStreamEvent('board.updated', () => router.reload({ only: ['shell', 'board'], viewTransition: true }));
     useStreamEvent<AgentUpdate>('agent.updated', (update) =>
         setAgents((current) =>
             sortAgents(current.map((agent) => (agent.id === update.id ? { ...agent, ...update } : agent))),
@@ -723,7 +726,11 @@ function AttentionList({ shell, onOpen }: { shell: Shell; onOpen: () => void }) 
         }
         onOpen();
         const url = `/workspaces/${shell.workspace.id}/channels/${approval.channel.id}`;
-        const target = approval.thread_parent_message_id ? `${url}?thread=${approval.thread_parent_message_id}` : url;
+        const target = approval.task_id
+            ? `${url}?task=${approval.task_id}`
+            : approval.thread_parent_message_id
+              ? `${url}?thread=${approval.thread_parent_message_id}`
+              : url;
         if (window.location.pathname + window.location.search === target) {
             window.history.replaceState(window.history.state, '', `#approval-${approval.id}`);
             // On a phone the conversation is hidden until `onOpen` renders.
@@ -744,9 +751,24 @@ function AttentionList({ shell, onOpen }: { shell: Shell; onOpen: () => void }) 
             >
                 Atenção imediata
             </h2>
-            {items.length === 0 && <p className="px-3 py-2 text-sm text-muted">Nada pendente</p>}
+            {items.length === 0 && shell.waiting_tasks.length === 0 && (
+                <p className="px-3 py-2 text-sm text-muted">Nada pendente</p>
+            )}
             {items.map((approval) => (
                 <AttentionItem key={approval.id} approval={approval} onClick={() => open(approval)} />
+            ))}
+            {shell.waiting_tasks.map((task) => (
+                <Link
+                    key={task.id}
+                    href={`/workspaces/${shell.workspace.id}/channels/${task.channel_id}?task=${task.id}`}
+                    onClick={onOpen}
+                    className="flex min-h-11 w-full flex-col justify-center rounded-lg border border-(--warn-border) bg-(--warn-bg) px-3 py-1.5 text-left leading-tight hover:bg-canvas"
+                >
+                    <span className="truncate text-sm text-ink">{task.title}</span>
+                    <span className="truncate text-xs text-muted">
+                        {TASK_STATES[task.state]} · #{task.channel_name}
+                    </span>
+                </Link>
             ))}
             <ApprovalDrawer
                 approval={opened === null ? null : (known[opened] ?? null)}

@@ -1,0 +1,6 @@
+killed  src/actions/tasks.rs  mover não para o Run antigo
+killed  src/actions/tasks.rs  mover não abre uma entrada nova (sobreviveu na 1a rodada; teste acrescentado)
+killed  src/actions/tasks.rs  o contador de Handoffs não sobe
+killed  src/actions/runs.rs  a Task pausada aceita gatilho
+killed  src/actions/mcp_task_tools.rs  qualquer Run sinaliza a Task (sobreviveu na 1a rodada; teste acrescentado)
+killed  src/actions/tasks.rs  a revisão devolve para fora do caminho

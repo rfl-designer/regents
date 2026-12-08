@@ -9,12 +9,14 @@ use serde_json::json;
 
 use crate::actions::channels::{ChannelError, create_channel};
 use crate::actions::runs::{active_agent_ids, activities};
+use crate::actions::tasks::BoardPayload;
 use crate::actions::threads::thread_agent_ids;
 use crate::http::current_member::CurrentMember;
 use crate::http::shell::shell_props;
 use crate::models::{
     Agent, AgentActivity, AgentChannelParticipant, AgentSession, Channel, ChannelParticipant, ChannelVisibility,
-    ConversationKind, Device, DeviceGrant, DirectInfo, Member, Message, MessagePage, MessagePayload, ReadMarker,
+    ConversationKind, Device, DeviceGrant, DirectInfo, Member, Message, MessagePage, MessagePayload, ReadMarker, Task,
+    can_configure,
 };
 
 #[laravel::input]
@@ -68,6 +70,7 @@ pub async fn store(current: CurrentMember, Valid(form): Valid<StoreChannel>) -> 
 #[laravel::query]
 pub struct ShowQuery {
     pub thread: Option<i64>,
+    pub task: Option<i64>,
 }
 
 pub async fn show(
@@ -124,9 +127,21 @@ pub async fn show(
         _ => serde_json::Value::Null,
     };
 
+    let board = match is_participant && !is_direct {
+        true => BoardPayload::of(&channel, &current.member).await?,
+        false => None,
+    };
+    let task = match (&board, query.task) {
+        (Some(board), Some(task_id)) => open_task(&current.member, board.id, task_id).await?,
+        _ => serde_json::Value::Null,
+    };
+
     Ok(inertia::render(
         "channels/Show",
         props! {
+            board => board,
+            task => task,
+            can_create_board => is_participant && !is_direct && can_configure(&current.member, &channel),
             shell => shell_props(&current).await?,
             conversation => json!({
                 "channel": {
@@ -148,6 +163,27 @@ pub async fn show(
             }),
         },
     ))
+}
+
+/// The drawer of a `Task`: its `Thread` and where a reviewer may send it back. A `Task` of another `Board` gives none.
+async fn open_task(member: &Member, board_id: i64, id: i64) -> laravel::Result<serde_json::Value> {
+    let Some(task) = Task::query()
+        .filter(Task::id.eq(id) & Task::board_id.eq(board_id))
+        .first()
+        .await?
+    else {
+        return Ok(serde_json::Value::Null);
+    };
+    let thread = Channel::find_or_fail(task.channel_id).await?;
+    let page = MessagePage::before(&thread, None, member).await?;
+
+    Ok(json!({
+        "id": task.id,
+        "thread_id": thread.id,
+        "messages": page.messages,
+        "has_older": page.has_older,
+        "read_marker": read_marker(member.id, thread.id).await?,
+    }))
 }
 
 /// The drawer of the `Thread` of the `Message` `parent_id` of `conversation`; `id` is null before the first reply.
@@ -273,6 +309,11 @@ async fn read_marker(member_id: i64, channel_id: i64) -> laravel::Result<serde_j
     };
 
     Ok(json!({ "sequence": sequence, "message_id": message_id }))
+}
+
+/// The page of the `Channel` with its `Board` open.
+pub fn board_redirect(workspace_id: i64, channel_id: i64) -> Redirect {
+    Redirect::to(format!("/workspaces/{workspace_id}/channels/{channel_id}?view=board"))
 }
 
 pub fn redirect(workspace_id: i64, channel_id: i64) -> Redirect {

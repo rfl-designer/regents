@@ -64,7 +64,8 @@ pub async fn remove_member(target: &Member) -> Result<(), MemberError> {
         )
         .delete()
         .await?;
-        revoke_member_grants(tx, &target).await?;
+        // Boxed, both: the stop of the `Run`s is deep, and inline this future overflows the 2 MB stack of a worker.
+        Box::pin(revoke_member_grants(tx, &target)).await?;
         let directs = db::query!(
             tx,
             "WITH directs AS (
@@ -78,7 +79,7 @@ pub async fn remove_member(target: &Member) -> Result<(), MemberError> {
         .select_as::<(i64,)>()
         .await?;
         let conversations: Vec<i64> = directs.into_iter().map(|(id,)| id).collect();
-        let running = stop_in_conversations(&conversations).await?;
+        let running = Box::pin(stop_in_conversations(&conversations)).await?;
         stop_in_daemons(tx, &running).await?;
         membership_changed(tx, &target).await?;
 

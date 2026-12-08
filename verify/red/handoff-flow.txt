@@ -1,0 +1,26 @@
+FAIL
+defeito plantado: mover não para o Run antigo (src/actions/tasks.rs)
+comando: cargo test -q --test boards
+
+
+running 14 tests
+.... 4/14
+a_person_who_moves_the_task_wins_over_the_agent --- FAILED
+.........
+failures:
+
+---- a_person_who_moves_the_task_wins_over_the_agent stdout ----
+
+thread 'a_person_who_moves_the_task_wins_over_the_agent' (27841263) panicked at tests/boards.rs:418:5:
+assertion `left == right` failed
+  left: (Running, None)
+ right: (Stopped, Some(TaskMoved))
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+
+failures:
+    a_person_who_moves_the_task_wins_over_the_agent
+
+test result: FAILED. 13 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out; finished in 5.09s
+
+error: test failed, to rerun pass `--test boards`

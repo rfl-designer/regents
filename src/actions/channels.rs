@@ -61,6 +61,7 @@ pub async fn create_channel(
             workspace_id: member.workspace_id,
             name: name.as_str(),
             visibility,
+            creator_member_id: member.id,
         })
         .await?;
         join_channel(tx, member, &channel).await?;

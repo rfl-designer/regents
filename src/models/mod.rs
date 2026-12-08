@@ -1,6 +1,7 @@
 mod agent;
 mod agent_session;
 mod approval_request;
+mod board;
 mod channel;
 mod device;
 mod device_grant;
@@ -24,6 +25,7 @@ pub use approval_request::{
     ApprovalAgent, ApprovalChannel, ApprovalContext, ApprovalKind, ApprovalPayload, ApprovalRequest, ApprovalScope,
     ApprovalState,
 };
+pub use board::{Board, BoardColumn, ColumnKind, Facts, Held, Signal, Task, TaskMove, can_configure, handoff};
 pub use channel::{
     Channel, ChannelFactory, ChannelParticipant, ChannelVisibility, ConversationKind, ConversationRef, DirectAgent,
     DirectInfo, DirectMember, conversation_label, is_valid_name, normalize_name, queue_label,

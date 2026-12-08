@@ -2,6 +2,8 @@ import { Head, Link, router, useForm, useHttp, usePage } from '@inertiajs/react'
 import { type ReactNode, useCallback, useEffect, useRef, useState } from 'react';
 
 import AgentAvatar from '@/components/AgentAvatar';
+import { BoardLens, BoardStrip } from '@/components/Board';
+import TaskDrawer from '@/components/TaskDrawer';
 import Composer from '@/components/Composer';
 import MemberAvatar from '@/components/MemberAvatar';
 import MessageList from '@/components/MessageList';
@@ -15,6 +17,7 @@ import { useStreamEvent } from '@/hooks/useWorkspaceStream';
 import ShellLayout, { LockIcon, ringOf, useShowChannelList } from '@/layouts/ShellLayout';
 import type { AddableAgent, AgentUpdate, ChannelAgent } from '@/types/agents';
 import type { ApprovalPayload } from '@/types/approvals';
+import type { Board, OpenTask } from '@/types/board';
 import type { MessagePayload, PendingMessage, ThreadSummary } from '@/types/messages';
 import type { RunPayload } from '@/types/runs';
 import type { ChannelVisibility, ConversationKind, DirectInfo, Shell } from '@/types/shell';
@@ -42,15 +45,35 @@ type Conversation = {
     session_agent_ids: number[];
 };
 
-export default function Show({ conversation }: { conversation: Conversation }) {
+type ShowProps = {
+    conversation: Conversation;
+    board?: Board | null;
+    task?: OpenTask | null;
+    can_create_board?: boolean;
+};
+
+export default function Show({ conversation, board = null, task = null, can_create_board = false }: ShowProps) {
     const { shell } = usePage<{ shell: Shell }>().props;
+    const page = usePage();
     const showChannelList = useShowChannelList();
     const { channel } = conversation;
     const url = `/workspaces/${shell.workspace.id}/channels/${channel.id}`;
     const agents = useChannelAgents(conversation);
+    useStreamEvent<ApprovalPayload>('approval.updated', (approval) => approvalStore.apply(approval));
     const sessionAgents = useSessionAgents(conversation);
+    useEffect(() => {
+        if (task) {
+            runStore.rebase(task.messages);
+            approvalStore.rebase(task.messages);
+        }
+    }, [task]);
     const other = otherMember(conversation, shell);
     const directAgent = channel.direct?.agent ?? null;
+    const lens = board !== null && new URLSearchParams(page.url.split('?')[1]).get('view') === 'board';
+    const openedTask = task && board?.tasks.find((item) => item.id === task.id);
+    const visit = (query: string, only: string[]) =>
+        router.visit(`${url}${query}`, { only, preserveState: true, preserveScroll: true });
+    const openTask = (id: number) => visit(`?${lens ? 'view=board&' : ''}task=${id}`, ['task']);
 
     return (
         <>
@@ -88,8 +111,40 @@ export default function Show({ conversation }: { conversation: Conversation }) {
                         />
                     </div>
                 )}
+                {board && (
+                    <div
+                        role="group"
+                        aria-label="Visão do canal"
+                        className="flex rounded-lg border border-line max-[820px]:hidden"
+                    >
+                        {[
+                            { label: 'Conversa', query: '', on: !lens },
+                            { label: 'Board', query: '?view=board', on: lens },
+                        ].map((view) => (
+                            <button
+                                key={view.label}
+                                type="button"
+                                aria-pressed={view.on}
+                                onClick={() => visit(view.query, ['conversation', 'board', 'task'])}
+                                className={`min-h-11 rounded-md px-3 text-sm ${view.on ? 'bg-canvas font-semibold' : 'text-muted hover:text-ink'}`}
+                            >
+                                {view.label}
+                            </button>
+                        ))}
+                    </div>
+                )}
                 {channel.is_participant && channel.kind === 'channel' && (
                     <div className="ml-auto flex flex-wrap items-center justify-end gap-1">
+                        {!board && can_create_board && (
+                            <Link
+                                href={`${url}/board`}
+                                method="post"
+                                as="button"
+                                className="flex min-h-11 items-center rounded-lg px-3 text-sm text-muted hover:text-ink"
+                            >
+                                Criar Board
+                            </Link>
+                        )}
                         {channel.visibility === 'private' && (
                             <AddPeople url={`${url}/participants`} members={conversation.addable_members} />
                         )}
@@ -114,7 +169,37 @@ export default function Show({ conversation }: { conversation: Conversation }) {
                     </div>
                 )}
             </header>
-            <Messages key={channel.id} conversation={conversation} agents={agents} />
+            {board && !lens && (
+                <BoardStrip
+                    board={board}
+                    agents={agents}
+                    onOpenTask={openTask}
+                    onOpenBoard={() => visit('?view=board', ['conversation', 'board', 'task'])}
+                />
+            )}
+            {lens ? (
+                <BoardLens
+                    key={channel.id}
+                    board={board}
+                    url={url}
+                    agents={agents}
+                    onOpenTask={openTask}
+                    onClose={() => visit('', ['conversation', 'board', 'task'])}
+                />
+            ) : (
+                <Messages key={channel.id} conversation={conversation} agents={agents} />
+            )}
+            {board && task && openedTask && (
+                <TaskDrawer
+                    key={task.id}
+                    task={openedTask}
+                    open={task}
+                    board={board}
+                    url={url}
+                    agents={agents}
+                    onClose={() => visit(lens ? '?view=board' : '', ['task'])}
+                />
+            )}
             {!channel.is_participant && (
                 <div className="flex flex-col items-center gap-2 border-t border-line p-4 text-center">
                     <p className="text-sm text-muted">Você não participa deste canal.</p>
@@ -518,7 +603,6 @@ function Messages({ conversation, agents }: { conversation: Conversation; agents
             updateRun(run);
         }
     });
-    useStreamEvent<ApprovalPayload>('approval.updated', (approval) => approvalStore.apply(approval));
     // A line of this tab only: it is not a `Message`, so it does not count as unread and a reload drops it.
     useStreamEvent<SessionReset>('session.reset', (reset) => {
         if (reset.conversation_id === channel.id) {

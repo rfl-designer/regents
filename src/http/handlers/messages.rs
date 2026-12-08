@@ -57,7 +57,10 @@ pub async fn store(
     Valid(form): Valid<StoreMessage>,
 ) -> laravel::Result<Response> {
     let channel = current.participating_channel(id).await?;
-    laravel::abort_if(channel.kind == ConversationKind::Thread, 404)?;
+    laravel::abort_if(
+        channel.kind == ConversationKind::Thread && !channel.is_task_thread(),
+        404,
+    )?;
 
     respond(
         publish_message(

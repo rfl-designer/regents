@@ -1,7 +1,10 @@
 use laravel::model::Relation as _;
 
 use crate::actions::runs::joined_text;
-use crate::models::{AgentSession, Channel, ConversationKind, DirectInfo, Member, Message, Run, RunTrigger};
+use crate::actions::tasks;
+use crate::models::{
+    AgentSession, Channel, ColumnKind, ConversationKind, DirectInfo, Member, Message, Run, RunTrigger,
+};
 
 const DELTA_LIMIT: u64 = 50;
 const TRANSCRIPT: &str = "## Earlier conversation (your previous session was lost; this is its history)";
@@ -65,7 +68,31 @@ pub async fn build(run: &Run, session: &AgentSession) -> laravel::Result<(String
         ConversationKind::Channel | ConversationKind::Thread => None,
     };
     let agent = &run.agent_name;
+    let task = tasks::of_thread(&channel).await?;
     let (mut text, earlier, triggers_title) = match (channel.kind, &direct_member) {
+        (ConversationKind::Thread, _) if task.is_some() => {
+            let (task, column) = task.as_ref().expect("checked by the guard");
+            let mut header = format!(
+                "You are @{agent}, working on task {id} of the board of #{name}.\n\
+                 Your final text is posted in the thread of the task as your reply.\n\n\
+                 ## Task {id}: {title}\n\n{description}\n\n",
+                name = root.name,
+                id = task.id,
+                title = task.title,
+                description = task.description,
+            );
+            if column.kind == ColumnKind::Agent && column.agent_id == Some(run.agent_id) {
+                header.push_str(&format!(
+                    "## Your stage: {}\n\n{}\n\n\
+                     When your stage is done, call the tool `complete_task` of the MCP server `regents` before you \
+                     finish. If the work has to go back, call `reject_task` with the reason. If you need a person, \
+                     call neither and say what you need.\n\n",
+                    column.name,
+                    column.instruction.as_deref().unwrap_or("Do what the task asks."),
+                ));
+            }
+            (header, "## Earlier in this task".to_owned(), "## New in this task")
+        }
         (ConversationKind::Thread, member) => {
             let place = match member {
                 Some(member) => format!("the direct conversation with {member}"),

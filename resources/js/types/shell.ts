@@ -1,3 +1,4 @@
+import type { WaitingTask } from '@/types/board';
 import type { AgentItem, Kit } from '@/types/agents';
 import type { ApprovalPayload } from '@/types/approvals';
 
@@ -35,4 +36,6 @@ export type Shell = {
     agents: AgentItem[];
     /** The `Pending` requests that this `Member` may decide, soonest deadline first. */
     attention: ApprovalPayload[];
+    /** The `Task`s of the `Channel`s of the `Member` that wait for a person. */
+    waiting_tasks: WaitingTask[];
 };

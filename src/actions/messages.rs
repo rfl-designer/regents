@@ -5,6 +5,7 @@ use laravel::str::Uuid;
 use crate::actions::mentions::mentioned_names;
 use crate::actions::read_markers::unread_count;
 use crate::actions::runs::{dispatch, enqueue, publish_run};
+use crate::actions::tasks;
 use crate::actions::threads::{available_agents, find_or_create, summary, thread_agent_ids};
 use crate::events::{MessageCreated, ReadMarkerUpdated, ThreadUpdated};
 use crate::models::{
@@ -165,14 +166,16 @@ async fn attempt(
             payload: payload.clone(),
             recipient_user_ids: recipient_user_ids.clone(),
         };
-        let updated = match conversation.kind {
-            ConversationKind::Thread => Some(ThreadUpdated {
+        let updated = match conversation.parent_message_id {
+            Some(_) => Some(ThreadUpdated {
                 workspace_id: conversation.workspace_id,
                 payload: summary(&conversation).await?,
                 recipient_user_ids,
             }),
-            ConversationKind::Channel | ConversationKind::Direct => None,
+            None => None,
         };
+        // A word of a person in the `Thread` of a `Task` is an action: the `Handoff` count starts again.
+        tasks::acted(&conversation).await?;
         let marker = ReadMarkerUpdated {
             workspace_id: conversation.workspace_id,
             user_id: member.user_id,
@@ -206,16 +209,18 @@ pub(crate) async fn publish_from_agent(
     body: &str,
 ) -> laravel::Result<Option<i64>> {
     let published = db::transaction(async |tx| {
+        // Here `Conversation` is a root or the `Thread` of a `Task`.
         let (root, parent) = match target {
-            PublishTarget::Conversation(conversation) => (lock(conversation.id).await?, None),
+            PublishTarget::Conversation(conversation) => (lock(conversation.root_id()).await?, None),
             PublishTarget::Reply { root, parent } => (lock(root.id).await?, Some(parent)),
         };
-        let mut conversation = match parent {
-            Some(parent) => {
+        let mut conversation = match (target, parent) {
+            (_, Some(parent)) => {
                 let thread = find_or_create(tx, &root, parent).await?;
                 lock(thread.id).await?
             }
-            None => root.clone(),
+            (PublishTarget::Conversation(own), None) if own.id != root.id => lock(own.id).await?,
+            _ => root.clone(),
         };
         // The order of `lock_chain`: the conversations, then the `Agent`s by id, then the `Run`.
         let mentioned = mentioned_in(&root, body).await?;
@@ -259,13 +264,13 @@ pub(crate) async fn publish_from_agent(
             payload,
             recipient_user_ids: recipient_user_ids.clone(),
         };
-        let updated = match conversation.kind {
-            ConversationKind::Thread => Some(ThreadUpdated {
+        let updated = match conversation.parent_message_id {
+            Some(_) => Some(ThreadUpdated {
                 workspace_id: conversation.workspace_id,
                 payload: summary(&conversation).await?,
                 recipient_user_ids,
             }),
-            ConversationKind::Channel | ConversationKind::Direct => None,
+            None => None,
         };
         tx.after_commit(|| async move {
             created.dispatch().await?;
@@ -340,6 +345,12 @@ async fn enqueue_triggers(
                     chosen.extend(available.iter().find(|agent| agent.id == only));
                 }
             }
+            // In the `Thread` of a `Task`, a `Message` without a mention goes to the `Agent` of the `Column`.
+            let column_agent = match chosen.is_empty() {
+                true => tasks::column_agent(root, conversation).await?,
+                false => None,
+            };
+            chosen.extend(column_agent.as_ref());
             // `enqueue` locks each `Agent` in the order of the mentions: lock them by id first, or two conversations deadlock.
             lock_agents(chosen.iter().map(|agent| agent.id).collect()).await?;
 
@@ -383,12 +394,14 @@ pub(crate) async fn lock_chain(run: &Run, text: &str) -> laravel::Result<()> {
         lock(conversation.id).await?;
     }
 
-    let agent_ids = mentioned_in(&root, text)
+    let mut agent_ids: Vec<i64> = mentioned_in(&root, text)
         .await?
         .iter()
         .map(|agent| agent.id)
         .filter(|id| *id != run.agent_id)
         .collect();
+    // A `Handoff` queues the `Run` of another `Column`.
+    agent_ids.extend(tasks::column_agent_ids(&conversation).await?);
 
     lock_agents(agent_ids).await
 }

@@ -4,7 +4,7 @@ use laravel::time::Timestamp;
 use regents_protocol::run::Part;
 use serde::{Deserialize, Serialize};
 
-use crate::models::{Agent, AgentCli, AutonomyLevel, Channel, Message};
+use crate::models::{Agent, AgentCli, AutonomyLevel, Channel, Message, Signal};
 
 #[model]
 pub struct Run {
@@ -42,6 +42,10 @@ pub struct Run {
     pub warnings: Json<Vec<String>>,
     /// The first `Run` of the chain of mentions that queued this one; `None` for a `Run` that a person asked for.
     pub cascade_id: Option<i64>,
+    /// The `entry` of the `Task` when this `Run` was queued in its `Thread`.
+    pub task_entry: Option<i32>,
+    pub signal: Option<Signal>,
+    pub signal_note: Option<String>,
     /// The `version` of the `Session` when the `Run` started.
     pub session_version: Option<i32>,
     pub resumed_session_id: Option<String>,
@@ -136,6 +140,9 @@ pub enum RunCause {
     Member,
     DeviceAway,
     ProcessLost,
+    TaskMoved,
+    TaskPaused,
+    ColumnChanged,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]

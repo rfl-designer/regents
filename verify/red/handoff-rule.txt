@@ -1,0 +1,25 @@
+FAIL
+defeito plantado: um sinal de uma entrada antiga move a Task (src/models/board.rs)
+comando: cargo test -q --lib a_handoff_needs_every_condition
+
+
+running 1 test
+models::board::tests::a_handoff_needs_every_condition --- FAILED
+
+failures:
+
+---- models::board::tests::a_handoff_needs_every_condition stdout ----
+
+thread 'models::board::tests::a_handoff_needs_every_condition' (27837307) panicked at src/models/board.rs:181:33:
+assertion `left == right` failed: Facts { signal: Some(Complete), run_agent_id: 1, column_agent_id: Some(1), run_entry: None, task_entry: 2, paused: false, waiting_run: false, handoffs: 0, limit: 2, next: Some(7), origin: None }
+  left: Some(7)
+ right: None
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+
+failures:
+    models::board::tests::a_handoff_needs_every_condition
+
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+error: test failed, to rerun pass `--lib`

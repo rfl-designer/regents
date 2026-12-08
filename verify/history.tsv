@@ -90,3 +90,65 @@ ts	id	event	commit	hash	note	result
 2026-12-07T20:39:27Z	catalog-refresh	run	290579f	7aa324f461d99d63	exit 0, 0.3 s	holds
 2026-12-07T20:39:28Z	catalog-secrets	sync	290579f	2690984085c892de	rodada 2: PASSWORD sem _ e texto da regra; comentário do check_url; mutações refeitas	holds
 2026-12-07T20:39:28Z	device-env	sync	290579f	1223162947fc2726	rodada 2: PASSWORD sem _ e texto da regra; comentário do check_url; mutações refeitas	holds
+2026-12-08T00:10:54Z	handoff-rule	add	c4099de	3fe32952e72e551f	Um Handoff só acontece com sinal de um Run Completed da entrada atual, do Agent da coluna, sem pausa, sem Run na fila, com destino e abaixo do limite	unchecked
+2026-12-08T00:10:54Z	handoff-flow	add	c4099de	515e5acb4f95e13d	A Task só anda por Handoff válido ou por uma pessoa; ao andar, nenhum Run da entrada antiga continua nem sinaliza; pausada não aceita gatilho; os Handoffs sem pessoa não passam do limite	unchecked
+2026-12-08T00:10:54Z	board-permissions	add	c4099de	39bce81beeb1e00d	Só Owner, Admin ou o criador configuram o Board; só participantes o veem; DirectMessage não tem; coluna só com Agent convidado e não some com Task	unchecked
+2026-12-08T00:10:54Z	handoff-rule	run	c4099de	3fe32952e72e551f	exit 0, 17.3 s	holds
+2026-12-08T00:11:12Z	handoff-flow	run	c4099de	515e5acb4f95e13d	exit 0, 10.4 s	holds
+2026-12-08T00:11:22Z	board-permissions	run	c4099de	39bce81beeb1e00d	exit 0, 4.9 s	holds
+2026-12-08T00:12:07Z	waived-resources-js-components-board-tsx	waive	3f2a254		tela: a regra de quando a Task anda e de quem pode agir é do servidor; a UI foi exercitada com o fluxo real e screenshots	waived
+2026-12-08T00:12:07Z	waived-resources-js-components-boardforms-tsx	waive	3f2a254		tela: a regra de quando a Task anda e de quem pode agir é do servidor; a UI foi exercitada com o fluxo real e screenshots	waived
+2026-12-08T00:12:07Z	waived-resources-js-components-taskdrawer-tsx	waive	3f2a254		tela: a regra de quando a Task anda e de quem pode agir é do servidor; a UI foi exercitada com o fluxo real e screenshots	waived
+2026-12-08T00:12:07Z	waived-resources-js-components-threaddrawer-tsx	waive	3f2a254		tela: a regra de quando a Task anda e de quem pode agir é do servidor; a UI foi exercitada com o fluxo real e screenshots	waived
+2026-12-08T00:12:07Z	waived-resources-js-hooks-useworkspacestream-tsx	waive	3f2a254		tela: a regra de quando a Task anda e de quem pode agir é do servidor; a UI foi exercitada com o fluxo real e screenshots	waived
+2026-12-08T00:12:07Z	waived-resources-js-pages-channels-show-tsx	waive	3f2a254		tela: a regra de quando a Task anda e de quem pode agir é do servidor; a UI foi exercitada com o fluxo real e screenshots	waived
+2026-12-08T00:12:07Z	waived-resources-js-types-approvals-ts	waive	3f2a254		tela: a regra de quando a Task anda e de quem pode agir é do servidor; a UI foi exercitada com o fluxo real e screenshots	waived
+2026-12-08T00:12:07Z	waived-resources-js-types-board-ts	waive	3f2a254		tela: a regra de quando a Task anda e de quem pode agir é do servidor; a UI foi exercitada com o fluxo real e screenshots	waived
+2026-12-08T00:12:07Z	waived-resources-js-types-shell-ts	waive	3f2a254		tela: a regra de quando a Task anda e de quem pode agir é do servidor; a UI foi exercitada com o fluxo real e screenshots	waived
+2026-12-08T00:12:08Z	waived-database-migrations-2026-12-09-000001-create-boards-tables-rs	waive	3f2a254		esquema, eventos, texto de prompt e encanamento; as regras do Handoff estão nas linhas handoff-rule e handoff-flow, e os testes HTTP exercitam o resto	waived
+2026-12-08T00:12:08Z	waived-src-events-mod-rs	waive	3f2a254		esquema, eventos, texto de prompt e encanamento; as regras do Handoff estão nas linhas handoff-rule e handoff-flow, e os testes HTTP exercitam o resto	waived
+2026-12-08T00:12:08Z	waived-src-listeners-mod-rs	waive	3f2a254		esquema, eventos, texto de prompt e encanamento; as regras do Handoff estão nas linhas handoff-rule e handoff-flow, e os testes HTTP exercitam o resto	waived
+2026-12-08T00:12:08Z	waived-src-actions-channels-rs	waive	3f2a254		esquema, eventos, texto de prompt e encanamento; as regras do Handoff estão nas linhas handoff-rule e handoff-flow, e os testes HTTP exercitam o resto	waived
+2026-12-08T00:12:08Z	waived-src-actions-members-rs	waive	3f2a254		esquema, eventos, texto de prompt e encanamento; as regras do Handoff estão nas linhas handoff-rule e handoff-flow, e os testes HTTP exercitam o resto	waived
+2026-12-08T00:12:08Z	waived-src-models-approval-request-rs	waive	3f2a254		esquema, eventos, texto de prompt e encanamento; as regras do Handoff estão nas linhas handoff-rule e handoff-flow, e os testes HTTP exercitam o resto	waived
+2026-12-08T00:12:08Z	waived-src-models-channel-rs	waive	3f2a254		esquema, eventos, texto de prompt e encanamento; as regras do Handoff estão nas linhas handoff-rule e handoff-flow, e os testes HTTP exercitam o resto	waived
+2026-12-08T00:12:08Z	waived-src-actions-run-input-rs	waive	3f2a254		esquema, eventos, texto de prompt e encanamento; as regras do Handoff estão nas linhas handoff-rule e handoff-flow, e os testes HTTP exercitam o resto	waived
+2026-12-08T00:12:08Z	waived-src-http-shell-rs	waive	3f2a254		esquema, eventos, texto de prompt e encanamento; as regras do Handoff estão nas linhas handoff-rule e handoff-flow, e os testes HTTP exercitam o resto	waived
+2026-12-08T00:12:08Z	waived-src-http-handlers-channels-rs	waive	3f2a254		esquema, eventos, texto de prompt e encanamento; as regras do Handoff estão nas linhas handoff-rule e handoff-flow, e os testes HTTP exercitam o resto	waived
+2026-12-08T00:12:08Z	waived-src-http-handlers-messages-rs	waive	3f2a254		esquema, eventos, texto de prompt e encanamento; as regras do Handoff estão nas linhas handoff-rule e handoff-flow, e os testes HTTP exercitam o resto	waived
+2026-12-08T00:20:23Z	board-permissions	amend	3f2a254	2b0e7e55a2063195	was {"property":"Só Owner, Admin ou o criador configuram o Board; só participantes o veem; DirectMessage não tem; coluna só com Agent convidado e não some com Task","covers":"src/models/board.rs,src/actions/boards.rs,src/http/handlers/boards.rs,src/http/handlers/columns.rs,src/http/handlers/board_lines.rs,src/http/handlers/tasks.rs","command":"DATABASE_URL=postgres://postgres@127.0.0.1/regents_m6_test CARGO_INCREMENTAL=0 cargo test -q --test boards","level":"sampled"} evidence: os handlers de mover, revisar e pausar também são fronteira de permissão (tests/boards.rs)	unchecked
+2026-12-08T00:20:23Z	gateway-risk	run	3f2a254	1326e11eb3a8e50d	exit 0, 24.5 s	holds
+2026-12-08T00:20:48Z	gateway-call	run	3f2a254	1477f97303901f79	exit 0, 9.4 s	holds
+2026-12-08T00:20:57Z	native-tools	run	3f2a254	c1922b778afcd4fc	exit 0, 0.6 s	holds
+2026-12-08T00:20:58Z	catalog-secrets	run	3f2a254	2690984085c892de	exit 0, 3.8 s	holds
+2026-12-08T00:21:02Z	device-env	run	3f2a254	1223162947fc2726	exit 0, 6.6 s	holds
+2026-12-08T00:21:08Z	catalog-refresh	run	3f2a254	7aa324f461d99d63	exit 0, 0.5 s	holds
+2026-12-08T00:21:09Z	handoff-rule	run	3f2a254	3fe32952e72e551f	exit 0, 13 s	holds
+2026-12-08T00:21:22Z	handoff-flow	run	3f2a254	515e5acb4f95e13d	exit 0, 9.5 s	holds
+2026-12-08T00:21:31Z	board-permissions	run	3f2a254	2b0e7e55a2063195	exit 0, 4.9 s	holds
+2026-12-08T00:21:36Z	gateway-call	sync	3f2a254	1477f97303901f79	M6 acrescentou as ferramentas de Task: passam pelo mesmo live_run e não chegam a McpServer; recusas voltam como Failure::Tool	holds
+2026-12-08T00:21:37Z	native-tools	sync	3f2a254	c1922b778afcd4fc	M6: Thread de Task sem argumentos fica nela, depois da checagem de participação; menções e Handoff travam os Agents por id	holds
+2026-12-08T00:21:37Z	handoff-rule	sync	3f2a254	3fe32952e72e551f	M6: linha nova; 17 defeitos plantados no repositório, todos pegos depois de 2 testes acrescentados (verify/mutation)	holds
+2026-12-08T00:21:37Z	handoff-flow	sync	3f2a254	515e5acb4f95e13d	M6: linha nova; 17 defeitos plantados no repositório, todos pegos depois de 2 testes acrescentados (verify/mutation)	holds
+2026-12-08T00:21:37Z	board-permissions	sync	3f2a254	2b0e7e55a2063195	M6: linha nova; 17 defeitos plantados no repositório, todos pegos depois de 2 testes acrescentados (verify/mutation)	holds
+2026-12-08T00:47:45Z	gateway-risk	run	2bb90c0	1326e11eb3a8e50d	exit 0, 5.8 s	holds
+2026-12-08T00:47:51Z	gateway-call	run	2bb90c0	1477f97303901f79	exit 0, 8.3 s	holds
+2026-12-08T00:47:59Z	native-tools	run	2bb90c0	c1922b778afcd4fc	exit 0, 0.6 s	holds
+2026-12-08T00:48:00Z	catalog-secrets	run	2bb90c0	2690984085c892de	exit 0, 3.7 s	holds
+2026-12-08T00:48:04Z	device-env	run	2bb90c0	1223162947fc2726	exit 0, 3.8 s	holds
+2026-12-08T00:48:08Z	catalog-refresh	run	2bb90c0	7aa324f461d99d63	exit 0, 0.5 s	holds
+2026-12-08T00:48:08Z	handoff-rule	run	2bb90c0	3fe32952e72e551f	exit 0, 12.6 s	holds
+2026-12-08T00:48:21Z	handoff-flow	run	2bb90c0	614ee2d9a36c227e	exit 0, 5.6 s	holds
+2026-12-08T00:48:26Z	board-permissions	run	2bb90c0	dd927597be7695ee	exit 0, 4.9 s	holds
+2026-12-08T00:48:32Z	handoff-flow	sync	2bb90c0	614ee2d9a36c227e	rodada 1 da revisão (2bb90c0): causa na pausa, estado de sinal retido e de devolvida, parada ao trocar o responsável; regra do Handoff igual; testes verdes	holds
+2026-12-08T00:48:32Z	board-permissions	sync	2bb90c0	dd927597be7695ee	rodada 1 da revisão (2bb90c0): causa na pausa, estado de sinal retido e de devolvida, parada ao trocar o responsável; regra do Handoff igual; testes verdes	holds
+2026-12-08T00:54:51Z	gateway-risk	run	be2c2f8	1326e11eb3a8e50d	exit 0, 6.6 s	holds
+2026-12-08T00:54:58Z	gateway-call	run	be2c2f8	1477f97303901f79	exit 0, 8.3 s	holds
+2026-12-08T00:55:06Z	native-tools	run	be2c2f8	c1922b778afcd4fc	exit 0, 0.6 s	holds
+2026-12-08T00:55:07Z	catalog-secrets	run	be2c2f8	2690984085c892de	exit 0, 3.7 s	holds
+2026-12-08T00:55:10Z	device-env	run	be2c2f8	1223162947fc2726	exit 0, 1.7 s	holds
+2026-12-08T00:55:12Z	catalog-refresh	run	be2c2f8	7aa324f461d99d63	exit 0, 0.5 s	holds
+2026-12-08T00:55:12Z	handoff-rule	run	be2c2f8	3fe32952e72e551f	exit 0, 13.2 s	holds
+2026-12-08T00:55:26Z	handoff-flow	run	be2c2f8	a45af95c65d6afcb	exit 0, 5.7 s	holds
+2026-12-08T00:55:31Z	board-permissions	run	be2c2f8	dd927597be7695ee	exit 0, 5 s	holds
+2026-12-08T00:55:37Z	handoff-flow	sync	be2c2f8	a45af95c65d6afcb	rodada 2 (be2c2f8): estado de devolvida na revisão humana e textos de tela; regra do Handoff igual; 18 testes verdes	holds
