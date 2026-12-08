@@ -17,7 +17,8 @@ export type StreamKind =
     | 'run.delta'
     | 'approval.updated'
     | 'session.reset'
-    | 'board.updated';
+    | 'board.updated'
+    | 'wiki.updated';
 
 type Handler = (data: unknown) => void;
 
@@ -36,6 +37,7 @@ const KINDS: StreamKind[] = [
     'approval.updated',
     'session.reset',
     'board.updated',
+    'wiki.updated',
 ];
 
 /** Owns the `Workspace`'s one `EventSource` and passes each event to the handlers of its kind. */

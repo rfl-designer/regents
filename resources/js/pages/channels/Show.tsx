@@ -136,6 +136,12 @@ export default function Show({ conversation, board = null, task = null, can_crea
                 )}
                 {channel.is_participant && channel.kind === 'channel' && (
                     <div className="ml-auto flex flex-wrap items-center justify-end gap-1">
+                        <Link
+                            href={`/workspaces/${shell.workspace.id}/wiki?channel=${channel.id}`}
+                            className="flex min-h-11 items-center rounded-lg px-3 text-sm text-muted hover:text-ink"
+                        >
+                            Wiki
+                        </Link>
                         {!board && can_create_board && (
                             <Link
                                 href={`${url}/board`}

@@ -1,0 +1,83 @@
+import { Link } from '@inertiajs/react';
+import Markdown from 'react-markdown';
+import remarkGfm from 'remark-gfm';
+
+export type WikiLink = { title: string; id: number | null };
+
+const MISSING = '/wiki/create?';
+
+/**
+ * The Markdown of a page, where each `[[Title]]` opens the page it names, or the form that creates it when no page has
+ * that title.
+ */
+export default function WikiBody({
+    content,
+    links,
+    workspaceId,
+    channelId,
+}: {
+    content: string;
+    links: WikiLink[];
+    workspaceId: number;
+    channelId: number | null;
+}) {
+    const base = `/workspaces/${workspaceId}/wiki`;
+    const found = new Map(links.map((link) => [link.title, link.id]));
+    const href = (title: string) => {
+        const id = found.get(title);
+        if (id) {
+            return `${base}/${id}`;
+        }
+        const scope = channelId ? `&channel=${channelId}` : '';
+
+        return `${base}/create?title=${encodeURIComponent(title)}${scope}`;
+    };
+    // shortcut: a `[[Title]]` inside a code block also becomes a link; parse the Markdown tree if that bothers anyone.
+    const markdown = content.replace(/\[\[([^[\]\n]+?)\]\]/g, (whole, raw: string) => {
+        const title = raw.trim();
+
+        return title ? `[${title}](<${href(title)}>)` : whole;
+    });
+
+    return (
+        <div className="max-w-prose break-words leading-relaxed [&_a]:underline [&_blockquote]:border-l-2 [&_blockquote]:border-line [&_blockquote]:pl-3 [&_blockquote]:text-muted [&_code]:font-mono [&_code]:text-[0.9em] [&_h1]:mt-4 [&_h1]:font-display [&_h1]:text-xl [&_h1]:font-semibold [&_h2]:mt-4 [&_h2]:font-display [&_h2]:text-lg [&_h2]:font-semibold [&_h3]:mt-3 [&_h3]:font-semibold [&_ol]:list-decimal [&_ol]:pl-5 [&_p]:my-2 [&_pre]:my-2 [&_pre]:overflow-x-auto [&_pre]:rounded-md [&_pre]:border [&_pre]:border-line [&_pre]:p-2 [&_table]:border-collapse [&_td]:border [&_td]:border-line [&_td]:px-2 [&_th]:border [&_th]:border-line [&_th]:px-2 [&_ul]:list-disc [&_ul]:pl-5">
+            <Markdown
+                remarkPlugins={[remarkGfm]}
+                components={{
+                    a: ({ href: target, children }) => {
+                        if (!target) {
+                            return <code>{children}</code>;
+                        }
+                        if (target.startsWith(base) && target.includes(MISSING)) {
+                            return (
+                                <Link
+                                    href={target}
+                                    title="Página inexistente: abrir para criar"
+                                    className="text-danger decoration-dashed"
+                                >
+                                    {children}
+                                    <span className="sr-only"> (página inexistente)</span>
+                                </Link>
+                            );
+                        }
+                        if (target.startsWith(base)) {
+                            return (
+                                <Link href={target} className="text-accent">
+                                    {children}
+                                </Link>
+                            );
+                        }
+
+                        return (
+                            <a href={target} className="text-accent" target="_blank" rel="noreferrer">
+                                {children}
+                            </a>
+                        );
+                    },
+                }}
+            >
+                {markdown}
+            </Markdown>
+        </div>
+    );
+}

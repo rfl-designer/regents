@@ -3,6 +3,7 @@ import { type ReactNode, useState } from 'react';
 
 import CliChip from '@/components/CliChip';
 import AgentAvatar from '@/components/AgentAvatar';
+import AgentMemory, { type Memory } from '@/components/AgentMemory';
 import AgentTools, { type AgentToolsProps } from '@/components/AgentTools';
 import { AUTONOMY_LABEL } from '@/components/AgentFormParts';
 import EditAgentDrawer from '@/components/EditAgentDrawer';
@@ -67,6 +68,7 @@ type Props = {
     agent: Agent;
     edit: { folders: string[]; inventory: Inventory | null } | null;
     tools: AgentToolsProps | null;
+    memory: Memory | null;
     channels: AgentChannel[];
     queue: QueueRun[];
     hidden_count: number | null;
@@ -74,7 +76,7 @@ type Props = {
 
 const QUEUE_PROPS = { only: ['queue', 'hidden_count'], preserveScroll: true };
 
-export default function Show({ agent, edit, tools, channels, queue, hidden_count }: Props) {
+export default function Show({ agent, edit, tools, memory, channels, queue, hidden_count }: Props) {
     const { shell } = usePage<{ shell: Shell }>().props;
     const http = useHttp<object, unknown>();
     const canStopAll = shell.member.role !== 'member';
@@ -226,6 +228,14 @@ export default function Show({ agent, edit, tools, channels, queue, hidden_count
                         base={`/workspaces/${shell.workspace.id}/agents/${agent.id}`}
                         workspaceId={shell.workspace.id}
                         tools={tools}
+                    />
+                )}
+                {memory && (
+                    <AgentMemory
+                        key={agent.id}
+                        memory={memory}
+                        url={`/workspaces/${shell.workspace.id}/agents/${agent.id}/memory`}
+                        agentName={agent.name}
                     />
                 )}
                 <section className="flex flex-col gap-1">
