@@ -87,7 +87,7 @@ function Card({ device }: { device: DeviceCard }) {
 
     return (
         <article className="flex flex-col gap-3 rounded-xl border border-line bg-panel p-4">
-            <Form action={base} method="put" className="flex gap-2">
+            <Form action={base} method="put" className="flex flex-wrap gap-2">
                 {({ errors, processing }) => (
                     <>
                         <label className="sr-only" htmlFor={`name-${device.id}`}>
@@ -100,7 +100,7 @@ function Card({ device }: { device: DeviceCard }) {
                             maxLength={80}
                             defaultValue={device.name}
                             disabled={revoked}
-                            className={field}
+                            className={`${field} basis-64`}
                         />
                         {!revoked && (
                             <button
@@ -124,7 +124,8 @@ function Card({ device }: { device: DeviceCard }) {
                 {device.daemon_version && ` · daemon ${device.daemon_version}`}
                 {' · '}
                 <span className="font-medium text-ink">{STATES[device.state]}</span>
-                {device.last_connected_at && ` · última conexão ${formatRelative(device.last_connected_at)}`}
+                {device.last_connected_at &&
+                    `${device.state === 'online' ? ' · conectado' : ' · última conexão'} ${formatRelative(device.last_connected_at)}`}
             </p>
             {device.outdated && (
                 <p className="text-sm text-danger">

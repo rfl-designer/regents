@@ -116,7 +116,8 @@ const PLAN_MARKS: Record<PlanItem['state'], string> = {
     completed: '☑',
 };
 
-function PartView({ part }: { part: ProjectedPart }) {
+/** `ended`: the `Run` is over, so a tool still `running` lost its process. */
+function PartView({ part, ended }: { part: ProjectedPart; ended: boolean }) {
     switch (part.type) {
         case 'text':
             return part.text === '' ? null : <MessageBody body={part.text} />;
@@ -134,7 +135,9 @@ function PartView({ part }: { part: ProjectedPart }) {
                 <details className="text-sm">
                     <summary className="min-h-11 cursor-pointer py-2">
                         <span className="font-medium">{toolName(part.name)}</span>{' '}
-                        <span className="text-muted">{TOOL_STATES[part.state]}</span>
+                        <span className="text-muted">
+                            {ended && part.state === 'running' ? 'interrompida' : TOOL_STATES[part.state]}
+                        </span>
                     </summary>
                     <Preview label="Entrada" text={input ?? ''} />
                     {part.output !== null && <Preview label="Saída" text={part.output} />}
@@ -191,7 +194,10 @@ function AgentMessage({ message, author, runsUrl, onRun, onMarkUnread, thread = 
                 {parts.length > 0
                     ? parts.map((part, index) => (
                           <Fragment key={index}>
-                              <PartView part={part} />
+                              <PartView
+                                  part={part}
+                                  ended={!!run && run.status !== 'queued' && run.status !== 'running'}
+                              />
                               {approvals
                                   .filter((approval) => approval.part_index === index)
                                   .map((approval) => (
@@ -240,9 +246,12 @@ function AgentMessage({ message, author, runsUrl, onRun, onMarkUnread, thread = 
                     <button
                         type="button"
                         onClick={() => onMarkUnread(message.id)}
+                        aria-label="Marcar como não lida"
                         className="min-h-11 rounded-lg px-2 text-xs text-muted hover:text-ink pointer-fine:opacity-0 group-hover:opacity-100 focus-visible:opacity-100"
                     >
-                        Marcar como não lida
+                        {/* Short on a phone, so Parar and Responder em Thread stay on one line. */}
+                        <span className="sm:hidden">Não lida</span>
+                        <span className="max-sm:hidden">Marcar como não lida</span>
                     </button>
                 </div>
             </div>

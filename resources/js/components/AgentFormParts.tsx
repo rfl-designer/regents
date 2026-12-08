@@ -158,8 +158,10 @@ export function RootPicker({
                     className={`${fieldClass} font-mono text-ink`}
                 />
             </label>
-            {/* The select cuts a long path: the full root stays readable here. */}
-            <p className="font-mono text-xs break-all text-muted">{joinRoot(folder, subfolder)}</p>
+            {/* The root with its subfolder, which the select alone does not show. */}
+            {subfolder.trim() !== '' && (
+                <p className="font-mono text-xs break-all text-muted">{joinRoot(folder, subfolder)}</p>
+            )}
             <Problem text={error} />
         </fieldset>
     );
