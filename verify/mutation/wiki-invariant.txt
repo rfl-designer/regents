@@ -1,0 +1,10 @@
+comando: cargo test -q --test wiki && cargo test -q --test mcp_gateway -- wiki memory
+killed  src/actions/wiki.rs  busca acha página de Channel privado
+killed  src/actions/wiki.rs  índice mostra todo Channel
+killed  src/actions/wiki.rs  backlink de Channel privado
+killed  src/actions/wiki.rs  leitura de página de Channel privado
+killed  src/actions/wiki.rs  Member vê todo Channel privado
+killed  src/http/handlers/wiki_pages.rs  Member abre página de Channel privado
+killed  src/actions/wiki.rs  renomear para título tomado
+
+7 de 7 defeitos válidos pegos (7 plantados)

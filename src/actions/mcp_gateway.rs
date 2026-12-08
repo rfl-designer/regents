@@ -14,6 +14,7 @@ use crate::actions::approvals;
 use crate::actions::mcp_servers;
 use crate::actions::mcp_task_tools;
 use crate::actions::mcp_tools;
+use crate::actions::mcp_wiki_tools;
 use crate::actions::runs::publish_run;
 use crate::models::{
     Agent, AgentMcpServer, ApprovalRequest, ApprovalScope, ApprovalState, DeviceGrant, McpServer, Run, RunStatus,
@@ -121,6 +122,7 @@ async fn list(origin: Origin, run_id: i64) -> laravel::Result<Vec<Value>> {
     };
     let mut tools = mcp_tools::definitions(&agent).await?;
     tools.extend(mcp_task_tools::definitions(&run, &agent).await?);
+    tools.extend(mcp_wiki_tools::definitions());
     let mut down = Vec::new();
     // shortcut: one server at a time, 8 s each at most; ask them together when an `Agent` enables several slow ones.
     for choice in enabled(&agent).await? {
@@ -185,8 +187,12 @@ async fn call(
         arguments => arguments.clone(),
     };
     let Some((server_name, tool_name)) = name.split_once("__") else {
-        if name.ends_with("_task") || name == "list_tasks" {
-            let text = mcp_task_tools::run(&run, &agent, name, &arguments).await?;
+        if name.ends_with("_task") || name == "list_tasks" || name.starts_with("wiki_") || name.starts_with("memory_") {
+            let text = if name.starts_with("wiki_") || name.starts_with("memory_") {
+                mcp_wiki_tools::run(&run, &agent, name, &arguments).await?
+            } else {
+                mcp_task_tools::run(&run, &agent, name, &arguments).await?
+            };
 
             return Ok(json!({ "content": [{ "type": "text", "text": text }] }));
         }

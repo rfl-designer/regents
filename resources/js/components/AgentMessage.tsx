@@ -4,8 +4,9 @@ import { Fragment, memo } from 'react';
 import CliChip from '@/components/CliChip';
 import AgentAvatar, { type AvatarRing } from '@/components/AgentAvatar';
 import ApprovalCard from '@/components/ApprovalCard';
-import MessageBody from '@/components/MessageBody';
+import MessageBody, { useWikiHref } from '@/components/MessageBody';
 import Preview from '@/components/Preview';
+import { PageTitle } from '@/components/WikiBody';
 import { ThreadLink, ThreadReply } from '@/components/ThreadLink';
 import { useApprovals } from '@/hooks/useApprovals';
 import { useRunParts } from '@/hooks/useRunParts';
@@ -114,6 +115,13 @@ function askedOf(approvals: ApprovalPayload[], index: number): ApprovalState | u
     return states.includes('pending') ? 'pending' : states.includes('rejected') ? 'rejected' : undefined;
 }
 
+/** A read of a title with no page is an answer, not a failure: the Agent learns it may create the page. */
+function missing(part: { name: string; output: string | null }): boolean {
+    return (
+        part.name === 'mcp__regents__wiki_read' && (part.output?.includes('There is no page with that title') ?? false)
+    );
+}
+
 /** "Comando" is the one masculine tool name; Edição, Leitura, Busca and "ferramenta" are feminine. */
 function toolState(name: string, state: ToolState | 'interrupted' | 'pending' | 'rejected'): string {
     const ending = name === 'Comando' ? 'o' : 'a';
@@ -133,6 +141,35 @@ function toolState(name: string, state: ToolState | 'interrupted' | 'pending' | 
             return `rejeitad${ending}`;
     }
 }
+/** The words a Wiki tool ran on: the query of a search, or the page it read or wrote, as a link, with its revision. */
+function WikiArgument({ name, input, output }: { name: string; input: unknown; output: string | null }) {
+    const { href } = useWikiHref();
+    const field = (key: string) => {
+        const value = typeof input === 'object' && input !== null ? (input as Record<string, unknown>)[key] : undefined;
+
+        return typeof value === 'string' && value.trim() ? value.trim() : null;
+    };
+    if (name === 'mcp__regents__wiki_search') {
+        const query = field('query');
+
+        return query && <span className="break-words">“{query}”</span>;
+    }
+    const title = field('title');
+    if (!title || (name !== 'mcp__regents__wiki_read' && name !== 'mcp__regents__wiki_write')) {
+        return null;
+    }
+    const revision = output?.match(/revision (\d+)/)?.[1];
+
+    return (
+        <>
+            <Link href={href(title)} className="break-words text-accent underline">
+                <PageTitle>{title}</PageTitle>
+            </Link>
+            {revision && <span className="text-muted"> · revisão {revision}</span>}
+        </>
+    );
+}
+
 const PLAN_MARKS: Record<PlanItem['state'], string> = {
     pending: '☐',
     in_progress: '◐',
@@ -169,15 +206,18 @@ function PartView({
                 <details className="text-sm">
                     <summary className="min-h-11 cursor-pointer py-2">
                         <span className="font-medium">{toolName(part.name)}</span>{' '}
+                        <WikiArgument name={part.name} input={part.input} output={part.output} />{' '}
                         <span className="text-muted">
-                            {toolState(
-                                toolName(part.name),
-                                asked === 'pending' || asked === 'rejected'
-                                    ? asked
-                                    : (ended && part.state === 'running') || (stopped && part.state === 'failed')
-                                      ? 'interrupted'
-                                      : part.state,
-                            )}
+                            {missing(part)
+                                ? 'não achou a página'
+                                : toolState(
+                                      toolName(part.name),
+                                      asked === 'pending' || asked === 'rejected'
+                                          ? asked
+                                          : (ended && part.state === 'running') || (stopped && part.state === 'failed')
+                                            ? 'interrupted'
+                                            : part.state,
+                                  )}
                         </span>
                     </summary>
                     <Preview label="Entrada" text={input ?? ''} />

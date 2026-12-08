@@ -8,8 +8,10 @@ import { clock, summary, title, useSecondsLeft } from '@/components/ApprovalCard
 import ApprovalDrawer from '@/components/ApprovalDrawer';
 import MemberAvatar from '@/components/MemberAvatar';
 import NewAgentDrawer from '@/components/NewAgentDrawer';
+import Notice from '@/components/Notice';
 import NewDirectMessageDrawer from '@/components/NewDirectMessageDrawer';
 import { advancesNow, type ReadMarkerState } from '@/hooks/useReadMarker';
+import { forgetDrafts } from '@/hooks/useUnsavedGuard';
 import { useStreamEvent, WorkspaceStreamGate, WorkspaceStreamProvider } from '@/hooks/useWorkspaceStream';
 import { getTheme, setTheme, type Theme } from '@/theme';
 import type { AgentItem, AgentUpdate } from '@/types/agents';
@@ -21,7 +23,17 @@ import type { DirectItem, Shell } from '@/types/shell';
 const ShowChannelList = createContext<() => void>(() => {});
 
 /** Pages that fill the mobile screen; on the others, mobile shows the channel list. */
-const MAIN_PAGES = ['channels/Show', 'channels/Index', 'members/Index', 'devices/Index', 'agents/Show', 'mcp/Index'];
+const MAIN_PAGES = [
+    'channels/Show',
+    'channels/Index',
+    'members/Index',
+    'devices/Index',
+    'agents/Show',
+    'mcp/Index',
+    'wiki/Index',
+    'wiki/Show',
+    'wiki/Edit',
+];
 
 /** On mobile, the "Voltar" button of a page in `MAIN_PAGES` shows the channel list without changing the URL. */
 export function useShowChannelList(): () => void {
@@ -50,6 +62,7 @@ export default function ShellLayout({ children }: { children: ReactNode }) {
                         <WorkspaceStreamGate>{children}</WorkspaceStreamGate>
                     </main>
                 </div>
+                <Notice />
             </ShowChannelList.Provider>
         </WorkspaceStreamProvider>
     );
@@ -141,6 +154,7 @@ function UserMenu({ shell }: { shell: Shell }) {
                     href="/logout"
                     method="delete"
                     as="button"
+                    onClick={forgetDrafts}
                     className="mt-1 flex min-h-11 w-full items-center rounded-lg border-t border-line px-2 text-left text-sm hover:bg-canvas"
                 >
                     Sair
@@ -161,6 +175,7 @@ function Sidebar({ shell, url, className, onOpen }: SidebarProps) {
     const base = `/workspaces/${shell.workspace.id}/channels`;
     const devices = `/workspaces/${shell.workspace.id}/devices`;
     const catalog = `/workspaces/${shell.workspace.id}/mcp-servers`;
+    const wiki = `/workspaces/${shell.workspace.id}/wiki`;
     const unread = useUnreadCounts(shell);
     const agents = useAgents(shell);
     const directMessages = useDirectMessages(shell);
@@ -337,6 +352,14 @@ function Sidebar({ shell, url, className, onOpen }: SidebarProps) {
                 </section>
             </div>
             <div className="flex flex-col gap-0.5 border-t border-line p-2">
+                <Link
+                    href={wiki}
+                    onClick={onOpen}
+                    aria-current={url.split('?')[0].startsWith(wiki) ? 'page' : undefined}
+                    className="flex min-h-11 items-center rounded-lg px-3 text-sm text-muted hover:bg-canvas hover:text-ink aria-[current=page]:bg-canvas aria-[current=page]:font-medium aria-[current=page]:text-ink"
+                >
+                    Wiki
+                </Link>
                 <Link
                     href={base}
                     onClick={onOpen}

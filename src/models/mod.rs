@@ -14,6 +14,7 @@ mod read_marker;
 mod run;
 mod setup_token;
 mod user;
+mod wiki;
 mod workspace;
 
 pub use agent::{
@@ -44,4 +45,5 @@ pub use run::{
 };
 pub use setup_token::{SetupToken, SetupTokenFactory};
 pub use user::{User, UserFactory};
+pub use wiki::{AgentMemory, AgentMemoryRevision, WikiPage, WikiPageRevision};
 pub use workspace::{Workspace, WorkspaceFactory};

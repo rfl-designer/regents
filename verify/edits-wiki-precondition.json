@@ -1,0 +1,44 @@
+[
+    {
+        "file": "src/actions/wiki.rs",
+        "find": "WHERE id = {id} AND revision = {base_revision}",
+        "replace": "WHERE id = {id}",
+        "why": "base velha grava a página"
+    },
+    {
+        "file": "src/actions/agent_memory.rs",
+        "find": "WHERE agent_id = {agent_id} AND revision = {base_revision}",
+        "replace": "WHERE agent_id = {agent_id}",
+        "why": "base velha grava a memória"
+    },
+    {
+        "file": "src/actions/agent_memory.rs",
+        "find": "if content.len() > MEMORY_LIMIT {",
+        "replace": "if content.len() > MEMORY_LIMIT + 1 {",
+        "why": "16385 bytes passam"
+    },
+    {
+        "file": "src/http/handlers/agent_memories.rs",
+        "find": "laravel::abort_unless(current.member.can_manage_agents(), 403)?;",
+        "replace": "",
+        "why": "Member comum edita a memória"
+    },
+    {
+        "file": "src/http/handlers/wiki_pages.rs",
+        "find": "laravel::abort_unless(reach.holds(form.channel_id), 404)?;",
+        "replace": "",
+        "why": "Member cria página em Channel privado que não vê"
+    },
+    {
+        "file": "src/actions/wiki.rs",
+        "find": ".filter(Channel::name.eq(name) & Channel::id.is_in(&ids))",
+        "replace": ".filter(Channel::name.eq(name))",
+        "why": "Agent nomeia Channel fora do alcance"
+    },
+    {
+        "file": "src/actions/mcp_wiki_tools.rs",
+        "find": "Some(base) = arguments[\"base_revision\"].as_i64() else",
+        "replace": "Some(base) = arguments[\"base_revision\"].as_i64().or(Some(0)) else",
+        "why": "memory_write sem base vale como 0"
+    }
+]

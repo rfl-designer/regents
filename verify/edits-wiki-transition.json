@@ -1,0 +1,38 @@
+[
+    {
+        "file": "src/actions/wiki.rs",
+        "find": "revision = revision + 1, updated_at = {now}",
+        "replace": "revision = revision + 2, updated_at = {now}",
+        "why": "a revisão da página pula 2"
+    },
+    {
+        "file": "src/actions/wiki.rs",
+        "find": "add_revision(tx, id, writer, now).await?;\n\n        Ok(Ok(()))",
+        "replace": "Ok(Ok(()))",
+        "why": "edição sem linha de revisão"
+    },
+    {
+        "file": "src/actions/wiki.rs",
+        "find": "if let Some(id) = id {\n            add_revision(tx, id, writer, now).await?;\n        }",
+        "replace": "let _ = id;",
+        "why": "criação sem linha de revisão"
+    },
+    {
+        "file": "src/actions/wiki.rs",
+        "find": "content: &revision.content,",
+        "replace": "content: &page.content,",
+        "why": "restaurar não volta o conteúdo"
+    },
+    {
+        "file": "src/actions/agent_memory.rs",
+        "find": "revision = revision + 1, updated_at = {now}",
+        "replace": "revision = revision + 2, updated_at = {now}",
+        "why": "a revisão da memória pula 2"
+    },
+    {
+        "file": "src/actions/agent_memory.rs",
+        "find": "SELECT id, revision, content, {member_id}",
+        "replace": "SELECT id, revision, '', {member_id}",
+        "why": "revisão da memória sem o conteúdo"
+    }
+]

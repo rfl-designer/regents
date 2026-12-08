@@ -1,3 +1,4 @@
+pub mod agent_memory;
 pub mod agent_sessions;
 pub mod agents;
 pub mod approvals;
@@ -13,6 +14,7 @@ pub mod mcp_gateway;
 pub mod mcp_servers;
 mod mcp_task_tools;
 mod mcp_tools;
+mod mcp_wiki_tools;
 pub mod members;
 pub mod mentions;
 pub mod messages;
@@ -22,4 +24,5 @@ pub mod runs;
 pub mod setup;
 pub mod tasks;
 pub mod threads;
+pub mod wiki;
 pub mod workspaces;

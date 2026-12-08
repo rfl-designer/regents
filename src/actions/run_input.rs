@@ -1,19 +1,25 @@
 use laravel::model::Relation as _;
 
 use crate::actions::runs::joined_text;
-use crate::actions::tasks;
+use crate::actions::wiki::{self, Reach};
+use crate::actions::{agent_memory, tasks};
 use crate::models::{
     AgentSession, Channel, ColumnKind, ConversationKind, DirectInfo, Member, Message, Run, RunTrigger,
 };
 
 const DELTA_LIMIT: u64 = 50;
+const WIKI: &str = "## Wiki\n\nThe pages of the wiki of this workspace you can reach, the most recent first. When a \
+question may be answered there, find the page with `wiki_search` and read it with `wiki_read` (MCP server \
+`regents`) before you answer, and cite it as [[Title]].";
 const TRANSCRIPT: &str = "## Earlier conversation (your previous session was lost; this is its history)";
 
 /// The text that `run.start` carries and the highest `sequence` it includes. It holds the `Message`s of the conversation
 /// after `session.last_sequence`, then the `Message`s that trigger the `Agent` (all of them, in a `DirectMessage` or a
 /// `Thread`). The first `Run` of an `Agent` in a `Thread` starts with the `Message` that the `Thread` replies to. A
 /// `Session` marked to reseed gets the last `Message`s of the conversation from every author, in place of the delta.
-pub async fn build(run: &Run, session: &AgentSession) -> laravel::Result<(String, i64)> {
+/// A new native session also gets the index of the `Wiki` and the whole `AgentMemory`; a resumed one gets the memory
+/// only when its revision moved. The third value is the memory revision the native session holds after this input.
+pub async fn build(run: &Run, session: &AgentSession) -> laravel::Result<(String, i64, i32)> {
     let channel = Channel::find_or_fail(run.channel_id).await?;
     let trigger_ids: Vec<i64> = RunTrigger::query()
         .filter(RunTrigger::run_id.eq(run.id))
@@ -125,6 +131,31 @@ pub async fn build(run: &Run, session: &AgentSession) -> laravel::Result<(String
         }
     };
     let earlier = if session.reseed { TRANSCRIPT.to_owned() } else { earlier };
+    let fresh = session.reseed || session.native_session_id.is_none();
+    // A session with no memory on record never got this context: a resume the CLI turned into a new session.
+    let introduced = fresh || session.memory_revision.is_none();
+    if introduced {
+        let reach = Reach::of_agent(channel.workspace_id, run.agent_id).await?;
+        let index = wiki::index(&reach, Some(root.id)).await?;
+        if !index.is_empty() {
+            let lines: Vec<String> = index.iter().map(wiki::Entry::line).collect();
+            text.push_str(&format!("{WIKI}\n\n{}\n\n", lines.join("\n")));
+        }
+    }
+    let memory = agent_memory::of(run.agent_id).await?;
+    let memory_revision = memory.as_ref().map_or(0, |memory| memory.revision);
+    if let Some(memory) = memory.filter(|memory| introduced || Some(memory.revision) != session.memory_revision) {
+        let title = if introduced {
+            "Your memory"
+        } else {
+            "Your memory changed"
+        };
+        text.push_str(&format!(
+            "## {title} (revision {})\n\n\
+             The one document you keep across all your conversations. Change it with `memory_write`.\n\n{}\n\n",
+            memory.revision, memory.content
+        ));
+    }
     if let Some(parent_id) = channel
         .parent_message_id
         .filter(|_| session.reseed || session.last_sequence == 0)
@@ -157,7 +188,7 @@ pub async fn build(run: &Run, session: &AgentSession) -> laravel::Result<(String
         .max()
         .unwrap_or(0);
 
-    Ok((text, sequence))
+    Ok((text, sequence, memory_revision))
 }
 
 /// A `Message` with its author. An `Agent` author shows the text of its projection, and a mark while its `Run` is active.

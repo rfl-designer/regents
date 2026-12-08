@@ -1,0 +1,26 @@
+[
+    {
+        "file": "src/actions/wiki.rs",
+        "find": "Err(Some(())) => Ok(Err(WriteError::Conflict(WikiPage::find_or_fail(id).await?))),",
+        "replace": "Err(Some(())) => Ok(Err(WriteError::Taken)),",
+        "why": "conflito não devolve a página atual"
+    },
+    {
+        "file": "src/actions/agent_memory.rs",
+        "find": "None => Err(MemoryError::Conflict(of(agent_id).await?)),",
+        "replace": "None => Err(MemoryError::Conflict(None)),",
+        "why": "conflito não devolve a memória atual"
+    },
+    {
+        "file": "src/actions/mcp_wiki_tools.rs",
+        "find": "render(&page, &[]).await?,\n                ))),",
+        "replace": "String::new(),\n                ))),",
+        "why": "wiki_write em conflito sem o conteúdo atual"
+    },
+    {
+        "file": "src/actions/wiki.rs",
+        "find": "if updated.is_none() {\n            return Ok(Err(Some(())));\n        }",
+        "replace": "if updated.is_none() {\n            add_revision(tx, id, writer, now).await?;\n            return Ok(Err(Some(())));\n        }",
+        "why": "conflito ainda grava uma revisão"
+    }
+]

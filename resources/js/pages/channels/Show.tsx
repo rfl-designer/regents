@@ -79,7 +79,7 @@ export default function Show({ conversation, board = null, task = null, can_crea
     return (
         <>
             <Head title={directAgent ? `@${directAgent.name}` : (other?.name ?? channel.name)} />
-            <header className="flex min-h-14 flex-wrap items-center gap-2 border-b border-line px-2 min-[821px]:px-4">
+            <header className="flex min-h-14 flex-wrap items-center gap-2 border-b border-line px-2 min-[821px]:px-4 [@media(min-width:821px)_and_(max-height:500px)]:flex-nowrap">
                 <button
                     type="button"
                     onClick={showChannelList}
@@ -95,7 +95,7 @@ export default function Show({ conversation, board = null, task = null, can_crea
                         <span className="truncate">{other.name}</span>
                     </h1>
                 ) : (
-                    <h1 className="truncate font-display text-lg font-semibold">
+                    <h1 className="truncate font-display text-lg font-semibold [@media(min-width:821px)_and_(max-height:500px)]:max-w-[50%] [@media(min-width:821px)_and_(max-height:500px)]:shrink-0">
                         <span aria-hidden="true" className="mr-1 font-mono text-muted">
                             {channel.visibility === 'private' ? <LockIcon /> : '#'}
                         </span>
@@ -135,7 +135,14 @@ export default function Show({ conversation, board = null, task = null, can_crea
                     </div>
                 )}
                 {channel.is_participant && channel.kind === 'channel' && (
-                    <div className="ml-auto flex flex-wrap items-center justify-end gap-1">
+                    // On a phone, or a short screen, the actions are one row that scrolls sideways, not three rows over the conversation.
+                    <div className="ml-auto flex flex-wrap items-center justify-end gap-1 max-[820px]:w-full max-[820px]:flex-nowrap max-[820px]:justify-start max-[820px]:overflow-x-auto max-[820px]:[&>*]:shrink-0 [@media(min-width:821px)_and_(max-height:500px)]:min-w-0 [@media(min-width:821px)_and_(max-height:500px)]:flex-nowrap [@media(min-width:821px)_and_(max-height:500px)]:overflow-x-auto [@media(min-width:821px)_and_(max-height:500px)]:[&>*]:shrink-0">
+                        <Link
+                            href={`/workspaces/${shell.workspace.id}/wiki?channel=${channel.id}`}
+                            className="flex min-h-11 items-center rounded-lg px-3 text-sm text-muted hover:text-ink"
+                        >
+                            Wiki
+                        </Link>
                         {!board && can_create_board && (
                             <Link
                                 href={`${url}/board`}

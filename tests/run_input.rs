@@ -1,9 +1,11 @@
 mod support;
 
+use app::actions::agent_memory;
 use app::actions::agents::{AgentChanges, update_agent};
 use app::actions::channel_agents::{add_agent, remove_agent};
 use app::actions::device_channel::Presence;
 use app::actions::runs::stop;
+use app::actions::wiki::{self, Draft, Writer};
 use app::models::{Agent, AgentSession, Message, Run, RunStatus};
 use laravel::task;
 use laravel::testing::prelude::*;
@@ -728,6 +730,78 @@ async fn the_next_run_after_the_reseed_resumes_the_new_native_session_without_a_
     assert_eq!(third.native_session_id.as_deref(), Some("sessao-2"));
     assert!(!third.input.contains(TRANSCRIPT));
     assert!(!third.input.contains(EARLIER));
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn a_new_native_session_gets_the_wiki_index_and_the_memory_and_a_resumed_one_only_a_changed_memory(
+    app: Application,
+) -> laravel::Result<()> {
+    let world = world().await?;
+    let agent = world.agent("revisor", "/r").await?;
+    let member = Writer::Member(world.member.id);
+    let secret = world.channel().await?;
+    let page = |title, summary| Draft {
+        title,
+        summary,
+        content: "texto",
+    };
+    wiki::write(
+        world.workspace.id,
+        None,
+        &page("Política de reembolso", "Prazo de 14 dias"),
+        None,
+        member,
+    )
+    .await?
+    .unwrap();
+    wiki::write(
+        world.workspace.id,
+        Some(secret.id),
+        &page("Cofre", "Senha"),
+        None,
+        member,
+    )
+    .await?
+    .unwrap();
+    agent_memory::write(agent.id, "Prefiro respostas curtas.", 0, member)
+        .await?
+        .unwrap();
+    let mut daemon = daemon_of(&world).await;
+    let mut ask = async |body: &str, session: &str| {
+        world.say(&app, &world.general, body).await.assert_status(201);
+        run_to_the_end(&mut daemon, session).await.input
+    };
+
+    let first = ask("@revisor primeira", "sessao-1").await;
+    assert!(first.contains("## Wiki"));
+    assert!(first.contains("- [[Política de reembolso]] (workspace, revision 1): Prazo de 14 dias"));
+    assert!(!first.contains("Cofre"));
+    assert!(first.contains("## Your memory (revision 1)") && first.contains("Prefiro respostas curtas."));
+
+    let unchanged = ask("@revisor segunda", "sessao-1").await;
+    assert!(!unchanged.contains("## Wiki") && !unchanged.contains("Your memory"));
+
+    agent_memory::write(agent.id, "Prefiro respostas longas.", 1, member)
+        .await?
+        .unwrap();
+    let changed = ask("@revisor terceira", "sessao-1").await;
+    assert!(!changed.contains("## Wiki"));
+    assert!(changed.contains("## Your memory changed (revision 2)") && changed.contains("respostas longas"));
+    assert_eq!(session_of(&agent, &world).await?.memory_revision, Some(2));
+
+    change_root(&agent).await;
+    let reseeded = ask("@revisor quarta", "sessao-2").await;
+    assert!(reseeded.contains("## Wiki") && reseeded.contains("[[Política de reembolso]]"));
+    assert!(reseeded.contains("## Your memory (revision 2)"));
+
+    // A resume the CLI turned into another session: that session never got the index, so the next Run brings it.
+    ask("@revisor quinta", "sessao-3").await;
+    let after_lost = ask("@revisor sexta", "sessao-3").await;
+    assert!(after_lost.contains("## Wiki") && after_lost.contains("## Your memory (revision 2)"));
+    let settled = ask("@revisor sétima", "sessao-3").await;
+    assert!(!settled.contains("## Wiki") && !settled.contains("Your memory"));
 
     Ok(())
 }

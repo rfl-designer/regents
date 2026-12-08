@@ -1,3 +1,6 @@
+pub mod agent_memories;
+pub mod agent_memory_restorations;
+pub mod agent_memory_revisions;
 pub mod agent_runs;
 pub mod agent_secrets;
 pub mod agent_sessions;
@@ -41,4 +44,8 @@ pub mod tasks;
 pub mod thread_replies;
 pub mod unread_marks;
 pub mod welcome;
+pub mod wiki_links;
+pub mod wiki_page_restorations;
+pub mod wiki_pages;
+pub mod wiki_previews;
 pub mod workspaces;

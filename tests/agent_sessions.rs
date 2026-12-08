@@ -1,8 +1,10 @@
 mod support;
 
+use app::actions::agent_memory;
 use app::actions::agents::{AgentChanges, update_agent};
 use app::actions::device_channel::Presence;
 use app::actions::direct_messages::{DirectTarget, open_direct_message};
+use app::actions::wiki::Writer;
 use app::models::{Agent, AgentCli, AgentSession, Channel, Message, Run, RunPayload, RunStatus, SessionStart};
 use app::services::workspace_stream::{StreamConnection, WorkspaceStream};
 use laravel::model::{create, update};
@@ -222,7 +224,10 @@ async fn started_with_another_id_than_the_resumed_one_records_fresh_and_the_same
     app: Application,
 ) -> laravel::Result<()> {
     let world = world().await?;
-    world.agent("revisor", "/r").await?;
+    let agent = world.agent("revisor", "/r").await?;
+    agent_memory::write(agent.id, "Prefiro respostas curtas.", 0, Writer::Agent(agent.id))
+        .await?
+        .unwrap();
     let mut daemon = daemon_of(&world).await;
     world.say(&app, &world.general, "@revisor um").await.assert_status(201);
     run_to_the_end(&mut daemon, "sessao-1").await;
@@ -244,6 +249,8 @@ async fn started_with_another_id_than_the_resumed_one_records_fresh_and_the_same
         (other.session_start, other.first_in_session),
         (Some(SessionStart::Fresh), false)
     );
+    // The new session never got the memory: the next `Run` brings it.
+    assert_eq!(session_in(&agent, &world.general).await?.memory_revision, None);
 
     Ok(())
 }

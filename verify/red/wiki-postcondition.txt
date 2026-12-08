@@ -1,0 +1,43 @@
+FAIL wiki-postcondition: defeito plantado no repositório e desfeito: conflito não devolve a página atual (src/actions/wiki.rs)
+comando: cargo test -q --test wiki && cargo test -q --test mcp_gateway -- wiki memory
+
+restoring_writes_an_old_revision_again_and_deleting_removes_the_page --- FAILED
+...
+failures:
+
+---- an_edit_on_a_stale_revision_writes_nothing_and_a_rename_keeps_the_title_unique stdout ----
+
+thread 'an_edit_on_a_stale_revision_writes_nothing_and_a_rename_keeps_the_title_unique' (269686) panicked at tests/wiki.rs:247:10:
+expected a validation error for `base_revision` containing `Esta página mudou enquanto você editava: agora está na revisão 2. Nada foi gravado.`
+
+422 Unprocessable Entity
+{"message":"Já existe uma página com esse título neste escopo.","errors":{"title":["Já existe uma página com esse título neste escopo."]}}
+
+The error: Já existe uma página com esse título neste escopo. (laravel::validation::invalid_input::InvalidInput)
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+---- a_stale_base_revision_writes_nothing_and_each_write_is_one_revision stdout ----
+
+thread 'a_stale_base_revision_writes_nothing_and_each_write_is_one_revision' (269683) panicked at tests/wiki.rs:106:5:
+assertion failed: matches!(stale, Err(WriteError::Conflict(current)) if current.content ==
+    "14 dias" && current.revision == 2)
+
+---- restoring_writes_an_old_revision_again_and_deleting_removes_the_page stdout ----
+
+thread 'restoring_writes_an_old_revision_again_and_deleting_removes_the_page' (269792) panicked at tests/wiki.rs:382:10:
+expected validation errors for `base_revision`
+
+422 Unprocessable Entity
+{"message":"Já existe uma página com esse título neste escopo.","errors":{"title":["Já existe uma página com esse título neste escopo."]}}
+
+The error: Já existe uma página com esse título neste escopo. (laravel::validation::invalid_input::InvalidInput)
+
+
+failures:
+    a_stale_base_revision_writes_nothing_and_each_write_is_one_revision
+    an_edit_on_a_stale_revision_writes_nothing_and_a_rename_keeps_the_title_unique
+    restoring_writes_an_old_revision_again_and_deleting_removes_the_page
+
+test result: FAILED. 8 passed; 3 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.75s
+
+error: test failed, to rerun pass `--test wiki`

@@ -1,0 +1,9 @@
+comando: cargo test -q --test wiki && cargo test -q --test mcp_gateway -- wiki memory
+killed  src/actions/wiki.rs  a revisão da página pula 2
+killed  src/actions/wiki.rs  edição sem linha de revisão
+killed  src/actions/wiki.rs  criação sem linha de revisão
+killed  src/actions/wiki.rs  restaurar não volta o conteúdo
+killed  src/actions/agent_memory.rs  a revisão da memória pula 2
+killed  src/actions/agent_memory.rs  revisão da memória sem o conteúdo
+
+6 de 6 defeitos válidos pegos (6 plantados)

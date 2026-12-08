@@ -1,0 +1,31 @@
+FAIL memory-liveness: defeito plantado no repositório e desfeito: memória mudada não volta (src/actions/run_input.rs)
+comando: cargo test -q --test run_input a_new_native_session_gets_the_wiki_index
+
+
+running 1 test
+a_new_native_session_gets_the_wiki_index_and_the_memory_and_a_resumed_one_only_a_changed_memory --- FAILED
+
+failures:
+
+---- a_new_native_session_gets_the_wiki_index_and_the_memory_and_a_resumed_one_only_a_changed_memory stdout ----
+
+thread 'a_new_native_session_gets_the_wiki_index_and_the_memory_and_a_resumed_one_only_a_changed_memory' (298585) panicked at tests/run_input.rs:791:5:
+assertion failed: changed.contains("## Your memory changed (revision 2)") &&
+    changed.contains("respostas longas")
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+
+failures:
+    a_new_native_session_gets_the_wiki_index_and_the_memory_and_a_resumed_one_only_a_changed_memory
+
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 19 filtered out; finished in 0.59s
+
+warning: unused variable: `memory`
+   --> src/actions/run_input.rs:145:42
+    |
+145 |     if let Some(memory) = memory.filter(|memory| fresh) {
+    |                                          ^^^^^^ help: if this is intentional, prefix it with an underscore: `_memory`
+    |
+    = note: `#[warn(unused_variables)]` (part of `#[warn(unused)]`) on by default
+
+error: test failed, to rerun pass `--test run_input`
