@@ -180,7 +180,12 @@ export function BoardLens({
             >
                 ‹ Conversa
             </button>
-            {noAgentYet && board.can_configure && (
+            {noAgentYet && board.can_configure && agents.length === 0 && (
+                <p className="m-3 rounded-xl border border-accent/40 bg-accent/10 p-4 text-sm">
+                    Adicione um Agent ao canal (botão no topo) para montar a esteira.
+                </p>
+            )}
+            {noAgentYet && board.can_configure && agents.length > 0 && (
                 <div className="m-3 flex flex-wrap items-center gap-3 rounded-xl border border-accent/40 bg-accent/10 p-4">
                     <p className="min-w-48 flex-1 text-sm">
                         Dê uma coluna a um Agent: quando uma Task entrar nela, ele começa a trabalhar. Ao terminar, a

@@ -57,7 +57,7 @@ export default function TaskDrawer({ task, open, board, url, agents, onClose }: 
                     Fechar
                 </button>
             </header>
-            <div className="flex max-h-[55%] shrink-0 flex-col [@media(max-height:500px)]:max-h-[30%] gap-3 overflow-y-auto border-b border-line p-4">
+            <div className="flex max-h-[55%] shrink-0 flex-col [@media(max-height:500px)]:max-h-[45%] gap-3 overflow-y-auto border-b border-line p-4">
                 <ol
                     aria-label="Caminho no Board"
                     className="flex flex-wrap items-center gap-1 [@media(max-height:500px)]:hidden"
@@ -174,17 +174,19 @@ export default function TaskDrawer({ task, open, board, url, agents, onClose }: 
 const REASONS: Partial<Record<BoardTask['state'], string>> = {
     no_signal: 'O Agent terminou sem concluir a etapa. Responda abaixo, rode de novo ou mova.',
     no_destination: 'A etapa terminou, mas a coluna não tem destino. Mova a Task.',
-    rejected: 'Um Agent devolveu a Task para cá. Leia o motivo abaixo e mova.',
+    rejected: 'Um Agent devolveu a Task para cá. Leia o motivo abaixo antes de decidir.',
     held: 'O Agent concluiu quando a Task não podia andar. Mova ou rode de novo.',
     limit: 'Muitos Handoffs seguidos sem uma pessoa. Escreva, rode de novo ou mova.',
     failed: 'O Run falhou. Veja o motivo na conversa.',
-    not_started: 'Nenhum Run começou nesta coluna. Confira se o Agent está no canal.',
+    not_started: 'O Agent desta coluna não rodou nesta Task. Confira se ele está no canal e rode de novo.',
     blocked: 'O Agent está pausado ou o Device está offline. O Run começa quando ele voltar.',
     queued: 'O Agent está ocupado com outro Run. Este começa quando aquele terminar.',
     approval: 'O Agent pede permissão para continuar. Responda no pedido, na conversa abaixo.',
 };
 
 function ReviewActions({ task, board, url }: { task: BoardTask; board: Board; url: string }) {
+    // After a rejection of an `Agent`, sending it back is the likely act, and approving is the exception.
+    const rejected = task.state === 'rejected';
     const [rejecting, setRejecting] = useState(false);
     // A second click must not approve the next review `Column` without the person seeing it.
     const approval = useForm({ decision: 'approve' });
@@ -205,9 +207,9 @@ function ReviewActions({ task, board, url }: { task: BoardTask; board: Board; ur
                         type="button"
                         disabled={approval.processing}
                         onClick={() => approval.post(`${url}/tasks/${task.id}/reviews`, { preserveScroll: true })}
-                        className="min-h-11 rounded-lg bg-accent px-4 text-sm font-semibold text-on-accent disabled:opacity-50"
+                        className={`min-h-11 rounded-lg px-4 text-sm font-semibold disabled:opacity-50 ${rejected ? 'order-last border border-line bg-panel' : 'bg-accent text-on-accent'}`}
                     >
-                        Aprovar → {next.name}
+                        {rejected ? 'Aprovar mesmo assim' : 'Aprovar'} → {next.name}
                     </button>
                 ) : (
                     <p className="text-sm text-muted">Sem destino: mova a Task para aprovar.</p>
@@ -217,7 +219,9 @@ function ReviewActions({ task, board, url }: { task: BoardTask; board: Board; ur
                         type="button"
                         aria-expanded={rejecting}
                         onClick={() => setRejecting(!rejecting)}
-                        className={quiet}
+                        className={
+                            rejected ? 'min-h-11 rounded-lg bg-accent px-4 text-sm font-semibold text-on-accent' : quiet
+                        }
                     >
                         Devolver…
                     </button>

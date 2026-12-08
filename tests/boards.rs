@@ -892,3 +892,26 @@ async fn changing_who_answers_for_a_column_stops_the_run_in_it(app: Application)
 
     Ok(())
 }
+
+#[laravel::test]
+async fn a_task_rejected_to_a_person_does_not_look_ready_to_approve(app: Application) -> laravel::Result<()> {
+    let line = line(&app).await?;
+    let mut daemon = line.daemon().await;
+    let task = line.create(&app, line.approval, "Volta").await?;
+    assert_eq!(state(&task).await?, TaskState::Review);
+    line.move_to(&app, &task, line.check).await.assert_redirect();
+    let check = start_of(&mut daemon).await;
+    call(
+        &mut daemon,
+        check.run_id,
+        "reject_task",
+        json!({ "reason": "ainda não" }),
+    )
+    .await;
+    finish(&mut daemon, check.run_id, FinishResult::Completed).await;
+
+    assert_eq!(fresh(&task).await?.column_id, line.approval);
+    assert_eq!(state(&task).await?, TaskState::Rejected);
+
+    Ok(())
+}

@@ -571,7 +571,7 @@ pub enum TaskState {
     Held,
     Failed,
     Stopped,
-    /// An `Agent` sent it back to a passive `Column`, which may be the last one: it must not look finished.
+    /// An `Agent` sent it back to a `Column` of a person, or a passive one: it must not look approved or finished.
     Rejected,
     /// The `Column` has no `Agent` in the `Channel`, or nobody asked it yet.
     NotStarted,
@@ -593,7 +593,8 @@ pub async fn state_of(task: &Task, column: &BoardColumn, limit: i32) -> laravel:
         return Ok(TaskState::Paused);
     }
     match column.kind {
-        ColumnKind::Passive if rejected_into(task).await? => return Ok(TaskState::Rejected),
+        // Wherever no `Run` starts, a rejection would otherwise look like any other arrival.
+        ColumnKind::Passive | ColumnKind::Review if rejected_into(task).await? => return Ok(TaskState::Rejected),
         ColumnKind::Passive => return Ok(TaskState::Idle),
         ColumnKind::Review => return Ok(TaskState::Review),
         ColumnKind::Agent => {}
