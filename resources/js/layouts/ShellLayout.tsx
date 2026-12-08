@@ -21,7 +21,17 @@ import type { DirectItem, Shell } from '@/types/shell';
 const ShowChannelList = createContext<() => void>(() => {});
 
 /** Pages that fill the mobile screen; on the others, mobile shows the channel list. */
-const MAIN_PAGES = ['channels/Show', 'channels/Index', 'members/Index', 'devices/Index', 'agents/Show', 'mcp/Index'];
+const MAIN_PAGES = [
+    'channels/Show',
+    'channels/Index',
+    'members/Index',
+    'devices/Index',
+    'agents/Show',
+    'mcp/Index',
+    'wiki/Index',
+    'wiki/Show',
+    'wiki/Edit',
+];
 
 /** On mobile, the "Voltar" button of a page in `MAIN_PAGES` shows the channel list without changing the URL. */
 export function useShowChannelList(): () => void {

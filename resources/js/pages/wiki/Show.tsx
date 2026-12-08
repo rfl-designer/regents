@@ -147,7 +147,7 @@ export default function Show({ page, viewing, links, backlinks, revisions }: Pro
                                         className="flex min-h-11 flex-col justify-center rounded-lg px-2 py-1 hover:bg-canvas"
                                     >
                                         <span className="truncate text-sm font-medium">{entry.title}</span>
-                                        <span className="truncate text-xs text-muted">{entry.summary}</span>
+                                        <span className="line-clamp-2 text-xs text-muted">{entry.summary}</span>
                                     </Link>
                                 </li>
                             ))}
