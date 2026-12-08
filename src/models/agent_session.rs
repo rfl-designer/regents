@@ -22,6 +22,8 @@ pub struct AgentSession {
     /// A `Run` of this `Session` already received `started`.
     #[default]
     pub has_started: bool,
+    /// The `AgentMemory` revision the native session already holds.
+    pub memory_revision: Option<i32>,
     pub created_at: Timestamp,
     pub updated_at: Timestamp,
 

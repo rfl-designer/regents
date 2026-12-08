@@ -1,10 +1,11 @@
-//! The `Wiki` tools of the gateway, inside the reach of `read_messages`.
+//! The `Wiki` tools of the gateway, inside the reach of `read_messages`, and the `AgentMemory` tools of the `Agent`.
 
 use serde_json::{Value, json};
 
+use crate::actions::agent_memory::{self, MEMORY_LIMIT, MemoryError};
 use crate::actions::mcp_gateway::Failure;
 use crate::actions::wiki::{self, Draft, Entry, Reach, WriteError, Writer};
-use crate::models::{Agent, Channel, Run, WikiPage};
+use crate::models::{Agent, AgentMemory, Channel, Run, WikiPage};
 
 pub(crate) fn definitions() -> Vec<Value> {
     let channel = json!({
@@ -40,11 +41,27 @@ pub(crate) fn definitions() -> Vec<Value> {
                 "base_revision": { "type": "integer" },
             } },
         }),
+        json!({
+            "name": "memory_read",
+            "description": "Read your memory: the one document you keep across all your conversations, and its revision.",
+            "inputSchema": { "type": "object", "properties": {} },
+        }),
+        json!({
+            "name": "memory_write",
+            "description": "Replace your whole memory (at most 16384 bytes). base_revision is the revision you read, 0 for an empty memory. A stale base_revision writes nothing and returns the current memory.",
+            "inputSchema": { "type": "object", "required": ["content", "base_revision"], "properties": {
+                "content": { "type": "string", "description": "Markdown, the whole memory." },
+                "base_revision": { "type": "integer" },
+            } },
+        }),
     ]
 }
 
 pub(crate) async fn run(run: &Run, agent: &Agent, name: &str, arguments: &Value) -> Result<String, Failure> {
     let refused = |message: &str| Failure::Tool(message.to_owned());
+    if name.starts_with("memory_") {
+        return memory(agent, name, arguments).await;
+    }
     let reach = Reach::of_agent(agent.workspace_id, agent.id).await?;
     let current = Some(Channel::find_or_fail(run.channel_id).await?.root_id()).filter(|id| reach.holds(Some(*id)));
     let scope = match arguments["channel"].as_str().filter(|name| !name.trim().is_empty()) {
@@ -69,7 +86,7 @@ pub(crate) async fn run(run: &Run, agent: &Agent, name: &str, arguments: &Value)
                 return Ok("No pages.".to_owned());
             }
 
-            Ok(entries.iter().map(line).collect::<Vec<_>>().join("\n"))
+            Ok(entries.iter().map(Entry::line).collect::<Vec<_>>().join("\n"))
         }
         "wiki_read" => {
             let page = wiki::find(&reach, text("title").trim(), scope, current)
@@ -109,15 +126,6 @@ pub(crate) async fn run(run: &Run, agent: &Agent, name: &str, arguments: &Value)
     }
 }
 
-fn line(entry: &Entry) -> String {
-    format!(
-        "- [[{}]] ({}, revision {}): {}",
-        entry.title,
-        wiki::scope_label(entry.channel_name.as_deref()),
-        entry.revision,
-        entry.summary
-    )
-}
 
 async fn render(page: &WikiPage, backlinks: &[Entry]) -> laravel::Result<String> {
     let channel_name = match page.channel_id {
@@ -134,8 +142,40 @@ async fn render(page: &WikiPage, backlinks: &[Entry]) -> laravel::Result<String>
     );
     if !backlinks.is_empty() {
         text.push_str("\n\nLinked from:\n");
-        text.push_str(&backlinks.iter().map(line).collect::<Vec<_>>().join("\n"));
+        text.push_str(&backlinks.iter().map(Entry::line).collect::<Vec<_>>().join("\n"));
     }
 
     Ok(text)
+}
+
+async fn memory(agent: &Agent, name: &str, arguments: &Value) -> Result<String, Failure> {
+    match name {
+        "memory_read" => Ok(memory_text(agent_memory::of(agent.id).await?.as_ref())),
+        "memory_write" => {
+            let Some(base) = arguments["base_revision"].as_i64() else {
+                return Err(Failure::Tool(
+                    "base_revision is required: the revision you read, 0 for an empty memory.".to_owned(),
+                ));
+            };
+            let content = arguments["content"].as_str().unwrap_or_default();
+            match agent_memory::write(agent.id, content, base as i32, Writer::Agent(agent.id)).await? {
+                Ok(memory) => Ok(format!("Saved your memory at revision {}.", memory.revision)),
+                Err(MemoryError::TooLong(bytes)) => Err(Failure::Tool(format!(
+                    "Nothing was saved: {bytes} bytes is over the limit of {MEMORY_LIMIT}. Condense the memory and write it again."
+                ))),
+                Err(MemoryError::Conflict(current)) => Err(Failure::Tool(format!(
+                    "Nothing was saved: your memory changed. Merge with it and write again with its revision.\n\n{}",
+                    memory_text(current.as_ref())
+                ))),
+            }
+        }
+        _ => Err(Failure::Tool(format!("There is no tool named {name}."))),
+    }
+}
+
+fn memory_text(memory: Option<&AgentMemory>) -> String {
+    match memory {
+        Some(memory) => format!("Revision {}\n\n{}", memory.revision, memory.content),
+        None => "Revision 0: your memory is empty.".to_owned(),
+    }
 }

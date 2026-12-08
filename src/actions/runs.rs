@@ -648,6 +648,7 @@ async fn record_session(run_id: i64, native_session_id: &str) -> laravel::Result
                 last_sequence: sequence,
                 reseed: false,
                 has_started: true,
+                memory_revision: run.memory_revision,
             })
             .await?;
         } else {
@@ -925,7 +926,7 @@ async fn start_runs(device_id: i64, release: bool) -> laravel::Result<Vec<Server
                     .lock_for_update()
                     .first_or_fail()
                     .await?;
-                let (input, input_sequence) = run_input::build(&run, &session).await?;
+                let (input, input_sequence, memory_revision) = run_input::build(&run, &session).await?;
                 let resume = session.native_session_id.clone().filter(|_| !session.reseed);
                 let session_start = match (session.reseed, &resume) {
                     (true, _) => SessionStart::Reseeded,
@@ -934,6 +935,7 @@ async fn start_runs(device_id: i64, release: bool) -> laravel::Result<Vec<Server
                 };
                 update!(run {
                     input_sequence: input_sequence,
+                    memory_revision: memory_revision,
                     session_version: session.version,
                     resumed_session_id: resume.clone(),
                     session_start: session_start,

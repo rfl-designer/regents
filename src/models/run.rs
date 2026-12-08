@@ -30,6 +30,8 @@ pub struct Run {
     pub started_at: Option<Timestamp>,
     pub finished_at: Option<Timestamp>,
     pub input_sequence: Option<i64>,
+    /// The `AgentMemory` revision the input carried, or that the native session already held.
+    pub memory_revision: Option<i32>,
     #[default]
     pub parts: Json<Vec<ProjectedPart>>,
     #[default]

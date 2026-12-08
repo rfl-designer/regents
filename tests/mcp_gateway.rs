@@ -5,7 +5,11 @@ use std::collections::BTreeMap;
 use app::actions::approvals::{Decision, decide};
 use app::actions::device_channel::Presence;
 use app::actions::mcp_servers::{self, EnabledServer};
-use app::models::{Agent, AgentSecret, ApprovalRequest, ApprovalState, McpServer, McpTool, Message, Run, ToolRisk};
+use app::actions::wiki::{self, Draft, Writer};
+use app::models::{
+    Agent, AgentMemoryRevision, AgentSecret, ApprovalRequest, ApprovalState, Channel, McpServer, McpTool, Message, Run,
+    ToolRisk, WikiPage, WikiPageRevision,
+};
 use laravel::http::client::{self, Request};
 use laravel::model::{create, update};
 use laravel::task;
@@ -208,6 +212,8 @@ async fn the_list_has_the_native_tools_and_the_namespaced_ones_without_the_block
             "wiki_search",
             "wiki_read",
             "wiki_write",
+            "memory_read",
+            "memory_write",
             "github__get_issue",
             "github__create_issue"
         ]
@@ -376,7 +382,9 @@ async fn a_server_that_is_down_leaves_the_run_with_a_warning(app: Application) -
             "post_message",
             "wiki_search",
             "wiki_read",
-            "wiki_write"
+            "wiki_write",
+            "memory_read",
+            "memory_write"
         ]
     );
     assert_eq!(Run::find_or_fail(live.run.id).await?.warnings.0, ["github"]);
@@ -607,6 +615,141 @@ async fn a_mention_in_each_new_thread_stops_at_the_limit_of_the_cascade(app: App
     assert!(queued.iter().all(|run| run.cascade_id == Some(live.run.id)));
     let run = Run::find_or_fail(live.run.id).await?;
     assert_eq!(run.blocked_mentions.0[0].name, "docs");
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn the_wiki_of_a_private_channel_stays_out_of_reach_of_an_agent_outside_it(
+    app: Application,
+) -> laravel::Result<()> {
+    let _http = remote();
+    let mut live = live(&app).await?;
+    let secret = Channel::factory()
+        .for_(Channel::workspace, &live.world.workspace)
+        .private()
+        .create()
+        .await?;
+    let page = |title, content| Draft {
+        title,
+        summary: "Só do canal",
+        content,
+    };
+    let member = Writer::Member(live.world.member.id);
+    let workspace = live.world.workspace.id;
+    wiki::write(workspace, Some(secret.id), &page("Cofre", "senha do cofre: 4242"), None, member)
+        .await?
+        .unwrap();
+    wiki::write(workspace, None, &page("Aberta", "pública"), None, member)
+        .await?
+        .unwrap();
+    wiki::write(workspace, Some(secret.id), &page("Mapa", "veja [[Aberta]]"), None, member)
+        .await?
+        .unwrap();
+
+    let found = live.call("wiki_search", json!({ "query": "cofre" })).await;
+    assert_eq!(text(&found), "No pages.");
+    let index = live.call("wiki_search", json!({})).await;
+    assert!(text(&index).contains("[[Aberta]]") && !text(&index).contains("Cofre"));
+    let open = live.call("wiki_read", json!({ "title": "Aberta" })).await;
+    assert!(!text(&open).contains("Mapa"), "a backlink from the private channel leaked");
+    for arguments in [
+        json!({ "title": "Cofre" }),
+        json!({ "title": "Cofre", "channel": secret.name }),
+    ] {
+        let read = live.call("wiki_read", arguments).await;
+        assert_eq!(read["isError"], true);
+        assert!(!text(&read).contains("4242"));
+    }
+    assert_eq!(
+        live.call("wiki_search", json!({ "channel": secret.name })).await["isError"],
+        true
+    );
+    let write = json!({ "title": "Cofre", "summary": "x", "content": "invadido", "channel": secret.name, "base_revision": 1 });
+    assert_eq!(live.call("wiki_write", write).await["isError"], true);
+    assert_eq!(WikiPageRevision::query().count().await?, 3);
+
+    live.world.enroll(&secret, &live.agent).await?;
+    let inside = live.call("wiki_search", json!({ "query": "cofre" })).await;
+    assert!(text(&inside).contains("[[Cofre]]"));
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn each_wiki_write_of_an_agent_is_one_revision_and_a_stale_one_returns_the_current_page(
+    app: Application,
+) -> laravel::Result<()> {
+    let _http = remote();
+    let mut live = live(&app).await?;
+    let write = |content: &str, base: Option<i64>| {
+        let mut arguments = json!({ "title": "Reembolso", "summary": "Prazo", "content": content });
+        if let Some(base) = base {
+            arguments["base_revision"] = json!(base);
+        }
+        arguments
+    };
+
+    let created = live.call("wiki_write", write("7 dias", None)).await;
+    assert_eq!(text(&created), "Saved [[Reembolso]] at revision 1.");
+    let updated = live.call("wiki_write", write("14 dias", Some(1))).await;
+    assert_eq!(text(&updated), "Saved [[Reembolso]] at revision 2.");
+    let again = live.call("wiki_write", write("já existe", None)).await;
+    assert_eq!(again["isError"], true);
+    let stale = live.call("wiki_write", write("30 dias", Some(1))).await;
+    assert_eq!(stale["isError"], true);
+    assert!(text(&stale).contains("revision 2") && text(&stale).contains("14 dias"));
+
+    let page = WikiPage::query().first_or_fail().await?;
+    assert_eq!((page.revision, page.content.as_str(), page.channel_id), (2, "14 dias", None));
+    let revisions = WikiPageRevision::query()
+        .order_by(WikiPageRevision::revision)
+        .get()
+        .await?;
+    assert_eq!(revisions.len(), 2);
+    assert!(revisions.iter().all(|revision| revision.agent_id == Some(live.agent.id)));
+    assert_eq!(revisions[1].content, "14 dias");
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn the_memory_takes_16384_bytes_refuses_one_more_and_a_stale_base(app: Application) -> laravel::Result<()> {
+    let _http = remote();
+    let mut live = live(&app).await?;
+
+    assert_eq!(
+        text(&live.call("memory_read", json!({})).await),
+        "Revision 0: your memory is empty."
+    );
+    let full = "é".repeat(8192);
+    let saved = live
+        .call("memory_write", json!({ "content": full, "base_revision": 0 }))
+        .await;
+    assert_eq!(text(&saved), "Saved your memory at revision 1.");
+    let over = live
+        .call("memory_write", json!({ "content": format!("{full}x"), "base_revision": 1 }))
+        .await;
+    assert_eq!(over["isError"], true);
+    assert!(text(&over).contains("16385 bytes") && text(&over).contains("Condense"));
+    let stale = live
+        .call("memory_write", json!({ "content": "velha", "base_revision": 0 }))
+        .await;
+    assert_eq!(stale["isError"], true);
+    assert!(text(&stale).starts_with("Nothing was saved") && text(&stale).contains("Revision 1"));
+    assert_eq!(
+        live.call("memory_write", json!({ "content": "sem base" })).await["isError"],
+        true
+    );
+
+    let read = live.call("memory_read", json!({})).await;
+    assert_eq!(text(&read), format!("Revision 1\n\n{full}"));
+    let revisions = AgentMemoryRevision::query().get().await?;
+    assert_eq!(revisions.len(), 1);
+    assert_eq!(revisions[0].agent_id, Some(live.agent.id));
+
+    let other = live.world.agent("outro", "/o").await?;
+    assert!(app::actions::agent_memory::of(other.id).await?.is_none());
 
     Ok(())
 }

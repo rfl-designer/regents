@@ -57,6 +57,19 @@ pub struct Entry {
     pub revision: i32,
 }
 
+impl Entry {
+    /// `- [[Title]] (#scope, revision N): summary`, as the tools and the input of a `Run` list a page.
+    pub fn line(&self) -> String {
+        format!(
+            "- [[{}]] ({}, revision {}): {}",
+            self.title,
+            scope_label(self.channel_name.as_deref()),
+            self.revision,
+            self.summary
+        )
+    }
+}
+
 /// The most recent pages of the `Workspace` and of `channel_id`, title and summary only.
 pub async fn index(reach: &Reach, channel_id: Option<i64>) -> laravel::Result<Vec<Entry>> {
     let (workspace_id, channel_id) = (

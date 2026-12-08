@@ -187,8 +187,8 @@ async fn call(
         arguments => arguments.clone(),
     };
     let Some((server_name, tool_name)) = name.split_once("__") else {
-        if name.ends_with("_task") || name == "list_tasks" || name.starts_with("wiki_") {
-            let text = if name.starts_with("wiki_") {
+        if name.ends_with("_task") || name == "list_tasks" || name.starts_with("wiki_") || name.starts_with("memory_") {
+            let text = if name.starts_with("wiki_") || name.starts_with("memory_") {
                 mcp_wiki_tools::run(&run, &agent, name, &arguments).await?
             } else {
                 mcp_task_tools::run(&run, &agent, name, &arguments).await?
