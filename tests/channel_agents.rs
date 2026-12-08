@@ -282,11 +282,11 @@ async fn the_conversation_lists_the_agents_of_the_channel_and_the_addable_ones(
             "conversation.agents",
             json!([
                 {
-                    "id": paused.id, "name": "antigo", "kit": paused.kit(), "paused": true, "activity": "idle", "has_active_run": false,
+                    "id": paused.id, "name": "antigo", "kit": paused.kit(), "cli": paused.cli, "paused": true, "activity": "idle", "has_active_run": false,
                     "device": { "name": "mac-da-ana", "state": "online" }, "owner_name": "Ana",
                 },
                 {
-                    "id": inside.id, "name": "revisor", "kit": inside.kit(), "paused": false, "activity": "idle", "has_active_run": false,
+                    "id": inside.id, "name": "revisor", "kit": inside.kit(), "cli": inside.cli, "paused": false, "activity": "idle", "has_active_run": false,
                     "device": { "name": "mac-da-ana", "state": "online" }, "owner_name": "Ana",
                 },
             ]),
@@ -294,7 +294,7 @@ async fn the_conversation_lists_the_agents_of_the_channel_and_the_addable_ones(
         .equals(
             "conversation.addable_agents",
             json!([{
-                "id": outside.id, "name": "implementador", "kit": outside.kit(),
+                "id": outside.id, "name": "implementador", "kit": outside.kit(), "cli": outside.cli,
                 "device_name": "mac-da-ana", "owner_name": "Ana",
             }]),
         );

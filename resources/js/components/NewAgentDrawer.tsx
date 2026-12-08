@@ -13,7 +13,7 @@ import {
     Problem,
     RootPicker,
 } from '@/components/AgentFormParts';
-import { type Cli, CLIS, cliProblem } from '@/lib/clis';
+import { type Cli, CLIS, cliProblem, MODEL_EXAMPLE } from '@/lib/clis';
 import { sameKit } from '@/lib/kit';
 import type { AutonomyLevel, Kit } from '@/types/agents';
 import type { DeviceState, Inventory } from '@/types/devices';
@@ -255,9 +255,10 @@ function AgentForm({ workspaceId, data, onCancel }: { workspaceId: number; data:
                     maxLength={100}
                     value={form.data.model}
                     onChange={(event) => form.setData('model', event.target.value)}
+                    placeholder={`ex.: ${MODEL_EXAMPLE[form.data.cli]}`}
                     className={`${fieldClass} font-mono`}
                 />
-                <span className="font-normal text-muted">vazio usa o padrão da CLI</span>
+                <span className="font-normal text-muted">vazio usa o modelo padrão do {form.data.cli}</span>
                 <Problem text={errors.model} />
             </label>
 
@@ -265,6 +266,7 @@ function AgentForm({ workspaceId, data, onCancel }: { workspaceId: number; data:
                 <AutonomyPicker
                     value={form.data.autonomy}
                     cap={grant.autonomy_cap}
+                    cli={form.data.cli}
                     onChange={(autonomy) => form.setData('autonomy', autonomy)}
                     error={errors.autonomy}
                 />

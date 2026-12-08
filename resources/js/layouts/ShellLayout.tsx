@@ -1,3 +1,4 @@
+import CliChip from '@/components/CliChip';
 import { TASK_STATES } from '@/types/board';
 import { Form, Link, router, usePage } from '@inertiajs/react';
 import { createContext, type ReactNode, useContext, useEffect, useRef, useState } from 'react';
@@ -287,8 +288,8 @@ function Sidebar({ shell, url, className, onOpen }: SidebarProps) {
                                             {agent.paused && <span className="ml-1.5 text-xs text-muted">pausado</span>}
                                         </span>
                                         <span className="truncate text-xs">
-                                            {agent.cli} · <DeviceDot state={agent.device.state} /> {agent.device.name} ·{' '}
-                                            {agent.root_name}
+                                            <CliChip cli={agent.cli} /> <DeviceDot state={agent.device.state} />{' '}
+                                            {agent.device.name} · {agent.root_name}
                                             <span className="sr-only"> {STATUS[ringOf(agent)]}</span>
                                         </span>
                                     </span>

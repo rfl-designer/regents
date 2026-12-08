@@ -267,6 +267,7 @@ async fn channel_agents(
                 "id": agent.id,
                 "name": agent.name,
                 "kit": agent.kit(),
+                "cli": agent.cli,
                 "paused": agent.is_paused(),
                 "activity": activities.get(&agent.id).copied().unwrap_or(AgentActivity::Idle),
                 "has_active_run": active_runs.contains(&agent.id),
@@ -284,6 +285,7 @@ async fn channel_agents(
                 "id": agent.id,
                 "name": agent.name,
                 "kit": agent.kit(),
+                "cli": agent.cli,
                 "device_name": device.name,
                 "owner_name": device.user.name,
             })

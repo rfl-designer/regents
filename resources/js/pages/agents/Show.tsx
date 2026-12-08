@@ -1,6 +1,7 @@
 import { Form, Head, Link, router, useHttp, usePage } from '@inertiajs/react';
 import { type ReactNode, useState } from 'react';
 
+import CliChip from '@/components/CliChip';
 import AgentAvatar from '@/components/AgentAvatar';
 import AgentTools, { type AgentToolsProps } from '@/components/AgentTools';
 import { AUTONOMY_LABEL } from '@/components/AgentFormParts';
@@ -9,7 +10,7 @@ import { useStreamEvent } from '@/hooks/useWorkspaceStream';
 import ShellLayout, { LockIcon, ringOf, useShowChannelList } from '@/layouts/ShellLayout';
 import type { AgentActivity, AgentUpdate, AutonomyLevel, Kit } from '@/types/agents';
 import type { RunPayload } from '@/types/runs';
-import type { Cli } from '@/lib/clis';
+import { APPROVAL_NOTE, type Cli } from '@/lib/clis';
 import type { DeviceState, Inventory } from '@/types/devices';
 import type { ChannelVisibility, Shell } from '@/types/shell';
 
@@ -128,7 +129,7 @@ export default function Show({ agent, edit, tools, channels, queue, hidden_count
                             )}
                         </h2>
                         <p className="text-sm text-muted">
-                            {agent.cli} · {agent.model ?? 'padrão'}
+                            <CliChip cli={agent.cli} /> {agent.model ? `modelo ${agent.model}` : 'modelo padrão'}
                         </p>
                         <p className="text-sm text-muted">
                             Device {agent.device.name} · {DEVICE_STATES[agent.device.state]}
@@ -138,6 +139,9 @@ export default function Show({ agent, edit, tools, channels, queue, hidden_count
                             {agent.effective !== agent.autonomy &&
                                 ` (limitado a ${AUTONOMY_LABEL[agent.effective]} pelo DeviceGrant)`}
                         </p>
+                        {agent.effective !== 'autonomous' && (
+                            <p className="text-sm text-muted">{APPROVAL_NOTE[agent.cli]}</p>
+                        )}
                         <p className="break-all font-mono text-sm text-muted">{agent.root}</p>
                         {paused && agent.paused_reason && <p className="text-sm">{agent.paused_reason}</p>}
                     </div>

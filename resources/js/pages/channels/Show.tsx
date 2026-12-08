@@ -1,6 +1,7 @@
 import { Head, Link, router, useForm, useHttp, usePage } from '@inertiajs/react';
 import { type ReactNode, useCallback, useEffect, useRef, useState } from 'react';
 
+import CliChip from '@/components/CliChip';
 import AgentAvatar from '@/components/AgentAvatar';
 import { BoardLens, BoardStrip } from '@/components/Board';
 import TaskDrawer from '@/components/TaskDrawer';
@@ -254,7 +255,7 @@ function DirectAgentHeader({ agent }: { agent: NonNullable<DirectInfo['agent']> 
             <AgentAvatar kit={agent.kit} size={32} ring={live ? ringOf(live) : 'idle'} agentId={agent.id} />
             <div className="flex min-w-0 flex-col leading-tight">
                 <h1 className="truncate font-display text-lg font-semibold">
-                    @{agent.name} {live && <span className="font-mono text-xs font-normal text-muted">{live.cli}</span>}
+                    @{agent.name} {live && <CliChip cli={live.cli} />}
                 </h1>
                 <p className="truncate text-xs text-muted">
                     As Messages vão para o Device {agent.device_name} de {agent.owner_name}
@@ -393,7 +394,7 @@ function ChannelAgents({ url, agents }: { url: string; agents: ChannelAgent[] })
                     <div key={agent.id} className="flex min-h-11 items-center gap-2 rounded-lg px-2">
                         <AgentAvatar kit={agent.kit} size={24} ring={ringOf(agent)} agentId={agent.id} />
                         <span className="min-w-0 flex-1 truncate text-sm">
-                            {agent.name}
+                            {agent.name} <CliChip cli={agent.cli} />
                             {agent.paused && <span className="ml-1.5 text-xs text-muted">pausado</span>}
                         </span>
                         <RemoveAgent url={`${url}/${agent.id}`} agent={agent} />
@@ -515,6 +516,7 @@ function AddAgent({ url, agents }: { url: string; agents: AddableAgent[] }) {
                                 />
                                 <AgentAvatar kit={agent.kit} size={24} ring="idle" agentId={agent.id} />
                                 <span className="truncate font-medium">{agent.name}</span>
+                                <CliChip cli={agent.cli} />
                                 <span className="ml-auto truncate text-xs text-muted">{agent.device_name}</span>
                             </label>
                         ))}

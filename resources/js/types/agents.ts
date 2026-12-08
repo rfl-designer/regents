@@ -28,6 +28,7 @@ export type AgentItem = {
 export type ChannelAgent = {
     id: number;
     name: string;
+    cli: Cli;
     kit: Kit;
     paused: boolean;
     activity: AgentActivity;
@@ -41,6 +42,7 @@ export type ChannelAgent = {
 export type AddableAgent = {
     id: number;
     name: string;
+    cli: Cli;
     kit: Kit;
     device_name: string;
     owner_name: string;

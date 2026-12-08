@@ -1,6 +1,7 @@
-import { useHttp } from '@inertiajs/react';
+import { Link, useHttp, usePage } from '@inertiajs/react';
 import { Fragment, memo } from 'react';
 
+import CliChip from '@/components/CliChip';
 import AgentAvatar, { type AvatarRing } from '@/components/AgentAvatar';
 import ApprovalCard from '@/components/ApprovalCard';
 import MessageBody from '@/components/MessageBody';
@@ -9,6 +10,8 @@ import { ThreadLink, ThreadReply } from '@/components/ThreadLink';
 import { useApprovals } from '@/hooks/useApprovals';
 import { useRunParts } from '@/hooks/useRunParts';
 import { toolName } from '@/lib/tools';
+import type { Shell } from '@/types/shell';
+import type { ApprovalPayload, ApprovalState } from '@/types/approvals';
 import type { AgentAuthor, MessagePayload, ThreadSummary } from '@/types/messages';
 import type { PlanItem, ProjectedPart, RunPayload, ToolState } from '@/types/runs';
 
@@ -104,6 +107,13 @@ function footer(run: RunPayload): string | null {
     }
 }
 
+/** A pending approval wins over a rejected one: the tool waits for the last card of its part. */
+function askedOf(approvals: ApprovalPayload[], index: number): ApprovalState | undefined {
+    const states = approvals.filter((approval) => approval.part_index === index).map((approval) => approval.state);
+
+    return states.includes('pending') ? 'pending' : states.includes('rejected') ? 'rejected' : undefined;
+}
+
 const TOOL_STATES: Record<ToolState, string> = {
     running: 'em execução',
     completed: 'concluída',
@@ -115,8 +125,8 @@ const PLAN_MARKS: Record<PlanItem['state'], string> = {
     completed: '☑',
 };
 
-/** `ended`: the `Run` is over, so a tool still `running` lost its process. */
-function PartView({ part, ended }: { part: ProjectedPart; ended: boolean }) {
+/** `ended`: the `Run` is over, so a tool still `running` lost its process. `asked`: the state of the approval of this part. */
+function PartView({ part, ended, asked }: { part: ProjectedPart; ended: boolean; asked?: ApprovalState }) {
     switch (part.type) {
         case 'text':
             return part.text === '' ? null : <MessageBody body={part.text} />;
@@ -135,7 +145,13 @@ function PartView({ part, ended }: { part: ProjectedPart; ended: boolean }) {
                     <summary className="min-h-11 cursor-pointer py-2">
                         <span className="font-medium">{toolName(part.name)}</span>{' '}
                         <span className="text-muted">
-                            {ended && part.state === 'running' ? 'interrompida' : TOOL_STATES[part.state]}
+                            {asked === 'pending'
+                                ? 'aguardando aprovação'
+                                : asked === 'rejected'
+                                  ? 'rejeitada'
+                                  : ended && part.state === 'running'
+                                    ? 'interrompida'
+                                    : TOOL_STATES[part.state]}
                         </span>
                     </summary>
                     <Preview label="Entrada" text={input ?? ''} />
@@ -168,6 +184,7 @@ function AgentMessage({ message, author, runsUrl, onRun, onMarkUnread, thread = 
     const approvals = useApprovals(message.id, message.approvals ?? []);
     const http = useHttp<object, { run: RunPayload }>();
     const cli = run?.cli ?? null;
+    const { shell } = usePage<{ shell: Shell }>().props;
     const status = run && statusLine(run);
     const end = run && footer(run);
     const seal = run && sessionSeal(run);
@@ -181,9 +198,9 @@ function AgentMessage({ message, author, runsUrl, onRun, onMarkUnread, thread = 
     return (
         <li className="group flex gap-3 rounded-lg px-2 py-1.5">
             <AgentAvatar kit={author.kit} size={32} ring={run ? ringOf(run) : 'idle'} agentId={author.agent_id} />
-            <div className="min-w-0 flex-1">
+            <div className="min-w-0 max-w-[80ch] flex-1">
                 <p className="flex flex-wrap items-baseline gap-x-2 gap-y-1 text-sm font-semibold">
-                    {author.name} {cli && <span className="font-mono text-xs font-normal text-muted">{cli}</span>}
+                    {author.name} {cli && <CliChip cli={cli} />}
                     {seal && (
                         <span className="rounded-full border border-line px-2 py-0.5 text-xs font-normal text-muted">
                             {seal}
@@ -196,6 +213,7 @@ function AgentMessage({ message, author, runsUrl, onRun, onMarkUnread, thread = 
                               <PartView
                                   part={part}
                                   ended={!!run && run.status !== 'queued' && run.status !== 'running'}
+                                  asked={askedOf(approvals, index)}
                               />
                               {approvals
                                   .filter((approval) => approval.part_index === index)
@@ -215,7 +233,25 @@ function AgentMessage({ message, author, runsUrl, onRun, onMarkUnread, thread = 
                         {status}
                     </p>
                 )}
-                {end && <p className="text-xs text-muted">{end}</p>}
+                {end &&
+                    (run?.status === 'failed' ? (
+                        <p className="text-sm text-danger">
+                            {end}
+                            {/model/i.test(run.error ?? '') && (
+                                <>
+                                    {' '}
+                                    <Link
+                                        href={`/workspaces/${shell.workspace.id}/agents/${author.agent_id}`}
+                                        className="underline"
+                                    >
+                                        Editar o Agent
+                                    </Link>
+                                </>
+                            )}
+                        </p>
+                    ) : (
+                        <p className="text-xs text-muted">{end}</p>
+                    ))}
                 {run?.warnings.map((server) => (
                     <p key={server} className="text-xs text-(--warn-fg)">
                         O servidor MCP {server} não respondeu: este Run seguiu sem as ferramentas dele.

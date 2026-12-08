@@ -30,15 +30,48 @@ export function title(action: ApprovalAction): string {
     }
 }
 
-function Content({ action }: { action: ApprovalAction }) {
+/** The path as seen from the Raiz, which the card names on the line above. */
+function fromRoot(path: string, root: string): string {
+    const base = root.endsWith('/') ? root : `${root}/`;
+
+    return path.startsWith(base) ? path.slice(base.length) : path;
+}
+
+/** The diff without the `---`/`+++` pair of each file and the "no newline" notes: a patch of many files keeps one
+ * title line per file. */
+export function compactDiff(diff: string, root: string): string {
+    const lines = diff.split('\n');
+    const header = (index: number) => lines[index]?.startsWith('--- ') && lines[index + 1]?.startsWith('+++ ');
+    const files = lines.filter((_, index) => header(index)).length;
+
+    return lines
+        .flatMap((line, index) => {
+            if (header(index) || line.startsWith('\\ No newline')) {
+                return [];
+            }
+            if (header(index - 1)) {
+                return files > 1 ? [`▸ ${fromRoot(line.slice(4).trim(), root)}`] : [];
+            }
+
+            return [line];
+        })
+        .join('\n');
+}
+
+function Content({ action, root }: { action: ApprovalAction; root: string }) {
     switch (action.kind) {
         case 'command':
-            return <Preview label="Comando" text={action.command} />;
+            return <Preview text={action.command} />;
         case 'edit':
             return (
                 <>
-                    <p className="break-all text-xs">{action.path}</p>
-                    <Preview label="Alterações" text={action.diff ?? asText(action.input)} />
+                    <p className="break-all font-mono text-xs">
+                        {action.path
+                            .split(', ')
+                            .map((path) => fromRoot(path, root))
+                            .join(', ')}
+                    </p>
+                    <Preview text={action.diff ? compactDiff(action.diff, root) : asText(action.input)} />
                 </>
             );
         case 'tool':
@@ -94,7 +127,7 @@ function outcome(approval: ApprovalPayload): string {
         case 'approved':
             return `Aprovado por ${approval.decided_by}${approval.scope === 'run' ? ' até o fim do Run' : ''}${when}`;
         case 'rejected':
-            return `Rejeitado por ${approval.decided_by}${approval.rejection_reason ? `: ${approval.rejection_reason}` : ''}${when}`;
+            return `Rejeitado por ${approval.decided_by}${when}${approval.rejection_reason ? ` — ${approval.rejection_reason}` : ''}`;
         case 'expired':
             return `Expirou sem resposta${when}`;
         default:
@@ -164,9 +197,13 @@ export default function ApprovalCard({
                     ? 'Roda pelo gateway do Regents, fora do Device'
                     : `${approval.device_name} · ${approval.root}`}
             </p>
-            <Content action={approval.action} />
+            <Content action={approval.action} root={approval.root} />
             {approval.cli_reason && <p className="mt-1 text-xs text-muted">{approval.cli_reason}</p>}
-            {!pending && <p className="mt-2 text-xs text-muted">{outcome(approval)}</p>}
+            {!pending && (
+                <p className={`mt-2 text-xs ${approval.state === 'rejected' ? 'text-danger' : 'text-muted'}`}>
+                    {outcome(approval)}
+                </p>
+            )}
             {pending && (
                 <>
                     <p className="mt-2 text-xs text-muted">
@@ -215,6 +252,7 @@ export default function ApprovalCard({
                                         maxLength={MAX_REASON}
                                         aria-label="Motivo da rejeição (opcional)"
                                         placeholder="Motivo (opcional)"
+                                        autoFocus
                                         className="field-sizing-content min-h-11 resize-none rounded-lg border border-line bg-panel px-3 py-2.5 text-sm outline-none focus:border-accent"
                                     />
                                     <button

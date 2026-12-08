@@ -1,5 +1,6 @@
+import CliChip from '@/components/CliChip';
 import AgentAvatar from '@/components/AgentAvatar';
-import { type Cli, CLIS, cliProblem, LOGIN_HINT } from '@/lib/clis';
+import { APPROVAL_NOTE, type Cli, CLIS, cliProblem, LOGIN_HINT } from '@/lib/clis';
 import { COLORS, EYES, randomFreeKit, SHAPES } from '@/lib/kit';
 import type { AutonomyLevel, Kit } from '@/types/agents';
 import type { Inventory } from '@/types/devices';
@@ -171,11 +172,13 @@ export function RootPicker({
 export function AutonomyPicker({
     value,
     cap,
+    cli,
     onChange,
     error,
 }: {
     value: AutonomyLevel;
     cap: AutonomyLevel;
+    cli: Cli;
     onChange: (level: AutonomyLevel) => void;
     error: string | undefined;
 }) {
@@ -213,6 +216,7 @@ export function AutonomyPicker({
                     </label>
                 );
             })}
+            {value !== 'autonomous' && <p className="text-sm text-muted">{APPROVAL_NOTE[cli]}</p>}
             <Problem text={error} />
         </fieldset>
     );
@@ -270,7 +274,7 @@ export function CliPicker({
                                 onChange={() => onChange(cli)}
                                 className="sr-only"
                             />
-                            <span className="font-mono font-medium">{cli}</span>
+                            <CliChip cli={cli} />
                             <span
                                 className={`truncate text-xs ${problem && cli === value ? 'text-danger' : 'text-muted'}`}
                             >

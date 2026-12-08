@@ -240,3 +240,7 @@ ts	id	event	commit	hash	note	result
 2026-12-08T04:50:11Z	cli-finish	sync	e467f75	4e6fd9e96ea106d7	li o diff de e467f75: só testes novos no módulo de testes do agy.rs (gravação real de edição); o código de produção não muda	holds
 2026-12-08T04:50:11Z	cli-parts	sync	e467f75	4e6fd9e96ea106d7	li o diff de e467f75: só testes novos no módulo de testes do agy.rs (gravação real de edição); o código de produção não muda	holds
 2026-12-08T04:50:12Z	cli-stop	sync	e467f75	b972f404cdc355ab	li o diff de e467f75: só testes novos no módulo de testes do agy.rs (gravação real de edição); o código de produção não muda	holds
+2026-12-08T05:13:24Z	waived-resources-js-components-clichip-tsx	waive	c96f0f8		tela; só mostra dados que o servidor já decidiu (CLI do Agent, texto da Message), sem regra de estado	waived
+2026-12-08T05:13:24Z	waived-resources-js-components-mentionautocomplete-tsx	waive	c96f0f8		tela; só mostra dados que o servidor já decidiu (CLI do Agent, texto da Message), sem regra de estado	waived
+2026-12-08T05:13:24Z	waived-resources-js-components-messagebody-tsx	waive	c96f0f8		tela; só mostra dados que o servidor já decidiu (CLI do Agent, texto da Message), sem regra de estado	waived
+2026-12-08T05:13:24Z	waived-resources-js-components-preview-tsx	waive	c96f0f8		tela; só mostra dados que o servidor já decidiu (CLI do Agent, texto da Message), sem regra de estado	waived

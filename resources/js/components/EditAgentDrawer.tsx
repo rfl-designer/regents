@@ -13,7 +13,7 @@ import {
     Problem,
     RootPicker,
 } from '@/components/AgentFormParts';
-import type { Cli } from '@/lib/clis';
+import { type Cli, MODEL_EXAMPLE } from '@/lib/clis';
 import { sameKit } from '@/lib/kit';
 import type { AutonomyLevel, Kit } from '@/types/agents';
 import type { Inventory } from '@/types/devices';
@@ -214,15 +214,17 @@ function EditForm({
                     maxLength={100}
                     value={form.data.model}
                     onChange={(event) => form.setData('model', event.target.value)}
+                    placeholder={`ex.: ${MODEL_EXAMPLE[form.data.cli]}`}
                     className={`${fieldClass} font-mono`}
                 />
-                <span className="font-normal text-muted">vazio usa o padrão da CLI</span>
+                <span className="font-normal text-muted">vazio usa o modelo padrão do {form.data.cli}</span>
                 <Problem text={errors.model} />
             </label>
 
             <AutonomyPicker
                 value={form.data.autonomy}
                 cap={agent.autonomy_cap}
+                cli={form.data.cli}
                 onChange={(autonomy) => form.setData('autonomy', autonomy)}
                 error={errors.autonomy}
             />
