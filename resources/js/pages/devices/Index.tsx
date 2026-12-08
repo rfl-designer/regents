@@ -47,7 +47,7 @@ export default function Index({ pair_command, devices }: Props) {
                 <section className="flex flex-col gap-3 rounded-xl border border-line bg-panel p-4">
                     <h2 className="font-display text-base font-semibold">Parear Device</h2>
                     <p className="text-sm text-muted">Na máquina que vai rodar os Agents, execute os 2 comandos:</p>
-                    <pre className="overflow-x-auto rounded-lg bg-canvas p-3 font-mono text-sm">
+                    <pre className="rounded-lg bg-canvas p-3 font-mono text-sm break-all whitespace-pre-wrap">
                         {pair_command}
                         {'\n'}regents-device run
                     </pre>

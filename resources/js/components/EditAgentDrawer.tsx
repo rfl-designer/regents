@@ -182,9 +182,19 @@ function EditForm({
                 error={errors.cli}
             />
             {(root !== agent.root || form.data.cli !== agent.cli) && (
-                <p role="status" className="rounded-lg border border-line bg-canvas p-3 text-sm text-muted">
-                    Cada conversa recomeça no <code className="font-mono">{form.data.cli}</code>. A próxima resposta
-                    recebe o histórico da conversa como contexto.
+                <p
+                    role="status"
+                    className="rounded-lg border border-(--warn-border) bg-(--warn-bg) p-3 text-sm text-(--warn-fg)"
+                >
+                    {form.data.cli !== agent.cli ? (
+                        <>
+                            Cada conversa recomeça no <code className="font-mono">{form.data.cli}</code>
+                            {root !== agent.root && ', na pasta nova'}.
+                        </>
+                    ) : (
+                        'Cada conversa recomeça na pasta nova.'
+                    )}{' '}
+                    A próxima resposta recebe o histórico da conversa como contexto.
                 </p>
             )}
 

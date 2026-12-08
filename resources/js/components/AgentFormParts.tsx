@@ -149,13 +149,17 @@ export function RootPicker({
                     </option>
                 ))}
             </select>
-            <input
-                aria-label="Subpasta (opcional)"
-                placeholder="subpasta (opcional)"
-                value={subfolder}
-                onChange={(event) => onSubfolder(event.target.value)}
-                className={`${fieldClass} font-mono`}
-            />
+            <label className="flex flex-col gap-1 text-sm text-muted">
+                Subpasta (opcional)
+                <input
+                    placeholder="subpasta"
+                    value={subfolder}
+                    onChange={(event) => onSubfolder(event.target.value)}
+                    className={`${fieldClass} font-mono text-ink`}
+                />
+            </label>
+            {/* The select cuts a long path: the full root stays readable here. */}
+            <p className="font-mono text-xs break-all text-muted">{joinRoot(folder, subfolder)}</p>
             <Problem text={error} />
         </fieldset>
     );

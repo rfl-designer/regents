@@ -180,10 +180,10 @@ function AgentMessage({ message, author, runsUrl, onRun, onMarkUnread, thread = 
         <li className="group flex gap-3 rounded-lg px-2 py-1.5">
             <AgentAvatar kit={author.kit} size={32} ring={run ? ringOf(run) : 'idle'} agentId={author.agent_id} />
             <div className="min-w-0 flex-1">
-                <p className="text-sm font-semibold">
+                <p className="flex flex-wrap items-baseline gap-x-2 gap-y-1 text-sm font-semibold">
                     {author.name} {cli && <span className="font-mono text-xs font-normal text-muted">{cli}</span>}
                     {seal && (
-                        <span className="ml-2 rounded-full border border-line px-2 py-0.5 text-xs font-normal text-muted">
+                        <span className="rounded-full border border-line px-2 py-0.5 text-xs font-normal text-muted">
                             {seal}
                         </span>
                     )}
