@@ -24,7 +24,9 @@ type Props = {
 
 /** A `Task`: where it is, what a person can do with it, and its `Thread`. Keyed by the `Task`. */
 export default function TaskDrawer({ task, open, board, url, agents, onClose }: Props) {
-    const { shell } = usePage<{ shell: Shell }>().props;
+    const { shell, errors } = usePage<{ shell: Shell; errors: Record<string, string> }>().props;
+    // A refusal of "Mover para" or "Pausar" has no field of its own.
+    const refusal = errors.column_id ?? errors.task;
     const threadUrl = `/workspaces/${shell.workspace.id}/channels/${open.thread_id}`;
     const { dialog, positioned, messages, pending, send, retry, updateRun, readMarker } = useDrawerMessages({
         data: open,
@@ -125,6 +127,11 @@ export default function TaskDrawer({ task, open, board, url, agents, onClose }: 
                         </button>
                     )}
                 </div>
+                {refusal && (
+                    <p role="alert" className="text-sm text-danger">
+                        {refusal}
+                    </p>
+                )}
                 {task.description !== '' && (
                     <details className="text-sm [@media(max-height:500px)]:hidden">
                         <summary className="min-h-11 cursor-pointer content-center text-muted">Descrição</summary>
@@ -167,6 +174,7 @@ export default function TaskDrawer({ task, open, board, url, agents, onClose }: 
 const REASONS: Partial<Record<BoardTask['state'], string>> = {
     no_signal: 'O Agent terminou sem concluir a etapa. Responda abaixo, rode de novo ou mova.',
     no_destination: 'A etapa terminou, mas a coluna não tem destino. Mova a Task.',
+    rejected: 'Um Agent devolveu a Task para cá. Leia o motivo abaixo e mova.',
     held: 'O Agent concluiu quando a Task não podia andar. Mova ou rode de novo.',
     limit: 'Muitos Handoffs seguidos sem uma pessoa. Escreva, rode de novo ou mova.',
     failed: 'O Run falhou. Veja o motivo na conversa.',
@@ -178,6 +186,8 @@ const REASONS: Partial<Record<BoardTask['state'], string>> = {
 
 function ReviewActions({ task, board, url }: { task: BoardTask; board: Board; url: string }) {
     const [rejecting, setRejecting] = useState(false);
+    // A second click must not approve the next review `Column` without the person seeing it.
+    const approval = useForm({ decision: 'approve' });
     const form = useForm({ decision: 'reject', column_id: task.path[0] ?? null, instruction: '' });
     const column = board.columns.find((item) => item.id === task.column_id);
     const next = board.columns.find((item) => item.id === column?.next_column_id);
@@ -193,14 +203,9 @@ function ReviewActions({ task, board, url }: { task: BoardTask; board: Board; ur
                 {next ? (
                     <button
                         type="button"
-                        onClick={() =>
-                            router.post(
-                                `${url}/tasks/${task.id}/reviews`,
-                                { decision: 'approve' },
-                                { preserveScroll: true },
-                            )
-                        }
-                        className="min-h-11 rounded-lg bg-accent px-4 text-sm font-semibold text-on-accent"
+                        disabled={approval.processing}
+                        onClick={() => approval.post(`${url}/tasks/${task.id}/reviews`, { preserveScroll: true })}
+                        className="min-h-11 rounded-lg bg-accent px-4 text-sm font-semibold text-on-accent disabled:opacity-50"
                     >
                         Aprovar → {next.name}
                     </button>
@@ -230,6 +235,7 @@ function ReviewActions({ task, board, url }: { task: BoardTask; board: Board; ur
                             {back.map((item) => (
                                 <option key={item.id} value={item.id}>
                                     {item.name}
+                                    {item.kind === 'agent' ? ' (Agent)' : ''}
                                 </option>
                             ))}
                         </select>

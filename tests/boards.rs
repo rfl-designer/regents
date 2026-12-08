@@ -841,3 +841,54 @@ async fn an_agent_called_into_the_thread_of_another_column_cannot_move_the_task(
 
     Ok(())
 }
+
+#[laravel::test]
+async fn a_task_rejected_into_the_last_column_does_not_look_finished(app: Application) -> laravel::Result<()> {
+    let line = line(&app).await?;
+    let mut daemon = line.daemon().await;
+    let task = line.create(&app, line.done, "Reaberta").await?;
+    line.move_to(&app, &task, line.check).await.assert_redirect();
+    let check = start_of(&mut daemon).await;
+    call(
+        &mut daemon,
+        check.run_id,
+        "reject_task",
+        json!({ "reason": "falta o arquivo" }),
+    )
+    .await;
+    finish(&mut daemon, check.run_id, FinishResult::Completed).await;
+
+    assert_eq!(fresh(&task).await?.column_id, line.done, "back to where it came from");
+    assert_eq!(state(&task).await?, TaskState::Rejected);
+    app.get(line.world.channel_url(&line.world.general))
+        .acting_as(&line.world.owner)
+        .await
+        .assert_inertia()
+        .equals("shell.waiting_tasks.0.state", "rejected");
+    line.say(&app, &task, "Visto.").await;
+    assert_eq!(state(&task).await?, TaskState::Idle);
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn changing_who_answers_for_a_column_stops_the_run_in_it(app: Application) -> laravel::Result<()> {
+    let line = line(&app).await?;
+    let mut daemon = line.daemon().await;
+    line.create(&app, line.build, "Troca").await?;
+    let build = start_of(&mut daemon).await;
+
+    app.put(url(&line.world, &format!("columns/{}", line.build)))
+        .acting_as(&line.world.owner)
+        .json(json!({ "name": "Implementação", "kind": "agent", "agent_id": line.qa.id, "next_column_id": line.check }))
+        .await
+        .assert_redirect();
+
+    let run = Run::find_or_fail(build.run_id).await?;
+    assert_eq!(
+        (run.status, run.cause),
+        (RunStatus::Stopped, Some(RunCause::ColumnChanged))
+    );
+
+    Ok(())
+}

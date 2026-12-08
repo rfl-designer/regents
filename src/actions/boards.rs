@@ -4,8 +4,9 @@ use laravel::db;
 use laravel::model::{create, update};
 
 use crate::actions::messages::lock;
+use crate::actions::runs::{stop_for_task, stop_in_daemons};
 use crate::actions::tasks::publish;
-use crate::models::{AgentChannelParticipant, Board, BoardColumn, Channel, ColumnKind, Task};
+use crate::models::{AgentChannelParticipant, Board, BoardColumn, Channel, ColumnKind, RunCause, Task};
 
 const COLUMN_LIMIT: u64 = 20;
 
@@ -89,7 +90,7 @@ pub async fn save_column(
     current: Option<&BoardColumn>,
     input: ColumnInput,
 ) -> Result<(), BoardError> {
-    db::transaction(async |_| {
+    db::transaction(async |tx| {
         let channel = lock(channel.id).await?;
         let mut columns = columns_of(board.id).await?;
         let own_id = current.map(|column| column.id);
@@ -146,6 +147,19 @@ pub async fn save_column(
                 .await?
             }
         };
+        // Whoever was working here no longer answers for the stage: stop them instead of discarding their result later.
+        if own_id.is_some() && (column.kind != input.kind || column.agent_id != agent_id) {
+            for task in Task::query()
+                .filter(Task::column_id.eq(column.id))
+                .order_by(Task::id)
+                .get()
+                .await?
+            {
+                lock(task.channel_id).await?;
+                let stopped = stop_for_task(task.channel_id, RunCause::ColumnChanged).await?;
+                stop_in_daemons(tx, &stopped).await?;
+            }
+        }
         update!(column {
             name: name,
             kind: input.kind,

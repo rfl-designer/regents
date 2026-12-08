@@ -91,6 +91,9 @@ function footer(run: RunPayload): string | null {
             if (run.cause === 'task_moved') {
                 return 'Parado: a Task saiu da coluna';
             }
+            if (run.cause === 'column_changed') {
+                return 'Parado: a coluna mudou';
+            }
             if (run.cause === 'task_paused') {
                 return 'Parado: a Task foi pausada';
             }

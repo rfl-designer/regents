@@ -2,7 +2,7 @@ export type RunStatus = 'queued' | 'running' | 'completed' | 'failed' | 'interru
 export type WaitReason = 'agent_busy' | 'device_offline' | 'root_busy';
 /** How the native session of a `Run` began. */
 export type SessionStart = 'resumed' | 'fresh' | 'reseeded';
-export type RunCause = 'member' | 'device_away' | 'process_lost' | 'task_moved' | 'task_paused';
+export type RunCause = 'member' | 'device_away' | 'process_lost' | 'task_moved' | 'task_paused' | 'column_changed';
 
 /** An `Agent` the final text of a `Run` mentioned, which the chain limit kept from running. */
 export type BlockedMention = { agent_id: number; name: string };

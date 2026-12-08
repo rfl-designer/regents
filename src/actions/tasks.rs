@@ -571,6 +571,8 @@ pub enum TaskState {
     Held,
     Failed,
     Stopped,
+    /// An `Agent` sent it back to a passive `Column`, which may be the last one: it must not look finished.
+    Rejected,
     /// The `Column` has no `Agent` in the `Channel`, or nobody asked it yet.
     NotStarted,
 }
@@ -591,6 +593,7 @@ pub async fn state_of(task: &Task, column: &BoardColumn, limit: i32) -> laravel:
         return Ok(TaskState::Paused);
     }
     match column.kind {
+        ColumnKind::Passive if rejected_into(task).await? => return Ok(TaskState::Rejected),
         ColumnKind::Passive => return Ok(TaskState::Idle),
         ColumnKind::Review => return Ok(TaskState::Review),
         ColumnKind::Agent => {}
@@ -624,6 +627,23 @@ pub async fn state_of(task: &Task, column: &BoardColumn, limit: i32) -> laravel:
             Some(_) => TaskState::Held,
         },
     })
+}
+
+/// A `Handoff` of `reject_task` brought the `Task` here, and no person acted since: that would zero `handoffs`.
+async fn rejected_into(task: &Task) -> laravel::Result<bool> {
+    if task.handoffs == 0 {
+        return Ok(false);
+    }
+
+    Run::query()
+        .filter(
+            Run::channel_id.eq(task.channel_id)
+                & Run::task_entry.eq(task.entry - 1)
+                & Run::signal.eq(Signal::Reject)
+                & Run::status.eq(RunStatus::Completed),
+        )
+        .exists()
+        .await
 }
 
 async fn unavailable(agent_id: i64) -> laravel::Result<bool> {
@@ -741,14 +761,17 @@ pub async fn waiting_in(channels: &[Channel]) -> laravel::Result<Vec<WaitingTask
             continue;
         };
         let columns = columns_of(board.id).await?;
-        // Only the `Column`s that can leave a `Task` waiting: a passive one never does.
+        // A passive `Column` leaves a `Task` waiting only after a rejection, which leaves `handoffs` above zero.
         let active: Vec<i64> = columns
             .iter()
             .filter(|column| column.kind != ColumnKind::Passive)
             .map(|column| column.id)
             .collect();
         for task in Task::query()
-            .filter(Task::column_id.is_in(&active) & Task::paused_at.is_null())
+            .filter(
+                (Task::column_id.is_in(&active) | (Task::board_id.eq(board.id) & Task::handoffs.gt(0)))
+                    & Task::paused_at.is_null(),
+            )
             .order_by(Task::updated_at)
             .get()
             .await?

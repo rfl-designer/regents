@@ -142,6 +142,7 @@ pub enum RunCause {
     ProcessLost,
     TaskMoved,
     TaskPaused,
+    ColumnChanged,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]

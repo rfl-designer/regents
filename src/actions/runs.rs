@@ -1127,7 +1127,7 @@ pub(crate) async fn stop_in_conversations(conversation_ids: &[i64]) -> laravel::
     Ok(was_running)
 }
 
-/// The `Task` leaves its `Column` or is paused: every `Queued` or `Running` `Run` of its `Thread` stops now. The caller holds the locks
+/// The `Task` leaves its `Column`, is paused, or its `Column` changes who answers: every `Queued` or `Running` `Run` of its `Thread` stops now. The caller holds the locks
 /// of the `Thread`. Returns the `Run`s that were `Running`.
 // shortcut: no `Device` lock, so a `run.stop` can pass a `run.start` of the same instant; the next `hello` stops it.
 pub(crate) async fn stop_for_task(thread_id: i64, cause: RunCause) -> laravel::Result<Vec<Run>> {
