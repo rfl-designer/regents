@@ -12,11 +12,12 @@
 | Codex | `$100x` | `~/.codex/skills` or `~/.agents/skills` | folder from its docs, untested here |
 | opencode | name it in words | `~/.config/opencode/skills` | folder from its docs, untested here |
 | Pi | `/skill:100x` | `~/.agents/skills` or `~/.pi/agent/skills` | folder from its docs, untested here |
+| Grok | `/100x` | `~/.agents/skills` or `~/.grok/skills` | folder from its docs, untested here |
 | Antigravity CLI | `agy -p "…"` | `~/.gemini/config/skills` | `-p` ran here as a judge; the folder and the chat are untested, so load the skill by naming its `SKILL.md` in the task |
 
-The call is the skill's name, so the modes are called the same way: `/100x-status` in Cursor and Claude Code, `$100x-status` in Codex, `/skill:100x-status` in Pi. In opencode, name the skill in words.
+The call is the skill's name, so the modes are called the same way: `/100x-status` in Cursor, Claude Code and Grok, `$100x-status` in Codex, `/skill:100x-status` in Pi. In opencode, name the skill in words.
 
-`100x install --also claude,codex,opencode,pi,cursor` links the skills into the extra folders, and `--also-dir <folder>` into any other folder an app reads, the Antigravity CLI's `~/.gemini/config/skills` among them. A skill folder an app does not read is harmless. Cursor and Pi read `~/.agents/skills`, which every install writes, so their own folder is for an install that skips it; with both folders linked, Pi lists each skill twice.
+`100x install --also claude,codex,grok,opencode,pi,cursor` links the skills into the extra folders, and `--also-dir <folder>` into any other folder an app reads, the Antigravity CLI's `~/.gemini/config/skills` among them. A skill folder an app does not read is harmless. Cursor, Pi and Grok read `~/.agents/skills`, which every install writes, so their own folder is for an install that skips it; with both folders linked, Pi lists each skill twice.
 
 ## In Cursor every helper starts through the SDK
 
