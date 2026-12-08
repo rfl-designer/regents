@@ -36,7 +36,7 @@ pub(crate) fn definitions() -> Vec<Value> {
             "inputSchema": { "type": "object", "required": ["title", "summary", "content"], "properties": {
                 "title": { "type": "string", "description": "Up to 120 characters, no [ or ]." },
                 "summary": { "type": "string", "description": "One line, up to 200 characters." },
-                "content": { "type": "string", "description": "Markdown, up to 100 KB." },
+                "content": { "type": "string", "description": "Markdown, up to 100 KB. The page shows the title already: do not start with it as a heading." },
                 "channel": { "type": "string", "description": "`workspace` or a #channel you are in. Omit it to replace the page wiki_read finds (with base_revision) or to create in the workspace." },
                 "base_revision": { "type": "integer" },
             } },

@@ -20,6 +20,11 @@ const KINDS: Record<string, string> = {
     grep_search: 'Busca',
     list_dir: 'Busca',
     list_directory: 'Busca',
+    mcp__regents__wiki_search: 'Busca na Wiki',
+    mcp__regents__wiki_read: 'Leitura da página',
+    mcp__regents__wiki_write: 'Gravação da página',
+    mcp__regents__memory_read: 'Leitura da memória',
+    mcp__regents__memory_write: 'Gravação da memória',
 };
 
 /** The one word of a tool every CLI has (Comando, Edição, Leitura, Busca), `undefined` for the others. */

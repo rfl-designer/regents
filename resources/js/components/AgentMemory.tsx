@@ -1,7 +1,11 @@
 import { router, useForm } from '@inertiajs/react';
 import { type FormEvent, useState } from 'react';
 
+import { useUnsavedGuard } from '@/hooks/useUnsavedGuard';
 import { WHEN } from '@/types/wiki';
+
+/** The server sends the first 600 characters of each revision. */
+const PREVIEW = 600;
 
 export type MemoryRevision = {
     revision: number;
@@ -20,6 +24,7 @@ const button =
 export default function AgentMemory({ memory, url, agentName }: { memory: Memory; url: string; agentName: string }) {
     const form = useForm({ content: memory.content, base_revision: memory.revision });
     const [restoring, setRestoring] = useState(false);
+    useUnsavedGuard(form.isDirty && !form.processing);
     const bytes = new TextEncoder().encode(form.data.content).length;
     const over = bytes > memory.limit;
     const moved = memory.revision !== form.data.base_revision;
@@ -35,6 +40,9 @@ export default function AgentMemory({ memory, url, agentName }: { memory: Memory
         form.put(url, { preserveScroll: true, onSuccess: settle });
     };
     const restore = (revision: number) =>
+        window.confirm(
+            `Trocar a memória de @${agentName} pelo texto da revisão ${revision}? O texto atual fica no histórico.`,
+        ) &&
         router.post(
             `${url}/restorations`,
             { revision, base_revision: memory.revision },
@@ -119,7 +127,8 @@ export default function AgentMemory({ memory, url, agentName }: { memory: Memory
                             >
                                 <div className="flex flex-wrap items-center gap-2">
                                     <span className="min-w-0 flex-1">
-                                        <span className="font-medium">Revisão {revision.revision}</span> ·{' '}
+                                        <span className="font-medium">Revisão {revision.revision}</span>
+                                        {revision.revision === memory.revision && ' (atual)'} ·{' '}
                                         {revision.by_agent ? `@${revision.author ?? agentName}` : revision.author} ·{' '}
                                         {WHEN.format(new Date(revision.created_at))}
                                     </span>
@@ -135,7 +144,9 @@ export default function AgentMemory({ memory, url, agentName }: { memory: Memory
                                     )}
                                 </div>
                                 <pre className="max-h-32 overflow-auto whitespace-pre-wrap font-mono text-xs text-muted">
-                                    {revision.content || '(vazia)'}
+                                    {revision.content
+                                        ? `${revision.content}${revision.content.length >= PREVIEW ? '…' : ''}`
+                                        : '(vazia)'}
                                 </pre>
                             </li>
                         ))}

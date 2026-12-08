@@ -120,15 +120,33 @@ pub async fn index(reach: &Reach, channel_id: Option<i64>) -> laravel::Result<Ve
     .await
 }
 
-/// Every page of the reach, or of the `Workspace` and `channel_id`, by scope and title.
-pub async fn list(reach: &Reach, channel_id: Option<i64>) -> laravel::Result<Vec<Entry>> {
+#[derive(Debug, serde::Serialize, db::FromRow)]
+pub struct Listed {
+    pub id: i64,
+    pub title: String,
+    pub summary: String,
+    pub channel_id: Option<i64>,
+    pub channel_name: Option<String>,
+    pub revision: i32,
+    pub author: Option<String>,
+    pub by_agent: bool,
+    pub updated_at: Timestamp,
+}
+
+/// Every page of the reach, or of the `Workspace` and `channel_id`, by scope and title, with who wrote the current
+/// revision.
+pub async fn list(reach: &Reach, channel_id: Option<i64>) -> laravel::Result<Vec<Listed>> {
     let (workspace_id, ids) = (reach.workspace_id, reach.ids());
     let only = channel_id.filter(|id| reach.holds(Some(*id))).unwrap_or(-1);
 
     // shortcut: at most 500 pages, with no paging; page the list when a Workspace grows past that.
     db::query!(
-        "SELECT p.id, p.title, p.summary, p.channel_id, c.name AS channel_name, p.revision
+        "SELECT p.id, p.title, p.summary, p.channel_id, c.name AS channel_name, p.revision,
+                coalesce(u.name, a.name) AS author, r.agent_id IS NOT NULL AS by_agent, p.updated_at
          FROM wiki_pages p LEFT JOIN channels c ON c.id = p.channel_id
+         LEFT JOIN wiki_page_revisions r ON r.wiki_page_id = p.id AND r.revision = p.revision
+         LEFT JOIN members m ON m.id = r.member_id LEFT JOIN users u ON u.id = m.user_id
+         LEFT JOIN agents a ON a.id = r.agent_id
          WHERE p.workspace_id = {workspace_id}
            AND (p.channel_id IS NULL OR p.channel_id IN ({...ids}))
            AND ({only} = -1 OR p.channel_id IS NULL OR p.channel_id = {only})
@@ -603,6 +621,15 @@ pub struct RevisionEntry {
 
 /// The 100 latest revisions of the page, the newest first, with who wrote each.
 pub async fn revisions(page: &WikiPage) -> laravel::Result<Vec<RevisionEntry>> {
+    latest_revisions(page, 100).await
+}
+
+/// The current revision of the page, with who wrote it.
+pub async fn current_revision(page: &WikiPage) -> laravel::Result<Option<RevisionEntry>> {
+    Ok(latest_revisions(page, 1).await?.pop())
+}
+
+async fn latest_revisions(page: &WikiPage, limit: i64) -> laravel::Result<Vec<RevisionEntry>> {
     let id = page.id;
 
     db::query!(
@@ -613,7 +640,7 @@ pub async fn revisions(page: &WikiPage) -> laravel::Result<Vec<RevisionEntry>> {
          LEFT JOIN agents a ON a.id = r.agent_id
          WHERE r.wiki_page_id = {id}
          ORDER BY r.revision DESC
-         LIMIT 100"
+         LIMIT {limit}"
     )
     .select_as()
     .await

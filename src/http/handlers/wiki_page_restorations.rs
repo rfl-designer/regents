@@ -25,5 +25,8 @@ pub async fn store(
         .await?
         .or_abort(404)?;
 
-    outcome(wiki::restore(&page, &revision, form.base_revision, Writer::Member(current.member.id)).await?)
+    outcome(
+        wiki::restore(&page, &revision, form.base_revision, Writer::Member(current.member.id)).await?,
+        |page| format!("Revisão {} restaurada como revisão {}.", form.revision, page.revision),
+    )
 }

@@ -135,7 +135,8 @@ export default function Show({ conversation, board = null, task = null, can_crea
                     </div>
                 )}
                 {channel.is_participant && channel.kind === 'channel' && (
-                    <div className="ml-auto flex flex-wrap items-center justify-end gap-1">
+                    // On a phone the actions are one row that scrolls sideways, not three rows over the conversation.
+                    <div className="ml-auto flex flex-wrap items-center justify-end gap-1 max-[820px]:w-full max-[820px]:flex-nowrap max-[820px]:justify-start max-[820px]:overflow-x-auto max-[820px]:[&>*]:shrink-0">
                         <Link
                             href={`/workspaces/${shell.workspace.id}/wiki?channel=${channel.id}`}
                             className="flex min-h-11 items-center rounded-lg px-3 text-sm text-muted hover:text-ink"

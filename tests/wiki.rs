@@ -219,7 +219,34 @@ async fn a_member_sees_the_pages_of_the_workspace_and_of_the_channels_it_sees(ap
         .component("wiki/Index")
         .has_count("pages", 2)
         .equals("pages.0.title", "Aberta")
+        .equals("pages.0.author", "Ana")
+        .equals("pages.0.by_agent", false)
         .equals("pages.1.title", "Do geral");
+    // A search reads every scope the `Member` sees, and none other.
+    app.get(format!("{}?q=senha", wiki_url(&world)))
+        .acting_as(&outside)
+        .await
+        .assert_inertia()
+        .has_count("results", 0);
+    app.get(format!("{}?q=senha", wiki_url(&world)))
+        .acting_as(&world.owner)
+        .await
+        .assert_inertia()
+        .has_count("results", 1)
+        .equals("results.0.title", "Cofre");
+    app.get(wiki_url(&world))
+        .acting_as(&world.owner)
+        .await
+        .assert_inertia()
+        .equals("results", serde_json::Value::Null);
+    // The preview of a draft resolves its links inside the reach of the `Member`.
+    app.post(format!("{}/previews", wiki_url(&world)))
+        .acting_as(&outside)
+        .json(json!({ "content": "[[Aberta]] e [[Cofre]]", "channel_id": null }))
+        .await
+        .assert_ok()
+        .assert_json_path("links.0.title", "Aberta")
+        .assert_json_path("links.1.id", serde_json::Value::Null);
     app.get(wiki_url(&world))
         .acting_as(&world.owner)
         .await
@@ -374,18 +401,30 @@ async fn a_link_in_a_message_opens_the_page_of_the_channel_then_of_the_workspace
     };
     let create = |title: &str, channel: i64| format!("{}/create?title={title}&channel={channel}", wiki_url(&world));
 
-    app.get(link("prazo", world.general.id))
+    let general = world.general.id;
+    app.get(link("prazo", general))
         .acting_as(&world.owner)
         .await
-        .assert_redirect_to(format!("{}/{}", wiki_url(&world), near.id));
+        .assert_redirect_to(format!("{}/{}?from={general}", wiki_url(&world), near.id));
     app.get(link("Prazo", secret.id))
         .acting_as(&world.owner)
         .await
-        .assert_redirect_to(format!("{}/{}", wiki_url(&world), wide.id));
-    app.get(link("Cofre", world.general.id))
+        .assert_redirect_to(format!("{}/{}?from={}", wiki_url(&world), wide.id, secret.id));
+    app.get(link("Cofre", general))
         .acting_as(&world.owner)
         .await
-        .assert_redirect_to(format!("{}/{}", wiki_url(&world), vault.id));
+        .assert_redirect_to(format!("{}/{}?from={general}", wiki_url(&world), vault.id));
+    // The way back goes to the conversation the link came from, and only to one the `Member` sees.
+    app.get(format!("{}/{}?from={general}", wiki_url(&world), near.id))
+        .acting_as(&world.owner)
+        .await
+        .assert_inertia()
+        .equals("from.name", world.general.name.as_str());
+    app.get(format!("{}/{}?from={}", wiki_url(&world), wide.id, secret.id))
+        .acting_as(&outside)
+        .await
+        .assert_inertia()
+        .equals("from", serde_json::Value::Null);
     app.get(link("Cofre", world.general.id))
         .acting_as(&outside)
         .await
@@ -404,22 +443,37 @@ async fn restoring_writes_an_old_revision_again_and_deleting_removes_the_page(ap
     let world = world().await?;
     let page = page_in(&world, None, "Reembolso", "7 dias").await?;
     let url = format!("{}/{}", wiki_url(&world), page.id);
-    app.put(&url)
+    let saved = app
+        .put(&url)
         .acting_as(&world.owner)
         .json(json!({ "title": "Reembolso", "summary": "Prazo", "content": "14 dias", "base_revision": 1 }))
+        .await;
+    saved.assert_redirect_to(&url);
+    app.get(&url)
+        .acting_as(&world.owner)
+        .with_cookies_from(&saved)
         .await
-        .assert_redirect_to(&url);
+        .assert_inertia()
+        .flash("notice", "Revisão 2 gravada.")
+        .equals("page.revised_by.name", "Ana");
 
     app.post(format!("{url}/restorations"))
         .acting_as(&world.owner)
         .json(json!({ "revision": 1, "base_revision": 1 }))
         .await
         .assert_invalid(&["base_revision"]);
-    app.post(format!("{url}/restorations"))
+    let restored = app
+        .post(format!("{url}/restorations"))
         .acting_as(&world.owner)
         .json(json!({ "revision": 1, "base_revision": 2 }))
+        .await;
+    restored.assert_redirect_to(&url);
+    app.get(&url)
+        .acting_as(&world.owner)
+        .with_cookies_from(&restored)
         .await
-        .assert_redirect_to(&url);
+        .assert_inertia()
+        .flash("notice", "Revisão 1 restaurada como revisão 3.");
     let restored = WikiPage::find_or_fail(page.id).await?;
     assert_eq!((restored.content.as_str(), restored.revision), ("7 dias", 3));
     app.get(format!("{url}?revision=2"))
@@ -435,11 +489,18 @@ async fn restoring_writes_an_old_revision_again_and_deleting_removes_the_page(ap
         .await
         .assert_invalid(&["base_revision"]);
     assert_eq!(WikiPage::query().count().await?, 1);
-    app.delete(&url)
+    let deleted = app
+        .delete(&url)
         .acting_as(&world.owner)
         .json(json!({ "base_revision": 3 }))
+        .await;
+    deleted.assert_redirect_to(wiki_url(&world));
+    app.get(wiki_url(&world))
+        .acting_as(&world.owner)
+        .with_cookies_from(&deleted)
         .await
-        .assert_redirect_to(wiki_url(&world));
+        .assert_inertia()
+        .flash("notice", "Página “Reembolso” apagada.");
     assert_eq!(WikiPage::query().count().await?, 0);
     assert_eq!(WikiPageRevision::query().count().await?, 0);
     events.assert_dispatched_where::<WikiUpdated>(|event| event.page_id == page.id && event.deleted);
@@ -501,11 +562,18 @@ async fn an_admin_edits_and_restores_the_memory_and_a_plain_member_neither_reads
         .await
         .assert_forbidden();
 
-    app.put(format!("{url}/memory"))
+    let saved = app
+        .put(format!("{url}/memory"))
         .acting_as(&admin)
         .json(write("a".repeat(16_384), 0))
+        .await;
+    saved.assert_redirect_to(&url);
+    app.get(&url)
+        .acting_as(&admin)
+        .with_cookies_from(&saved)
         .await
-        .assert_redirect_to(&url);
+        .assert_inertia()
+        .flash("notice", "Memória gravada na revisão 1.");
     app.put(format!("{url}/memory"))
         .acting_as(&admin)
         .json(write("a".repeat(16_385), 1))

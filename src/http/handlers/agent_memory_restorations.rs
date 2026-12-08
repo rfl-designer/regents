@@ -39,5 +39,7 @@ pub async fn store(
     )
     .await?;
 
-    outcome(&current, &agent, written)
+    outcome(&current, &agent, written, |memory| {
+        format!("Revisão {} restaurada como revisão {}.", form.revision, memory.revision)
+    })
 }

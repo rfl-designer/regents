@@ -15,7 +15,8 @@ const MISSING = '/wiki/create?';
 export function PageTitle({ children }: { children: ReactNode }) {
     const [, first, rest] = typeof children === 'string' ? /^(\S*)([\s\S]*)$/.exec(children)! : [null, null, null];
 
-    return first === null ? (
+    // A first word longer than this would push the line past a phone screen if it could not wrap.
+    return first === null || first.length > 20 ? (
         <>
             <PageIcon />
             {children}
@@ -48,7 +49,23 @@ function PageIcon() {
     );
 }
 
-type MarkdownNode = { type: string; value?: string; url?: string; children?: MarkdownNode[] };
+type MarkdownNode = { type: string; value?: string; url?: string; depth?: number; children?: MarkdownNode[] };
+
+const textOf = (node: MarkdownNode): string => node.value ?? node.children?.map(textOf).join('') ?? '';
+
+/** A remark plugin that drops a first `# Title` equal to the title the page already shows above the content. */
+function withoutTitle(title: string) {
+    return () => (tree: MarkdownNode) => {
+        const first = tree.children?.[0];
+        if (
+            first?.type === 'heading' &&
+            first.depth === 1 &&
+            textOf(first).trim().toLowerCase() === title.trim().toLowerCase()
+        ) {
+            tree.children = tree.children?.slice(1);
+        }
+    };
+}
 
 /**
  * A remark plugin that turns each `[[Title]]` of the text into a link to `href(title)`. It walks the Markdown tree, so
@@ -93,11 +110,13 @@ export function wikiLinks(href: (title: string) => string) {
  */
 export default function WikiBody({
     content,
+    title,
     links,
     workspaceId,
     channelId,
 }: {
     content: string;
+    title: string;
     links: WikiLink[];
     workspaceId: number;
     channelId: number | null;
@@ -117,10 +136,17 @@ export default function WikiBody({
     const missing = `Nenhuma página com este título ${channelId ? 'neste canal, no Workspace ou em outro canal que você vê' : 'no Workspace ou num canal que você vê'}. Abrir para criar.`;
 
     return (
-        <div className="max-w-prose break-words leading-relaxed [&_a]:underline [&_blockquote]:border-l-2 [&_blockquote]:border-line [&_blockquote]:pl-3 [&_blockquote]:text-muted [&_code]:font-mono [&_code]:text-[0.9em] [&_h1]:mt-4 [&_h1]:font-display [&_h1]:text-xl [&_h1]:font-semibold [&_h2]:mt-4 [&_h2]:font-display [&_h2]:text-lg [&_h2]:font-semibold [&_h3]:mt-3 [&_h3]:font-semibold [&_ol]:list-decimal [&_ol]:pl-5 [&_p]:my-2 [&_pre]:my-2 [&_pre]:overflow-x-auto [&_pre]:rounded-md [&_pre]:border [&_pre]:border-line [&_pre]:p-2 [&_table]:border-collapse [&_td]:border [&_td]:border-line [&_td]:px-2 [&_th]:border [&_th]:border-line [&_th]:px-2 [&_ul]:list-disc [&_ul]:pl-5">
+        <div className="max-w-prose break-words leading-relaxed [&_a]:underline [&_blockquote]:border-l-2 [&_blockquote]:border-line [&_blockquote]:pl-3 [&_blockquote]:text-muted [&_code]:font-mono [&_code]:text-[0.9em] [&_h1]:mt-4 [&_h1]:font-display [&_h1]:text-xl [&_h1]:font-semibold [&_h2]:mt-4 [&_h2]:font-display [&_h2]:text-lg [&_h2]:font-semibold [&_h3]:mt-3 [&_h3]:font-semibold [&_h4]:mt-3 [&_h4]:font-semibold [&_hr]:my-4 [&_hr]:border-line [&_li:has(>input)]:list-none [&_ol]:list-decimal [&_ol]:pl-5 [&_p]:my-2 [&_pre]:my-2 [&_pre]:overflow-x-auto [&_pre]:rounded-md [&_pre]:border [&_pre]:border-line [&_pre]:p-2 [&_table]:block [&_table]:max-w-full [&_table]:overflow-x-auto [&_table]:border-collapse [&_td]:border [&_td]:border-line [&_td]:px-2 [&_th]:border [&_th]:border-line [&_th]:px-2 [&_ul]:list-disc [&_ul]:pl-5">
             <Markdown
-                remarkPlugins={[remarkGfm, wikiLinks(href)]}
+                remarkPlugins={[remarkGfm, withoutTitle(title), wikiLinks(href)]}
                 components={{
+                    // An image from another server would load whenever someone opens the page: it stays a link.
+                    img: ({ src, alt }) =>
+                        typeof src === 'string' ? (
+                            <a href={src} className="text-accent" target="_blank" rel="noreferrer">
+                                {alt || 'Imagem'}
+                            </a>
+                        ) : null,
                     a: ({ href: target, children }) => {
                         if (!target) {
                             return <code>{children}</code>;

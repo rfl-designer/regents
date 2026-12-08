@@ -14,11 +14,13 @@ pub async fn show(current: CurrentMember, Query(query): Query<ScopeQuery>) -> la
     let base = format!("/workspaces/{}/wiki", current.workspace.id);
     let found = wiki::links(&reach, &format!("[[{title}]]"), channel).await?.pop();
 
+    let from = channel.map_or_else(String::new, |channel| format!("?from={channel}"));
+
     Ok(match found {
-        Some(wiki::Link { id: Some(id), .. }) => Redirect::to(format!("{base}/{id}")),
+        Some(wiki::Link { id: Some(id), .. }) => Redirect::to(format!("{base}/{id}{from}")),
         Some(wiki::Link {
             elsewhere: Some(other), ..
-        }) => Redirect::to(format!("{base}/{}", other.id)),
+        }) => Redirect::to(format!("{base}/{}{from}", other.id)),
         _ => {
             let mut form = Serializer::new(String::new());
             form.append_pair("title", title.trim());

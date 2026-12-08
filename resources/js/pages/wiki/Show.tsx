@@ -3,9 +3,17 @@ import { type ReactNode, useRef, useState } from 'react';
 
 import WikiBody, { type WikiLink } from '@/components/WikiBody';
 import { useStreamEvent } from '@/hooks/useWorkspaceStream';
-import ShellLayout from '@/layouts/ShellLayout';
+import ShellLayout, { LockIcon } from '@/layouts/ShellLayout';
 import type { Shell } from '@/types/shell';
-import { WHEN, type WikiEntry, type WikiPage, type WikiRevision, type WikiUpdate } from '@/types/wiki';
+import {
+    authorName,
+    WHEN,
+    type WikiEntry,
+    type WikiPage,
+    type WikiRevision,
+    type WikiScope,
+    type WikiUpdate,
+} from '@/types/wiki';
 
 type Viewing = { revision: number; title: string; summary: string; content: string; created_at: string };
 
@@ -15,12 +23,14 @@ type Props = {
     links: WikiLink[];
     backlinks: WikiEntry[];
     revisions: WikiRevision[];
+    /** The `Channel` whose `Message` opened the page: the way back goes to that conversation. */
+    from: WikiScope | null;
 };
 
 const button =
     'flex min-h-11 shrink-0 items-center rounded-lg border border-line px-4 text-sm font-medium hover:bg-canvas disabled:opacity-60';
 
-export default function Show({ page, viewing, links, backlinks, revisions }: Props) {
+export default function Show({ page, viewing, links, backlinks, revisions, from }: Props) {
     const { shell, errors } = usePage<{ shell: Shell; errors: Record<string, string> }>().props;
     const base = `/workspaces/${shell.workspace.id}/wiki`;
     const url = `${base}/${page.id}`;
@@ -61,27 +71,31 @@ export default function Show({ page, viewing, links, backlinks, revisions }: Pro
     return (
         <>
             <Head title={page.title} />
-            <header className="flex min-h-14 items-center gap-2 border-b border-line px-2 min-[821px]:px-4">
-                <Link
-                    href={page.channel_id ? `${base}?channel=${page.channel_id}` : base}
-                    className="flex min-h-11 shrink-0 items-center gap-1 rounded-lg px-2 text-sm text-muted hover:text-ink"
-                >
-                    <span aria-hidden="true" className="min-[821px]:hidden">
-                        ←
-                    </span>
-                    Wiki
-                </Link>
-                <span aria-hidden="true" className="text-muted max-[820px]:hidden">
-                    /
-                </span>
-                <h1 className="min-w-0 flex-1 truncate font-display text-lg font-semibold">{page.title}</h1>
-                {!viewing && !gone && (
-                    <Link href={`${url}/edit`} className={button}>
-                        Editar
+            <header className="flex min-h-14 items-center border-b border-line px-2 min-[821px]:px-4">
+                <div className="flex w-full max-w-3xl items-center gap-2">
+                    <Link
+                        href={
+                            from
+                                ? `/workspaces/${shell.workspace.id}/channels/${from.id}`
+                                : page.channel_id
+                                  ? `${base}?channel=${page.channel_id}`
+                                  : base
+                        }
+                        className="flex min-h-11 min-w-0 items-center gap-1 rounded-lg px-2 text-sm text-muted hover:text-ink"
+                    >
+                        <span aria-hidden="true">←</span>
+                        <span className="truncate">
+                            {from ? (from.visibility === 'private' ? from.name : `#${from.name}`) : 'Wiki'}
+                        </span>
                     </Link>
-                )}
+                    {!viewing && !gone && (
+                        <Link href={`${url}/edit`} className={`${button} ml-auto`}>
+                            Editar
+                        </Link>
+                    )}
+                </div>
             </header>
-            <div className="flex flex-col gap-6 overflow-y-auto p-4">
+            <div className="flex max-w-3xl flex-col gap-6 overflow-y-auto p-4">
                 {gone && (
                     <p role="status" className="rounded-lg border border-danger p-3 text-sm">
                         Esta página foi apagada agora.{' '}
@@ -118,9 +132,29 @@ export default function Show({ page, viewing, links, backlinks, revisions }: Pro
                     </p>
                 )}
                 <section className="flex flex-col gap-1">
-                    <p className="max-w-prose text-base">{shown.summary}</p>
-                    <p className="text-xs text-muted">
-                        {page.channel_name ? `#${page.channel_name}` : 'Workspace'} · revisão {shown.revision}
+                    <h1 className="break-words font-display text-2xl font-semibold">{shown.title}</h1>
+                    <p className="max-w-prose break-words text-base">{shown.summary}</p>
+                    <p className="text-sm text-muted">
+                        {page.channel_name ? (
+                            <>
+                                <span aria-hidden="true" className="mr-0.5 font-mono">
+                                    {page.channel_visibility === 'private' ? <LockIcon /> : '#'}
+                                </span>
+                                {page.channel_name}
+                            </>
+                        ) : (
+                            'Workspace'
+                        )}{' '}
+                        · revisão {shown.revision}
+                        {!viewing && page.revised_by && (
+                            <>
+                                {' '}
+                                gravada por{' '}
+                                <span className="font-medium text-ink">
+                                    {authorName(page.revised_by.name, page.revised_by.by_agent)}
+                                </span>
+                            </>
+                        )}
                         {!viewing && ` · ${WHEN.format(new Date(page.updated_at))}`}
                     </p>
                 </section>
@@ -128,6 +162,7 @@ export default function Show({ page, viewing, links, backlinks, revisions }: Pro
                     {shown.content.trim() ? (
                         <WikiBody
                             content={shown.content}
+                            title={shown.title}
                             links={links}
                             workspaceId={shell.workspace.id}
                             channelId={page.channel_id}
@@ -139,7 +174,7 @@ export default function Show({ page, viewing, links, backlinks, revisions }: Pro
                 <section className="flex flex-col gap-1">
                     <h2 className="font-display text-base font-semibold">Páginas que citam esta</h2>
                     {backlinks.length === 0 ? (
-                        <p className="text-sm text-muted">Nenhuma página cita [[{page.title}]] ainda.</p>
+                        <p className="break-words text-sm text-muted">Nenhuma página cita [[{page.title}]] ainda.</p>
                     ) : (
                         <ul className="flex flex-col">
                             {backlinks.map((entry) => (
@@ -148,7 +183,7 @@ export default function Show({ page, viewing, links, backlinks, revisions }: Pro
                                         href={`${base}/${entry.id}`}
                                         className="flex min-h-11 flex-col justify-center rounded-lg px-2 py-1 hover:bg-canvas"
                                     >
-                                        <span className="truncate text-sm font-medium">{entry.title}</span>
+                                        <span className="break-words text-sm font-medium">{entry.title}</span>
                                         <span className="line-clamp-2 text-xs text-muted">{entry.summary}</span>
                                     </Link>
                                 </li>
@@ -171,10 +206,9 @@ export default function Show({ page, viewing, links, backlinks, revisions }: Pro
                                     >
                                         <span className="text-sm">
                                             <span className="font-medium">Revisão {revision.revision}</span>
-                                            {current && ' (atual)'} ·{' '}
-                                            {revision.by_agent ? `@${revision.author ?? 'Agent'}` : revision.author}
+                                            {current && ' (atual)'} · {authorName(revision.author, revision.by_agent)}
                                         </span>
-                                        <span className="truncate text-xs text-muted">
+                                        <span className="line-clamp-2 break-words text-xs text-muted">
                                             {WHEN.format(new Date(revision.created_at))} · {revision.title}
                                         </span>
                                     </Link>

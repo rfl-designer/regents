@@ -8,6 +8,7 @@ import { clock, summary, title, useSecondsLeft } from '@/components/ApprovalCard
 import ApprovalDrawer from '@/components/ApprovalDrawer';
 import MemberAvatar from '@/components/MemberAvatar';
 import NewAgentDrawer from '@/components/NewAgentDrawer';
+import Notice from '@/components/Notice';
 import NewDirectMessageDrawer from '@/components/NewDirectMessageDrawer';
 import { advancesNow, type ReadMarkerState } from '@/hooks/useReadMarker';
 import { useStreamEvent, WorkspaceStreamGate, WorkspaceStreamProvider } from '@/hooks/useWorkspaceStream';
@@ -60,6 +61,7 @@ export default function ShellLayout({ children }: { children: ReactNode }) {
                         <WorkspaceStreamGate>{children}</WorkspaceStreamGate>
                     </main>
                 </div>
+                <Notice />
             </ShowChannelList.Provider>
         </WorkspaceStreamProvider>
     );

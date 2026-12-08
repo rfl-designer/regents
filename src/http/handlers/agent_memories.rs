@@ -1,3 +1,4 @@
+use laravel::inertia;
 use laravel::prelude::*;
 use laravel::validation::InvalidInput;
 
@@ -33,6 +34,7 @@ pub async fn update(
             Writer::Member(current.member.id),
         )
         .await?,
+        |memory| format!("Memória gravada na revisão {}.", memory.revision),
     )
 }
 
@@ -47,12 +49,16 @@ pub fn outcome(
     current: &CurrentMember,
     agent: &Agent,
     result: Result<AgentMemory, MemoryError>,
+    notice: impl FnOnce(&AgentMemory) -> String,
 ) -> laravel::Result<Redirect> {
     match result {
-        Ok(_) => Ok(Redirect::to(format!(
-            "/workspaces/{}/agents/{}",
-            current.workspace.id, agent.id
-        ))),
+        Ok(memory) => {
+            inertia::flash("notice", notice(&memory))?;
+            Ok(Redirect::to(format!(
+                "/workspaces/{}/agents/{}",
+                current.workspace.id, agent.id
+            )))
+        }
         Err(MemoryError::TooLong(bytes)) => Err(InvalidInput::new()
             .with(
                 "content",

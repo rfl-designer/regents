@@ -12,11 +12,14 @@ use crate::models::{Channel, WikiPage, WikiPageRevision};
 pub struct ScopeQuery {
     pub channel: Option<i64>,
     pub title: Option<String>,
+    pub q: Option<String>,
 }
 
 #[laravel::query]
 pub struct RevisionQuery {
     pub revision: Option<i32>,
+    /// The `Channel` whose `Message` opened the page, for the way back to the conversation.
+    pub from: Option<i64>,
 }
 
 #[laravel::input]
@@ -45,6 +48,11 @@ pub struct UpdateWikiPage {
 pub async fn index(current: CurrentMember, Query(query): Query<ScopeQuery>) -> laravel::Result<Page> {
     let reach = reach_of(&current).await?;
     let channel = query.channel.filter(|id| reach.holds(Some(*id)));
+    let q = query.q.as_deref().map(str::trim).filter(|q| !q.is_empty());
+    let results = match q {
+        Some(q) => Some(wiki::search(&reach, q, None).await?),
+        None => None,
+    };
 
     Ok(inertia::render(
         "wiki/Index",
@@ -53,6 +61,8 @@ pub async fn index(current: CurrentMember, Query(query): Query<ScopeQuery>) -> l
             pages => wiki::list(&reach, channel).await?,
             scopes => scopes(&reach).await?,
             channel => channel,
+            q => q.unwrap_or_default(),
+            results => results,
         },
     ))
 }
@@ -91,7 +101,10 @@ pub async fn store(current: CurrentMember, Valid(form): Valid<StoreWikiPage>) ->
     )
     .await?
     {
-        Ok(page) => Ok(redirect_to(&page)),
+        Ok(page) => {
+            inertia::flash("notice", "Página criada.")?;
+            Ok(redirect_to(&page))
+        }
         Err(WriteError::Conflict(_) | WriteError::Taken) => Err(taken()),
         Err(WriteError::Invalid(reason)) => Err(InvalidInput::new().with("title", reason).into()),
     }
@@ -115,6 +128,10 @@ pub async fn show(
     };
     let content = viewing.as_ref().map_or(&page.content, |revision| &revision.content);
     let links = wiki::links(&reach, content, page.channel_id).await?;
+    let from = match query.from.filter(|id| reach.holds(Some(*id))) {
+        Some(id) => Some(Channel::find_or_fail(id).await?),
+        None => None,
+    };
 
     Ok(inertia::render(
         "wiki/Show",
@@ -131,6 +148,7 @@ pub async fn show(
             links => links,
             backlinks => wiki::backlinks(&reach, &page).await?,
             revisions => wiki::revisions(&page).await?,
+            from => from.map(|channel| json!({ "id": channel.id, "name": channel.name, "visibility": channel.visibility })),
         },
     ))
 }
@@ -163,7 +181,10 @@ pub async fn update(
     };
     refuse_invalid(&draft)?;
 
-    outcome(wiki::revise(page.id, &draft, form.base_revision, Writer::Member(current.member.id)).await?)
+    outcome(
+        wiki::revise(page.id, &draft, form.base_revision, Writer::Member(current.member.id)).await?,
+        |page| format!("Revisão {} gravada.", page.revision),
+    )
 }
 
 #[laravel::input]
@@ -191,6 +212,7 @@ pub async fn destroy(
             )
             .into());
     }
+    inertia::flash("notice", format!("Página “{}” apagada.", page.title))?;
 
     Ok(Redirect::to(match page.channel_id {
         Some(channel) => format!("/workspaces/{}/wiki?channel={channel}", page.workspace_id),
@@ -198,10 +220,16 @@ pub async fn destroy(
     }))
 }
 
-/// A write that came back: the page, or the field to show the refusal on.
-pub fn outcome(result: Result<WikiPage, WriteError>) -> laravel::Result<Redirect> {
+/// A write that came back: the page with the `notice` of what was done, or the field to show the refusal on.
+pub fn outcome(
+    result: Result<WikiPage, WriteError>,
+    notice: impl FnOnce(&WikiPage) -> String,
+) -> laravel::Result<Redirect> {
     match result {
-        Ok(page) => Ok(redirect_to(&page)),
+        Ok(page) => {
+            inertia::flash("notice", notice(&page))?;
+            Ok(redirect_to(&page))
+        }
         Err(WriteError::Conflict(page)) => Err(InvalidInput::new()
             .with(
                 "base_revision",
@@ -260,7 +288,12 @@ async fn payload(page: &WikiPage) -> laravel::Result<Value> {
         "revision": page.revision,
         "channel_id": page.channel_id,
         "channel_name": channel.as_ref().map(|channel| &channel.name),
+        "channel_visibility": channel.as_ref().map(|channel| &channel.visibility),
         "updated_at": page.updated_at,
+        "revised_by": wiki::current_revision(page).await?.map(|revision| json!({
+            "name": revision.author,
+            "by_agent": revision.by_agent,
+        })),
     }))
 }
 
@@ -282,7 +315,10 @@ fn refuse_invalid(draft: &Draft) -> laravel::Result<()> {
 
 fn taken() -> laravel::Error {
     InvalidInput::new()
-        .with("title", "Já existe uma página com esse título neste escopo.")
+        .with(
+            "title",
+            "Já existe uma página com esse título neste escopo. Busque-a na Wiki, ou escolha outro título.",
+        )
         .into()
 }
 

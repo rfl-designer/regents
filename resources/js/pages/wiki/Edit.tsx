@@ -1,10 +1,12 @@
-import { Head, Link, router, useForm, usePage } from '@inertiajs/react';
-import { type FormEvent, type ReactNode, useEffect, useState } from 'react';
+import { Head, Link, router, useForm, useHttp, usePage } from '@inertiajs/react';
+import { type FormEvent, type ReactNode, useState } from 'react';
 
+import WikiBody, { type WikiLink } from '@/components/WikiBody';
+import { useUnsavedGuard } from '@/hooks/useUnsavedGuard';
 import { useStreamEvent } from '@/hooks/useWorkspaceStream';
 import ShellLayout from '@/layouts/ShellLayout';
 import type { Shell } from '@/types/shell';
-import type { WikiPage, WikiScope, WikiUpdate } from '@/types/wiki';
+import { authorName, type WikiPage, type WikiScope, type WikiUpdate } from '@/types/wiki';
 
 type Props = { page: WikiPage | null; scopes: WikiScope[]; channel: number | null; title: string };
 
@@ -35,27 +37,17 @@ export default function Edit({ page, scopes, channel, title }: Props) {
             router.reload({ only: ['page'] });
         }
     });
-    const dirty = form.isDirty && !form.processing;
-    useEffect(() => {
-        if (!dirty) {
-            return;
-        }
-        const warn = (event: BeforeUnloadEvent) => event.preventDefault();
-        window.addEventListener('beforeunload', warn);
-        const leave = router.on('before', (event) => {
-            if (
-                event.detail.visit.method === 'get' &&
-                !window.confirm('Sair sem gravar? O texto que você escreveu se perde.')
-            ) {
-                event.preventDefault();
-            }
-        });
-
-        return () => {
-            window.removeEventListener('beforeunload', warn);
-            leave();
-        };
-    }, [dirty]);
+    useUnsavedGuard(form.isDirty && !form.processing);
+    const preview = useHttp<{ content: string; channel_id: number | null }, { links: WikiLink[] }>({
+        content: '',
+        channel_id: null,
+    });
+    const [previewed, setPreviewed] = useState<{ content: string; links: WikiLink[] } | null>(null);
+    const showPreview = () => {
+        const content = form.data.content;
+        preview.transform(() => ({ content, channel_id: form.data.channel_id }));
+        void preview.post(`${base}/previews`).then((response) => setPreviewed({ content, links: response.links }));
+    };
     const moved = page !== null && !gone && page.revision !== form.data.base_revision;
     const submit = (event: FormEvent) => {
         event.preventDefault();
@@ -79,10 +71,10 @@ export default function Edit({ page, scopes, channel, title }: Props) {
                     <span aria-hidden="true">←</span>Voltar
                 </Link>
                 <h1 className="truncate font-display text-lg font-semibold">
-                    {page ? `Editar ${page.title}` : 'Nova página'}
+                    {page ? 'Editar página' : 'Nova página'}
                 </h1>
             </header>
-            <form onSubmit={submit} className="flex max-w-3xl flex-col gap-4 overflow-y-auto p-4">
+            <form onSubmit={submit} className="flex max-w-3xl flex-col gap-4 overflow-y-auto px-4 pt-4">
                 {gone && (
                     <div role="alert" className="flex flex-col gap-2 rounded-lg border border-danger p-3 text-sm">
                         <p>
@@ -95,14 +87,14 @@ export default function Edit({ page, scopes, channel, title }: Props) {
                     <div role="alert" className="flex flex-col gap-2 rounded-lg border border-danger p-3 text-sm">
                         <p>
                             {form.errors.base_revision ??
-                                `Alguém gravou a revisão ${page.revision} enquanto você edita. Seu texto continua aqui.`}
+                                `${page.revised_by ? authorName(page.revised_by.name, page.revised_by.by_agent) : 'Outra pessoa'} gravou a revisão ${page.revision} enquanto você edita. Seu texto continua aqui.`}
                         </p>
                         <details>
                             <summary className="min-h-11 cursor-pointer py-2 font-medium">
                                 Ver o texto da revisão {page.revision}
                             </summary>
-                            <p className="font-medium">{page.title}</p>
-                            <p className="text-muted">{page.summary}</p>
+                            <p className="break-words font-medium">{page.title}</p>
+                            <p className="break-words text-muted">{page.summary}</p>
                             <pre className="mt-2 max-h-64 overflow-auto whitespace-pre-wrap rounded-md border border-line p-2 font-mono text-xs">
                                 {page.content}
                             </pre>
@@ -119,17 +111,21 @@ export default function Edit({ page, scopes, channel, title }: Props) {
                             }}
                             className={`${button} self-start`}
                         >
-                            Usar a revisão {page.revision} como base
+                            Continuar a partir da revisão {page.revision}
                         </button>
                     </div>
                 )}
                 <label className="flex flex-col gap-1 text-sm">
-                    <span className="font-medium">Título</span>
+                    <span className="flex justify-between gap-2">
+                        <span className="font-medium">Título</span>
+                        <span className="text-muted">{form.data.title.length} de 120</span>
+                    </span>
                     <input
                         value={form.data.title}
                         onChange={(event) => form.setData('title', event.target.value)}
                         maxLength={120}
                         required
+                        autoFocus={!page}
                         aria-invalid={form.errors.title ? true : undefined}
                         className={field}
                     />
@@ -137,14 +133,20 @@ export default function Edit({ page, scopes, channel, title }: Props) {
                     {form.errors.title && <span className="text-danger">{form.errors.title}</span>}
                 </label>
                 <label className="flex flex-col gap-1 text-sm">
-                    <span className="font-medium">Resumo</span>
-                    <input
+                    <span className="flex justify-between gap-2">
+                        <span className="font-medium">Resumo</span>
+                        <span className="text-muted">{form.data.summary.length} de 200</span>
+                    </span>
+                    {/* One line, so a line break of a paste becomes a space; the box wraps so the whole line shows. */}
+                    <textarea
                         value={form.data.summary}
-                        onChange={(event) => form.setData('summary', event.target.value)}
+                        onChange={(event) => form.setData('summary', event.target.value.replace(/\s*\n\s*/g, ' '))}
+                        onKeyDown={(event) => event.key === 'Enter' && event.preventDefault()}
                         maxLength={200}
+                        rows={2}
                         required
                         aria-invalid={form.errors.summary ? true : undefined}
-                        className={field}
+                        className={`${field} resize-none py-2`}
                     />
                     <span className="text-muted">
                         Uma linha. O índice que os Agents recebem mostra só o título e o resumo.
@@ -164,26 +166,58 @@ export default function Edit({ page, scopes, channel, title }: Props) {
                             <option value="">Workspace: todos veem</option>
                             {scopes.map((scope) => (
                                 <option key={scope.id} value={scope.id}>
-                                    {scope.visibility === 'private' ? 'Canal privado ' : '#'}
-                                    {scope.name}: quem vê o canal
+                                    {scope.visibility === 'private' ? `${scope.name} (privado)` : `#${scope.name}`}:
+                                    quem vê o canal
                                 </option>
                             ))}
                         </select>
                     </label>
                 )}
-                <label className="flex flex-col gap-1 text-sm">
-                    <span className="font-medium">Conteúdo</span>
-                    <textarea
-                        value={form.data.content}
-                        onChange={(event) => form.setData('content', event.target.value)}
-                        rows={10}
-                        aria-invalid={form.errors.content ? true : undefined}
-                        className={`${field} py-2 font-mono text-sm min-[821px]:min-h-96`}
-                    />
-                    <span className="text-muted">Markdown. Cite outra página com [[Título]].</span>
+                <div className="flex flex-col gap-1 text-sm">
+                    <div className="flex items-center justify-between gap-2">
+                        <label htmlFor="wiki-content" className="font-medium">
+                            Conteúdo
+                        </label>
+                        <button
+                            type="button"
+                            aria-pressed={previewed !== null}
+                            disabled={preview.processing}
+                            onClick={() => (previewed ? setPreviewed(null) : showPreview())}
+                            className={button}
+                        >
+                            {previewed ? 'Voltar ao texto' : 'Ver como fica'}
+                        </button>
+                    </div>
+                    {previewed ? (
+                        <div className="min-h-44 rounded-lg border border-line p-3">
+                            {previewed.content.trim() ? (
+                                <WikiBody
+                                    content={previewed.content}
+                                    title={form.data.title}
+                                    links={previewed.links}
+                                    workspaceId={shell.workspace.id}
+                                    channelId={form.data.channel_id}
+                                />
+                            ) : (
+                                <p className="text-muted">Sem conteúdo, só o resumo.</p>
+                            )}
+                        </div>
+                    ) : (
+                        <textarea
+                            id="wiki-content"
+                            value={form.data.content}
+                            onChange={(event) => form.setData('content', event.target.value)}
+                            rows={14}
+                            aria-invalid={form.errors.content ? true : undefined}
+                            className={`${field} py-2 font-mono text-sm min-[821px]:min-h-96`}
+                        />
+                    )}
+                    <span className="text-muted">
+                        Markdown. Cite outra página com [[Título]]. O título já aparece no topo da página.
+                    </span>
                     {form.errors.content && <span className="text-danger">{form.errors.content}</span>}
-                </label>
-                <div className="flex flex-wrap gap-2">
+                </div>
+                <div className="sticky bottom-0 flex flex-wrap gap-2 border-t border-line bg-canvas py-3">
                     <button
                         type="submit"
                         disabled={form.processing}

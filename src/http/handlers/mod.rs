@@ -46,4 +46,5 @@ pub mod welcome;
 pub mod wiki_links;
 pub mod wiki_page_restorations;
 pub mod wiki_pages;
+pub mod wiki_previews;
 pub mod workspaces;
