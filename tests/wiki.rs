@@ -722,6 +722,14 @@ async fn a_question_finds_its_page_first_among_ordinary_pages_and_plurals_find_t
     .await?;
     page_in(&world, None, "Alçadas de aprovação", "Quem aprova o quê.").await?;
     page_in(&world, None, "Canal de vendas", "Onde vender.").await?;
+    page_in(
+        &world,
+        None,
+        "Prazos de entrega",
+        "Sudeste: prazo de 3 dias úteis. Sul: prazo de 5 dias. Prazo do Norte: 9 dias.",
+    )
+    .await?;
+    page_in(&world, None, "Glossário do Regents", "Run: uma execução de um Agent.").await?;
 
     let found = wiki::search(&reach, "qual é o prazo de reembolso?", None).await?;
     assert_eq!(
@@ -730,6 +738,8 @@ async fn a_question_finds_its_page_first_among_ordinary_pages_and_plurals_find_t
         "{:?}",
         titles(&found)
     );
+    let found = wiki::search(&reach, "o que é um Run?", None).await?;
+    assert_eq!(titles(&found), ["Glossário do Regents"]);
     assert_eq!(
         titles(&wiki::search(&reach, "aprovações", None).await?),
         ["Alçadas de aprovação"]
@@ -739,6 +749,10 @@ async fn a_question_finds_its_page_first_among_ordinary_pages_and_plurals_find_t
         ["Canal de vendas"]
     );
     assert!(wiki::search(&reach, "o", None).await?.len() <= wiki::SEARCH_LIMIT as usize);
+    assert_eq!(
+        titles(&wiki::search(&reach, "reembolso\0", None).await?),
+        ["Política de reembolso"]
+    );
 
     Ok(())
 }

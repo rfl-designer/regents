@@ -62,7 +62,7 @@ export default function AgentMemory({ memory, url, agentName }: { memory: Memory
     };
     const restore = (revision: number) =>
         window.confirm(
-            `Trocar a memória de @${agentName} pelo texto da revisão ${revision}? O texto atual fica no histórico.`,
+            `Trocar a memória de @${agentName} pelo texto da revisão ${revision}? O texto gravado fica no histórico.${form.isDirty ? ' O texto que você não gravou se perde.' : ''}`,
         ) &&
         router.post(
             `${url}/restorations`,
@@ -158,6 +158,11 @@ export default function AgentMemory({ memory, url, agentName }: { memory: Memory
                     <summary className="min-h-11 cursor-pointer py-2 font-medium">
                         Revisões ({memory.revisions.length})
                     </summary>
+                    {memory.revision > memory.revisions.length && (
+                        <p className="py-1 text-muted">
+                            Mostrando as {memory.revisions.length} revisões mais novas de {memory.revision}.
+                        </p>
+                    )}
                     <ul className="flex flex-col gap-2">
                         {memory.revisions.map((revision) => (
                             <li

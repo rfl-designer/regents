@@ -218,6 +218,12 @@ export default function Edit({ page, scopes, channel, title, backlinks, missing 
                     </span>
                     {form.errors.summary && <span className="text-danger">{form.errors.summary}</span>}
                 </label>
+                {page && (
+                    <p className="text-sm text-muted">
+                        Escopo: {page.channel_name ? `#${page.channel_name}` : 'Workspace'}. Para mudar, crie a página
+                        no outro escopo e apague esta; as revisões não vão junto.
+                    </p>
+                )}
                 {!page && (
                     <label className="flex flex-col gap-1 text-sm">
                         <span className="font-medium">Escopo</span>

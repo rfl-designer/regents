@@ -77,13 +77,14 @@ pub(crate) async fn run(run: &Run, agent: &Agent, name: &str, arguments: &Value)
         None => None,
     };
     let text = |key: &str| arguments[key].as_str().unwrap_or_default();
-    // With no channel named, the other private channels of the Agent stay out, as a person of this conversation sees.
+    // The other private channels of the Agent stay out, as a person of this conversation sees, unless one is named.
+    let limited = reach.without_other_private(current).await?;
     let seen = match scope {
-        Some(_) => Reach {
+        Some(Some(id)) if !limited.holds(Some(id)) => Reach {
             workspace_id: reach.workspace_id,
             channel_ids: reach.channel_ids.clone(),
         },
-        None => reach.without_other_private(current).await?,
+        _ => limited,
     };
 
     match name {
@@ -138,6 +139,11 @@ pub(crate) async fn run(run: &Run, agent: &Agent, name: &str, arguments: &Value)
                         )));
                     }
                     None if private_here => Some(current),
+                    None if current.is_none() => {
+                        return Err(refused(
+                            "Nothing was saved: this conversation is not a channel. Say where with channel: \"workspace\" (every member sees it) or a #channel you are in.",
+                        ));
+                    }
                     None => None,
                 },
                 (scope, _) => scope,

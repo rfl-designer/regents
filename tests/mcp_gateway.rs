@@ -7,8 +7,8 @@ use app::actions::device_channel::Presence;
 use app::actions::mcp_servers::{self, EnabledServer};
 use app::actions::wiki::{self, Draft, Writer};
 use app::models::{
-    Agent, AgentMemoryRevision, AgentSecret, ApprovalRequest, ApprovalState, Channel, McpServer, McpTool, Message, Run,
-    ToolRisk, WikiPage, WikiPageRevision,
+    Agent, AgentMemoryRevision, AgentSecret, ApprovalRequest, ApprovalState, Channel, ConversationKind, McpServer,
+    McpTool, Message, Run, ToolRisk, WikiPage, WikiPageRevision,
 };
 use laravel::http::client::{self, Request};
 use laravel::model::{create, update};
@@ -958,6 +958,41 @@ async fn with_no_channel_an_agent_reads_no_page_of_another_private_channel_and_n
     assert_eq!(fork["isError"], true);
     assert!(text(&fork).contains("base_revision 1"), "{fork}");
     assert_eq!(WikiPage::query().count().await?, 2);
+
+    wiki::write(workspace, None, &draft("Política", "Veja [[Alçadas]]."), None, member)
+        .await?
+        .unwrap();
+    wiki::write(
+        workspace,
+        Some(secret.id),
+        &draft("Alçadas de novo", "Cita [[Política]]."),
+        None,
+        member,
+    )
+    .await?
+    .unwrap();
+    let read = live
+        .call("wiki_read", json!({ "title": "Política", "channel": "workspace" }))
+        .await;
+    assert!(!text(&read).contains("Alçadas de novo"), "{read}");
+
+    Channel::query()
+        .filter(Channel::id.eq(live.world.general.id))
+        .update()
+        .kind(ConversationKind::Direct)
+        .await?;
+    let direct = live
+        .call("wiki_write", json!({ "title": "Nova", "summary": "x", "content": "y" }))
+        .await;
+    assert_eq!(direct["isError"], true);
+    assert!(text(&direct).contains("Say where"), "{direct}");
+    let named = live
+        .call(
+            "wiki_write",
+            json!({ "title": "Nova", "summary": "x", "content": "y", "channel": "workspace" }),
+        )
+        .await;
+    assert!(text(&named).contains("in the workspace"), "{named}");
 
     Ok(())
 }

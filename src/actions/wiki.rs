@@ -176,8 +176,10 @@ pub async fn list(reach: &Reach, channel_id: Option<i64>) -> laravel::Result<Vec
 }
 
 /// Pages of the reach that hold the words of `query`, accents and case aside, the best first. When no page holds them
-/// all, as a question in plain words ("qual o prazo de reembolso"), the pages that hold any of them.
+/// all, as a question in plain words ("qual o prazo de reembolso"), the pages that hold any of them, those that hold
+/// the most of them first.
 pub async fn search(reach: &Reach, query: &str, channel_id: Option<i64>) -> laravel::Result<Vec<Entry>> {
+    let query = &query.replace('\0', "");
     let found = search_words(reach, query, channel_id, false).await?;
     if !found.is_empty() {
         return Ok(found);
@@ -205,7 +207,8 @@ async fn search_words(reach: &Reach, query: &str, channel_id: Option<i64>, any: 
            AND (p.channel_id IS NULL OR p.channel_id IN ({...ids}))
            AND ({only} = -1 OR coalesce(p.channel_id, 0) = {only})
            AND p.search @@ w.q
-         ORDER BY ts_rank(p.search, w.q) DESC, p.updated_at DESC
+         ORDER BY (SELECT count(*) FROM unnest(string_to_array({words}, ' | ')) t WHERE p.search @@ CAST(t AS tsquery)) DESC,
+                  ts_rank(p.search, w.q) DESC, p.updated_at DESC
          LIMIT {SEARCH_LIMIT}"
     )
     .select_as()
@@ -222,7 +225,8 @@ const QUESTION_WORDS: &[&str] = &[
 /// The `tsquery` of the words of `parsed` (the text of `websearch_to_tsquery`). A word of 4 letters or more is a prefix
 /// with its plural ending dropped, so "alçadas" finds "alçada", "aprovações" finds "aprovação" and "canais" finds
 /// "canal". `any` joins the words with OR and leaves out short words and question words, which would match nearly
-/// every page; a query that excludes a word or holds a phrase keeps its own operators.
+/// every page (with only short words left, the longest of them); a query that excludes a word or holds a phrase keeps
+/// its own operators.
 /// shortcut: plural endings only, no other stemming; a `portuguese` search column would do it, with a migration.
 pub fn search_query(parsed: &str, any: bool) -> String {
     let mut words = vec![];
@@ -249,14 +253,19 @@ pub fn search_query(parsed: &str, any: bool) -> String {
     if !any || parsed.contains('!') || parsed.contains("<->") {
         return kept;
     }
-    let telling: Vec<&String> = words
+    let plain: Vec<&String> = words
         .iter()
-        .filter(|word| word.chars().count() > 3 && !QUESTION_WORDS.contains(&word.as_str()))
+        .filter(|word| !QUESTION_WORDS.contains(&word.as_str()))
         .collect();
-    let chosen = if telling.is_empty() {
-        words.iter().collect()
-    } else {
-        telling
+    let telling: Vec<&String> = plain.iter().copied().filter(|word| word.chars().count() > 3).collect();
+    let longest = plain.iter().map(|word| word.chars().count()).max().unwrap_or(0);
+    let chosen: Vec<&String> = match (telling.is_empty(), plain.is_empty()) {
+        (false, _) => telling,
+        (true, false) => plain
+            .into_iter()
+            .filter(|word| word.chars().count() == longest)
+            .collect(),
+        (true, true) => words.iter().collect(),
     };
 
     chosen
