@@ -8,6 +8,7 @@ import Preview from '@/components/Preview';
 import { ThreadLink, ThreadReply } from '@/components/ThreadLink';
 import { useApprovals } from '@/hooks/useApprovals';
 import { useRunParts } from '@/hooks/useRunParts';
+import { useAgentCli } from '@/lib/clis';
 import { toolName } from '@/lib/tools';
 import type { AgentAuthor, MessagePayload, ThreadSummary } from '@/types/messages';
 import type { PlanItem, ProjectedPart, RunPayload, ToolState } from '@/types/runs';
@@ -164,6 +165,7 @@ function AgentMessage({ message, author, runsUrl, onRun, onMarkUnread, thread = 
     const parts = useRunParts(run?.id, message.parts ?? []);
     const approvals = useApprovals(message.id, message.approvals ?? []);
     const http = useHttp<object, { run: RunPayload }>();
+    const cli = useAgentCli(author.agent_id);
     const status = run && statusLine(run);
     const end = run && footer(run);
     const seal = run && sessionSeal(run);
@@ -179,7 +181,7 @@ function AgentMessage({ message, author, runsUrl, onRun, onMarkUnread, thread = 
             <AgentAvatar kit={author.kit} size={32} ring={run ? ringOf(run) : 'idle'} agentId={author.agent_id} />
             <div className="min-w-0 flex-1">
                 <p className="text-sm font-semibold">
-                    {author.name} <span className="font-normal text-muted">claude</span>
+                    {author.name} {cli && <span className="font-mono text-xs font-normal text-muted">{cli}</span>}
                     {seal && (
                         <span className="ml-2 rounded-full border border-line px-2 py-0.5 text-xs font-normal text-muted">
                             {seal}

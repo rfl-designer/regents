@@ -1,10 +1,11 @@
 import { Form, Head, router, useForm, usePage } from '@inertiajs/react';
 import { type ReactNode, useState } from 'react';
 
-import { AUTONOMY_LABEL, AUTONOMY_LEVELS } from '@/components/AgentFormParts';
+import { AUTONOMY_LABEL, AUTONOMY_LEVELS, CliHint } from '@/components/AgentFormParts';
 import PairingNotice from '@/components/PairingNotice';
 import { useStreamEvent } from '@/hooks/useWorkspaceStream';
 import ShellLayout, { useShowChannelList } from '@/layouts/ShellLayout';
+import { CLIS } from '@/lib/clis';
 import { contains, normalizeAbsolute } from '@/lib/paths';
 import type { AutonomyLevel } from '@/types/agents';
 import type { DeviceCard, DeviceState, GrantCard, Inventory } from '@/types/devices';
@@ -172,18 +173,30 @@ function InventoryLine({ inventory }: { inventory: Inventory | null }) {
     if (!inventory) {
         return null;
     }
-    const { installed, version, logged_in } = inventory.claude;
 
     return (
-        <p className="text-sm text-muted">
-            {!installed && 'claude não instalado'}
-            {installed && logged_in && `claude ${version ?? ''} — com login`}
-            {installed && !logged_in && (
-                <>
-                    claude sem login — rode <code className="font-mono">claude</code> e faça login na máquina
-                </>
-            )}
-        </p>
+        <ul className="flex flex-col gap-1 text-sm text-muted" aria-label="CLIs no Device">
+            {CLIS.map((cli) => {
+                const { installed, version, logged_in } = inventory[cli];
+
+                return (
+                    <li key={cli} className="flex flex-wrap items-baseline gap-x-2">
+                        <span
+                            aria-hidden
+                            className={`size-2 shrink-0 self-center rounded-full ${installed && logged_in ? 'bg-accent' : 'border border-line'}`}
+                        />
+                        <code className="font-mono text-ink">{cli}</code>
+                        {!installed && <span>não instalado</span>}
+                        {installed && logged_in && <span>{version ?? ''} — com login</span>}
+                        {installed && !logged_in && (
+                            <span>
+                                sem login — <CliHint cli={cli} problem="logged_out" />
+                            </span>
+                        )}
+                    </li>
+                );
+            })}
+        </ul>
     );
 }
 

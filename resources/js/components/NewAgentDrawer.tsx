@@ -3,6 +3,7 @@ import { useRef, useState } from 'react';
 
 import {
     AutonomyPicker,
+    CliPicker,
     drawerClass,
     fieldClass,
     joinRoot,
@@ -12,6 +13,7 @@ import {
     Problem,
     RootPicker,
 } from '@/components/AgentFormParts';
+import { type Cli, CLIS, cliProblem } from '@/lib/clis';
 import { sameKit } from '@/lib/kit';
 import type { AutonomyLevel, Kit } from '@/types/agents';
 import type { DeviceState, Inventory } from '@/types/devices';
@@ -38,6 +40,7 @@ type Fields = {
     device_grant_id: number | null;
     folder: string;
     subfolder: string;
+    cli: Cli;
     model: string;
     kit: Kit;
     invite_default: boolean;
@@ -51,12 +54,13 @@ function lowered(level: AutonomyLevel, cap: AutonomyLevel): AutonomyLevel {
     return ORDER[Math.min(ORDER.indexOf(level), ORDER.indexOf(cap))];
 }
 
-function cliProblem(inventory: Inventory | null): 'missing' | 'logged_out' | null {
-    if (!inventory?.claude.installed) {
-        return 'missing';
-    }
+/** The first ready CLI of the `Device`, `claude` first; `fallback` when none is ready. */
+function readyCli(inventory: Inventory | null, fallback: Cli): Cli {
+    return CLIS.find((cli) => cliProblem(inventory, cli) === null) ?? fallback;
+}
 
-    return inventory.claude.logged_in ? null : 'logged_out';
+function usable(grant: FormGrant): boolean {
+    return grant.device.state === 'online' && CLIS.some((cli) => cliProblem(grant.inventory, cli) === null);
 }
 
 /** The "Novo Agent" button and its drawer: on the right, and a bottom sheet up to 430 px. */
@@ -112,19 +116,21 @@ export default function NewAgentDrawer({ workspaceId, className }: { workspaceId
 
 function AgentForm({ workspaceId, data, onCancel }: { workspaceId: number; data: FormData; onCancel: () => void }) {
     const [grants, setGrants] = useState(data.grants);
-    const firstUsable = grants.find((grant) => grant.device.state === 'online' && cliProblem(grant.inventory) === null);
+    const first = grants.find(usable) ?? grants[0];
     const form = useForm<Fields>({
         name: '',
-        device_grant_id: (firstUsable ?? grants[0])?.id ?? null,
-        folder: (firstUsable ?? grants[0])?.folders[0] ?? '',
+        device_grant_id: first?.id ?? null,
+        folder: first?.folders[0] ?? '',
         subfolder: '',
+        cli: readyCli(first?.inventory ?? null, 'claude'),
         model: '',
         kit: data.suggested_kit,
         invite_default: data.default_channel !== null,
-        autonomy: lowered('edits_allowed', (firstUsable ?? grants[0])?.autonomy_cap ?? 'edits_allowed'),
+        autonomy: lowered('edits_allowed', first?.autonomy_cap ?? 'edits_allowed'),
     });
     const grant = grants.find((candidate) => candidate.id === form.data.device_grant_id);
-    const blocked = grant === undefined || grant.device.state !== 'online' || cliProblem(grant.inventory) !== null;
+    const blocked =
+        grant === undefined || grant.device.state !== 'online' || cliProblem(grant.inventory, form.data.cli) !== null;
     const kitTaken = data.used_kits.some((used) => sameKit(used, form.data.kit));
     const preview = normalizeName(form.data.name);
     const errors: Partial<Record<string, string>> = form.errors;
@@ -134,6 +140,7 @@ function AgentForm({ workspaceId, data, onCancel }: { workspaceId: number; data:
             ...current,
             device_grant_id: next.id,
             folder: next.folders[0] ?? '',
+            cli: cliProblem(next.inventory, current.cli) === null ? current.cli : readyCli(next.inventory, current.cli),
             autonomy: lowered(current.autonomy, next.autonomy_cap),
         }));
     };
@@ -216,23 +223,30 @@ function AgentForm({ workspaceId, data, onCancel }: { workspaceId: number; data:
                 />
             )}
 
-            <section className="flex flex-col gap-2 text-sm">
-                <h3 className="font-medium">CLI</h3>
-                <p className="flex min-h-11 items-center rounded-lg border border-line px-3 font-mono">claude</p>
-                {grant && (
+            {grant && (
+                <section className="flex flex-col gap-2 text-sm">
+                    <CliPicker
+                        value={form.data.cli}
+                        inventory={grant.inventory}
+                        onChange={(cli) => form.setData('cli', cli)}
+                        error={errors.cli}
+                    />
                     <CliCheck
                         workspaceId={workspaceId}
                         grant={grant}
-                        onChecked={(inventory) =>
+                        onChecked={(inventory) => {
                             setGrants((current) =>
                                 current.map((candidate) =>
                                     candidate.id === grant.id ? { ...candidate, inventory } : candidate,
                                 ),
-                            )
-                        }
+                            );
+                            if (cliProblem(inventory, form.data.cli) !== null) {
+                                form.setData('cli', readyCli(inventory, form.data.cli));
+                            }
+                        }}
                     />
-                )}
-            </section>
+                </section>
+            )}
 
             <label className="flex flex-col gap-1.5 text-sm font-medium">
                 Modelo (opcional)
@@ -296,6 +310,7 @@ function AgentForm({ workspaceId, data, onCancel }: { workspaceId: number; data:
     );
 }
 
+/** Asks the `Device` for its inventory again while a CLI is not ready. */
 function CliCheck({
     workspaceId,
     grant,
@@ -307,7 +322,7 @@ function CliCheck({
 }) {
     const http = useHttp<object, { inventory: Inventory | null; answered: boolean }>();
     const [answered, setAnswered] = useState(true);
-    const problem = cliProblem(grant.inventory);
+    const someOff = CLIS.some((cli) => cliProblem(grant.inventory, cli) !== null);
     const check = () =>
         void http.post(`/workspaces/${workspaceId}/device-grants/${grant.id}/inventory`).then((result) => {
             setAnswered(result.answered);
@@ -316,14 +331,8 @@ function CliCheck({
 
     return (
         <>
-            {problem === 'missing' && <p className="text-danger">O claude não está instalado no Device.</p>}
-            {problem === 'logged_out' && (
-                <p className="text-danger">
-                    Rode <code className="font-mono">claude</code> e faça login na máquina.
-                </p>
-            )}
             {!answered && <p className="text-muted">O Device não respondeu. Mostrando a última verificação.</p>}
-            {problem !== null && (
+            {someOff && (
                 <button
                     type="button"
                     onClick={check}

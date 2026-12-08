@@ -2,8 +2,12 @@ import type { AutonomyLevel } from '@/types/agents';
 
 export type DeviceState = 'online' | 'offline' | 'revoked';
 
+export type CliInventory = { installed: boolean; version: string | null; logged_in: boolean };
+
 export type Inventory = {
-    claude: { installed: boolean; version: string | null; logged_in: boolean };
+    claude: CliInventory;
+    codex: CliInventory;
+    agy: CliInventory;
     /** The names of the `DeviceMcpServer`s, absent when the `Device` declares none. */
     mcp_servers?: string[];
 };

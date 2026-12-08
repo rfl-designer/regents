@@ -3,6 +3,7 @@ import { useRef, useState } from 'react';
 
 import {
     AutonomyPicker,
+    CliPicker,
     drawerClass,
     fieldClass,
     joinRoot,
@@ -12,12 +13,15 @@ import {
     Problem,
     RootPicker,
 } from '@/components/AgentFormParts';
+import type { Cli } from '@/lib/clis';
 import { sameKit } from '@/lib/kit';
 import type { AutonomyLevel, Kit } from '@/types/agents';
+import type { Inventory } from '@/types/devices';
 
 type EditableAgent = {
     id: number;
     name: string;
+    cli: Cli;
     model: string | null;
     kit: Kit;
     root: string;
@@ -27,6 +31,7 @@ type EditableAgent = {
 
 type Fields = {
     name: string;
+    cli: Cli;
     model: string;
     kit: Kit;
     folder: string;
@@ -50,12 +55,14 @@ export default function EditAgentDrawer({
     workspaceId,
     agent,
     folders,
+    inventory,
     usedKits,
     className,
 }: {
     workspaceId: number;
     agent: EditableAgent;
     folders: string[];
+    inventory: Inventory | null;
     usedKits: Kit[];
     className: string;
 }) {
@@ -91,6 +98,7 @@ export default function EditAgentDrawer({
                         workspaceId={workspaceId}
                         agent={agent}
                         folders={folders}
+                        inventory={inventory}
                         usedKits={usedKits}
                         onDone={() => dialog.current?.close()}
                     />
@@ -104,17 +112,20 @@ function EditForm({
     workspaceId,
     agent,
     folders,
+    inventory,
     usedKits,
     onDone,
 }: {
     workspaceId: number;
     agent: EditableAgent;
     folders: string[];
+    inventory: Inventory | null;
     usedKits: Kit[];
     onDone: () => void;
 }) {
     const form = useForm<Fields>({
         name: agent.name,
+        cli: agent.cli,
         model: agent.model ?? '',
         kit: agent.kit,
         autonomy: agent.autonomy,
@@ -154,6 +165,14 @@ function EditForm({
                 <Problem text={errors.name} />
             </label>
 
+            <CliPicker
+                value={form.data.cli}
+                kept={agent.cli}
+                inventory={inventory}
+                onChange={(cli) => form.setData('cli', cli)}
+                error={errors.cli}
+            />
+
             <label className="flex flex-col gap-1.5 text-sm font-medium">
                 Modelo (opcional)
                 <input
@@ -189,10 +208,10 @@ function EditForm({
                 onSubfolder={(subfolder) => form.setData('subfolder', subfolder)}
                 error={errors.root}
             />
-            {root !== agent.root && (
-                <p role="status" className="text-sm text-muted">
-                    O Agent começa conversas novas no <code className="font-mono">claude</code>, sem o histórico
-                    anterior.
+            {(root !== agent.root || form.data.cli !== agent.cli) && (
+                <p role="status" className="rounded-lg border border-line bg-canvas p-3 text-sm text-muted">
+                    Cada conversa recomeça no <code className="font-mono">{form.data.cli}</code>. A próxima resposta
+                    recebe o histórico da conversa como contexto.
                 </p>
             )}
 

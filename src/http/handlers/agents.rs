@@ -147,7 +147,10 @@ pub async fn show(current: CurrentMember, Params((_, id)): Params<(i64, i64)>) -
                 "autonomy_cap": grant.autonomy_cap,
                 "device": { "name": grant.device.name, "state": grant.device.state },
             }),
-            edit => current.member.can_manage_agents().then(|| json!({ "folders": grant.folders.0 })),
+            edit => current.member.can_manage_agents().then(|| json!({
+                "folders": grant.folders.0,
+                "inventory": grant.device.inventory.as_ref().map(|inventory| &inventory.0),
+            })),
             tools => match current.member.can_manage_agents() {
                 true => Some(tools_of(&agent, &grant).await?),
                 false => None,

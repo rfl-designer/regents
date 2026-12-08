@@ -254,7 +254,7 @@ function DirectAgentHeader({ agent }: { agent: NonNullable<DirectInfo['agent']> 
             <AgentAvatar kit={agent.kit} size={32} ring={live ? ringOf(live) : 'idle'} agentId={agent.id} />
             <div className="flex min-w-0 flex-col leading-tight">
                 <h1 className="truncate font-display text-lg font-semibold">
-                    @{agent.name} <span className="text-xs font-normal text-muted">claude</span>
+                    @{agent.name} {live && <span className="font-mono text-xs font-normal text-muted">{live.cli}</span>}
                 </h1>
                 <p className="truncate text-xs text-muted">
                     As Messages vão para o Device {agent.device_name} de {agent.owner_name}

@@ -1,6 +1,8 @@
 import AgentAvatar from '@/components/AgentAvatar';
+import { type Cli, CLIS, cliProblem, LOGIN_HINT } from '@/lib/clis';
 import { COLORS, EYES, randomFreeKit, SHAPES } from '@/lib/kit';
 import type { AutonomyLevel, Kit } from '@/types/agents';
+import type { Inventory } from '@/types/devices';
 
 /** The drawer on the right, and a bottom sheet up to 430 px. `w-full max-w-full` beats the default `max-width` of `<dialog>`. */
 export const drawerClass =
@@ -205,6 +207,85 @@ export function AutonomyPicker({
                     </label>
                 );
             })}
+            <Problem text={error} />
+        </fieldset>
+    );
+}
+
+/** How to make the CLI ready on the `Device`: the same text as the refusal of the server. */
+export function CliHint({ cli, problem }: { cli: Cli; problem: 'missing' | 'logged_out' }) {
+    if (problem === 'missing') {
+        return <>O {cli} não está instalado no Device.</>;
+    }
+
+    return (
+        <>
+            Rode <code className="font-mono">{LOGIN_HINT[cli].command}</code> {LOGIN_HINT[cli].tail}
+        </>
+    );
+}
+
+/** The 3 CLIs side by side. A CLI that is not ready on the `Device` stays off, except the one the `Agent` already has. */
+export function CliPicker({
+    value,
+    kept,
+    inventory,
+    onChange,
+    error,
+}: {
+    value: Cli;
+    kept?: Cli;
+    inventory: Inventory | null;
+    onChange: (cli: Cli) => void;
+    error: string | undefined;
+}) {
+    const loggedOut = CLIS.filter((cli) => cliProblem(inventory, cli) === 'logged_out');
+
+    return (
+        <fieldset className="flex flex-col gap-2">
+            <legend className="pb-1 text-sm font-medium">CLI</legend>
+            <div className="grid grid-cols-3 gap-2">
+                {CLIS.map((cli) => {
+                    const problem = cliProblem(inventory, cli);
+                    const off = problem !== null && cli !== kept && cli !== value;
+                    const version = inventory?.[cli].version;
+
+                    return (
+                        <label
+                            key={cli}
+                            className={`flex min-h-11 cursor-pointer flex-col gap-0.5 rounded-lg border p-2.5 text-sm has-checked:border-accent has-checked:bg-accent/10 has-focus-visible:ring-2 has-focus-visible:ring-accent/30 ${off ? 'cursor-not-allowed border-line opacity-60' : 'border-line'}`}
+                        >
+                            <input
+                                type="radio"
+                                name="cli"
+                                value={cli}
+                                checked={cli === value}
+                                disabled={off}
+                                onChange={() => onChange(cli)}
+                                className="sr-only"
+                            />
+                            <span className="font-mono font-medium">{cli}</span>
+                            <span
+                                className={`truncate text-xs ${problem && cli === value ? 'text-danger' : 'text-muted'}`}
+                            >
+                                {problem === 'missing' && 'não instalada'}
+                                {problem === 'logged_out' && 'sem login'}
+                                {problem === null && (version ? `v${version.replace(/^v/, '')}` : 'pronta')}
+                            </span>
+                        </label>
+                    );
+                })}
+            </div>
+            {cliProblem(inventory, value) === 'missing' && (
+                <p className="text-sm text-danger">
+                    <CliHint cli={value} problem="missing" />
+                </p>
+            )}
+            {loggedOut.map((cli) => (
+                <p key={cli} className={`text-sm ${cli === value ? 'text-danger' : 'text-muted'}`}>
+                    <CliHint cli={cli} problem="logged_out" />
+                </p>
+            ))}
             <Problem text={error} />
         </fieldset>
     );

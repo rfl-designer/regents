@@ -9,13 +9,14 @@ import { useStreamEvent } from '@/hooks/useWorkspaceStream';
 import ShellLayout, { LockIcon, ringOf, useShowChannelList } from '@/layouts/ShellLayout';
 import type { AgentActivity, AgentUpdate, AutonomyLevel, Kit } from '@/types/agents';
 import type { RunPayload } from '@/types/runs';
-import type { DeviceState } from '@/types/devices';
+import type { Cli } from '@/lib/clis';
+import type { DeviceState, Inventory } from '@/types/devices';
 import type { ChannelVisibility, Shell } from '@/types/shell';
 
 type Agent = {
     id: number;
     name: string;
-    cli: 'claude';
+    cli: Cli;
     model: string | null;
     kit: Kit;
     paused: boolean;
@@ -63,7 +64,7 @@ const DEVICE_STATES: Record<DeviceState, string> = {
 
 type Props = {
     agent: Agent;
-    edit: { folders: string[] } | null;
+    edit: { folders: string[]; inventory: Inventory | null } | null;
     tools: AgentToolsProps | null;
     channels: AgentChannel[];
     queue: QueueRun[];
@@ -145,6 +146,7 @@ export default function Show({ agent, edit, tools, channels, queue, hidden_count
                             workspaceId={shell.workspace.id}
                             agent={agent}
                             folders={edit.folders}
+                            inventory={edit.inventory}
                             usedKits={shell.agents.filter((other) => other.id !== agent.id).map((other) => other.kit)}
                             className="ml-auto flex min-h-11 shrink-0 items-center rounded-lg border border-line px-4 text-sm font-medium hover:bg-canvas"
                         />
