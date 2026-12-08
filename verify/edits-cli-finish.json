@@ -1,9 +1,9 @@
 [
     {
         "file": "device/src/codex.rs",
-        "find": "Autonomy::Supervised | Autonomy::Unknown => (\"on-request\", \"read-only\"),",
-        "replace": "Autonomy::Supervised | Autonomy::Unknown => (\"on-request\", \"workspace-write\"),",
-        "why": "Supervisionado do codex escreve no workspace"
+        "find": "Autonomy::Supervised | Autonomy::Unknown => (\"untrusted\", \"read-only\"),",
+        "replace": "Autonomy::Supervised | Autonomy::Unknown => (\"on-request\", \"read-only\"),",
+        "why": "Supervisionado do codex deixa o modelo rodar comando sem pedir"
     },
     {
         "file": "device/src/codex.rs",

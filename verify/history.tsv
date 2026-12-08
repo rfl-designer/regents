@@ -186,3 +186,35 @@ ts	id	event	commit	hash	note	result
 2026-12-08T03:42:10Z	cli-parts	run	0b3503f	343a83584322d375	exit 0, 14.5 s	holds
 2026-12-08T03:42:25Z	cli-stop	run	0b3503f	b2371919b8d26d04	exit 0, 21.8 s	holds
 2026-12-08T03:42:47Z	agent-cli	run	0b3503f	b017402b7c2f2d57	exit 0, 1.8 s	holds
+2026-12-08T04:37:32Z	cli-approval	amend	28f4c6d	d691d1f68897d0b9	was {"property":"Uma resposta que deixa o codex ou o agy executar só sai para o que o AutonomyLevel libera ou para uma chave aberta depois de um Aprovar humano; um MCP que o Run não declarou é sempre recusado","covers":"device/src/codex.rs,device/src/agy.rs,device/src/adapter.rs,device/src/runner.rs","command":"cargo test -q -p regents-device --bin regents-device explore","level":"bounded"} evidence: rodada 1 do juiz (F1): leitura e busca fora da raiz pedem abaixo de Autonomous; o codex em EditsAllowed só aprova sozinho a edição toda dentro da raiz	unchecked
+2026-12-08T04:37:32Z	cli-finish	amend	28f4c6d	d691d1f68897d0b9	was {"property":"Cada Run do codex ou do agy manda exatamente um Finished, o último evento, Stopped quando houve Parar; o modo nativo do codex nunca é mais solto que o AutonomyLevel","covers":"device/src/codex.rs,device/src/agy.rs,device/src/adapter.rs,device/src/runner.rs","command":"cargo test -q -p regents-device --bin regents-device explore","level":"bounded"} evidence: rodada 1 do juiz (F1): o codex abaixo de Autonomous roda em untrusted, medido no 0.172 (pede até ls)	unchecked
+2026-12-08T04:37:33Z	cli-stop	amend	28f4c6d	8c1af0a4bcf31bd2	was {"property":"Depois do Parar, um codex ou agy que ignora o pedido morre com o grupo, netos incluídos, no prazo STOP_GRACE, e o Run fecha como Stopped","covers":"device/src/runner.rs,device/src/codex.rs,device/src/agy.rs","command":"cargo build -q -p regents-device --example fake_claude && cargo test -q -p regents-device --test runner ignores_the_stop","level":"sampled"} evidence: rodada 1 do juiz (F12): uma linha que não é UTF-8 deixava o Run surdo ao Parar	unchecked
+2026-12-08T04:37:33Z	agent-cli	amend	28f4c6d	aa19d9734d1e917d	was {"property":"Um Agent só nasce ou troca para uma CLI instalada e com login no Device; trocar a CLI zera a sessão nativa e faz reseed","covers":"src/actions/agents.rs","command":"cargo test -q --test agents codex_or_agy && cargo test -q --test agent_sessions changing_the_cli","level":"sampled"} evidence: rodada 1 do juiz (F4, F5): o modelo da CLI velha falhava cada Run; o Run da fila guardava a CLI de antes da troca	unchecked
+2026-12-08T04:37:37Z	cli-approval	run	28f4c6d	d691d1f68897d0b9	exit 0, 30.3 s	holds
+2026-12-08T04:38:08Z	cli-keys	run	28f4c6d	d691d1f68897d0b9	exit 0, 28.4 s	holds
+2026-12-08T04:38:36Z	cli-state	run	28f4c6d	d691d1f68897d0b9	exit 0, 28.5 s	holds
+2026-12-08T04:39:05Z	cli-finish	run	28f4c6d	d691d1f68897d0b9	exit 0, 28.6 s	holds
+2026-12-08T04:39:34Z	cli-parts	run	28f4c6d	d691d1f68897d0b9	exit 0, 28.8 s	holds
+2026-12-08T04:40:03Z	cli-stop	run	28f4c6d	8c1af0a4bcf31bd2	exit 0, 35 s	holds
+2026-12-08T04:40:38Z	agent-cli	run	28f4c6d	aa19d9734d1e917d	exit 0, 17.7 s	holds
+2026-12-08T04:41:02Z	gateway-risk	run	28f4c6d	1326e11eb3a8e50d	exit 0, 5.9 s	holds
+2026-12-08T04:41:08Z	gateway-call	run	28f4c6d	1477f97303901f79	exit 0, 7.8 s	holds
+2026-12-08T04:41:16Z	native-tools	run	28f4c6d	c1922b778afcd4fc	exit 0, 0.6 s	holds
+2026-12-08T04:41:17Z	catalog-secrets	run	28f4c6d	2690984085c892de	exit 0, 4 s	holds
+2026-12-08T04:41:21Z	device-env	run	28f4c6d	d751f4659cbe1818	exit 0, 1.9 s	holds
+2026-12-08T04:41:23Z	catalog-refresh	run	28f4c6d	7aa324f461d99d63	exit 0, 0.3 s	holds
+2026-12-08T04:41:23Z	handoff-rule	run	28f4c6d	3fe32952e72e551f	exit 0, 13.1 s	holds
+2026-12-08T04:41:36Z	handoff-flow	run	28f4c6d	ea7b797c0f8d301c	exit 0, 30.5 s	holds
+2026-12-08T04:42:07Z	board-permissions	run	28f4c6d	dd927597be7695ee	exit 0, 5.5 s	holds
+2026-12-08T04:42:12Z	cli-approval	run	28f4c6d	d691d1f68897d0b9	exit 0, 28.5 s	holds
+2026-12-08T04:42:41Z	cli-keys	run	28f4c6d	d691d1f68897d0b9	exit 0, 28.4 s	holds
+2026-12-08T04:43:09Z	cli-state	run	28f4c6d	d691d1f68897d0b9	exit 0, 28.5 s	holds
+2026-12-08T04:43:37Z	cli-finish	run	28f4c6d	d691d1f68897d0b9	exit 0, 28.5 s	holds
+2026-12-08T04:44:06Z	cli-parts	run	28f4c6d	d691d1f68897d0b9	exit 0, 28.5 s	holds
+2026-12-08T04:44:34Z	cli-stop	run	28f4c6d	8c1af0a4bcf31bd2	exit 0, 32.3 s	holds
+2026-12-08T04:45:07Z	agent-cli	run	28f4c6d	aa19d9734d1e917d	exit 0, 1.5 s	holds
+2026-12-08T04:45:14Z	cli-keys	sync	28f4c6d	d691d1f68897d0b9	li o diff de 28f4c6d: muda o modo do codex, o veredito de leitura do agy, o card de edição e o fim do processo; a chave, o estado das chaves e as partes não mudam	holds
+2026-12-08T04:45:14Z	cli-state	sync	28f4c6d	d691d1f68897d0b9	li o diff de 28f4c6d: muda o modo do codex, o veredito de leitura do agy, o card de edição e o fim do processo; a chave, o estado das chaves e as partes não mudam	holds
+2026-12-08T04:45:14Z	cli-parts	sync	28f4c6d	d691d1f68897d0b9	li o diff de 28f4c6d: muda o modo do codex, o veredito de leitura do agy, o card de edição e o fim do processo; a chave, o estado das chaves e as partes não mudam	holds
+2026-12-08T04:45:14Z	device-env	sync	28f4c6d	d751f4659cbe1818	li o diff de 28f4c6d em runner.rs: só a leitura da saída (erro mata o grupo) e a espera com prazo; o ambiente do login e os segredos não mudam	holds
+2026-12-08T04:45:14Z	handoff-flow	sync	28f4c6d	ea7b797c0f8d301c	li o diff de 28f4c6d em runs.rs: o dispatch grava cli: agent.cli junto de root e autonomy; a regra do Handoff não muda	holds

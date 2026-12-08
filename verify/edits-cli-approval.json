@@ -1,9 +1,21 @@
 [
     {
         "file": "device/src/agy.rs",
-        "find": "(_, \"read\" | \"search\" | \"think\") => Verdict::Allow,",
-        "replace": "(_, \"read\" | \"search\" | \"think\" | \"execute\") => Verdict::Allow,",
+        "find": "(Autonomy::Autonomous, _) | (_, \"think\") => Verdict::Allow,",
+        "replace": "(Autonomy::Autonomous, _) | (_, \"think\" | \"execute\") => Verdict::Allow,",
         "why": "o agy roda comando sem perguntar em Supervisionado"
+    },
+    {
+        "file": "device/src/agy.rs",
+        "find": "(Autonomy::EditsAllowed, \"edit\" | \"delete\" | \"move\") if within() => Verdict::Allow,",
+        "replace": "(Autonomy::EditsAllowed, \"edit\" | \"delete\" | \"move\") => Verdict::Allow,",
+        "why": "o agy lê e edita fora da raiz sem perguntar"
+    },
+    {
+        "file": "device/src/codex.rs",
+        "find": "&& paths.iter().all(|path| !path.is_empty() && inside(&self.root, path));",
+        "replace": "&& paths.iter().all(|path| !path.is_empty());",
+        "why": "o codex em EditsAllowed aprova a edição fora da raiz"
     },
     {
         "file": "device/src/codex.rs",
