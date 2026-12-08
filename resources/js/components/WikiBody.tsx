@@ -1,10 +1,48 @@
 import { Link } from '@inertiajs/react';
+import type { ReactNode } from 'react';
 import Markdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 
 export type WikiLink = { title: string; id: number | null };
 
 const MISSING = '/wiki/create?';
+
+/** The text of a link to a `WikiPage`, after a page icon that never wraps away from the first word. */
+export function PageTitle({ children }: { children: ReactNode }) {
+    const [, first, rest] = typeof children === 'string' ? /^(\S*)([\s\S]*)$/.exec(children)! : [null, null, null];
+
+    return first === null ? (
+        <>
+            <PageIcon />
+            {children}
+        </>
+    ) : (
+        <>
+            <span className="whitespace-nowrap">
+                <PageIcon />
+                {first}
+            </span>
+            {rest}
+        </>
+    );
+}
+
+function PageIcon() {
+    return (
+        <svg
+            aria-hidden="true"
+            width="13"
+            height="13"
+            viewBox="0 0 16 16"
+            fill="none"
+            className="mr-0.5 inline-block stroke-current align-[-1px]"
+            strokeWidth="1.6"
+        >
+            <path d="M4 1.75h5.5L12.25 4.5v9.75H4z" />
+            <path d="M9.25 1.75V4.75h3M6 8h4.5M6 10.75h4.5" />
+        </svg>
+    );
+}
 
 /**
  * The Markdown of a page, where each `[[Title]]` opens the page it names, or the form that creates it when no page has
@@ -62,8 +100,8 @@ export default function WikiBody({
                         }
                         if (target.startsWith(base)) {
                             return (
-                                <Link href={target} className="text-accent">
-                                    {children}
+                                <Link href={target} className="text-accent transition-colors hover:text-ink">
+                                    <PageTitle>{children}</PageTitle>
                                 </Link>
                             );
                         }

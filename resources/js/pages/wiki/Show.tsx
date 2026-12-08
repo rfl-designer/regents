@@ -106,8 +106,8 @@ export default function Show({ page, viewing, links, backlinks, revisions }: Pro
                     </p>
                 )}
                 <section className="flex flex-col gap-1">
-                    <p className="max-w-prose text-base">{shown.summary}</p>
-                    <p className="text-xs text-muted">
+                    <p className="max-w-prose border-l-2 border-accent pl-3 text-base">{shown.summary}</p>
+                    <p className="pl-3.5 text-xs text-muted">
                         {page.channel_name ? `#${page.channel_name}` : 'Workspace'} · revisão {shown.revision}
                         {!viewing && ` · ${WHEN.format(new Date(page.updated_at))}`}
                     </p>

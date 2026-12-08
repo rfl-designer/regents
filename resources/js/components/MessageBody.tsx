@@ -1,6 +1,7 @@
 import { Link, usePage } from '@inertiajs/react';
 import Markdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
+import { PageTitle } from '@/components/WikiBody';
 import type { Shell } from '@/types/shell';
 
 /** GFM Markdown, where each `[[Title]]` opens that `WikiPage`. Raw HTML in the body stays text: there's no `rehype-raw`. */
@@ -26,7 +27,11 @@ export default function MessageBody({ body }: { body: string }) {
                             return <code>{children}</code>;
                         }
                         if (href.startsWith(wiki)) {
-                            return <Link href={href}>{children}</Link>;
+                            return (
+                                <Link href={href} className="transition-colors hover:text-ink">
+                                    <PageTitle>{children}</PageTitle>
+                                </Link>
+                            );
                         }
 
                         return (
