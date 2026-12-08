@@ -8,7 +8,6 @@ import Preview from '@/components/Preview';
 import { ThreadLink, ThreadReply } from '@/components/ThreadLink';
 import { useApprovals } from '@/hooks/useApprovals';
 import { useRunParts } from '@/hooks/useRunParts';
-import { useAgentCli } from '@/lib/clis';
 import { toolName } from '@/lib/tools';
 import type { AgentAuthor, MessagePayload, ThreadSummary } from '@/types/messages';
 import type { PlanItem, ProjectedPart, RunPayload, ToolState } from '@/types/runs';
@@ -168,7 +167,7 @@ function AgentMessage({ message, author, runsUrl, onRun, onMarkUnread, thread = 
     const parts = useRunParts(run?.id, message.parts ?? []);
     const approvals = useApprovals(message.id, message.approvals ?? []);
     const http = useHttp<object, { run: RunPayload }>();
-    const cli = useAgentCli(author.agent_id);
+    const cli = run?.cli ?? null;
     const status = run && statusLine(run);
     const end = run && footer(run);
     const seal = run && sessionSeal(run);

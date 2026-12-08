@@ -914,6 +914,7 @@ async fn start_runs(device_id: i64, release: bool) -> laravel::Result<Vec<Server
                 update!(run {
                     status: RunStatus::Running,
                     started_at: laravel::now(),
+                    cli: agent.cli,
                     root: agent.root.clone(),
                     autonomy: autonomy,
                     wait_reason: None::<WaitReason>,

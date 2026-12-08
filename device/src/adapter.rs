@@ -1,9 +1,10 @@
 //! O que o supervisor (`runner.rs`) pede a cada CLI: as linhas de abertura, a tradução do fio nativo para
 //! `RunEvent`, a resposta a uma decisão e o pedido de parada.
 
+use crate::claude::cut_output;
 use crate::{agy, claude, codex};
 use regents_protocol::channel::{Autonomy, Decision};
-use regents_protocol::run::{ApprovalAsk, FinishResult, RunEvent, Tokens};
+use regents_protocol::run::{ApprovalAction, ApprovalAsk, FinishResult, RunEvent, Tokens};
 use serde_json::Value;
 use std::collections::HashMap;
 use std::path::Path;
@@ -60,9 +61,34 @@ pub fn launch(launch: &Launch) -> std::io::Result<(Command, Box<dyn Adapter>)> {
     Ok(match launch.cli {
         "claude" => (claude::command(launch), Box::new(claude::Translator::new(launch.input))),
         "codex" => (codex::command(launch)?, Box::new(codex::Translator::new(launch))),
-        "agy" => (agy::command(launch), Box::new(agy::Translator::new(launch))),
+        "agy" => (agy::command(launch)?, Box::new(agy::Translator::new(launch))),
         other => return Err(std::io::Error::other(format!("a CLI `{other}` não existe"))),
     })
+}
+
+/// O login é o do usuário, por link. Quando a CLI troca o link por um arquivo novo (refresh do token),
+/// o arquivo volta ao usuário antes do próximo `Run`, para o token girado não deslogar a CLI dele.
+pub fn link_login(home: &Path, user: &Path, name: &str) -> std::io::Result<()> {
+    let ours = home.join(name);
+    let theirs = user.join(name);
+    let meta = std::fs::symlink_metadata(&ours).ok();
+    if meta.as_ref().is_some_and(|meta| meta.file_type().is_symlink()) {
+        return Ok(());
+    }
+    let modified = |meta: &std::fs::Metadata| meta.modified().ok();
+    let newer = match (meta.as_ref().and_then(modified), std::fs::metadata(&theirs).ok()) {
+        (Some(ours), Some(theirs)) => theirs.modified().ok().is_none_or(|theirs| ours > theirs),
+        // Sem o arquivo do usuário (um logout), o token do daemon não volta para ele.
+        _ => false,
+    };
+    if newer {
+        std::fs::create_dir_all(user)?;
+        std::fs::copy(&ours, &theirs)?;
+    }
+    if meta.is_some() {
+        std::fs::remove_file(&ours)?;
+    }
+    std::os::unix::fs::symlink(&theirs, &ours)
 }
 
 /// O processo da CLI: ambiente só com o login e os segredos, grupo próprio para o kill, `stdio` em pipe.
@@ -161,7 +187,7 @@ fn last_chars(text: &str, limit: usize) -> String {
     text.chars().skip(skip).collect()
 }
 
-/// O caminho fica dentro da raiz, sem `..` que suba.
+/// O caminho fica dentro da raiz, sem `..` que suba e sem symlink que saia: a parte que existe é resolvida.
 pub fn inside(root: &Path, path: &str) -> bool {
     let path = root.join(path);
     let mut depth: Vec<std::path::Component> = Vec::new();
@@ -176,7 +202,41 @@ pub fn inside(root: &Path, path: &str) -> bool {
             other => depth.push(other),
         }
     }
-    depth.iter().collect::<std::path::PathBuf>().starts_with(root)
+    resolved(&depth.iter().collect::<std::path::PathBuf>()).starts_with(resolved(root))
+}
+
+/// O caminho com o maior ancestral que existe trocado pelo caminho real dele.
+fn resolved(path: &Path) -> std::path::PathBuf {
+    path.ancestors()
+        .find_map(|ancestor| {
+            let real = ancestor.canonicalize().ok()?;
+            Some(real.join(path.strip_prefix(ancestor).ok()?))
+        })
+        .unwrap_or_else(|| path.to_owned())
+}
+
+/// A ação de uma edição de vários arquivos: todos os caminhos no título e um diff por arquivo.
+pub fn edit(paths: &[String], diffs: &[String], input: Value) -> ApprovalAction {
+    let mut unique: Vec<&str> = Vec::new();
+    for path in paths {
+        if !unique.contains(&path.as_str()) {
+            unique.push(path);
+        }
+    }
+    ApprovalAction::Edit {
+        path: unique.join(", "),
+        diff: (!diffs.is_empty()).then(|| cut_output(&diffs.join("\n"))),
+        input: diffs.is_empty().then_some(input),
+    }
+}
+
+/// O diff unificado de `old` para `new`, com o caminho no cabeçalho.
+pub fn unified(path: &str, old: &str, new: &str) -> String {
+    similar::TextDiff::from_lines(old, new)
+        .unified_diff()
+        .context_radius(3)
+        .header(path, path)
+        .to_string()
 }
 
 #[cfg(test)]
@@ -194,5 +254,14 @@ mod tests {
         assert!(!inside(root, "/w/proj-2/a.txt"));
         assert!(!inside(root, "/etc/passwd"));
         assert!(!inside(root, "src/../../x"));
+    }
+
+    #[test]
+    fn a_symlink_inside_the_root_that_points_out_is_outside() {
+        let root = tempfile::tempdir().unwrap();
+        let outside = tempfile::tempdir().unwrap();
+        std::os::unix::fs::symlink(outside.path(), root.path().join("link")).unwrap();
+        assert!(!inside(root.path(), "link/hosts"));
+        assert!(inside(root.path(), "real/hosts"));
     }
 }

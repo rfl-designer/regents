@@ -1098,6 +1098,20 @@ fn an_error_result_fails_the_run_with_its_message_cut_to_500_characters() {
 }
 
 #[test]
+fn a_cli_that_writes_a_line_that_is_not_utf8_and_hangs_still_ends_its_run() {
+    let instance = Instance::start();
+    let setup = Setup::new(&instance);
+    setup.play_lines(&[]);
+    setup.script("surda", "printf '\\377\\376\\n'\nexec sleep 60");
+    let _daemon = setup.spawn_with(&setup.tools.path().join("surda"));
+    instance.wait_for_hello();
+
+    instance.send(run_start(1, &setup.dir("projeto")));
+    let events = instance.run_events(1);
+    assert_eq!(finished(&events)["result"], "failed");
+}
+
+#[test]
 fn the_machine_stays_awake_only_while_a_run_is_alive() {
     let instance = Instance::start();
     let setup = Setup::new(&instance);
@@ -1251,7 +1265,13 @@ fn wait_for_tool(instance: &Instance, run_id: i64, name: &str) {
 fn a_supervised_codex_run_opens_its_thread_strict_and_waits_for_each_approval_by_key() {
     let instance = Instance::start();
     let setup = Setup::new(&instance);
-    setup.play(&recorded("codex", "approval"));
+    setup.play_with(
+        &recorded("codex", "approval"),
+        &[("HOME", setup.home.path().to_str().unwrap())],
+    );
+    let skill = setup.home.path().join(".agents/skills/caveman");
+    std::fs::create_dir_all(&skill).unwrap();
+    std::fs::write(skill.join("SKILL.md"), "---\nname: caveman\n---").unwrap();
     let _daemon = setup.spawn();
     instance.wait_for_hello();
     instance.send(start_cli(20, "codex", &setup.dir("projeto"), "supervised"));
@@ -1283,9 +1303,13 @@ fn a_supervised_codex_run_opens_its_thread_strict_and_waits_for_each_approval_by
             &thread["sandbox"],
             &thread["approvalsReviewer"]
         ),
-        (&json!("on-request"), &json!("read-only"), &json!("user"))
+        (&json!("untrusted"), &json!("read-only"), &json!("user"))
     );
     assert_eq!(thread["cwd"], real(&setup.dir("projeto")));
+    assert_eq!(
+        thread["config"]["skills"]["config"],
+        json!([{ "path": setup.home.path().join(".agents/skills/caveman/SKILL.md"), "enabled": false }])
+    );
     let regents = &thread["config"]["mcp_servers"]["regents"];
     assert_eq!(regents["default_tools_approval_mode"], "approve");
     assert_eq!(lines[3]["method"], "turn/start");

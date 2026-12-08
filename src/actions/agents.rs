@@ -221,10 +221,16 @@ pub async fn update_agent(agent: &Agent, input: AgentChanges) -> Result<Agent, A
             return Ok(Err(refusal));
         }
         let root_changed = root != current.root || cli != current.cli;
+        // The model of the old CLI is never valid on the new one: a `haiku` on codex fails every Run.
+        let model = if cli != current.cli && input.model == current.model {
+            None
+        } else {
+            input.model.clone()
+        };
         update!(current {
             cli: cli,
             name: name.as_str(),
-            model: input.model.clone(),
+            model: model,
             kit_shape: input.kit.shape,
             kit_color: input.kit.color,
             kit_eyes: input.kit.eyes,

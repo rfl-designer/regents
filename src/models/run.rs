@@ -160,6 +160,8 @@ pub struct RunPayload {
     pub message_id: i64,
     pub channel_id: i64,
     pub agent_id: i64,
+    /// The CLI that wrote the reply, fixed when the `Run` starts.
+    pub cli: AgentCli,
     pub status: RunStatus,
     pub wait_reason: Option<WaitReason>,
     pub stopping: bool,
@@ -183,6 +185,7 @@ impl RunPayload {
             message_id: run.message_id,
             channel_id: run.channel_id,
             agent_id: run.agent_id,
+            cli: run.cli,
             status: run.status,
             wait_reason: run.wait_reason,
             stopping: run.stopping,

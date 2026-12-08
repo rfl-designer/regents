@@ -32,6 +32,21 @@ impl Backoff {
     }
 }
 
+/// SIGTERM (launchd, systemd, `kill`) e SIGINT matam os grupos das CLIs e deixam o estado como o de um daemon parado.
+async fn stop_on_signal(runner: Runner) {
+    use tokio::signal::unix::{SignalKind, signal};
+    let (Ok(mut term), Ok(mut interrupt)) = (signal(SignalKind::terminate()), signal(SignalKind::interrupt())) else {
+        return tracing::warn!("não ouço os sinais de parada");
+    };
+    tokio::select! {
+        _ = term.recv() => {}
+        _ = interrupt.recv() => {}
+    }
+    tracing::info!("sinal de parada: encerro os Runs");
+    runner.shutdown();
+    std::process::exit(0);
+}
+
 pub async fn run(paths: &Paths) -> ExitCode {
     let token = match paths.token_value() {
         Ok(Some(token)) => token,
@@ -39,6 +54,7 @@ pub async fn run(paths: &Paths) -> ExitCode {
         Err(error) => return fail(&error.to_string(), 1),
     };
     let (runner, mut outgoing) = Runner::new(paths.clone());
+    tokio::spawn(stop_on_signal(runner.clone()));
     let mut backoff = Backoff::new();
     loop {
         let outcome = match session(paths, &token, &runner, &mut outgoing).await {

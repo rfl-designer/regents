@@ -7,7 +7,7 @@ use regents_protocol::channel::{Autonomy, Decision};
 use regents_protocol::run::{ApprovalAction, ApprovalAsk, Part, PlanItem, PlanState, RunEvent, Tokens, ToolState};
 use serde_json::{Map, Value, json};
 use std::collections::HashMap;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use tokio::process::Command;
 
 const INITIALIZE: u64 = 1;
@@ -18,11 +18,24 @@ const MODEL: u64 = 4;
 /// `session/load` de uma sessão que o `agy` não guarda.
 const SESSION_NOT_FOUND: i64 = -32002;
 
-pub fn command(launch: &Launch) -> Command {
+/// O `agy` roda com um `--gemini-dir` do daemon que só tem o login do usuário, por link: as regras globais, os
+/// plugins e as skills do usuário não entram no `Run` (medido: `--include-default-customizations=false` não basta).
+pub fn command(launch: &Launch) -> std::io::Result<Command> {
+    let home = launch.home.join("agy");
+    std::fs::create_dir_all(&home)?;
+    let user = Path::new(launch.env.get("HOME").map_or("", String::as_str)).join(".gemini");
+    for name in LOGIN {
+        adapter::link_login(&home, &user, name)?;
+    }
     let mut command = adapter::base("REGENTS_AGY_BIN", "agy", launch);
-    command.args(["acp", "--process-per-session", "--disable-telemetry"]);
     command
+        .args(["acp", "--process-per-session", "--disable-telemetry"])
+        .arg("--gemini-dir")
+        .arg(&home);
+    Ok(command)
 }
+
+const LOGIN: [&str; 4] = ["oauth_creds.json", "google_accounts.json", "installation_id", "user_id"];
 
 /// O que o adapter faz com um `session/request_permission`: o `agy` pede para tudo, e o nível decide.
 #[derive(Debug, PartialEq, Eq)]
@@ -32,8 +45,9 @@ pub enum Verdict {
     Reject,
 }
 
-/// Leitura e busca rodam sem pedir; edição dentro da raiz só com `EditsAllowed`; comando, rede e MCP do
-/// `Device` pedem, exceto em `Autonomous`. Um MCP que o `Run` não declarou é sempre recusado.
+/// Leitura e busca dentro da raiz rodam sem pedir; edição dentro da raiz só com `EditsAllowed`; comando, rede,
+/// leitura fora da raiz e MCP do `Device` pedem, exceto em `Autonomous`. Um MCP que o `Run` não declarou é sempre
+/// recusado.
 pub fn verdict(autonomy: Autonomy, tool: &Value, servers: &[String], root: &std::path::Path) -> Verdict {
     let name = tool["name"].as_str().unwrap_or_default();
     if let Some(rest) = name.strip_prefix("mcp_") {
@@ -45,16 +59,13 @@ pub fn verdict(autonomy: Autonomy, tool: &Value, servers: &[String], root: &std:
         };
     }
     let kind = tool["kind"].as_str().unwrap_or_default();
+    let within = || {
+        let paths = paths(tool);
+        !paths.is_empty() && paths.iter().all(|path| inside(root, path))
+    };
     match (autonomy, kind) {
-        (Autonomy::Autonomous, _) => Verdict::Allow,
-        (_, "read" | "search" | "think") => Verdict::Allow,
-        (Autonomy::EditsAllowed, "edit" | "delete" | "move") => {
-            let paths = paths(tool);
-            match !paths.is_empty() && paths.iter().all(|path| inside(root, path)) {
-                true => Verdict::Allow,
-                false => Verdict::Ask,
-            }
-        }
+        (Autonomy::Autonomous, _) | (_, "think") => Verdict::Allow,
+        (_, "read" | "search") | (Autonomy::EditsAllowed, "edit" | "delete" | "move") if within() => Verdict::Allow,
         _ => Verdict::Ask,
     }
 }
@@ -476,7 +487,8 @@ fn request(id: u64, method: &str, params: Value) -> String {
     json!({ "jsonrpc": "2.0", "id": id, "method": method, "params": params }).to_string()
 }
 
-/// A opção que o `agy` ofereceu para a decisão; aprovar no `Run` usa `allow_always` quando existe.
+/// A opção que o `agy` ofereceu para a decisão. Aprovar no `Run` nunca usa `allow_always`, que o `agy` pode
+/// gravar nas configurações do usuário e durar além do `Run`.
 fn answer(request: &Value, decision: Decision) -> String {
     let options = request["params"]["options"].as_array().cloned().unwrap_or_default();
     let pick = |kinds: &[&str]| {
@@ -488,7 +500,7 @@ fn answer(request: &Value, decision: Decision) -> String {
     };
     let chosen = match decision {
         Decision::ApproveOnce => pick(&["allow_once"]),
-        Decision::ApproveRun => pick(&["allow_always", "allow_once"]),
+        Decision::ApproveRun => pick(&["allow_once"]),
         Decision::Reject | Decision::Unknown => pick(&["reject_once", "reject_always"]),
     };
     let outcome = match chosen {
@@ -542,21 +554,14 @@ fn action(tool: &Value) -> ApprovalAction {
                 .flatten()
                 .filter(|content| content["type"] == "diff")
                 .map(|diff| {
-                    let path = diff["path"].as_str().unwrap_or_default();
-                    let old = diff["oldText"].as_str().unwrap_or_default();
-                    let new = diff["newText"].as_str().unwrap_or_default();
-                    similar::TextDiff::from_lines(old, new)
-                        .unified_diff()
-                        .context_radius(3)
-                        .header(path, path)
-                        .to_string()
+                    adapter::unified(
+                        diff["path"].as_str().unwrap_or_default(),
+                        diff["oldText"].as_str().unwrap_or_default(),
+                        diff["newText"].as_str().unwrap_or_default(),
+                    )
                 })
                 .collect();
-            ApprovalAction::Edit {
-                path: paths(tool).into_iter().next().unwrap_or_default(),
-                diff: (!diffs.is_empty()).then(|| cut_output(&diffs.join("\n"))),
-                input: diffs.is_empty().then(|| capped(&tool["rawInput"])),
-            }
+            adapter::edit(&paths(tool), &diffs, capped(&tool["rawInput"]))
         }
         _ => ApprovalAction::Tool { name, input },
     }
@@ -574,16 +579,54 @@ fn contents(content: &Value) -> String {
 
 #[cfg(test)]
 mod tests {
-    use super::{Verdict, verdict};
+    use super::{Launch, Verdict, command, verdict};
     use regents_protocol::channel::Autonomy;
-    use serde_json::json;
+    use serde_json::{Map, json};
+    use std::collections::HashMap;
     use std::path::Path;
+
+    #[test]
+    fn the_agy_dir_of_the_daemon_holds_only_the_login_of_the_user() {
+        let dir = tempfile::tempdir().unwrap();
+        let gemini = dir.path().join("user/.gemini");
+        std::fs::create_dir_all(&gemini).unwrap();
+        std::fs::write(gemini.join("oauth_creds.json"), "{}").unwrap();
+        std::fs::write(gemini.join("GEMINI.md"), "regra global").unwrap();
+        let env = HashMap::from([("HOME".to_owned(), dir.path().join("user").display().to_string())]);
+        let servers = Map::new();
+        let home = dir.path().join("daemon");
+        let launch = Launch {
+            cli: "agy",
+            model: None,
+            resume: None,
+            autonomy: Autonomy::Supervised,
+            root: dir.path(),
+            input: "faça",
+            env: &env,
+            mcp_config: Path::new("/nada"),
+            mcp_servers: &servers,
+            home: &home,
+        };
+        let command = command(&launch).unwrap();
+        let args: Vec<_> = command.as_std().get_args().collect();
+        let ours = home.join("agy");
+        assert!(
+            args.windows(2)
+                .any(|pair| pair[0] == "--gemini-dir" && pair[1] == ours.as_os_str()),
+            "{args:?}"
+        );
+        assert_eq!(
+            std::fs::read_link(ours.join("oauth_creds.json")).unwrap(),
+            gemini.join("oauth_creds.json")
+        );
+        assert!(!ours.join("GEMINI.md").exists());
+    }
 
     #[test]
     fn each_level_allows_only_what_it_frees_and_a_foreign_mcp_is_always_rejected() {
         let root = Path::new("/w/proj");
         let servers = ["regents".to_owned(), "github".to_owned()];
-        let read = json!({ "name": "view_file", "kind": "read" });
+        let read = json!({ "name": "view_file", "kind": "read", "locations": [{ "path": "/w/proj/a.txt" }] });
         let edit_in = json!({ "name": "write_to_file", "kind": "edit", "locations": [{ "path": "/w/proj/a.txt" }] });
         let edit_out = json!({ "name": "write_to_file", "kind": "edit", "locations": [{ "path": "/etc/hosts" }] });
         let edit_unknown = json!({ "name": "write_to_file", "kind": "edit" });
@@ -665,6 +708,19 @@ mod tests {
             for (tool, expected) in tools.into_iter().zip(expected) {
                 assert_eq!(verdict(autonomy, tool, &servers, root), expected, "{autonomy:?} {tool}");
             }
+        }
+    }
+
+    #[test]
+    fn a_read_or_search_outside_the_root_or_without_a_path_asks_below_autonomous() {
+        let root = Path::new("/w/proj");
+        let outside = json!({ "name": "view_file", "kind": "read", "rawInput": { "AbsolutePath": "/etc/hosts" } });
+        let unknown = json!({ "name": "grep_search", "kind": "search" });
+        for tool in [&outside, &unknown] {
+            for autonomy in [Autonomy::Supervised, Autonomy::EditsAllowed, Autonomy::Unknown] {
+                assert_eq!(verdict(autonomy, tool, &[], root), Verdict::Ask, "{autonomy:?} {tool}");
+            }
+            assert_eq!(verdict(Autonomy::Autonomous, tool, &[], root), Verdict::Allow);
         }
     }
 }

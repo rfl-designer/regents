@@ -1,3 +1,5 @@
+import type { Cli } from '@/lib/clis';
+
 export type RunStatus = 'queued' | 'running' | 'completed' | 'failed' | 'interrupted' | 'stopped';
 export type WaitReason = 'agent_busy' | 'device_offline' | 'root_busy';
 /** How the native session of a `Run` began. */
@@ -15,6 +17,8 @@ export type RunPayload = {
     message_id: number;
     channel_id: number;
     agent_id: number;
+    /** The CLI that wrote the reply. */
+    cli: Cli;
     status: RunStatus;
     wait_reason: WaitReason | null;
     stopping: boolean;

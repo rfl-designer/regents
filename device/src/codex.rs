@@ -1,6 +1,6 @@
 //! `codex app-server`: JSON-RPC em linhas, sem o campo `jsonrpc`. `initialize` → `thread/start|resume` → `turn/start`.
 
-use crate::adapter::{self, Adapter, Launch, Outcome, Parts, Step, cut_message};
+use crate::adapter::{self, Adapter, Launch, Outcome, Parts, Step, cut_message, inside};
 use crate::approval::capped;
 use crate::claude::cut_output;
 use regents_protocol::channel::{Autonomy, Decision};
@@ -21,12 +21,29 @@ const MCP_TOOL_TIMEOUT_SECONDS: u64 = 1900;
 pub fn command(launch: &Launch) -> std::io::Result<Command> {
     let home = launch.home.join("codex");
     std::fs::create_dir_all(&home)?;
-    link_auth(&home, &user_home(launch.env))?;
+    adapter::link_login(&home, &user_home(launch.env), "auth.json")?;
     let mut command = adapter::base("REGENTS_CODEX_BIN", "codex", launch);
     command
         .args(["app-server", "-c", "features.apps=false"])
         .env("CODEX_HOME", &home);
     Ok(command)
+}
+
+/// O `codex` lê as skills de `~/.agents/skills` mesmo com o `CODEX_HOME` do daemon: cada uma entra desligada.
+fn user_skills(env: &HashMap<String, String>) -> Vec<Value> {
+    let dir = Path::new(env.get("HOME").map_or("", String::as_str)).join(".agents/skills");
+    let mut skills: Vec<_> = std::fs::read_dir(dir)
+        .into_iter()
+        .flatten()
+        .flatten()
+        .map(|entry| entry.path().join("SKILL.md"))
+        .filter(|skill| skill.is_file())
+        .collect();
+    skills.sort();
+    skills
+        .into_iter()
+        .map(|path| json!({ "path": path, "enabled": false }))
+        .collect()
 }
 
 fn user_home(env: &HashMap<String, String>) -> PathBuf {
@@ -36,38 +53,25 @@ fn user_home(env: &HashMap<String, String>) -> PathBuf {
     }
 }
 
-/// O login é o do usuário, por link. Quando o `codex` troca o link por um arquivo novo (refresh do token),
-/// o arquivo volta ao usuário antes do próximo `Run`, para o token girado não deslogar o `codex` dele.
-fn link_auth(home: &Path, user: &Path) -> std::io::Result<()> {
-    let ours = home.join("auth.json");
-    let theirs = user.join("auth.json");
-    let meta = std::fs::symlink_metadata(&ours).ok();
-    if meta.as_ref().is_some_and(|meta| meta.file_type().is_symlink()) {
-        return Ok(());
-    }
-    let modified = |meta: &std::fs::Metadata| meta.modified().ok();
-    let newer = match (meta.as_ref().and_then(modified), std::fs::metadata(&theirs).ok()) {
-        (Some(ours), Some(theirs)) => theirs.modified().ok().is_none_or(|theirs| ours > theirs),
-        (Some(_), None) => true,
-        (None, _) => false,
-    };
-    if newer {
-        std::fs::create_dir_all(user)?;
-        std::fs::copy(&ours, &theirs)?;
-    }
-    if meta.is_some() {
-        std::fs::remove_file(&ours)?;
-    }
-    std::os::unix::fs::symlink(&theirs, &ours)
-}
-
-/// O modo nativo de cada nível: nunca mais solto que o `AutonomyLevel`. Leitura roda no sandbox sem pedir;
-/// escrever fora do que o sandbox deixa vira `requestApproval`.
+/// O modo nativo de cada nível: nunca mais solto que o `AutonomyLevel`. Com `untrusted` o `codex` pede cada
+/// comando e cada edição (medido no 0.172: até `ls`); em `EditsAllowed` o adapter aprova a edição que fica
+/// toda dentro da raiz.
 pub fn mode(autonomy: Autonomy) -> (&'static str, &'static str) {
     match autonomy {
         Autonomy::Autonomous => ("never", "danger-full-access"),
-        Autonomy::EditsAllowed => ("on-request", "workspace-write"),
-        Autonomy::Supervised | Autonomy::Unknown => ("on-request", "read-only"),
+        Autonomy::EditsAllowed => ("untrusted", "workspace-write"),
+        Autonomy::Supervised | Autonomy::Unknown => ("untrusted", "read-only"),
+    }
+}
+
+/// Um bloco por arquivo: `add` e `delete` trazem o conteúdo inteiro, `update` já traz o diff.
+fn change_diff(change: &Value) -> String {
+    let path = change["path"].as_str().unwrap_or_default();
+    let diff = change["diff"].as_str().unwrap_or_default();
+    match change["kind"]["type"].as_str() {
+        Some("add") => adapter::unified(path, "", diff),
+        Some("delete") => adapter::unified(path, diff, ""),
+        _ => format!("--- {path}\n+++ {path}\n{diff}"),
     }
 }
 
@@ -94,6 +98,7 @@ pub struct Translator {
     autonomy: Autonomy,
     root: PathBuf,
     servers: Map<String, Value>,
+    skills: Vec<Value>,
     parts: Parts,
     thread: Option<String>,
     turn: Option<String>,
@@ -118,8 +123,9 @@ impl Translator {
                     // O gateway já aplica a política do `McpServer`.
                     server.insert("default_tools_approval_mode".into(), json!("approve"));
                     server.insert("tool_timeout_sec".into(), json!(MCP_TOOL_TIMEOUT_SECONDS));
-                } else if autonomous {
-                    server.insert("default_tools_approval_mode".into(), json!("approve"));
+                } else {
+                    let mode = if autonomous { "approve" } else { "prompt" };
+                    server.insert("default_tools_approval_mode".into(), json!(mode));
                 }
                 (name.clone(), Value::Object(server))
             })
@@ -131,6 +137,7 @@ impl Translator {
             autonomy: launch.autonomy,
             root: launch.root.to_owned(),
             servers,
+            skills: user_skills(launch.env),
             ..Self::default()
         }
     }
@@ -144,6 +151,7 @@ impl Translator {
             "approvalsReviewer": "user",
             "config": {
                 "mcp_servers": self.servers,
+                "skills": { "config": self.skills },
                 "sandbox_workspace_write": { "network_access": false, "exclude_slash_tmp": true, "exclude_tmpdir_env_var": true },
             },
         });
@@ -226,16 +234,21 @@ impl Translator {
             Some("item/fileChange/requestApproval") => {
                 let changes = item.map(|item| &item.input["changes"]).cloned().unwrap_or_default();
                 let changes = changes.as_array().cloned().unwrap_or_default();
-                let path = changes
-                    .first()
-                    .and_then(|change| change["path"].as_str())
-                    .unwrap_or_default();
-                let diff: Vec<&str> = changes.iter().filter_map(|change| change["diff"].as_str()).collect();
-                ApprovalAction::Edit {
-                    path: path.to_owned(),
-                    diff: Some(cut_output(&diff.join("\n"))),
-                    input: None,
+                let paths: Vec<String> = changes
+                    .iter()
+                    .map(|change| change["path"].as_str().unwrap_or_default().to_owned())
+                    .collect();
+                let free = self.autonomy != Autonomy::Supervised
+                    && self.autonomy != Autonomy::Unknown
+                    && !paths.is_empty()
+                    && paths.iter().all(|path| !path.is_empty() && inside(&self.root, path));
+                if free {
+                    let reply = self.reply(message, Decision::ApproveOnce, None);
+                    steps.extend(reply.into_iter().map(Step::Write));
+                    return;
                 }
+                let diffs: Vec<String> = changes.iter().map(change_diff).collect();
+                adapter::edit(&paths, &diffs, Value::Null)
             }
             Some("mcpServer/elicitation/request") if params["_meta"]["codex_approval_kind"] == "mcp_tool_call" => {
                 let server = params["serverName"].as_str().unwrap_or_default();
@@ -568,14 +581,87 @@ fn tool_output(item: &Value) -> String {
 
 #[cfg(test)]
 mod tests {
-    use super::mode;
+    use super::{Translator, mode};
+    use crate::adapter::{Adapter, Launch, Step};
     use regents_protocol::channel::Autonomy;
+    use regents_protocol::run::ApprovalAction;
+    use serde_json::{Map, Value};
+    use std::collections::HashMap;
+    use std::path::Path;
+
+    /// A gravação real de um `codex` 0.172 em `untrusted`: um `apply_patch` com 2 arquivos, `ls` e `head /etc/hosts`.
+    fn recorded(autonomy: Autonomy) -> (Vec<ApprovalAction>, Vec<String>) {
+        let env = HashMap::new();
+        let servers = Map::new();
+        let launch = Launch {
+            cli: "codex",
+            model: None,
+            resume: None,
+            autonomy,
+            root: Path::new("/w/proj"),
+            input: "faça",
+            env: &env,
+            mcp_config: Path::new("/nada"),
+            mcp_servers: &servers,
+            home: Path::new("/nada"),
+        };
+        let mut translator = Translator::new(&launch);
+        let (mut asks, mut writes) = (Vec::new(), Vec::new());
+        let script = include_str!("../tests/fixtures/codex/edit.ndjson").replace("__ROOT__", "/w/proj");
+        for line in script.lines().filter(|line| !line.contains("\"await\"")) {
+            for step in translator.feed(&serde_json::from_str::<Value>(line).unwrap()) {
+                match step {
+                    Step::Ask { ask, .. } => asks.push(ask.action),
+                    Step::Write(line) => writes.push(line),
+                    _ => {}
+                }
+            }
+        }
+        (asks, writes)
+    }
+
+    #[test]
+    fn the_card_of_a_recorded_two_file_patch_names_every_file_and_its_diff() {
+        let (asks, _) = recorded(Autonomy::Supervised);
+        let [
+            ApprovalAction::Edit { path, diff, .. },
+            ApprovalAction::Command { .. },
+            ApprovalAction::Command { command },
+        ] = asks.as_slice()
+        else {
+            panic!("{asks:?}");
+        };
+        assert_eq!(path, "/w/proj/dois.txt, /w/proj/um.txt");
+        let diff = diff.as_deref().unwrap();
+        assert!(diff.contains("+++ /w/proj/um.txt") && diff.contains("+um"), "{diff}");
+        assert!(
+            diff.contains("+++ /w/proj/dois.txt") && diff.contains("+dois"),
+            "{diff}"
+        );
+        assert!(command.contains("head -1 /etc/hosts"));
+    }
+
+    #[test]
+    fn edits_allowed_approves_the_recorded_patch_inside_the_root_and_still_asks_for_each_command() {
+        let (asks, writes) = recorded(Autonomy::EditsAllowed);
+        assert!(
+            asks.iter().all(|ask| matches!(ask, ApprovalAction::Command { .. })),
+            "{asks:?}"
+        );
+        assert_eq!(asks.len(), 2);
+        assert!(
+            writes
+                .iter()
+                .any(|line| line.contains(r#""id":0,"result":{"decision":"accept"}"#)),
+            "{writes:?}"
+        );
+    }
 
     #[test]
     fn each_level_maps_to_a_mode_never_looser_than_it() {
-        assert_eq!(mode(Autonomy::Supervised), ("on-request", "read-only"));
-        assert_eq!(mode(Autonomy::Unknown), ("on-request", "read-only"));
-        assert_eq!(mode(Autonomy::EditsAllowed), ("on-request", "workspace-write"));
+        assert_eq!(mode(Autonomy::Supervised), ("untrusted", "read-only"));
+        assert_eq!(mode(Autonomy::Unknown), ("untrusted", "read-only"));
+        assert_eq!(mode(Autonomy::EditsAllowed), ("untrusted", "workspace-write"));
         assert_eq!(mode(Autonomy::Autonomous), ("never", "danger-full-access"));
     }
 }

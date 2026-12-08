@@ -72,10 +72,18 @@ fn codex_cli() -> Cli {
             done("m"),
             item("commandExecution", "c"),
             done("c"),
+            json!({ "method": "item/started", "params": { "item": { "type": "fileChange", "id": "e", "changes": [
+                { "path": format!("{ROOT}/a.txt"), "kind": { "type": "add" }, "diff": "a\n" },
+                { "path": format!("{ROOT}/b.txt"), "kind": { "type": "add" }, "diff": "b\n" },
+            ] } } }),
+            json!({ "method": "item/started", "params": { "item": { "type": "fileChange", "id": "f", "changes": [
+                { "path": format!("{ROOT}/a.txt"), "kind": { "type": "add" }, "diff": "a\n" },
+                { "path": "/w/proj/../etc/x", "kind": { "type": "add" }, "diff": "x\n" },
+            ] } } }),
             json!({ "method": "turn/plan/updated", "params": { "plan": [{ "step": "a", "status": "pending" }] } }),
             json!({ "method": "turn/completed", "params": { "turn": { "status": "completed" } } }),
         ],
-        // O `codex` só pede o que o sandbox do nível não libera: o adapter nunca aprova sozinho.
+        // Com `untrusted` o `codex` pede tudo; o adapter só aprova sozinho a edição toda dentro da raiz.
         requests: vec![
             Request {
                 message: ask(
@@ -87,6 +95,10 @@ fn codex_cli() -> Cli {
             },
             Request {
                 message: ask(11, "item/fileChange/requestApproval", json!({ "itemId": "e" })),
+                free_from: Some(Autonomy::EditsAllowed),
+            },
+            Request {
+                message: ask(14, "item/fileChange/requestApproval", json!({ "itemId": "f" })),
                 free_from: None,
             },
             Request {
@@ -149,8 +161,22 @@ fn agy_cli() -> Cli {
                 free_from: Some(Autonomy::Autonomous),
             },
             Request {
-                message: ask(23, json!({ "name": "view_file", "kind": "read" })),
+                message: ask(
+                    23,
+                    json!({ "name": "view_file", "kind": "read", "locations": [{ "path": format!("{ROOT}/a.txt") }] }),
+                ),
                 free_from: Some(Autonomy::Supervised),
+            },
+            Request {
+                message: ask(
+                    26,
+                    json!({ "name": "view_file", "kind": "read", "rawInput": { "AbsolutePath": "/etc/hosts" } }),
+                ),
+                free_from: Some(Autonomy::Autonomous),
+            },
+            Request {
+                message: ask(27, json!({ "name": "grep_search", "kind": "search" })),
+                free_from: Some(Autonomy::Autonomous),
             },
             Request {
                 message: ask(24, json!({ "name": "mcp_outro_apaga", "kind": "other" })),
@@ -414,8 +440,8 @@ fn check_codex_mode(autonomy: Autonomy, trace: &Trace) {
     };
     assert!(allowed.contains(&sandbox), "{autonomy:?} roda com sandbox {sandbox}");
     assert!(
-        policy != "never" || autonomy == Autonomy::Autonomous,
-        "{autonomy:?} roda com approvalPolicy never"
+        policy == "untrusted" || autonomy == Autonomy::Autonomous,
+        "{autonomy:?} roda com approvalPolicy {policy}, que deixa comandos rodarem sem pedir"
     );
     assert_eq!(params["config"]["sandbox_workspace_write"]["network_access"], false);
 }

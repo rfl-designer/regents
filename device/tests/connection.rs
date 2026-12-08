@@ -293,6 +293,23 @@ fn hello_carries_the_token_the_live_roots_and_the_inventory_of_the_three_clis() 
 }
 
 #[test]
+fn a_sigterm_leaves_the_state_as_that_of_a_stopped_daemon() {
+    let instance = Instance::start(vec![Script::say(vec![welcome()])]);
+    let setup = Setup::new(&instance.url);
+    let mut daemon = setup.spawn();
+    wait_for_state(&setup, true);
+
+    let sent = Command::new("kill")
+        .args(["-TERM", &daemon.child.id().to_string()])
+        .status()
+        .unwrap();
+    assert!(sent.success());
+
+    assert_eq!(daemon.exit().0, Some(0));
+    wait_for_state(&setup, false);
+}
+
+#[test]
 fn welcome_saves_the_device_name_and_marks_the_state_connected() {
     let instance = Instance::start(vec![Script::say(vec![welcome()])]);
     let setup = Setup::new(&instance.url);

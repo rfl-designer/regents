@@ -178,7 +178,9 @@ function EditForm({
                 value={form.data.cli}
                 kept={agent.cli}
                 inventory={inventory}
-                onChange={(cli) => form.setData('cli', cli)}
+                onChange={(cli) =>
+                    form.setData({ ...form.data, cli, model: cli === agent.cli ? (agent.model ?? '') : '' })
+                }
                 error={errors.cli}
             />
             {(root !== agent.root || form.data.cli !== agent.cli) && (
@@ -195,6 +197,13 @@ function EditForm({
                         'Cada conversa recomeça na pasta nova.'
                     )}{' '}
                     A próxima resposta recebe o histórico da conversa como contexto.
+                    {form.data.cli !== agent.cli && agent.model && (
+                        <>
+                            {' '}
+                            O modelo <code className="font-mono">{agent.model}</code> sai: vazio usa o padrão do{' '}
+                            <code className="font-mono">{form.data.cli}</code>.
+                        </>
+                    )}
                 </p>
             )}
 

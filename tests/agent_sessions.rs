@@ -3,7 +3,7 @@ mod support;
 use app::actions::agents::{AgentChanges, update_agent};
 use app::actions::device_channel::Presence;
 use app::actions::direct_messages::{DirectTarget, open_direct_message};
-use app::models::{Agent, AgentCli, AgentSession, Channel, Message, Run, RunStatus, SessionStart};
+use app::models::{Agent, AgentCli, AgentSession, Channel, Message, Run, RunPayload, RunStatus, SessionStart};
 use app::services::workspace_stream::{StreamConnection, WorkspaceStream};
 use laravel::model::{create, update};
 use laravel::task;
@@ -534,6 +534,50 @@ async fn changing_the_root_reseeds_each_session_with_an_id_and_leaves_the_one_wi
 }
 
 #[laravel::test]
+async fn changing_the_cli_drops_the_model_of_the_old_cli_unless_a_new_one_comes(
+    _app: Application,
+) -> laravel::Result<()> {
+    let world = world().await?;
+    let agent = world.agent("revisor", "/r").await?;
+    let _daemon = daemon_of(&world).await;
+    let haiku = update_agent(
+        &agent,
+        AgentChanges {
+            model: Some("haiku".to_owned()),
+            ..changes_of(&agent, "/r")
+        },
+    )
+    .await
+    .expect("a model on the same CLI");
+    assert_eq!(haiku.model.as_deref(), Some("haiku"));
+
+    let codex = update_agent(
+        &haiku,
+        AgentChanges {
+            cli: Some(AgentCli::Codex),
+            ..changes_of(&haiku, "/r")
+        },
+    )
+    .await
+    .expect("codex is ready");
+    assert_eq!((codex.cli, codex.model), (AgentCli::Codex, None));
+
+    let claude = update_agent(
+        &agent,
+        AgentChanges {
+            cli: Some(AgentCli::Claude),
+            model: Some("opus".to_owned()),
+            ..changes_of(&agent, "/r")
+        },
+    )
+    .await
+    .expect("claude is ready");
+    assert_eq!(claude.model.as_deref(), Some("opus"));
+
+    Ok(())
+}
+
+#[laravel::test]
 async fn changing_the_cli_reseeds_the_session_and_the_next_run_starts_on_the_new_cli(
     app: Application,
 ) -> laravel::Result<()> {
@@ -591,6 +635,44 @@ async fn changing_the_cli_reseeds_the_session_and_the_next_run_starts_on_the_new
         }
         other => panic!("expected run.start, got {other:?}"),
     }
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn a_run_queued_before_a_cli_change_runs_and_is_shown_on_the_new_cli(app: Application) -> laravel::Result<()> {
+    let world = world().await?;
+    let agent = world.agent("revisor", "/r").await?;
+    let mut daemon = daemon_of(&world).await;
+    world
+        .say(&app, &world.general, "@revisor primeira")
+        .await
+        .assert_status(201);
+    let first = start(&mut daemon).await;
+    world
+        .say(&app, &world.general, "@revisor segunda")
+        .await
+        .assert_status(201);
+    until(async || runs_of(&agent).await.unwrap().len() == 2).await;
+
+    update_agent(
+        &agent,
+        AgentChanges {
+            cli: Some(AgentCli::Codex),
+            ..changes_of(&agent, "/r")
+        },
+    )
+    .await
+    .expect("codex is ready");
+    finish(&mut daemon, first.run_id, "sessao-claude").await;
+    match daemon.recv().await {
+        Some(ServerMessage::RunStart { cli, .. }) => assert_eq!(cli, "codex"),
+        other => panic!("expected run.start, got {other:?}"),
+    }
+
+    let runs = runs_of(&agent).await?;
+    let shown: Vec<_> = runs.iter().map(|run| RunPayload::new(run, 0).cli).collect();
+    assert_eq!(shown, [AgentCli::Claude, AgentCli::Codex]);
 
     Ok(())
 }

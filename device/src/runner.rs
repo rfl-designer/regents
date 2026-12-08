@@ -623,7 +623,16 @@ async fn converse(
                 continue;
             }
         };
-        let Ok(Some(line)) = line else { break };
+        let line = match line {
+            Ok(Some(line)) => line,
+            Ok(None) => break,
+            Err(error) => {
+                // Sem a saída o `Run` não anda nem ouve o Parar: o grupo morre já.
+                tracing::warn!("não li a saída da CLI ({error}); encerro o grupo");
+                kill_group(child.id());
+                break;
+            }
+        };
         let Ok(message) = serde_json::from_str(&line) else {
             continue;
         };
@@ -650,7 +659,14 @@ async fn converse(
         };
     }
 
-    let status = child.wait().await;
+    // A CLI que fecha a saída e não sai morre com o grupo depois da mesma folga do Parar.
+    let status = match tokio::time::timeout(STOP_GRACE, child.wait()).await {
+        Ok(status) => status,
+        Err(_) => {
+            kill_group(child.id());
+            child.wait().await
+        }
+    };
     let stderr = tokio::time::timeout(STDERR_GRACE, stderr)
         .await
         .ok()
