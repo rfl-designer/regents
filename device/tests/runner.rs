@@ -1494,3 +1494,69 @@ fn an_agy_load_skips_the_replayed_history_and_a_missing_session_is_session_lost(
     ));
     assert_eq!(instance.rejection(27)["reason"], "session_lost");
 }
+
+fn alive(pid: i64) -> bool {
+    Command::new("kill")
+        .args(["-0", &pid.to_string()])
+        .stderr(Stdio::null())
+        .status()
+        .unwrap()
+        .success()
+}
+
+#[test]
+fn a_codex_or_agy_that_ignores_the_stop_dies_with_its_group_after_the_grace() {
+    let codex = vec![
+        json!({ "id": 1, "result": {} }),
+        json!({ "await": "control_response" }),
+        json!({ "await": "control_response" }),
+        json!({ "id": 2, "result": { "thread": { "id": "t" } } }),
+        json!({ "await": "control_response" }),
+        json!({ "method": "turn/started", "params": { "turn": { "id": "u" } } }),
+    ];
+    let agy = vec![
+        json!({ "jsonrpc": "2.0", "id": 1, "result": {} }),
+        json!({ "await": "control_response" }),
+        json!({ "jsonrpc": "2.0", "id": 2, "result": { "sessionId": "s" } }),
+        json!({ "await": "control_response" }),
+    ];
+    for (run_id, cli, mut script) in [(30, "codex", codex), (31, "agy", agy)] {
+        let instance = Instance::start();
+        let setup = Setup::new(&instance);
+        script.extend([json!({ "grandchild_sleep_s": 60 }), json!({ "sleep_ms": 60_000 })]);
+        setup.play_lines(&script);
+        let _daemon = setup.spawn();
+        instance.wait_for_hello();
+        instance.send(start_cli(run_id, cli, &setup.dir("projeto"), "supervised"));
+        instance.wait_until("o Started", |inbox| {
+            inbox
+                .iter()
+                .any(|m| m["run_id"] == run_id && m["event"]["kind"] == "started")
+        });
+        let pids: Vec<i64> = setup
+            .log()
+            .iter()
+            .filter_map(|entry| entry["pid"].as_i64().or(entry["grandchild"].as_i64()))
+            .collect();
+
+        let stopped_at = Instant::now();
+        instance.send(json!({ "type": "run.stop", "run_id": run_id }));
+        let events = instance.run_events(run_id);
+
+        assert!(
+            stopped_at.elapsed() < Duration::from_secs(15),
+            "{cli} levou {:?}",
+            stopped_at.elapsed()
+        );
+        assert_eq!(finished(&events)["result"], "stopped", "{cli}");
+        assert_eq!(pids.len(), 2, "{cli}: {pids:?}");
+        let deadline = Instant::now() + Duration::from_secs(5);
+        while pids.iter().any(|pid| alive(*pid)) {
+            assert!(
+                Instant::now() < deadline,
+                "{cli}: um processo do grupo sobreviveu ao Parar"
+            );
+            std::thread::sleep(Duration::from_millis(50));
+        }
+    }
+}

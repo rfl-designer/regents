@@ -526,6 +526,41 @@ fn kill_group(pid: Option<u32>) {
     }
 }
 
+/// Os pedidos nativos que esperam a decisão de um humano, por chave.
+#[derive(Default)]
+pub struct Waiting(HashMap<String, Value>);
+
+impl Waiting {
+    pub fn ask(&mut self, key: &str, request: Value) {
+        self.0.insert(key.to_owned(), request);
+    }
+
+    /// A resposta só vai à CLI para uma chave aberta, e a chave fecha com ela.
+    pub fn decide(
+        &mut self,
+        translator: &mut dyn Adapter,
+        key: &str,
+        decision: Decision,
+        message: Option<&str>,
+    ) -> Option<Vec<String>> {
+        let request = self.0.remove(key)?;
+        Some(translator.reply(&request, decision, message))
+    }
+
+    /// Parar recusa cada pedido aberto.
+    pub fn stop(&mut self, translator: &mut dyn Adapter) -> Vec<(String, Vec<String>)> {
+        self.0
+            .drain()
+            .map(|(key, request)| (key, translator.reply(&request, Decision::Reject, Some(STOPPED))))
+            .collect()
+    }
+
+    #[cfg(test)]
+    pub fn is_empty(&self) -> bool {
+        self.0.is_empty()
+    }
+}
+
 async fn converse(
     mut child: Child,
     mut translator: Box<dyn Adapter>,
@@ -543,7 +578,7 @@ async fn converse(
     let mut window: Option<Instant> = None;
     let mut stopped = false;
     let mut kill_at: Option<Instant> = None;
-    let mut requests: HashMap<String, Value> = HashMap::new();
+    let mut waiting = Waiting::default();
     loop {
         let line = tokio::select! {
             line = lines.next_line() => line,
@@ -555,8 +590,8 @@ async fn converse(
             () = stop.notified(), if !stopped => {
                 stopped = true;
                 kill_at = Some(Instant::now() + STOP_GRACE);
-                for (key, request) in requests.drain() {
-                    for line in translator.reply(&request, Decision::Reject, Some(STOPPED)) {
+                for (key, lines) in waiting.stop(translator.as_mut()) {
+                    for line in lines {
                         write_line(&mut stdin, &line).await;
                     }
                     emitter.close(&key);
@@ -571,9 +606,9 @@ async fn converse(
                 continue;
             }
             Some((key, decision, message)) = decisions.recv() => {
-                match requests.remove(&key) {
-                    Some(request) => {
-                        for line in translator.reply(&request, decision, message.as_deref()) {
+                match waiting.decide(translator.as_mut(), &key, decision, message.as_deref()) {
+                    Some(lines) => {
+                        for line in lines {
                             write_line(&mut stdin, &line).await;
                         }
                         emitter.close(&key);
@@ -597,7 +632,7 @@ async fn converse(
                 Step::Event(event) => emitter.send(event),
                 Step::Ask { request, ask } => {
                     emitter.open(&ask.key);
-                    requests.insert(ask.key.clone(), request);
+                    waiting.ask(&ask.key, request);
                     emitter.send(RunEvent::ApprovalRequested(ask));
                 }
                 Step::Write(line) => write_line(&mut stdin, &line).await,
