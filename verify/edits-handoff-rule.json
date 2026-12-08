@@ -1,0 +1,38 @@
+[
+    {
+        "file": "src/models/board.rs",
+        "find": "facts.run_entry != Some(facts.task_entry) || ",
+        "replace": "",
+        "why": "um sinal de uma entrada antiga move a Task"
+    },
+    {
+        "file": "src/models/board.rs",
+        "find": " || facts.column_agent_id != Some(facts.run_agent_id)",
+        "replace": "",
+        "why": "um Agent que não é o da coluna move a Task"
+    },
+    {
+        "file": "src/models/board.rs",
+        "find": "if facts.paused {",
+        "replace": "if false {",
+        "why": "a Task pausada anda"
+    },
+    {
+        "file": "src/models/board.rs",
+        "find": "if facts.waiting_run {",
+        "replace": "if false {",
+        "why": "um comentário esperando é ignorado"
+    },
+    {
+        "file": "src/models/board.rs",
+        "find": "if facts.handoffs >= facts.limit {",
+        "replace": "if facts.handoffs > facts.limit {",
+        "why": "o limite deixa passar um Handoff a mais"
+    },
+    {
+        "file": "src/models/board.rs",
+        "find": "Some(Signal::Reject) => facts.origin,",
+        "replace": "Some(Signal::Reject) => facts.next,",
+        "why": "rejeitar avança"
+    }
+]

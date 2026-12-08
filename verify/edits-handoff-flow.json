@@ -1,0 +1,38 @@
+[
+    {
+        "file": "src/actions/tasks.rs",
+        "find": "    let stopped = stop_for_task(thread.id).await?;\n    stop_in_daemons(tx, &stopped).await?;\n    update!(task {\n        column_id",
+        "replace": "    update!(task {\n        column_id",
+        "why": "mover não para o Run antigo"
+    },
+    {
+        "file": "src/actions/tasks.rs",
+        "find": "        column_id: to.id,\n        entry: task.entry + 1\n",
+        "replace": "        column_id: to.id,\n        entry: task.entry\n",
+        "why": "mover não abre uma entrada nova"
+    },
+    {
+        "file": "src/actions/tasks.rs",
+        "find": "    update!(task {\n        handoffs: task.handoffs + 1\n    })\n    .await?;\n",
+        "replace": "",
+        "why": "o contador de Handoffs não sobe"
+    },
+    {
+        "file": "src/actions/runs.rs",
+        "find": "if task.as_ref().is_some_and(|(task, _)| task.paused_at.is_some()) {",
+        "replace": "if false {",
+        "why": "a Task pausada aceita gatilho"
+    },
+    {
+        "file": "src/actions/mcp_task_tools.rs",
+        "find": "column.agent_id == Some(agent.id) && run.task_entry == Some(task.entry)",
+        "replace": "column.agent_id.is_some()",
+        "why": "qualquer Run sinaliza a Task"
+    },
+    {
+        "file": "src/actions/tasks.rs",
+        "find": "if !path(task).await?.contains(column_id) {",
+        "replace": "if false {",
+        "why": "a revisão devolve para fora do caminho"
+    }
+]

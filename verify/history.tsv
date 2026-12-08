@@ -90,3 +90,9 @@ ts	id	event	commit	hash	note	result
 2026-12-07T20:39:27Z	catalog-refresh	run	290579f	7aa324f461d99d63	exit 0, 0.3 s	holds
 2026-12-07T20:39:28Z	catalog-secrets	sync	290579f	2690984085c892de	rodada 2: PASSWORD sem _ e texto da regra; comentário do check_url; mutações refeitas	holds
 2026-12-07T20:39:28Z	device-env	sync	290579f	1223162947fc2726	rodada 2: PASSWORD sem _ e texto da regra; comentário do check_url; mutações refeitas	holds
+2026-12-08T00:10:54Z	handoff-rule	add	c4099de	3fe32952e72e551f	Um Handoff só acontece com sinal de um Run Completed da entrada atual, do Agent da coluna, sem pausa, sem Run na fila, com destino e abaixo do limite	unchecked
+2026-12-08T00:10:54Z	handoff-flow	add	c4099de	515e5acb4f95e13d	A Task só anda por Handoff válido ou por uma pessoa; ao andar, nenhum Run da entrada antiga continua nem sinaliza; pausada não aceita gatilho; os Handoffs sem pessoa não passam do limite	unchecked
+2026-12-08T00:10:54Z	board-permissions	add	c4099de	39bce81beeb1e00d	Só Owner, Admin ou o criador configuram o Board; só participantes o veem; DirectMessage não tem; coluna só com Agent convidado e não some com Task	unchecked
+2026-12-08T00:10:54Z	handoff-rule	run	c4099de	3fe32952e72e551f	exit 0, 17.3 s	holds
+2026-12-08T00:11:12Z	handoff-flow	run	c4099de	515e5acb4f95e13d	exit 0, 10.4 s	holds
+2026-12-08T00:11:22Z	board-permissions	run	c4099de	39bce81beeb1e00d	exit 0, 4.9 s	holds

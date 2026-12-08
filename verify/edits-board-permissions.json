@@ -1,0 +1,32 @@
+[
+    {
+        "file": "src/models/board.rs",
+        "find": "matches!(member.role, MemberRole::Owner | MemberRole::Admin) || channel.creator_member_id == Some(member.id)",
+        "replace": "true",
+        "why": "qualquer Member configura o Board"
+    },
+    {
+        "file": "src/http/handlers/boards.rs",
+        "find": "laravel::abort_unless(channel.kind == ConversationKind::Channel, 404)?;",
+        "replace": "",
+        "why": "uma DirectMessage ganha Board"
+    },
+    {
+        "file": "src/http/handlers/boards.rs",
+        "find": "let channel = current.participating_channel(id).await?;",
+        "replace": "let channel = Channel::find_or_fail(id).await?;",
+        "why": "quem não participa vê o Board"
+    },
+    {
+        "file": "src/actions/boards.rs",
+        "find": "_ => return Ok(Err(BoardError::AgentOutside)),",
+        "replace": "other => other,",
+        "why": "coluna aceita Agent de fora"
+    },
+    {
+        "file": "src/actions/boards.rs",
+        "find": "if Task::query().filter(Task::column_id.eq(column.id)).exists().await? {",
+        "replace": "if false {",
+        "why": "remove coluna com Task"
+    }
+]
