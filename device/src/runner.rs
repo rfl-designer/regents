@@ -1,11 +1,11 @@
-use crate::approval;
-use crate::claude::{self, NO_CONVERSATION, Step, Translator};
+use crate::adapter::{self, Adapter, Launch, Step};
 use crate::config::{self, Paths};
 use crate::environment::login_env;
 use crate::{mcp, power};
 use regents_protocol::channel::{
     Autonomy, DaemonMessage, Decision, LiveRun, PendingApproval, RejectReason, Secrets, is_secret_name,
 };
+use regents_protocol::inventory::CLIS;
 use regents_protocol::run::RunEvent;
 use serde_json::{Value, json};
 use std::collections::{HashMap, VecDeque};
@@ -77,6 +77,7 @@ struct Gateway {
     server: JoinHandle<()>,
     socket: PathBuf,
     config: PathBuf,
+    servers: serde_json::Map<String, Value>,
 }
 
 impl Drop for Gateway {
@@ -145,7 +146,7 @@ impl Runner {
         if !allowed {
             return Err(RejectReason::RootOutside);
         }
-        if start.cli != "claude" {
+        if !CLIS.contains(&start.cli.as_str()) {
             return Err(RejectReason::CliUnavailable);
         }
         let mut live = self.live();
@@ -194,35 +195,36 @@ impl Runner {
         };
         let stop = self.live().runs.get(&start.run_id).map(|process| process.stop.clone());
         let stop = stop.unwrap_or_default();
-        let spawn = |resume: Option<&str>| {
-            let (model, autonomy) = (start.model.as_deref(), start.autonomy);
-            let child = claude::command(model, resume, autonomy, &root, &env, &gateway.config).spawn()?;
-            self.track(start.run_id, child.id());
-            Ok::<_, std::io::Error>(child)
+        let launch = Launch {
+            cli: &start.cli,
+            model: start.model.as_deref().filter(|model| !model.is_empty()),
+            resume: start.native_session_id.as_deref(),
+            autonomy: start.autonomy,
+            root: &root,
+            input: &start.input,
+            env: &env,
+            mcp_config: &gateway.config,
+            mcp_servers: &gateway.servers,
+            home: self.paths.home(),
         };
-        let resume = start.native_session_id.as_deref();
-        let child = match spawn(resume) {
-            Ok(child) => child,
+        let spawned = adapter::launch(&launch).and_then(|(mut command, adapter)| {
+            let child = command.spawn()?;
+            self.track(start.run_id, child.id());
+            Ok((child, adapter))
+        });
+        let (child, adapter) = match spawned {
+            Ok(spawned) => spawned,
             Err(error) => {
-                tracing::warn!("não iniciei o `claude`: {error}");
+                tracing::warn!("não iniciei o `{}`: {error}", start.cli);
                 self.release(start.run_id);
                 self.live().journals.remove(&start.run_id);
                 return self.reject(start.run_id, RejectReason::CliUnavailable);
             }
         };
-        let last_events = match converse(
-            child,
-            &start.input,
-            resume.is_some(),
-            &mut emitter,
-            &stop,
-            &mut decisions,
-        )
-        .await
-        {
+        let last_events = match converse(child, adapter, &mut emitter, &stop, &mut decisions).await {
             Conversation::Finished(events) => events,
             Conversation::MissingConversation => {
-                tracing::info!("o `claude` não achou a conversa; recuso o run com `session_lost`");
+                tracing::info!("o `{}` não achou a sessão; recuso o run com `session_lost`", start.cli);
                 self.release(start.run_id);
                 self.live().journals.remove(&start.run_id);
                 return self.reject(start.run_id, RejectReason::SessionLost);
@@ -271,7 +273,12 @@ impl Runner {
             let runner = runner.clone();
             async move { runner.forward(run_id, method, params).await }
         });
-        Ok(Gateway { server, socket, config })
+        Ok(Gateway {
+            server,
+            socket,
+            config,
+            servers,
+        })
     }
 
     async fn forward(&self, run_id: i64, method: String, params: Value) -> Value {
@@ -521,8 +528,7 @@ fn kill_group(pid: Option<u32>) {
 
 async fn converse(
     mut child: Child,
-    input: &str,
-    resuming: bool,
+    mut translator: Box<dyn Adapter>,
     emitter: &mut Emitter,
     stop: &Notify,
     decisions: &mut UnboundedReceiver<Verdict>,
@@ -530,9 +536,10 @@ async fn converse(
     let mut stdin = child.stdin.take();
     let mut lines = BufReader::new(child.stdout.take().expect("stdout em pipe")).lines();
     let stderr = tokio::spawn(read_tail(child.stderr.take().expect("stderr em pipe")));
-    write_line(&mut stdin, &claude::user_message(input)).await;
+    for line in translator.opening() {
+        write_line(&mut stdin, &line).await;
+    }
 
-    let mut translator = Translator::default();
     let mut window: Option<Instant> = None;
     let mut stopped = false;
     let mut kill_at: Option<Instant> = None;
@@ -549,16 +556,26 @@ async fn converse(
                 stopped = true;
                 kill_at = Some(Instant::now() + STOP_GRACE);
                 for (key, request) in requests.drain() {
-                    write_line(&mut stdin, &approval::reply(&request, Decision::Reject, Some(STOPPED))).await;
+                    for line in translator.reply(&request, Decision::Reject, Some(STOPPED)) {
+                        write_line(&mut stdin, &line).await;
+                    }
                     emitter.close(&key);
                 }
-                write_line(&mut stdin, &claude::interrupt()).await;
+                for step in translator.interrupt() {
+                    match step {
+                        Step::Write(line) => write_line(&mut stdin, &line).await,
+                        Step::CloseInput => stdin = None,
+                        Step::Event(_) | Step::Ask { .. } => {}
+                    }
+                }
                 continue;
             }
             Some((key, decision, message)) = decisions.recv() => {
                 match requests.remove(&key) {
                     Some(request) => {
-                        write_line(&mut stdin, &approval::reply(&request, decision, message.as_deref())).await;
+                        for line in translator.reply(&request, decision, message.as_deref()) {
+                            write_line(&mut stdin, &line).await;
+                        }
                         emitter.close(&key);
                     }
                     None => tracing::info!("ignoro a decisão da chave `{key}`: não há pedido aberto"),
@@ -583,7 +600,12 @@ async fn converse(
                     requests.insert(ask.key.clone(), request);
                     emitter.send(RunEvent::ApprovalRequested(ask));
                 }
-                Step::CloseInput => stdin = None,
+                Step::Write(line) => write_line(&mut stdin, &line).await,
+                Step::CloseInput => {
+                    stdin = None;
+                    // A CLI sai ao ver o fim da entrada; a que não sai morre com o grupo.
+                    kill_at.get_or_insert(Instant::now() + STOP_GRACE);
+                }
             }
         }
         window = match (translator.has_pending(), window) {
@@ -599,7 +621,7 @@ async fn converse(
         .ok()
         .and_then(Result::ok)
         .unwrap_or_default();
-    if resuming && !translator.started() && stderr.contains(NO_CONVERSATION) {
+    if translator.session_lost(&stderr) {
         return Conversation::MissingConversation;
     }
     let exit_code = status.ok().and_then(|status| status.code());
@@ -614,7 +636,7 @@ async fn write_line(stdin: &mut Option<ChildStdin>, line: &str) {
         pipe.flush().await
     };
     if let Err(error) = written.await {
-        tracing::warn!("não escrevi no stdin do `claude`: {error}");
+        tracing::warn!("não escrevi no stdin da CLI: {error}");
         *stdin = None;
     }
 }

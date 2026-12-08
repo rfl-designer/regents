@@ -1,0 +1,4 @@
+{"id":1,"result":{"userAgent":"regents/0.172.0 (Mac OS 27.2.1; arm64) unknown (regents; 0.1)","codexHome":"/tmp/spike/chome","platformFamily":"unix","platformOs":"macos"}}
+{"await":"control_response"}
+{"await":"control_response"}
+{"error":{"code":-32600,"message":"no rollout found for thread id 01a2537c-0000-7000-8000-000000000000"},"id":2}

@@ -1,4 +1,5 @@
 use regents_protocol::channel::{Autonomy, DaemonMessage, Decision, Hello, Platform, RejectReason, ServerMessage};
+use regents_protocol::inventory::CliInventory;
 use regents_protocol::pairing::{PairingStarted, StartPairing, TokenPoll, TokenStatus};
 use regents_protocol::run::{ApprovalAction, FinishResult, Part, PlanState, RunEvent, ToolState};
 use regents_protocol::{PROTOCOL_VERSION, Version};
@@ -103,7 +104,12 @@ fn daemon_messages_roundtrip() {
         "daemon_version": "0.1.0",
         "platform": "linux",
         "roots": ["/home/rafa/code"],
-        "inventory": { "claude": { "installed": true, "version": "2.1.0", "logged_in": true } },
+        "inventory": {
+            "claude": { "installed": true, "version": "2.1.0", "logged_in": true },
+            "codex": { "installed": true, "version": "0.172.0", "logged_in": true },
+            "agy": { "installed": true, "version": "1.5.19", "logged_in": false },
+            "mcp_servers": ["github"],
+        },
         "runs": [{ "run_id": 3, "last_sequence": 12 }],
         "approvals": [{ "run_id": 3, "key": "toolu_1" }],
     }));
@@ -113,7 +119,7 @@ fn daemon_messages_roundtrip() {
         "daemon_version": "0.1.0",
         "platform": "macos",
         "roots": [],
-        "inventory": { "claude": { "installed": false, "version": null, "logged_in": false } },
+        "inventory": { "claude": { "installed": false, "version": null, "logged_in": false }, "codex": { "installed": false, "version": null, "logged_in": false }, "agy": { "installed": false, "version": null, "logged_in": false } },
         "runs": [],
         "approvals": [],
     }));
@@ -126,7 +132,7 @@ fn daemon_messages_roundtrip() {
     roundtrip::<DaemonMessage>(json!({ "type": "run.rejected", "run_id": 3, "reason": "root_busy" }));
     roundtrip::<DaemonMessage>(json!({
         "type": "inventory",
-        "inventory": { "claude": { "installed": true, "version": "2.1.0", "logged_in": false } },
+        "inventory": { "claude": { "installed": true, "version": "2.1.0", "logged_in": false }, "codex": { "installed": false, "version": null, "logged_in": false }, "agy": { "installed": false, "version": null, "logged_in": false } },
     }));
     roundtrip::<DaemonMessage>(json!({ "type": "pong" }));
 }
@@ -339,7 +345,7 @@ fn version_parses_and_displays() {
     let version = Version::parse("1.3").unwrap();
     assert_eq!(version, Version { major: 1, minor: 3 });
     assert_eq!(version.to_string(), "1.3");
-    assert_eq!(PROTOCOL_VERSION.to_string(), "2.2");
+    assert_eq!(PROTOCOL_VERSION.to_string(), "2.3");
 }
 
 #[test]
@@ -427,6 +433,9 @@ fn a_hello_without_approvals_parses_with_an_empty_list() {
         "runs": [],
     }));
     assert!(hello.approvals.is_empty());
+    assert_eq!(hello.inventory.codex, CliInventory::default());
+    assert_eq!(hello.inventory.cli("agy"), Some(&CliInventory::default()));
+    assert_eq!(hello.inventory.cli("gemini"), None);
 }
 
 #[test]

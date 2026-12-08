@@ -286,6 +286,8 @@ impl Setup {
             .env("HOME", self.home.path())
             .env("PATH", path)
             .env("REGENTS_CLAUDE_BIN", claude)
+            .env("REGENTS_CODEX_BIN", claude)
+            .env("REGENTS_AGY_BIN", claude)
             .env("SHELL", self.tools.path().join("shell"))
             .stderr(Stdio::inherit())
             .spawn()
@@ -312,6 +314,13 @@ fn example(name: &str) -> PathBuf {
 fn fixture(name: &str) -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR"))
         .join("tests/fixtures/claude")
+        .join(format!("{name}.ndjson"))
+}
+
+fn recorded(cli: &str, name: &str) -> PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("tests/fixtures")
+        .join(cli)
         .join(format!("{name}.ndjson"))
 }
 
@@ -1211,4 +1220,277 @@ fn a_dropped_connection_fails_the_waiting_tool_call() {
     let log = setup.log();
     let replies = log.iter().find_map(|entry| entry.get("mcp_replies")).unwrap();
     assert_eq!(replies[0]["result"]["isError"], true);
+}
+
+fn start_cli(run_id: i64, cli: &str, root: &Path, autonomy: &str) -> Value {
+    with(
+        with(run_start(run_id, root), "cli", json!(cli)),
+        "autonomy",
+        json!(autonomy),
+    )
+}
+
+/// Cada linha que o daemon escreveu no `stdin` da CLI, na ordem: a primeira e as respostas aos `await`.
+fn written(setup: &Setup) -> Vec<Value> {
+    setup
+        .log()
+        .into_iter()
+        .filter_map(|entry| entry.get("input").or(entry.get("control_response")).cloned())
+        .collect()
+}
+
+fn wait_for_tool(instance: &Instance, run_id: i64, name: &str) {
+    instance.wait_until(&format!("a parte {name}"), |inbox| {
+        inbox
+            .iter()
+            .any(|m| m["run_id"] == run_id && m["event"]["kind"] == "part.opened" && m["event"]["part"]["name"] == name)
+    });
+}
+
+#[test]
+fn a_supervised_codex_run_opens_its_thread_strict_and_waits_for_each_approval_by_key() {
+    let instance = Instance::start();
+    let setup = Setup::new(&instance);
+    setup.play(&recorded("codex", "approval"));
+    let _daemon = setup.spawn();
+    instance.wait_for_hello();
+    instance.send(start_cli(20, "codex", &setup.dir("projeto"), "supervised"));
+
+    let asked = instance.approvals(20, 1).remove(0);
+    assert_eq!(asked["key"], "0");
+    assert_eq!(
+        asked["action"],
+        json!({ "kind": "tool", "name": "mcp__spike__ping", "input": {} })
+    );
+    std::thread::sleep(Duration::from_millis(300));
+    assert_eq!(written(&setup).len(), 4, "o `codex` espera a decisão");
+    instance.decide(20, &asked["key"], "reject", None);
+    let asked = instance.approvals(20, 2).remove(1);
+    assert_eq!(asked["key"], "1");
+    assert_eq!(asked["action"]["kind"], "command");
+    assert!(asked["part"].is_u64());
+    instance.decide(20, &asked["key"], "approve_once", None);
+    let events = instance.run_events(20);
+
+    let lines = written(&setup);
+    assert_eq!(lines[0]["method"], "initialize");
+    assert_eq!(lines[1], json!({ "method": "initialized" }));
+    let thread = &lines[2]["params"];
+    assert_eq!(lines[2]["method"], "thread/start");
+    assert_eq!(
+        (
+            &thread["approvalPolicy"],
+            &thread["sandbox"],
+            &thread["approvalsReviewer"]
+        ),
+        (&json!("on-request"), &json!("read-only"), &json!("user"))
+    );
+    assert_eq!(thread["cwd"], real(&setup.dir("projeto")));
+    let regents = &thread["config"]["mcp_servers"]["regents"];
+    assert_eq!(regents["default_tools_approval_mode"], "approve");
+    assert_eq!(lines[3]["method"], "turn/start");
+    assert_eq!(lines[3]["params"]["input"][0]["text"], "faça o resumo");
+    assert_eq!(
+        lines[4],
+        json!({ "id": 0, "result": { "action": "decline", "content": null } })
+    );
+    assert_eq!(lines[5], json!({ "id": 1, "result": { "decision": "accept" } }));
+    assert_eq!(lines.len(), 6);
+
+    assert_eq!(
+        events[0].1,
+        json!({ "kind": "started", "native_session_id": "01a2537c-3526-7b20-b10e-ca1ba2809f4c" })
+    );
+    assert_eq!(
+        shape(&events),
+        [
+            "started",
+            "opened text",
+            "closed text",
+            "opened tool mcp__spike__ping",
+            "approval.requested",
+            "closed tool mcp__spike__ping failed",
+            "opened tool Bash",
+            "approval.requested",
+            "closed tool Bash completed",
+            "opened tool Bash",
+            "closed tool Bash completed",
+            "opened text",
+            "closed text",
+            "finished completed",
+        ]
+    );
+    let last = finished(&events);
+    assert_eq!(last["result"], "completed");
+    assert!(last["tokens"]["output"].as_u64().unwrap() > 0);
+    assert_numbered_from_one(&events);
+}
+
+#[test]
+fn stopping_a_codex_run_interrupts_its_turn_and_finishes_stopped() {
+    let instance = Instance::start();
+    let setup = Setup::new(&instance);
+    setup.play(&recorded("codex", "interrupt"));
+    let _daemon = setup.spawn();
+    instance.wait_for_hello();
+    instance.send(start_cli(21, "codex", &setup.dir("projeto"), "autonomous"));
+
+    wait_for_tool(&instance, 21, "Bash");
+    instance.send(json!({ "type": "run.stop", "run_id": 21 }));
+    let events = instance.run_events(21);
+
+    let lines = written(&setup);
+    let thread = &lines[2]["params"];
+    assert_eq!(
+        (&thread["approvalPolicy"], &thread["sandbox"]),
+        (&json!("never"), &json!("danger-full-access"))
+    );
+    let interrupt = lines.last().unwrap();
+    assert_eq!(interrupt["method"], "turn/interrupt");
+    assert_eq!(interrupt["params"]["threadId"], "01a2537c-f7f6-72a3-8dca-2211775a1142");
+    assert_eq!(interrupt["params"]["turnId"], "01a2537c-f9de-78a3-99bd-9a78fffc0d43");
+    assert_eq!(finished(&events)["result"], "stopped");
+}
+
+#[test]
+fn a_codex_resume_continues_the_thread_and_a_missing_one_is_session_lost() {
+    let instance = Instance::start();
+    let setup = Setup::new(&instance);
+    setup.play(&recorded("codex", "resume"));
+    let _daemon = setup.spawn();
+    instance.wait_for_hello();
+    let thread = "01a2537d-50e1-78c3-bbad-c0c8f6e03432";
+    let start = start_cli(22, "codex", &setup.dir("projeto"), "edits_allowed");
+    instance.send(with(start, "native_session_id", json!(thread)));
+    let events = instance.run_events(22);
+
+    let lines = written(&setup);
+    assert_eq!(lines[2]["method"], "thread/resume");
+    assert_eq!(lines[2]["params"]["threadId"], thread);
+    assert_eq!(lines[2]["params"]["sandbox"], "workspace-write");
+    assert_eq!(lines[3]["params"]["threadId"], thread);
+    assert_eq!(events[0].1["native_session_id"], thread);
+    assert_eq!(finished(&events)["result"], "completed");
+
+    setup.play(&recorded("codex", "lost"));
+    let start = start_cli(23, "codex", &setup.dir("outro"), "edits_allowed");
+    instance.send(with(
+        start,
+        "native_session_id",
+        json!("01a2537c-0000-7000-8000-000000000000"),
+    ));
+    assert_eq!(instance.rejection(23)["reason"], "session_lost");
+    assert!(instance.events(23).is_empty());
+}
+
+#[test]
+fn an_agy_run_rejects_a_foreign_mcp_by_itself_and_asks_each_command() {
+    let instance = Instance::start();
+    let setup = Setup::new(&instance);
+    setup.play(&recorded("agy", "permission"));
+    let _daemon = setup.spawn();
+    instance.wait_for_hello();
+    instance.send(start_cli(24, "agy", &setup.dir("projeto"), "edits_allowed"));
+
+    let asked = instance.approvals(24, 1).remove(0);
+    assert_eq!(asked["key"], "jetski-acp-front:3");
+    assert!(
+        asked["action"]["command"]
+            .as_str()
+            .unwrap()
+            .starts_with("pwd && git rev-parse")
+    );
+    assert!(asked["part"].is_u64());
+    instance.decide(24, &asked["key"], "approve_once", None);
+    let asked = instance.approvals(24, 2).remove(1);
+    assert_eq!(
+        asked["action"]["command"],
+        "printf 'oi\\n' > hello2.txt && cat hello2.txt"
+    );
+    instance.decide(24, &asked["key"], "reject", None);
+    let events = instance.run_events(24);
+
+    let lines = written(&setup);
+    assert_eq!(lines[0]["method"], "initialize");
+    assert_eq!(lines[1]["method"], "session/new");
+    assert_eq!(lines[1]["params"]["cwd"], real(&setup.dir("projeto")));
+    assert_eq!(lines[2]["method"], "session/prompt");
+    let outcome = |line: &Value| (line["id"].clone(), line["result"]["outcome"]["optionId"].clone());
+    assert_eq!(
+        outcome(&lines[3]),
+        (json!("jetski-acp-front:2"), json!("deny")),
+        "MCP fora da lista"
+    );
+    assert_eq!(outcome(&lines[4]), (json!("jetski-acp-front:3"), json!("allow")));
+    assert_eq!(outcome(&lines[5]), (json!("jetski-acp-front:4"), json!("deny")));
+    assert_eq!(lines.len(), 6);
+    assert_eq!(instance.approvals(24, 2).len(), 2, "o MCP de fora não chega ao humano");
+
+    assert_eq!(
+        events[0].1,
+        json!({ "kind": "started", "native_session_id": "9d962027-425c-4499-9123-a489dd87c45d" })
+    );
+    let shape = shape(&events);
+    assert!(shape.contains(&"opened tool mcp__spike__ping".to_owned()), "{shape:?}");
+    assert!(shape.contains(&"opened text".to_owned()), "{shape:?}");
+    let last = finished(&events);
+    assert_eq!(last["result"], "completed");
+    assert_eq!(
+        last["tokens"],
+        json!({ "input": 26942, "cache_write": 0, "cache_read": 40292, "output": 796 })
+    );
+    assert_numbered_from_one(&events);
+}
+
+#[test]
+fn stopping_an_agy_run_cancels_the_session_and_finishes_stopped() {
+    let instance = Instance::start();
+    let setup = Setup::new(&instance);
+    setup.play(&recorded("agy", "cancel"));
+    let _daemon = setup.spawn();
+    instance.wait_for_hello();
+    instance.send(start_cli(25, "agy", &setup.dir("projeto"), "autonomous"));
+
+    wait_for_tool(&instance, 25, "Bash");
+    instance.send(json!({ "type": "run.stop", "run_id": 25 }));
+    let events = instance.run_events(25);
+
+    let cancel = written(&setup).pop().unwrap();
+    assert_eq!(cancel["method"], "session/cancel");
+    assert_eq!(cancel["params"]["sessionId"], "0d78047f-4c9d-4a52-b797-4a6d52abd09a");
+    assert!(cancel.get("id").is_none(), "é uma notificação");
+    assert_eq!(finished(&events)["result"], "stopped");
+}
+
+#[test]
+fn an_agy_load_skips_the_replayed_history_and_a_missing_session_is_session_lost() {
+    let instance = Instance::start();
+    let setup = Setup::new(&instance);
+    setup.play(&recorded("agy", "load"));
+    let _daemon = setup.spawn();
+    instance.wait_for_hello();
+    let session = "060ef6d5-efb8-432a-b7d3-c8546e9ac672";
+    let start = start_cli(26, "agy", &setup.dir("projeto"), "supervised");
+    instance.send(with(start, "native_session_id", json!(session)));
+    let events = instance.run_events(26);
+
+    let lines = written(&setup);
+    assert_eq!(lines[1]["method"], "session/load");
+    assert_eq!(lines[1]["params"]["sessionId"], session);
+    let texts: Vec<&Value> = events
+        .iter()
+        .filter(|(_, event)| event["kind"] == "part.delta")
+        .map(|(_, event)| &event["text"])
+        .collect();
+    assert_eq!(texts, [&json!("FAGOTE")], "o histórico repetido fica fora");
+    assert_eq!(finished(&events)["result"], "completed");
+
+    setup.play(&recorded("agy", "lost"));
+    let start = start_cli(27, "agy", &setup.dir("outro"), "supervised");
+    instance.send(with(
+        start,
+        "native_session_id",
+        json!("00000000-0000-4000-8000-000000000000"),
+    ));
+    assert_eq!(instance.rejection(27)["reason"], "session_lost");
 }

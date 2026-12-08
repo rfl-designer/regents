@@ -1,0 +1,198 @@
+//! O que o supervisor (`runner.rs`) pede a cada CLI: as linhas de abertura, a tradução do fio nativo para
+//! `RunEvent`, a resposta a uma decisão e o pedido de parada.
+
+use crate::{agy, claude, codex};
+use regents_protocol::channel::{Autonomy, Decision};
+use regents_protocol::run::{ApprovalAsk, FinishResult, RunEvent, Tokens};
+use serde_json::Value;
+use std::collections::HashMap;
+use std::path::Path;
+use std::process::Stdio;
+use tokio::process::Command;
+
+pub const MESSAGE_LIMIT: usize = 500;
+pub const NO_TOKENS: Tokens = Tokens {
+    input: 0,
+    cache_write: 0,
+    cache_read: 0,
+    output: 0,
+};
+
+pub enum Step {
+    Event(RunEvent),
+    /// Um pedido nativo que só a decisão humana responde.
+    Ask {
+        request: Value,
+        ask: ApprovalAsk,
+    },
+    /// Uma linha para o `stdin` da CLI: o handshake, o turno ou uma resposta automática.
+    Write(String),
+    CloseInput,
+}
+
+pub trait Adapter: Send {
+    fn opening(&mut self) -> Vec<String>;
+    fn feed(&mut self, message: &Value) -> Vec<Step>;
+    fn reply(&mut self, request: &Value, decision: Decision, message: Option<&str>) -> Vec<String>;
+    fn interrupt(&mut self) -> Vec<Step>;
+    fn has_pending(&self) -> bool;
+    fn flush(&mut self) -> Option<RunEvent>;
+    /// A sessão nativa pedida não existe mais: o servidor recusa o `Run` com `session_lost`.
+    fn session_lost(&self, stderr: &str) -> bool;
+    fn finish(&mut self, exit_code: Option<i32>, stderr: &str, stopped: bool) -> Vec<RunEvent>;
+}
+
+/// O que um `Run` pede à CLI, sem o processo.
+pub struct Launch<'a> {
+    pub cli: &'a str,
+    pub model: Option<&'a str>,
+    pub resume: Option<&'a str>,
+    pub autonomy: Autonomy,
+    pub root: &'a Path,
+    pub input: &'a str,
+    pub env: &'a HashMap<String, String>,
+    pub mcp_config: &'a Path,
+    pub mcp_servers: &'a serde_json::Map<String, Value>,
+    pub home: &'a Path,
+}
+
+pub fn launch(launch: &Launch) -> std::io::Result<(Command, Box<dyn Adapter>)> {
+    Ok(match launch.cli {
+        "claude" => (claude::command(launch), Box::new(claude::Translator::new(launch.input))),
+        "codex" => (codex::command(launch)?, Box::new(codex::Translator::new(launch))),
+        "agy" => (agy::command(launch), Box::new(agy::Translator::new(launch))),
+        other => return Err(std::io::Error::other(format!("a CLI `{other}` não existe"))),
+    })
+}
+
+/// O processo da CLI: ambiente só com o login e os segredos, grupo próprio para o kill, `stdio` em pipe.
+pub fn base(binary_variable: &str, binary: &str, launch: &Launch) -> Command {
+    let binary = std::env::var(binary_variable).unwrap_or_else(|_| binary.to_owned());
+    let mut command = Command::new(binary);
+    command
+        .current_dir(launch.root)
+        .env_clear()
+        .envs(launch.env)
+        .process_group(0)
+        .kill_on_drop(true)
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped());
+    command
+}
+
+/// Os números das partes e o texto que espera a janela de deltas.
+#[derive(Default)]
+pub struct Parts {
+    next: u32,
+    pending: Option<(u32, String)>,
+}
+
+impl Parts {
+    pub fn open(&mut self) -> u32 {
+        let index = self.next;
+        self.next += 1;
+        index
+    }
+
+    pub fn has_pending(&self) -> bool {
+        self.pending.is_some()
+    }
+
+    pub fn flush(&mut self) -> Option<RunEvent> {
+        self.pending
+            .take()
+            .map(|(index, text)| RunEvent::PartDelta { index, text })
+    }
+
+    pub fn event(&mut self, steps: &mut Vec<Step>, event: RunEvent) {
+        steps.extend(self.flush().map(Step::Event));
+        steps.push(Step::Event(event));
+    }
+
+    pub fn delta(&mut self, steps: &mut Vec<Step>, part: u32, text: &str) {
+        if let Some((_, buffered)) = self.pending.as_mut().filter(|pending| pending.0 == part) {
+            buffered.push_str(text);
+        } else {
+            steps.extend(self.flush().map(Step::Event));
+            self.pending = Some((part, text.to_owned()));
+        }
+    }
+}
+
+pub struct Outcome {
+    pub success: bool,
+    pub error: String,
+    pub tokens: Tokens,
+}
+
+/// O último evento de um `Run`: parado ganha de qualquer resultado; sem resultado, falha com o fim do `stderr`.
+pub fn finished(outcome: Option<Outcome>, stopped: bool, exit_code: Option<i32>, stderr: &str, cli: &str) -> RunEvent {
+    let (result, error, tokens) = match outcome {
+        outcome if stopped => (
+            FinishResult::Stopped,
+            None,
+            outcome.map_or(NO_TOKENS, |outcome| outcome.tokens),
+        ),
+        Some(outcome) if outcome.success => (FinishResult::Completed, None, outcome.tokens),
+        Some(outcome) => (FinishResult::Failed, Some(outcome.error), outcome.tokens),
+        None => {
+            let message = match last_chars(stderr.trim(), MESSAGE_LIMIT) {
+                tail if tail.is_empty() => format!("o `{cli}` terminou sem resultado"),
+                tail => tail,
+            };
+            (FinishResult::Failed, Some(message), NO_TOKENS)
+        }
+    };
+    RunEvent::Finished {
+        result,
+        exit_code,
+        error,
+        tokens,
+    }
+}
+
+pub fn cut_message(text: &str) -> String {
+    text.chars().take(MESSAGE_LIMIT).collect()
+}
+
+fn last_chars(text: &str, limit: usize) -> String {
+    let skip = text.chars().count().saturating_sub(limit);
+    text.chars().skip(skip).collect()
+}
+
+/// O caminho fica dentro da raiz, sem `..` que suba.
+pub fn inside(root: &Path, path: &str) -> bool {
+    let path = root.join(path);
+    let mut depth: Vec<std::path::Component> = Vec::new();
+    for component in path.components() {
+        match component {
+            std::path::Component::ParentDir => {
+                if depth.pop().is_none() {
+                    return false;
+                }
+            }
+            std::path::Component::CurDir => {}
+            other => depth.push(other),
+        }
+    }
+    depth.iter().collect::<std::path::PathBuf>().starts_with(root)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::inside;
+    use std::path::Path;
+
+    #[test]
+    fn a_path_is_inside_only_without_climbing_out() {
+        let root = Path::new("/w/proj");
+        assert!(inside(root, "a.txt"));
+        assert!(inside(root, "/w/proj/src/a.rs"));
+        assert!(inside(root, "src/../a.txt"));
+        assert!(!inside(root, "../other/a.txt"));
+        assert!(!inside(root, "/w/proj-2/a.txt"));
+        assert!(!inside(root, "/etc/passwd"));
+        assert!(!inside(root, "src/../../x"));
+    }
+}

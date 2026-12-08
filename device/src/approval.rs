@@ -69,7 +69,7 @@ fn action(name: &str, input: &Value) -> ApprovalAction {
     }
 }
 
-fn capped(input: &Value) -> Value {
+pub(crate) fn capped(input: &Value) -> Value {
     let json = input.to_string();
     if json.len() > OUTPUT_LIMIT {
         Value::String(cut_output(&json))

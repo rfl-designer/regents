@@ -1,0 +1,670 @@
+//! `agy acp`: ACP v1 (JSON-RPC 2.0 em linhas). `initialize` → `session/new|load` → `session/prompt`.
+
+use crate::adapter::{self, Adapter, Launch, Outcome, Parts, Step, cut_message, inside};
+use crate::approval::capped;
+use crate::claude::cut_output;
+use regents_protocol::channel::{Autonomy, Decision};
+use regents_protocol::run::{ApprovalAction, ApprovalAsk, Part, PlanItem, PlanState, RunEvent, Tokens, ToolState};
+use serde_json::{Map, Value, json};
+use std::collections::HashMap;
+use std::path::PathBuf;
+use tokio::process::Command;
+
+const INITIALIZE: u64 = 1;
+const SESSION: u64 = 2;
+const PROMPT: u64 = 3;
+/// Só com `model`: o `session/prompt` gravado usa o id 3.
+const MODEL: u64 = 4;
+/// `session/load` de uma sessão que o `agy` não guarda.
+const SESSION_NOT_FOUND: i64 = -32002;
+
+pub fn command(launch: &Launch) -> Command {
+    let mut command = adapter::base("REGENTS_AGY_BIN", "agy", launch);
+    command.args(["acp", "--process-per-session", "--disable-telemetry"]);
+    command
+}
+
+/// O que o adapter faz com um `session/request_permission`: o `agy` pede para tudo, e o nível decide.
+#[derive(Debug, PartialEq, Eq)]
+pub enum Verdict {
+    Allow,
+    Ask,
+    Reject,
+}
+
+/// Leitura e busca rodam sem pedir; edição dentro da raiz só com `EditsAllowed`; comando, rede e MCP do
+/// `Device` pedem, exceto em `Autonomous`. Um MCP que o `Run` não declarou é sempre recusado.
+pub fn verdict(autonomy: Autonomy, tool: &Value, servers: &[String], root: &std::path::Path) -> Verdict {
+    let name = tool["name"].as_str().unwrap_or_default();
+    if let Some(rest) = name.strip_prefix("mcp_") {
+        return match servers.iter().find(|server| rest.starts_with(&format!("{server}_"))) {
+            Some(server) if server == "regents" => Verdict::Allow,
+            Some(_) if autonomy == Autonomy::Autonomous => Verdict::Allow,
+            Some(_) => Verdict::Ask,
+            None => Verdict::Reject,
+        };
+    }
+    let kind = tool["kind"].as_str().unwrap_or_default();
+    match (autonomy, kind) {
+        (Autonomy::Autonomous, _) => Verdict::Allow,
+        (_, "read" | "search" | "think") => Verdict::Allow,
+        (Autonomy::EditsAllowed, "edit" | "delete" | "move") => {
+            let paths = paths(tool);
+            match !paths.is_empty() && paths.iter().all(|path| inside(root, path)) {
+                true => Verdict::Allow,
+                false => Verdict::Ask,
+            }
+        }
+        _ => Verdict::Ask,
+    }
+}
+
+fn paths(tool: &Value) -> Vec<String> {
+    let located = tool["locations"].as_array().into_iter().flatten();
+    let mut paths: Vec<String> = located
+        .filter_map(|at| at["path"].as_str())
+        .map(str::to_owned)
+        .collect();
+    let raw = &tool["rawInput"];
+    for field in ["TargetFile", "AbsolutePath", "file_path", "path"] {
+        if let Some(path) = raw[field].as_str() {
+            paths.push(path.to_owned());
+        }
+    }
+    paths
+}
+
+struct Tool {
+    part: u32,
+    name: String,
+    input: Value,
+}
+
+#[derive(Default)]
+pub struct Translator {
+    input: String,
+    model: Option<String>,
+    resume: Option<String>,
+    autonomy: Autonomy,
+    root: PathBuf,
+    servers: Map<String, Value>,
+    parts: Parts,
+    session: Option<String>,
+    /// O `session/load` reenvia o histórico antes da resposta: só o que vem depois do `prompt` conta.
+    prompting: bool,
+    /// O texto ou raciocínio aberto: o ACP não marca o fim de um bloco.
+    block: Option<(u32, bool, String)>,
+    tools: HashMap<String, Tool>,
+    plan: Option<(u32, Vec<PlanItem>)>,
+    started: bool,
+    lost: bool,
+    outcome: Option<Outcome>,
+}
+
+impl Translator {
+    pub fn new(launch: &Launch) -> Self {
+        Self {
+            input: launch.input.to_owned(),
+            model: launch.model.map(str::to_owned),
+            resume: launch.resume.map(str::to_owned),
+            autonomy: launch.autonomy,
+            root: launch.root.to_owned(),
+            servers: launch.mcp_servers.clone(),
+            ..Self::default()
+        }
+    }
+
+    fn session_params(&self) -> Value {
+        let servers: Vec<Value> = self
+            .servers
+            .iter()
+            .map(|(name, server)| {
+                let env: Vec<Value> = server["env"]
+                    .as_object()
+                    .into_iter()
+                    .flatten()
+                    .map(|(name, value)| json!({ "name": name, "value": value }))
+                    .collect();
+                json!({ "name": name, "command": server["command"], "args": server["args"].as_array().cloned().unwrap_or_default(), "env": env })
+            })
+            .collect();
+        let mut params = json!({ "cwd": self.root, "mcpServers": servers });
+        if let Some(session) = &self.resume {
+            params["sessionId"] = json!(session);
+        }
+        params
+    }
+
+    fn prompt(&mut self, steps: &mut Vec<Step>) {
+        self.prompting = true;
+        let prompt = json!([{ "type": "text", "text": self.input }]);
+        let params = json!({ "sessionId": self.session, "prompt": prompt });
+        steps.push(Step::Write(request(PROMPT, "session/prompt", params)));
+    }
+
+    fn fail(&mut self, steps: &mut Vec<Step>, error: &str) {
+        self.outcome = Some(Outcome {
+            success: false,
+            error: cut_message(error),
+            tokens: adapter::NO_TOKENS,
+        });
+        steps.push(Step::CloseInput);
+    }
+
+    fn response(&mut self, message: &Value, steps: &mut Vec<Step>) {
+        let error = &message["error"];
+        let failure = error["message"]
+            .as_str()
+            .unwrap_or("o `agy` recusou o pedido")
+            .to_owned();
+        match message["id"].as_u64() {
+            Some(INITIALIZE) if error.is_null() => {
+                let method = if self.resume.is_some() {
+                    "session/load"
+                } else {
+                    "session/new"
+                };
+                steps.push(Step::Write(request(SESSION, method, self.session_params())));
+            }
+            Some(SESSION) if error.is_null() => {
+                let session = message["result"]["sessionId"]
+                    .as_str()
+                    .map(str::to_owned)
+                    .or(self.resume.clone());
+                let session = session.unwrap_or_default();
+                self.started = true;
+                self.session = Some(session.clone());
+                self.parts.event(
+                    steps,
+                    RunEvent::Started {
+                        native_session_id: session.clone(),
+                    },
+                );
+                match self.model.clone() {
+                    Some(model) => {
+                        let params = json!({ "sessionId": session, "modelId": model });
+                        steps.push(Step::Write(request(MODEL, "session/set_model", params)));
+                    }
+                    None => self.prompt(steps),
+                }
+            }
+            Some(SESSION) if self.resume.is_some() && error["code"].as_i64() == Some(SESSION_NOT_FOUND) => {
+                self.lost = true;
+                steps.push(Step::CloseInput);
+            }
+            Some(MODEL) if error.is_null() => self.prompt(steps),
+            Some(PROMPT) if error.is_null() => {
+                self.close_block(steps);
+                let result = &message["result"];
+                let reason = result["stopReason"].as_str().unwrap_or_default();
+                let usage = &result["usage"];
+                let count = |field: &str| usage[field].as_u64().unwrap_or_default();
+                self.outcome = Some(Outcome {
+                    success: reason == "end_turn",
+                    error: format!("o turno terminou como `{reason}`"),
+                    tokens: Tokens {
+                        input: count("inputTokens"),
+                        cache_write: count("cachedWriteTokens"),
+                        cache_read: count("cachedReadTokens"),
+                        output: count("outputTokens"),
+                    },
+                });
+                steps.push(Step::CloseInput);
+            }
+            Some(INITIALIZE | SESSION | MODEL | PROMPT) => self.fail(steps, &failure),
+            _ => {}
+        }
+    }
+
+    fn permission(&mut self, message: &Value, steps: &mut Vec<Step>) {
+        let tool = &message["params"]["toolCall"];
+        let servers: Vec<String> = self.servers.keys().cloned().collect();
+        match verdict(self.autonomy, tool, &servers, &self.root) {
+            Verdict::Allow => steps.push(Step::Write(answer(message, Decision::ApproveOnce))),
+            Verdict::Reject => steps.push(Step::Write(answer(message, Decision::Reject))),
+            Verdict::Ask => {
+                let key = match &message["id"] {
+                    Value::String(id) => id.clone(),
+                    id => id.to_string(),
+                };
+                let part = tool["toolCallId"]
+                    .as_str()
+                    .and_then(|id| self.tools.get(id))
+                    .map(|tool| tool.part);
+                let ask = ApprovalAsk {
+                    key,
+                    part,
+                    action: action(tool),
+                    reason: None,
+                    session_rules: Vec::new(),
+                };
+                steps.extend(self.parts.flush().map(Step::Event));
+                steps.push(Step::Ask {
+                    request: message.clone(),
+                    ask,
+                });
+            }
+        }
+    }
+
+    fn update(&mut self, update: &Value, steps: &mut Vec<Step>) {
+        match update["sessionUpdate"].as_str() {
+            Some("agent_message_chunk") => self.chunk(update, false, steps),
+            Some("agent_thought_chunk") => self.chunk(update, true, steps),
+            Some("tool_call") => self.tool_call(update, steps),
+            Some("tool_call_update") => {
+                if !update["toolCallId"]
+                    .as_str()
+                    .is_some_and(|id| self.tools.contains_key(id))
+                {
+                    self.tool_call(update, steps);
+                }
+                if matches!(update["status"].as_str(), Some("completed" | "failed")) {
+                    self.tool_done(update, steps);
+                }
+            }
+            Some("plan") => self.plan(&update["entries"], steps),
+            _ => {}
+        }
+    }
+
+    fn chunk(&mut self, update: &Value, reasoning: bool, steps: &mut Vec<Step>) {
+        let Some(text) = update["content"]["text"].as_str().filter(|text| !text.is_empty()) else {
+            return;
+        };
+        if self.block.as_ref().is_some_and(|block| block.1 != reasoning) {
+            self.close_block(steps);
+        }
+        if self.block.is_none() {
+            let index = self.parts.open();
+            let part = block_part(reasoning, String::new());
+            self.parts.event(steps, RunEvent::PartOpened { index, part });
+            self.block = Some((index, reasoning, String::new()));
+        }
+        let (index, _, kept) = self.block.as_mut().expect("o bloco acabou de abrir");
+        kept.push_str(text);
+        let index = *index;
+        self.parts.delta(steps, index, text);
+    }
+
+    fn close_block(&mut self, steps: &mut Vec<Step>) {
+        if let Some((index, reasoning, text)) = self.block.take() {
+            self.parts.event(
+                steps,
+                RunEvent::PartClosed {
+                    index,
+                    part: block_part(reasoning, text),
+                },
+            );
+        }
+    }
+
+    fn tool_call(&mut self, update: &Value, steps: &mut Vec<Step>) {
+        let Some(id) = update["toolCallId"].as_str() else {
+            return;
+        };
+        if self.tools.contains_key(id) {
+            return;
+        }
+        self.close_block(steps);
+        let (name, input) = tool_shape(update);
+        let index = self.parts.open();
+        let opened = Part::Tool {
+            name: name.clone(),
+            input: input.clone(),
+            state: ToolState::Running,
+            output: None,
+        };
+        self.tools.insert(
+            id.to_owned(),
+            Tool {
+                part: index,
+                name,
+                input,
+            },
+        );
+        self.parts.event(steps, RunEvent::PartOpened { index, part: opened });
+    }
+
+    fn tool_done(&mut self, update: &Value, steps: &mut Vec<Step>) {
+        let Some(tool) = update["toolCallId"].as_str().and_then(|id| self.tools.remove(id)) else {
+            return;
+        };
+        let output = match &update["rawOutput"] {
+            Value::String(text) => text.clone(),
+            Value::Null => contents(&update["content"]),
+            raw => raw["output"].as_str().map_or_else(|| raw.to_string(), str::to_owned),
+        };
+        let closed = Part::Tool {
+            name: tool.name,
+            input: tool.input,
+            state: if update["status"] == "failed" {
+                ToolState::Failed
+            } else {
+                ToolState::Completed
+            },
+            output: Some(cut_output(&output)),
+        };
+        self.parts.event(
+            steps,
+            RunEvent::PartClosed {
+                index: tool.part,
+                part: closed,
+            },
+        );
+    }
+
+    fn plan(&mut self, entries: &Value, steps: &mut Vec<Step>) {
+        let items: Vec<PlanItem> = entries
+            .as_array()
+            .into_iter()
+            .flatten()
+            .map(|entry| PlanItem {
+                text: entry["content"].as_str().unwrap_or_default().to_owned(),
+                state: match entry["status"].as_str() {
+                    Some("in_progress") => PlanState::InProgress,
+                    Some("completed") => PlanState::Completed,
+                    _ => PlanState::Pending,
+                },
+            })
+            .collect();
+        self.close_block(steps);
+        match self.plan.as_mut() {
+            Some((index, kept)) => {
+                kept.clone_from(&items);
+                let index = *index;
+                self.parts.event(steps, RunEvent::PlanUpdated { index, items });
+            }
+            None => {
+                let index = self.parts.open();
+                self.plan = Some((index, items.clone()));
+                self.parts.event(
+                    steps,
+                    RunEvent::PartOpened {
+                        index,
+                        part: Part::Plan { items },
+                    },
+                );
+            }
+        }
+    }
+}
+
+impl Adapter for Translator {
+    fn opening(&mut self) -> Vec<String> {
+        let params = json!({
+            "protocolVersion": 1,
+            "clientCapabilities": { "fs": { "readTextFile": false, "writeTextFile": false }, "terminal": false },
+            "clientInfo": { "name": "regents", "version": env!("CARGO_PKG_VERSION") },
+        });
+        vec![request(INITIALIZE, "initialize", params)]
+    }
+
+    fn feed(&mut self, message: &Value) -> Vec<Step> {
+        let mut steps = Vec::new();
+        match (message["method"].as_str(), message["id"].is_null()) {
+            (None, _) => self.response(message, &mut steps),
+            (Some("session/request_permission"), false) => self.permission(message, &mut steps),
+            (Some("session/update"), true) if self.prompting => self.update(&message["params"]["update"], &mut steps),
+            // Pedidos de arquivo ou terminal: o Regents não os oferece no `initialize`.
+            (Some(_), false) => {
+                let error = json!({ "code": -32601, "message": "Regents does not support this request" });
+                let reply = json!({ "jsonrpc": "2.0", "id": message["id"], "error": error });
+                steps.push(Step::Write(reply.to_string()));
+            }
+            _ => {}
+        }
+        steps
+    }
+
+    fn reply(&mut self, request: &Value, decision: Decision, _message: Option<&str>) -> Vec<String> {
+        vec![answer(request, decision)]
+    }
+
+    fn interrupt(&mut self) -> Vec<Step> {
+        match (&self.session, self.prompting) {
+            (Some(session), true) => {
+                let cancel =
+                    json!({ "jsonrpc": "2.0", "method": "session/cancel", "params": { "sessionId": session } });
+                vec![Step::Write(cancel.to_string())]
+            }
+            _ => vec![Step::CloseInput],
+        }
+    }
+
+    fn has_pending(&self) -> bool {
+        self.parts.has_pending()
+    }
+
+    fn flush(&mut self) -> Option<RunEvent> {
+        self.parts.flush()
+    }
+
+    fn session_lost(&self, _stderr: &str) -> bool {
+        self.lost
+    }
+
+    fn finish(&mut self, exit_code: Option<i32>, stderr: &str, stopped: bool) -> Vec<RunEvent> {
+        let mut steps = Vec::new();
+        self.close_block(&mut steps);
+        let mut events: Vec<RunEvent> = steps
+            .into_iter()
+            .filter_map(|step| match step {
+                Step::Event(event) => Some(event),
+                _ => None,
+            })
+            .collect();
+        events.extend(self.flush());
+        if let Some((index, items)) = self.plan.take() {
+            events.push(RunEvent::PartClosed {
+                index,
+                part: Part::Plan { items },
+            });
+        }
+        events.push(adapter::finished(
+            self.outcome.take(),
+            stopped,
+            exit_code,
+            stderr,
+            "agy",
+        ));
+        events
+    }
+}
+
+fn request(id: u64, method: &str, params: Value) -> String {
+    json!({ "jsonrpc": "2.0", "id": id, "method": method, "params": params }).to_string()
+}
+
+/// A opção que o `agy` ofereceu para a decisão; aprovar no `Run` usa `allow_always` quando existe.
+fn answer(request: &Value, decision: Decision) -> String {
+    let options = request["params"]["options"].as_array().cloned().unwrap_or_default();
+    let pick = |kinds: &[&str]| {
+        kinds
+            .iter()
+            .find_map(|kind| options.iter().find(|option| option["kind"] == *kind))
+            .and_then(|option| option["optionId"].as_str())
+            .map(str::to_owned)
+    };
+    let chosen = match decision {
+        Decision::ApproveOnce => pick(&["allow_once"]),
+        Decision::ApproveRun => pick(&["allow_always", "allow_once"]),
+        Decision::Reject | Decision::Unknown => pick(&["reject_once", "reject_always"]),
+    };
+    let outcome = match chosen {
+        Some(option) => json!({ "outcome": "selected", "optionId": option }),
+        None => json!({ "outcome": "cancelled" }),
+    };
+    json!({ "jsonrpc": "2.0", "id": request["id"], "result": { "outcome": outcome } }).to_string()
+}
+
+fn block_part(reasoning: bool, text: String) -> Part {
+    if reasoning {
+        Part::Reasoning { text }
+    } else {
+        Part::Text { text }
+    }
+}
+
+/// Os nomes que a tela já conhece: `run_command` vira `Bash`, `mcp_regents_x` vira `mcp__regents__x`.
+fn tool_shape(tool: &Value) -> (String, Value) {
+    let name = tool["name"].as_str().or(tool["title"].as_str()).unwrap_or_default();
+    let raw = &tool["rawInput"];
+    match (name, tool["kind"].as_str()) {
+        ("run_command", _) | (_, Some("execute")) => ("Bash".to_owned(), json!({ "command": command_of(tool) })),
+        _ => match name.strip_prefix("mcp_").and_then(|rest| rest.split_once('_')) {
+            Some((server, tool_name)) => (format!("mcp__{server}__{tool_name}"), capped(raw)),
+            None => (name.to_owned(), capped(raw)),
+        },
+    }
+}
+
+fn command_of(tool: &Value) -> String {
+    let raw = &tool["rawInput"];
+    ["CommandLine", "command"]
+        .iter()
+        .find_map(|field| raw[field].as_str())
+        .or(tool["title"].as_str())
+        .unwrap_or_default()
+        .to_owned()
+}
+
+fn action(tool: &Value) -> ApprovalAction {
+    let (name, input) = tool_shape(tool);
+    match tool["kind"].as_str() {
+        Some("execute") => ApprovalAction::Command {
+            command: cut_output(&command_of(tool)),
+        },
+        Some("edit" | "delete" | "move") => {
+            let diffs: Vec<String> = tool["content"]
+                .as_array()
+                .into_iter()
+                .flatten()
+                .filter(|content| content["type"] == "diff")
+                .map(|diff| {
+                    let path = diff["path"].as_str().unwrap_or_default();
+                    let old = diff["oldText"].as_str().unwrap_or_default();
+                    let new = diff["newText"].as_str().unwrap_or_default();
+                    similar::TextDiff::from_lines(old, new)
+                        .unified_diff()
+                        .context_radius(3)
+                        .header(path, path)
+                        .to_string()
+                })
+                .collect();
+            ApprovalAction::Edit {
+                path: paths(tool).into_iter().next().unwrap_or_default(),
+                diff: (!diffs.is_empty()).then(|| cut_output(&diffs.join("\n"))),
+                input: diffs.is_empty().then(|| capped(&tool["rawInput"])),
+            }
+        }
+        _ => ApprovalAction::Tool { name, input },
+    }
+}
+
+fn contents(content: &Value) -> String {
+    content
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(|item| item["content"]["text"].as_str())
+        .collect::<Vec<_>>()
+        .join("\n")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{Verdict, verdict};
+    use regents_protocol::channel::Autonomy;
+    use serde_json::json;
+    use std::path::Path;
+
+    #[test]
+    fn each_level_allows_only_what_it_frees_and_a_foreign_mcp_is_always_rejected() {
+        let root = Path::new("/w/proj");
+        let servers = ["regents".to_owned(), "github".to_owned()];
+        let read = json!({ "name": "view_file", "kind": "read" });
+        let edit_in = json!({ "name": "write_to_file", "kind": "edit", "locations": [{ "path": "/w/proj/a.txt" }] });
+        let edit_out = json!({ "name": "write_to_file", "kind": "edit", "locations": [{ "path": "/etc/hosts" }] });
+        let edit_unknown = json!({ "name": "write_to_file", "kind": "edit" });
+        let command = json!({ "name": "run_command", "kind": "execute" });
+        let fetch = json!({ "name": "read_url", "kind": "fetch" });
+        let regents = json!({ "name": "mcp_regents_post_message", "kind": "other" });
+        let github = json!({ "name": "mcp_github_list_issues", "kind": "other" });
+        let foreign = json!({ "name": "mcp_herdr_send", "kind": "other" });
+        let table = [
+            (
+                Autonomy::Supervised,
+                [
+                    Verdict::Allow,
+                    Verdict::Ask,
+                    Verdict::Ask,
+                    Verdict::Ask,
+                    Verdict::Ask,
+                    Verdict::Ask,
+                    Verdict::Allow,
+                    Verdict::Ask,
+                    Verdict::Reject,
+                ],
+            ),
+            (
+                Autonomy::Unknown,
+                [
+                    Verdict::Allow,
+                    Verdict::Ask,
+                    Verdict::Ask,
+                    Verdict::Ask,
+                    Verdict::Ask,
+                    Verdict::Ask,
+                    Verdict::Allow,
+                    Verdict::Ask,
+                    Verdict::Reject,
+                ],
+            ),
+            (
+                Autonomy::EditsAllowed,
+                [
+                    Verdict::Allow,
+                    Verdict::Allow,
+                    Verdict::Ask,
+                    Verdict::Ask,
+                    Verdict::Ask,
+                    Verdict::Ask,
+                    Verdict::Allow,
+                    Verdict::Ask,
+                    Verdict::Reject,
+                ],
+            ),
+            (
+                Autonomy::Autonomous,
+                [
+                    Verdict::Allow,
+                    Verdict::Allow,
+                    Verdict::Allow,
+                    Verdict::Allow,
+                    Verdict::Allow,
+                    Verdict::Allow,
+                    Verdict::Allow,
+                    Verdict::Allow,
+                    Verdict::Reject,
+                ],
+            ),
+        ];
+        for (autonomy, expected) in table {
+            let tools = [
+                &read,
+                &edit_in,
+                &edit_out,
+                &edit_unknown,
+                &command,
+                &fetch,
+                &regents,
+                &github,
+                &foreign,
+            ];
+            for (tool, expected) in tools.into_iter().zip(expected) {
+                assert_eq!(verdict(autonomy, tool, &servers, root), expected, "{autonomy:?} {tool}");
+            }
+        }
+    }
+}

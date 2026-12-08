@@ -1,5 +1,8 @@
+mod adapter;
+mod agy;
 mod approval;
 mod claude;
+mod codex;
 mod config;
 mod connection;
 mod environment;
