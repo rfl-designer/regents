@@ -1,0 +1,26 @@
+[
+    {
+        "file": "src/actions/run_input.rs",
+        "find": "fresh || Some(memory.revision) != session.memory_revision",
+        "replace": "fresh",
+        "why": "memória mudada não volta"
+    },
+    {
+        "file": "src/actions/run_input.rs",
+        "find": "fresh || Some(memory.revision) != session.memory_revision",
+        "replace": "true",
+        "why": "memória volta sem mudar"
+    },
+    {
+        "file": "src/actions/runs.rs",
+        "find": "memory_revision: run.memory_revision,",
+        "replace": "memory_revision: session.memory_revision,",
+        "why": "a Session não guarda a revisão levada"
+    },
+    {
+        "file": "src/actions/run_input.rs",
+        "find": "let fresh = session.reseed || session.native_session_id.is_none();",
+        "replace": "let fresh = session.native_session_id.is_none();",
+        "why": "reseed sem índice nem memória"
+    }
+]

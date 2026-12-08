@@ -745,6 +745,10 @@ async fn the_memory_takes_16384_bytes_refuses_one_more_and_a_stale_base(app: App
         text(&live.call("memory_read", json!({})).await),
         "Revision 0: your memory is empty."
     );
+    assert_eq!(
+        live.call("memory_write", json!({ "content": "sem base" })).await["isError"],
+        true
+    );
     let full = "é".repeat(8192);
     let saved = live
         .call("memory_write", json!({ "content": full, "base_revision": 0 }))

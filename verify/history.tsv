@@ -262,3 +262,29 @@ ts	id	event	commit	hash	note	result
 2026-12-08T06:05:01Z	cli-finish	run	61f436d	0573e807a694b012	exit 0, 28.8 s	holds
 2026-12-08T06:05:30Z	cli-parts	run	61f436d	0573e807a694b012	exit 0, 28.8 s	holds
 2026-12-08T06:05:59Z	cli-stop	run	61f436d	90f1b2edba23d8d9	exit 0, 32.8 s	holds
+2026-12-08T15:05:59Z	wiki-state	add	c8bd6bc	55c4b7d9d282079e	Por WikiPage e por AgentMemory, a revisão atual começa em 1 e é a maior linha de revisão gravada; as revisões vão de 1 a N sem buraco	unchecked
+2026-12-08T15:05:59Z	wiki-transition	add	c8bd6bc	d3256f2b6f548917	Cada gravação aceita (MCP, UI ou restauração) aumenta a revisão em 1 e cria exatamente uma linha de revisão com o mesmo conteúdo da página ou da memória	unchecked
+2026-12-08T15:05:59Z	wiki-precondition	add	c8bd6bc	a8f1c6ea474f0e2a	Gravar exige base_revision igual à atual (exceto criar) e um escopo no alcance de quem grava; a memória exige no máximo 16384 bytes e ser o próprio Agent ou Owner/Admin	unchecked
+2026-12-08T15:05:59Z	wiki-postcondition	add	c8bd6bc	c79e64d517146623	Um conflito, um escopo fora do alcance ou um texto acima do teto não muda nenhuma linha e devolve o motivo; no conflito, o conteúdo atual; de duas gravações simultâneas com a mesma base, só uma vence	unchecked
+2026-12-08T15:05:59Z	wiki-invariant	add	c8bd6bc	98b5ff3752917807	Título único por escopo sem diferença de caixa; busca, índice, leitura e backlinks de um Agent ou Member só mostram páginas do Workspace e dos Channels do alcance dele	unchecked
+2026-12-08T15:05:59Z	memory-liveness	add	c8bd6bc	f3d021e480de965d	Depois de uma gravação na memória, o próximo Run de cada Session daquele Agent leva a memória nova, e um Run sem mudança não a leva de novo (assumindo que o Run começa e recebe started)	unchecked
+2026-12-08T15:06:00Z	wiki-state	run	c8bd6bc	55c4b7d9d282079e	exit 0, 9.8 s	holds
+2026-12-08T15:06:10Z	wiki-transition	run	c8bd6bc	d3256f2b6f548917	exit 0, 1.5 s	holds
+2026-12-08T15:06:11Z	wiki-precondition	run	c8bd6bc	a8f1c6ea474f0e2a	exit 0, 0.7 s	holds
+2026-12-08T15:06:12Z	wiki-postcondition	run	c8bd6bc	c79e64d517146623	exit 0, 0.7 s	holds
+2026-12-08T15:06:13Z	wiki-invariant	run	c8bd6bc	98b5ff3752917807	exit 0, 0.7 s	holds
+2026-12-08T15:06:14Z	memory-liveness	run	c8bd6bc	f3d021e480de965d	exit 0, 7 s	holds
+2026-12-08T15:06:41Z	waived-resources-js-components-agentmemory-tsx	waive	c8bd6bc		tela; o alcance, o conflito e o teto são decididos no servidor (wiki-*), a tela só mostra	waived
+2026-12-08T15:06:41Z	waived-resources-js-components-wikibody-tsx	waive	c8bd6bc		tela; o alcance, o conflito e o teto são decididos no servidor (wiki-*), a tela só mostra	waived
+2026-12-08T15:06:41Z	waived-resources-js-pages-wiki-edit-tsx	waive	c8bd6bc		tela; o alcance, o conflito e o teto são decididos no servidor (wiki-*), a tela só mostra	waived
+2026-12-08T15:06:41Z	waived-resources-js-pages-wiki-index-tsx	waive	c8bd6bc		tela; o alcance, o conflito e o teto são decididos no servidor (wiki-*), a tela só mostra	waived
+2026-12-08T15:06:41Z	waived-resources-js-pages-wiki-show-tsx	waive	c8bd6bc		tela; o alcance, o conflito e o teto são decididos no servidor (wiki-*), a tela só mostra	waived
+2026-12-08T15:06:41Z	waived-resources-js-types-wiki-ts	waive	c8bd6bc		tela; o alcance, o conflito e o teto são decididos no servidor (wiki-*), a tela só mostra	waived
+2026-12-08T15:06:41Z	waived-database-migrations-2026-12-10-000001-create-wiki-tables-rs	waive	c8bd6bc		esquema; a busca sem acentos e o título único são exercitados por tests/wiki.rs nas linhas wiki-*	waived
+2026-12-08T15:06:41Z	waived-database-migrations-2026-12-10-000002-add-memory-revision-to-runs-rs	waive	c8bd6bc		esquema; a busca sem acentos e o título único são exercitados por tests/wiki.rs nas linhas wiki-*	waived
+2026-12-08T15:20:07Z	wiki-state	run	c8bd6bc	55c4b7d9d282079e	exit 0, 24.5 s	holds
+2026-12-08T15:20:31Z	wiki-transition	run	c8bd6bc	d3256f2b6f548917	exit 0, 1.3 s	holds
+2026-12-08T15:20:33Z	wiki-precondition	run	c8bd6bc	a8f1c6ea474f0e2a	exit 0, 0.9 s	holds
+2026-12-08T15:20:34Z	wiki-postcondition	run	c8bd6bc	c79e64d517146623	exit 0, 0.9 s	holds
+2026-12-08T15:20:35Z	wiki-invariant	run	c8bd6bc	98b5ff3752917807	exit 0, 0.9 s	holds
+2026-12-08T15:20:36Z	memory-liveness	run	c8bd6bc	f3d021e480de965d	exit 0, 6.5 s	holds

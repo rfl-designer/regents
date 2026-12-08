@@ -1,0 +1,43 @@
+FAIL wiki-state: defeito plantado no repositório e desfeito: página nova nasce na revisão 0 (src/actions/wiki.rs)
+comando: cargo test -q --test wiki && cargo test -q --test mcp_gateway -- wiki memory
+
+expected a redirect, got 422 Unprocessable Entity
+
+422 Unprocessable Entity
+{"message":"Esta página mudou enquanto você editava: agora está na revisão 0. Nada foi gravado.","errors":{"base_revision":["Esta página mudou enquanto você editava: agora está na revisão 0. Nada foi gravado."]}}
+
+The error: Esta página mudou enquanto você editava: agora está na revisão 0. Nada foi gravado. (laravel::validation::invalid_input::InvalidInput)
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+---- a_stale_base_revision_writes_nothing_and_each_write_is_one_revision stdout ----
+
+thread 'a_stale_base_revision_writes_nothing_and_each_write_is_one_revision' (249611) panicked at tests/wiki.rs:102:10:
+called `Result::unwrap()` on an `Err` value: Conflict(WikiPage { id: 1, workspace_id: 1, channel_id: None, title: "Reembolso", summary: "Prazo", content: "7 dias", revision: 0, created_at: 2026-12-08T15:06:53.339562Z, updated_at: 2026-12-08T15:06:53.339562Z, __connection: __Connection(Some("postgres")) })
+
+---- restoring_writes_an_old_revision_again_and_deleting_removes_the_page stdout ----
+
+thread 'restoring_writes_an_old_revision_again_and_deleting_removes_the_page' (249688) panicked at tests/wiki.rs:376:10:
+expected a redirect, got 422 Unprocessable Entity
+
+422 Unprocessable Entity
+{"message":"Esta página mudou enquanto você editava: agora está na revisão 0. Nada foi gravado.","errors":{"base_revision":["Esta página mudou enquanto você editava: agora está na revisão 0. Nada foi gravado."]}}
+
+The error: Esta página mudou enquanto você editava: agora está na revisão 0. Nada foi gravado. (laravel::validation::invalid_input::InvalidInput)
+
+---- two_writes_on_the_same_base_revision_never_both_win stdout ----
+
+thread 'two_writes_on_the_same_base_revision_never_both_win' (249692) panicked at tests/wiki.rs:135:5:
+assertion `left == right` failed
+  left: 0
+ right: 1
+
+
+failures:
+    a_stale_base_revision_writes_nothing_and_each_write_is_one_revision
+    an_edit_on_a_stale_revision_writes_nothing_and_a_rename_keeps_the_title_unique
+    restoring_writes_an_old_revision_again_and_deleting_removes_the_page
+    two_writes_on_the_same_base_revision_never_both_win
+
+test result: FAILED. 7 passed; 4 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.72s
+
+error: test failed, to rerun pass `--test wiki`

@@ -1,0 +1,44 @@
+[
+    {
+        "file": "src/actions/wiki.rs",
+        "find": "IN ({...ids}))\n           AND ({only} = -1 OR coalesce",
+        "replace": "IN ({...ids}) OR TRUE)\n           AND ({only} = -1 OR coalesce",
+        "why": "busca acha página de Channel privado"
+    },
+    {
+        "file": "src/actions/wiki.rs",
+        "find": "AND (p.channel_id IS NULL OR p.channel_id = {channel_id})",
+        "replace": "AND TRUE",
+        "why": "índice mostra todo Channel"
+    },
+    {
+        "file": "src/actions/wiki.rs",
+        "find": "WHERE p.workspace_id = {workspace_id} AND p.id <> {id}\n           AND (p.channel_id IS NULL OR p.channel_id IN ({...ids}))",
+        "replace": "WHERE p.workspace_id = {workspace_id} AND p.id <> {id}",
+        "why": "backlink de Channel privado"
+    },
+    {
+        "file": "src/actions/wiki.rs",
+        "find": "AND (channel_id IS NULL OR channel_id IN ({...ids}))\n           AND (NOT {exact}",
+        "replace": "AND (NOT {exact}",
+        "why": "leitura de página de Channel privado"
+    },
+    {
+        "file": "src/actions/wiki.rs",
+        "find": "channel.visibility == ChannelVisibility::Public || joined.contains(&channel.id)",
+        "replace": "true",
+        "why": "Member vê todo Channel privado"
+    },
+    {
+        "file": "src/http/handlers/wiki_pages.rs",
+        "find": "laravel::abort_unless(reach.holds(page.channel_id), 404)?;\n\n    Ok((page, reach))",
+        "replace": "Ok((page, reach))",
+        "why": "Member abre página de Channel privado"
+    },
+    {
+        "file": "src/actions/wiki.rs",
+        "find": "if taken {\n            return Ok(Err(None));\n        }",
+        "replace": "",
+        "why": "renomear para título tomado"
+    }
+]

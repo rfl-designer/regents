@@ -1,0 +1,30 @@
+FAIL wiki-invariant: defeito plantado no repositório e desfeito: busca acha página de Channel privado (src/actions/wiki.rs)
+comando: cargo test -q --test wiki && cargo test -q --test mcp_gateway -- wiki memory
+
+
+running 11 tests
+...........
+test result: ok. 11 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.88s
+
+
+running 3 tests
+. 1/3
+the_wiki_of_a_private_channel_stays_out_of_reach_of_an_agent_outside_it --- FAILED
+.
+failures:
+
+---- the_wiki_of_a_private_channel_stays_out_of_reach_of_an_agent_outside_it stdout ----
+
+thread 'the_wiki_of_a_private_channel_stays_out_of_reach_of_an_agent_outside_it' (276222) panicked at tests/mcp_gateway.rs:663:5:
+assertion `left == right` failed
+  left: "- [[Cofre]] (#a-veritatis-perspiciatis, revision 1): Só do canal"
+ right: "No pages."
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+
+failures:
+    the_wiki_of_a_private_channel_stays_out_of_reach_of_an_agent_outside_it
+
+test result: FAILED. 2 passed; 1 failed; 0 ignored; 0 measured; 16 filtered out; finished in 0.23s
+
+error: test failed, to rerun pass `--test mcp_gateway`

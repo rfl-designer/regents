@@ -1,0 +1,8 @@
+comando: cargo test -q --test run_input a_new_native_session_gets_the_wiki_index
+killed  src/actions/run_input.rs  memória mudada não volta
+killed  src/actions/run_input.rs  memória volta sem mudar
+killed  src/actions/runs.rs  a Session não guarda a revisão levada
+SURVIVED  src/actions/run_input.rs  reseed sem índice nem memória
+
+3 de 4 defeitos válidos pegos (4 plantados)
+lido: o sobrevivente 'reseed sem índice nem memória' é equivalente — todo lugar que grava reseed = true também apaga native_session_id (src/actions/agents.rs:246, src/actions/runs.rs:383), então fresh não muda

@@ -1,0 +1,10 @@
+comando: cargo test -q --test wiki && cargo test -q --test mcp_gateway -- wiki memory
+killed  src/actions/wiki.rs  base velha grava a página
+killed  src/actions/agent_memory.rs  base velha grava a memória
+killed  src/actions/agent_memory.rs  16385 bytes passam
+killed  src/http/handlers/agent_memories.rs  Member comum edita a memória
+killed  src/http/handlers/wiki_pages.rs  Member cria página em Channel privado que não vê
+killed  src/actions/wiki.rs  Agent nomeia Channel fora do alcance
+killed  src/actions/mcp_wiki_tools.rs  memory_write sem base vale como 0
+
+7 de 7 defeitos válidos pegos (7 plantados)

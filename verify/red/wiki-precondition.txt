@@ -1,0 +1,43 @@
+FAIL wiki-precondition: defeito plantado no repositório e desfeito: base velha grava a página (src/actions/wiki.rs)
+comando: cargo test -q --test wiki && cargo test -q --test mcp_gateway -- wiki memory
+
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+---- a_stale_base_revision_writes_nothing_and_each_write_is_one_revision stdout ----
+
+thread 'a_stale_base_revision_writes_nothing_and_each_write_is_one_revision' (312995) panicked at tests/wiki.rs:106:5:
+assertion failed: matches!(stale, Err(WriteError::Conflict(current)) if current.content ==
+    "14 dias" && current.revision == 2)
+
+---- restoring_writes_an_old_revision_again_and_deleting_removes_the_page stdout ----
+
+thread 'restoring_writes_an_old_revision_again_and_deleting_removes_the_page' (313115) panicked at tests/wiki.rs:391:10:
+expected validation errors
+
+302 Found, redirecting to /workspaces/2/wiki/3
+
+---- two_writes_on_the_same_base_revision_never_both_win stdout ----
+
+thread 'two_writes_on_the_same_base_revision_never_both_win' (313119) panicked at tests/wiki.rs:135:5:
+assertion `left == right` failed
+  left: 2
+ right: 1
+
+
+failures:
+    a_stale_base_revision_writes_nothing_and_each_write_is_one_revision
+    an_edit_on_a_stale_revision_writes_nothing_and_a_rename_keeps_the_title_unique
+    restoring_writes_an_old_revision_again_and_deleting_removes_the_page
+    two_writes_on_the_same_base_revision_never_both_win
+
+test result: FAILED. 7 passed; 4 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.77s
+
+warning: unused variable: `base_revision`
+   --> src/actions/wiki.rs:325:5
+    |
+325 |     base_revision: i32,
+    |     ^^^^^^^^^^^^^ help: if this is intentional, prefix it with an underscore: `_base_revision`
+    |
+    = note: `#[warn(unused_variables)]` (part of `#[warn(unused)]`) on by default
+
+error: test failed, to rerun pass `--test wiki`

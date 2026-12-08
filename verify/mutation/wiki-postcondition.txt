@@ -1,0 +1,7 @@
+comando: cargo test -q --test wiki && cargo test -q --test mcp_gateway -- wiki memory
+killed  src/actions/wiki.rs  conflito não devolve a página atual
+killed  src/actions/agent_memory.rs  conflito não devolve a memória atual
+killed  src/actions/mcp_wiki_tools.rs  wiki_write em conflito sem o conteúdo atual
+killed  src/actions/wiki.rs  conflito ainda grava uma revisão
+
+4 de 4 defeitos válidos pegos (4 plantados)

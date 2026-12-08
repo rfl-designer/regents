@@ -1,0 +1,6 @@
+comando: cargo test -q --test wiki && cargo test -q --test mcp_gateway -- wiki memory
+killed  src/actions/wiki.rs  página nova nasce na revisão 0
+killed  src/actions/agent_memory.rs  memória nova nasce na revisão 0
+killed  src/actions/wiki.rs  linha de revisão à frente da página
+
+3 de 3 defeitos válidos pegos (3 plantados)

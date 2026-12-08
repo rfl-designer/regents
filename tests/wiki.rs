@@ -118,6 +118,57 @@ async fn a_stale_base_revision_writes_nothing_and_each_write_is_one_revision(_ap
     Ok(())
 }
 
+#[laravel::test]
+async fn two_writes_on_the_same_base_revision_never_both_win(_app: Application) -> laravel::Result<()> {
+    let world = world().await?;
+    let (id, writer) = (world.workspace.id, Writer::Member(world.member.id));
+    let page = wiki::write(id, None, &draft("Reembolso", "Prazo", "7 dias"), None, writer)
+        .await?
+        .unwrap();
+    let (a, b) = (
+        draft("Reembolso", "Prazo", "14 dias"),
+        draft("Reembolso", "Prazo", "30 dias"),
+    );
+
+    let (first, second) = tokio::join!(
+        wiki::revise(page.id, &a, 1, writer),
+        wiki::revise(page.id, &b, 1, writer)
+    );
+    let (first, second) = (first?, second?);
+    assert_eq!(first.is_ok() as u8 + second.is_ok() as u8, 1);
+    let agent = world.agent("revisor", "/r").await?;
+    let (memory_a, memory_b) = tokio::join!(
+        agent_memory::write(agent.id, "x", 0, writer),
+        agent_memory::write(agent.id, "y", 0, Writer::Agent(agent.id))
+    );
+    assert_eq!(memory_a?.is_ok() as u8 + memory_b?.is_ok() as u8, 1);
+    let (memory_a, memory_b) = tokio::join!(
+        agent_memory::write(agent.id, "x2", 1, writer),
+        agent_memory::write(agent.id, "y2", 1, Writer::Agent(agent.id))
+    );
+    assert_eq!(memory_a?.is_ok() as u8 + memory_b?.is_ok() as u8, 1);
+    assert!(matches!(
+        agent_memory::write(agent.id, "velha", 1, writer).await?,
+        Err(agent_memory::MemoryError::Conflict(Some(current))) if current.revision == 2
+    ));
+    assert_eq!(agent_memory::revision(agent.id).await?, 2);
+
+    let page = WikiPage::find_or_fail(page.id).await?;
+    let last = WikiPageRevision::query()
+        .filter(WikiPageRevision::wiki_page_id.eq(page.id))
+        .order_by(WikiPageRevision::revision)
+        .get()
+        .await?;
+    assert_eq!(page.revision, 2);
+    assert_eq!(
+        last.iter().map(|revision| revision.revision).collect::<Vec<_>>(),
+        [1, 2]
+    );
+    assert_eq!(last[1].content, page.content);
+
+    Ok(())
+}
+
 fn wiki_url(world: &World) -> String {
     format!("/workspaces/{}/wiki", world.workspace.id)
 }
