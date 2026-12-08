@@ -114,19 +114,44 @@ function askedOf(approvals: ApprovalPayload[], index: number): ApprovalState | u
     return states.includes('pending') ? 'pending' : states.includes('rejected') ? 'rejected' : undefined;
 }
 
-const TOOL_STATES: Record<ToolState, string> = {
-    running: 'em execução',
-    completed: 'concluída',
-    failed: 'falhou',
-};
+/** "Comando" is the one masculine tool name; Edição, Leitura, Busca and "ferramenta" are feminine. */
+function toolState(name: string, state: ToolState | 'interrupted' | 'pending' | 'rejected'): string {
+    const ending = name === 'Comando' ? 'o' : 'a';
+
+    switch (state) {
+        case 'running':
+            return 'em execução';
+        case 'failed':
+            return 'falhou';
+        case 'pending':
+            return 'aguardando aprovação';
+        case 'completed':
+            return `concluíd${ending}`;
+        case 'interrupted':
+            return `interrompid${ending}`;
+        case 'rejected':
+            return `rejeitad${ending}`;
+    }
+}
 const PLAN_MARKS: Record<PlanItem['state'], string> = {
     pending: '☐',
     in_progress: '◐',
     completed: '☑',
 };
 
-/** `ended`: the `Run` is over, so a tool still `running` lost its process. `asked`: the state of the approval of this part. */
-function PartView({ part, ended, asked }: { part: ProjectedPart; ended: boolean; asked?: ApprovalState }) {
+/** `ended`: the `Run` is over, so a tool still `running` lost its process; `stopped`: a Member stopped it, so a tool
+ * that did not complete was cut, not failed. `asked`: the state of the approval of this part. */
+function PartView({
+    part,
+    ended,
+    stopped,
+    asked,
+}: {
+    part: ProjectedPart;
+    ended: boolean;
+    stopped: boolean;
+    asked?: ApprovalState;
+}) {
     switch (part.type) {
         case 'text':
             return part.text === '' ? null : <MessageBody body={part.text} />;
@@ -145,13 +170,14 @@ function PartView({ part, ended, asked }: { part: ProjectedPart; ended: boolean;
                     <summary className="min-h-11 cursor-pointer py-2">
                         <span className="font-medium">{toolName(part.name)}</span>{' '}
                         <span className="text-muted">
-                            {asked === 'pending'
-                                ? 'aguardando aprovação'
-                                : asked === 'rejected'
-                                  ? 'rejeitada'
-                                  : ended && part.state === 'running'
-                                    ? 'interrompida'
-                                    : TOOL_STATES[part.state]}
+                            {toolState(
+                                toolName(part.name),
+                                asked === 'pending' || asked === 'rejected'
+                                    ? asked
+                                    : (ended && part.state === 'running') || (stopped && part.state === 'failed')
+                                      ? 'interrupted'
+                                      : part.state,
+                            )}
                         </span>
                     </summary>
                     <Preview label="Entrada" text={input ?? ''} />
@@ -213,6 +239,7 @@ function AgentMessage({ message, author, runsUrl, onRun, onMarkUnread, thread = 
                               <PartView
                                   part={part}
                                   ended={!!run && run.status !== 'queued' && run.status !== 'running'}
+                                  stopped={run?.status === 'stopped'}
                                   asked={askedOf(approvals, index)}
                               />
                               {approvals
@@ -228,6 +255,11 @@ function AgentMessage({ message, author, runsUrl, onRun, onMarkUnread, thread = 
                     .map((approval) => (
                         <ApprovalCard key={approval.id} approval={approval} />
                     ))}
+                {run?.status === 'completed' &&
+                    !parts.some((part) => part.type === 'text' && part.text.trim() !== '') &&
+                    approvals.some((approval) => approval.state === 'rejected') && (
+                        <p className="text-sm text-muted">{author.name} parou depois da rejeição, sem resposta.</p>
+                    )}
                 {status && (
                     <p role="status" className="text-sm text-muted">
                         {status}

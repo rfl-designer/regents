@@ -216,7 +216,7 @@ export function AutonomyPicker({
                     </label>
                 );
             })}
-            {value !== 'autonomous' && <p className="text-sm text-muted">{APPROVAL_NOTE[cli]}</p>}
+            {value === 'supervised' && <p className="text-sm text-muted">{APPROVAL_NOTE[cli]}</p>}
             <Problem text={error} />
         </fieldset>
     );
@@ -227,7 +227,7 @@ export function CliHint({ cli, problem }: { cli: Cli; problem: 'missing' | 'logg
     if (problem === 'missing') {
         return (
             <>
-                O {cli} não está instalado no Device. Instale o {cli} na máquina do Device.
+                O {cli} não está instalado: instale o {cli} na máquina do Device.
             </>
         );
     }
@@ -292,11 +292,11 @@ export function CliPicker({
                     );
                 })}
             </div>
-            {cliProblem(inventory, value) === 'missing' && (
-                <p className="text-sm text-danger">
-                    <CliHint cli={value} problem="missing" />
+            {CLIS.filter((cli) => cliProblem(inventory, cli) === 'missing').map((cli) => (
+                <p key={cli} className={`text-sm ${cli === value ? 'text-danger' : 'text-muted'}`}>
+                    <CliHint cli={cli} problem="missing" />
                 </p>
-            )}
+            ))}
             {loggedOut.map((cli) => (
                 <p key={cli} className={`text-sm ${cli === value ? 'text-danger' : 'text-muted'}`}>
                     <CliHint cli={cli} problem="logged_out" />

@@ -117,9 +117,10 @@ export default function Show({ agent, edit, tools, channels, queue, hidden_count
                 <h1 className="truncate font-display text-lg font-semibold">Agent</h1>
             </header>
             <div className="flex flex-col gap-6 overflow-y-auto p-4">
-                <section className="flex items-center gap-4">
+                {/* On a phone the text keeps the width and "Editar" goes below it. */}
+                <section className="flex flex-wrap items-center gap-4">
                     <AgentAvatar kit={agent.kit} size={64} ring={ring} agentId={agent.id} />
-                    <div className="flex min-w-0 flex-col gap-0.5">
+                    <div className="flex min-w-0 flex-1 basis-56 flex-col gap-0.5">
                         <h2 className="truncate font-display text-xl font-semibold">
                             @{agent.name}
                             {paused && (
@@ -139,7 +140,7 @@ export default function Show({ agent, edit, tools, channels, queue, hidden_count
                             {agent.effective !== agent.autonomy &&
                                 ` (limitado a ${AUTONOMY_LABEL[agent.effective]} pelo DeviceGrant)`}
                         </p>
-                        {agent.effective !== 'autonomous' && (
+                        {agent.effective === 'supervised' && (
                             <p className="text-sm text-muted">{APPROVAL_NOTE[agent.cli]}</p>
                         )}
                         <p className="break-all font-mono text-sm text-muted">{agent.root}</p>

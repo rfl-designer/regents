@@ -787,7 +787,7 @@ function AttentionList({ shell, onOpen }: { shell: Shell; onOpen: () => void }) 
 
 function AttentionItem({ approval, onClick }: { approval: ApprovalPayload; onClick: () => void }) {
     const seconds = useSecondsLeft(approval.expires_at, true);
-    const start = summary(approval.action).replace(/\s+/g, ' ').trim();
+    const start = summary(approval.action, approval.root).replace(/\s+/g, ' ').trim();
 
     return (
         <button

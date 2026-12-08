@@ -65,7 +65,8 @@ pub fn verdict(autonomy: Autonomy, tool: &Value, servers: &[String], root: &std:
     };
     match (autonomy, kind) {
         (Autonomy::Autonomous, _) | (_, "think") => Verdict::Allow,
-        (_, "read" | "search") | (Autonomy::EditsAllowed, "edit" | "delete" | "move") if within() => Verdict::Allow,
+        // Um `move` tem um destino que estes campos não mostram: pede sempre.
+        (_, "read" | "search") | (Autonomy::EditsAllowed, "edit" | "delete") if within() => Verdict::Allow,
         _ => Verdict::Ask,
     }
 }
@@ -77,7 +78,7 @@ fn paths(tool: &Value) -> Vec<String> {
         .map(str::to_owned)
         .collect();
     let raw = &tool["rawInput"];
-    for field in ["TargetFile", "AbsolutePath", "file_path", "path"] {
+    for field in ["TargetFile", "AbsolutePath", "Path", "file_path", "path"] {
         if let Some(path) = raw[field].as_str() {
             paths.push(path.to_owned());
         }
@@ -274,7 +275,7 @@ impl Translator {
                     self.tool_done(update, steps);
                 }
             }
-            Some("plan") => self.plan(&update["entries"], steps),
+            Some("plan") => self.plan(plan_items(&update["entries"], "content"), steps),
             _ => {}
         }
     }
@@ -315,6 +316,14 @@ impl Translator {
             return;
         };
         if self.tools.contains_key(id) {
+            return;
+        }
+        // O agy dá o plano como a ferramenta `update_steps`, não como `sessionUpdate: "plan"`.
+        if update["name"] == "update_steps" {
+            let items = plan_items(&update["rawInput"]["steps"], "title");
+            if !items.is_empty() {
+                self.plan(items, steps);
+            }
             return;
         }
         self.close_block(steps);
@@ -365,20 +374,7 @@ impl Translator {
         );
     }
 
-    fn plan(&mut self, entries: &Value, steps: &mut Vec<Step>) {
-        let items: Vec<PlanItem> = entries
-            .as_array()
-            .into_iter()
-            .flatten()
-            .map(|entry| PlanItem {
-                text: entry["content"].as_str().unwrap_or_default().to_owned(),
-                state: match entry["status"].as_str() {
-                    Some("in_progress") => PlanState::InProgress,
-                    Some("completed") => PlanState::Completed,
-                    _ => PlanState::Pending,
-                },
-            })
-            .collect();
+    fn plan(&mut self, items: Vec<PlanItem>, steps: &mut Vec<Step>) {
         self.close_block(steps);
         match self.plan.as_mut() {
             Some((index, kept)) => {
@@ -510,6 +506,22 @@ fn answer(request: &Value, decision: Decision) -> String {
     json!({ "jsonrpc": "2.0", "id": request["id"], "result": { "outcome": outcome } }).to_string()
 }
 
+fn plan_items(entries: &Value, text: &str) -> Vec<PlanItem> {
+    entries
+        .as_array()
+        .into_iter()
+        .flatten()
+        .map(|entry| PlanItem {
+            text: entry[text].as_str().unwrap_or_default().to_owned(),
+            state: match entry["status"].as_str() {
+                Some("in_progress") => PlanState::InProgress,
+                Some("completed" | "done") => PlanState::Completed,
+                _ => PlanState::Pending,
+            },
+        })
+        .collect()
+}
+
 fn block_part(reasoning: bool, text: String) -> Part {
     if reasoning {
         Part::Reasoning { text }
@@ -582,13 +594,18 @@ mod tests {
     use super::{Launch, Translator, Verdict, command, verdict};
     use crate::adapter::{Adapter, Step};
     use regents_protocol::channel::Autonomy;
-    use regents_protocol::run::ApprovalAction;
+    use regents_protocol::run::{ApprovalAction, Part, PlanState, RunEvent};
     use serde_json::{Map, Value, json};
     use std::collections::HashMap;
     use std::path::Path;
 
     /// A gravação real de um `agy` 1.5.19: um plano de 2 passos que cria `um.txt` e `dois.txt`.
     fn recorded(autonomy: Autonomy) -> (Vec<ApprovalAction>, Vec<String>) {
+        let (asks, writes, _) = recorded_events(autonomy);
+        (asks, writes)
+    }
+
+    fn recorded_events(autonomy: Autonomy) -> (Vec<ApprovalAction>, Vec<String>, Vec<RunEvent>) {
         let env = HashMap::new();
         let servers = Map::new();
         let launch = Launch {
@@ -604,18 +621,56 @@ mod tests {
             home: Path::new("/nada"),
         };
         let mut translator = Translator::new(&launch);
-        let (mut asks, mut writes) = (Vec::new(), Vec::new());
+        let (mut asks, mut writes, mut events) = (Vec::new(), Vec::new(), Vec::new());
         let script = include_str!("../tests/fixtures/agy/edit.ndjson").replace("__ROOT__", "/w/proj");
         for line in script.lines().filter(|line| !line.contains("\"await\"")) {
             for step in translator.feed(&serde_json::from_str::<Value>(line).unwrap()) {
                 match step {
                     Step::Ask { ask, .. } => asks.push(ask.action),
                     Step::Write(line) => writes.push(line),
+                    Step::Event(event) => events.push(event),
                     _ => {}
                 }
             }
         }
-        (asks, writes)
+        events.extend(translator.flush());
+        (asks, writes, events)
+    }
+
+    #[test]
+    fn the_update_steps_tool_of_a_recorded_run_is_a_plan_part_and_not_a_tool() {
+        let (_, _, events) = recorded_events(Autonomy::EditsAllowed);
+        let tools: Vec<_> = events
+            .iter()
+            .filter(|event| matches!(event, RunEvent::PartOpened { part: Part::Tool { name, .. }, .. } if name == "update_steps"))
+            .collect();
+        assert!(tools.is_empty(), "{tools:?}");
+        let Some(RunEvent::PartOpened {
+            index,
+            part: Part::Plan { items },
+        }) = events.iter().find(|event| {
+            matches!(
+                event,
+                RunEvent::PartOpened {
+                    part: Part::Plan { .. },
+                    ..
+                }
+            )
+        })
+        else {
+            panic!("sem parte de plano: {events:?}");
+        };
+        assert_eq!(items[0].text, "Criar um.txt com a linha um");
+        assert_eq!(items[0].state, PlanState::InProgress);
+        let Some(RunEvent::PlanUpdated { index: last, items }) = events
+            .iter()
+            .rev()
+            .find(|event| matches!(event, RunEvent::PlanUpdated { .. }))
+        else {
+            panic!("sem plan.updated: {events:?}");
+        };
+        assert_eq!(last, index);
+        assert!(items.iter().all(|item| item.state == PlanState::Completed), "{items:?}");
     }
 
     #[test]
@@ -775,6 +830,23 @@ mod tests {
                 assert_eq!(verdict(autonomy, tool, &servers, root), expected, "{autonomy:?} {tool}");
             }
         }
+    }
+
+    #[test]
+    fn a_move_always_asks_below_autonomous_and_the_path_field_of_agy_counts() {
+        let root = Path::new("/w/proj");
+        let moved = json!({ "name": "move_file", "kind": "move", "locations": [{ "path": "/w/proj/a.txt" }] });
+        assert_eq!(verdict(Autonomy::EditsAllowed, &moved, &[], root), Verdict::Ask);
+        assert_eq!(verdict(Autonomy::Autonomous, &moved, &[], root), Verdict::Allow);
+        let read = |path: &str| json!({ "name": "view_file", "kind": "read", "rawInput": { "Path": path } });
+        assert_eq!(
+            verdict(Autonomy::Supervised, &read("/w/proj/a.txt"), &[], root),
+            Verdict::Allow
+        );
+        assert_eq!(
+            verdict(Autonomy::Supervised, &read("/etc/hosts"), &[], root),
+            Verdict::Ask
+        );
     }
 
     #[test]

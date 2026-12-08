@@ -244,3 +244,21 @@ ts	id	event	commit	hash	note	result
 2026-12-08T05:13:24Z	waived-resources-js-components-mentionautocomplete-tsx	waive	c96f0f8		tela; só mostra dados que o servidor já decidiu (CLI do Agent, texto da Message), sem regra de estado	waived
 2026-12-08T05:13:24Z	waived-resources-js-components-messagebody-tsx	waive	c96f0f8		tela; só mostra dados que o servidor já decidiu (CLI do Agent, texto da Message), sem regra de estado	waived
 2026-12-08T05:13:24Z	waived-resources-js-components-preview-tsx	waive	c96f0f8		tela; só mostra dados que o servidor já decidiu (CLI do Agent, texto da Message), sem regra de estado	waived
+2026-12-08T06:00:26Z	cli-approval	run	61f436d	0573e807a694b012	exit 0, 30.8 s	holds
+2026-12-08T06:00:57Z	cli-keys	run	61f436d	0573e807a694b012	exit 0, 28.4 s	holds
+2026-12-08T06:01:26Z	cli-state	run	61f436d	0573e807a694b012	exit 0, 28.4 s	holds
+2026-12-08T06:01:54Z	cli-finish	run	61f436d	0573e807a694b012	exit 0, 28.5 s	holds
+2026-12-08T06:02:23Z	cli-parts	run	61f436d	0573e807a694b012	exit 0, 28.8 s	holds
+2026-12-08T06:02:52Z	cli-stop	run	61f436d	90f1b2edba23d8d9	exit 0, 35.1 s	holds
+2026-12-08T06:03:31Z	cli-approval	sync	61f436d	0573e807a694b012	li o diff do agy.rs: update_steps vira parte plan, move sempre pede abaixo de Autonomous, Path conta como caminho; a propriedade ainda descreve o código e o check passa	holds
+2026-12-08T06:03:31Z	cli-keys	sync	61f436d	0573e807a694b012	li o diff do agy.rs: update_steps vira parte plan, move sempre pede abaixo de Autonomous, Path conta como caminho; a propriedade ainda descreve o código e o check passa	holds
+2026-12-08T06:03:32Z	cli-state	sync	61f436d	0573e807a694b012	li o diff do agy.rs: update_steps vira parte plan, move sempre pede abaixo de Autonomous, Path conta como caminho; a propriedade ainda descreve o código e o check passa	holds
+2026-12-08T06:03:32Z	cli-finish	sync	61f436d	0573e807a694b012	li o diff do agy.rs: update_steps vira parte plan, move sempre pede abaixo de Autonomous, Path conta como caminho; a propriedade ainda descreve o código e o check passa	holds
+2026-12-08T06:03:32Z	cli-parts	sync	61f436d	0573e807a694b012	li o diff do agy.rs: update_steps vira parte plan, move sempre pede abaixo de Autonomous, Path conta como caminho; a propriedade ainda descreve o código e o check passa	holds
+2026-12-08T06:03:32Z	cli-stop	sync	61f436d	90f1b2edba23d8d9	li o diff do agy.rs: update_steps vira parte plan, move sempre pede abaixo de Autonomous, Path conta como caminho; a propriedade ainda descreve o código e o check passa	holds
+2026-12-08T06:03:35Z	cli-approval	run	61f436d	0573e807a694b012	exit 0, 28.6 s	holds
+2026-12-08T06:04:04Z	cli-keys	run	61f436d	0573e807a694b012	exit 0, 28.5 s	holds
+2026-12-08T06:04:32Z	cli-state	run	61f436d	0573e807a694b012	exit 0, 28.7 s	holds
+2026-12-08T06:05:01Z	cli-finish	run	61f436d	0573e807a694b012	exit 0, 28.8 s	holds
+2026-12-08T06:05:30Z	cli-parts	run	61f436d	0573e807a694b012	exit 0, 28.8 s	holds
+2026-12-08T06:05:59Z	cli-stop	run	61f436d	90f1b2edba23d8d9	exit 0, 32.8 s	holds

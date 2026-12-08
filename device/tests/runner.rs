@@ -257,7 +257,10 @@ impl Setup {
 
     fn log(&self) -> Vec<Value> {
         let text = std::fs::read_to_string(self.log_path()).unwrap_or_default();
-        text.lines().map(|line| serde_json::from_str(line).unwrap()).collect()
+        // The fake CLI may be in the middle of a line: that line counts on the next read.
+        text.lines()
+            .filter_map(|line| serde_json::from_str(line).ok())
+            .collect()
     }
 
     fn invocations(&self) -> Vec<Value> {

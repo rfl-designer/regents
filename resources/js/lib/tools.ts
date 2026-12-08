@@ -22,6 +22,11 @@ const KINDS: Record<string, string> = {
     list_directory: 'Busca',
 };
 
+/** The one word of a tool every CLI has (Comando, Edição, Leitura, Busca), `undefined` for the others. */
+export function toolKind(raw: string): string | undefined {
+    return KINDS[raw];
+}
+
 /** `Bash` and `run_command` read as "Comando"; `mcp__regents__github__create_issue`, or the `github__create_issue` of an approval, reads as "github · create_issue". */
 export function toolName(raw: string): string {
     return (
