@@ -1,9 +1,14 @@
 mod support;
 
+use app::actions::agent_memory;
 use app::actions::wiki::{self, Draft, Reach, WriteError, Writer};
-use app::models::{WikiPage, WikiPageRevision};
+use app::events::WikiUpdated;
+use app::models::{AgentMemory, Channel, Member, MemberRole, User, WikiPage, WikiPageRevision};
+use laravel::db;
+use laravel::event;
 use laravel::testing::prelude::*;
-use support::world::world;
+use serde_json::json;
+use support::world::{World, world};
 
 fn draft<'a>(title: &'a str, summary: &'a str, content: &'a str) -> Draft<'a> {
     Draft {
@@ -109,6 +114,314 @@ async fn a_stale_base_revision_writes_nothing_and_each_write_is_one_revision(_ap
         .map(|revision| revision.revision)
         .collect();
     assert_eq!(revisions, [1, 2]);
+
+    Ok(())
+}
+
+fn wiki_url(world: &World) -> String {
+    format!("/workspaces/{}/wiki", world.workspace.id)
+}
+
+async fn page_in(world: &World, channel: Option<&Channel>, title: &str, content: &str) -> laravel::Result<WikiPage> {
+    let draft = draft(title, "Resumo", content);
+    Ok(wiki::write(
+        world.workspace.id,
+        channel.map(|channel| channel.id),
+        &draft,
+        None,
+        Writer::Member(world.member.id),
+    )
+    .await?
+    .unwrap())
+}
+
+/// A private `Channel` with only the owner in it.
+async fn private_channel(world: &World) -> laravel::Result<Channel> {
+    let channel = Channel::factory()
+        .for_(Channel::workspace, &world.workspace)
+        .private()
+        .create()
+        .await?;
+    db::transaction(async |tx| app::actions::channels::join_channel(tx, &world.member, &channel).await).await?;
+
+    Ok(channel)
+}
+
+#[laravel::test]
+async fn a_member_sees_the_pages_of_the_workspace_and_of_the_channels_it_sees(app: Application) -> laravel::Result<()> {
+    let world = world().await?;
+    let (_, outside) = world.other_members().await?;
+    let secret = private_channel(&world).await?;
+    page_in(&world, None, "Aberta", "de todos").await?;
+    page_in(&world, Some(&world.general), "Do geral", "canal público").await?;
+    let hidden = page_in(&world, Some(&secret), "Cofre", "senha 4242").await?;
+
+    app.get(wiki_url(&world))
+        .acting_as(&outside)
+        .await
+        .assert_inertia()
+        .component("wiki/Index")
+        .has_count("pages", 2)
+        .equals("pages.0.title", "Aberta")
+        .equals("pages.1.title", "Do geral");
+    app.get(wiki_url(&world))
+        .acting_as(&world.owner)
+        .await
+        .assert_inertia()
+        .has_count("pages", 3);
+    let url = format!("{}/{}", wiki_url(&world), hidden.id);
+    app.get(&url).acting_as(&outside).await.assert_not_found();
+    app.put(&url)
+        .acting_as(&outside)
+        .json(json!({ "title": "Cofre", "summary": "x", "content": "invadido", "base_revision": 1 }))
+        .await
+        .assert_not_found();
+    app.delete(&url).acting_as(&outside).await.assert_not_found();
+    app.post(wiki_url(&world))
+        .acting_as(&outside)
+        .json(json!({ "title": "Intrusa", "summary": "x", "content": "", "channel_id": secret.id }))
+        .await
+        .assert_not_found();
+    assert_eq!(WikiPage::find_or_fail(hidden.id).await?.content, "senha 4242");
+    assert_eq!(WikiPage::query().count().await?, 3);
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn an_edit_on_a_stale_revision_writes_nothing_and_a_rename_keeps_the_title_unique(
+    app: Application,
+) -> laravel::Result<()> {
+    let events = event::fake();
+    let world = world().await?;
+    let page = page_in(&world, None, "Reembolso", "7 dias").await?;
+    page_in(&world, None, "Glossário", "termos").await?;
+    let url = format!("{}/{}", wiki_url(&world), page.id);
+    let edit = |title: &str, content: &str, base: i32| json!({ "title": title, "summary": "Prazo", "content": content, "base_revision": base });
+
+    app.put(&url)
+        .acting_as(&world.owner)
+        .json(edit("Política de reembolso", "14 dias", 1))
+        .await
+        .assert_redirect_to(&url);
+    app.put(&url)
+        .acting_as(&world.owner)
+        .json(edit("Reembolso", "30 dias", 1))
+        .await
+        .assert_invalid_messages(&[(
+            "base_revision",
+            "Esta página mudou enquanto você editava: agora está na revisão 2. Nada foi gravado.",
+        )]);
+    app.put(&url)
+        .acting_as(&world.owner)
+        .json(edit("GLOSSÁRIO", "x", 2))
+        .await
+        .assert_invalid_messages(&[("title", "Já existe uma página com esse título neste escopo.")]);
+    app.put(&url)
+        .acting_as(&world.owner)
+        .json(edit("Com [colchete]", "x", 2))
+        .await
+        .assert_invalid(&["title"]);
+
+    let page = WikiPage::find_or_fail(page.id).await?;
+    assert_eq!(
+        (page.title.as_str(), page.content.as_str(), page.revision),
+        ("Política de reembolso", "14 dias", 2)
+    );
+    assert_eq!(
+        WikiPageRevision::query()
+            .filter(WikiPageRevision::wiki_page_id.eq(page.id))
+            .count()
+            .await?,
+        2
+    );
+    events.assert_dispatched_where::<WikiUpdated>(|event| {
+        event.page_id == page.id && event.revision == 2 && !event.deleted && event.title == "Política de reembolso"
+    });
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn a_link_opens_the_page_of_its_scope_then_of_the_workspace_and_a_missing_one_says_so(
+    app: Application,
+) -> laravel::Result<()> {
+    let world = world().await?;
+    let other = world.channel().await?;
+    let near = page_in(&world, Some(&world.general), "Prazo", "do canal").await?;
+    page_in(&world, None, "Prazo", "do workspace").await?;
+    let wide = page_in(&world, None, "Glossário", "termos").await?;
+    page_in(&world, Some(&other), "Só do outro", "longe").await?;
+    let page = page_in(
+        &world,
+        Some(&world.general),
+        "Índice",
+        "Veja [[prazo]], [[Glossário]], [[Só do outro]] e [[Nada]].",
+    )
+    .await?;
+
+    app.get(format!("{}/{}", wiki_url(&world), page.id))
+        .acting_as(&world.owner)
+        .await
+        .assert_inertia()
+        .component("wiki/Show")
+        .equals(
+            "links",
+            json!([
+                { "title": "prazo", "id": near.id },
+                { "title": "Glossário", "id": wide.id },
+                { "title": "Só do outro", "id": null },
+                { "title": "Nada", "id": null },
+            ]),
+        );
+    app.get(format!("{}/{}", wiki_url(&world), wide.id))
+        .acting_as(&world.owner)
+        .await
+        .assert_inertia()
+        .has_count("backlinks", 1)
+        .equals("backlinks.0.title", "Índice");
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn restoring_writes_an_old_revision_again_and_deleting_removes_the_page(app: Application) -> laravel::Result<()> {
+    let events = event::fake();
+    let world = world().await?;
+    let page = page_in(&world, None, "Reembolso", "7 dias").await?;
+    let url = format!("{}/{}", wiki_url(&world), page.id);
+    app.put(&url)
+        .acting_as(&world.owner)
+        .json(json!({ "title": "Reembolso", "summary": "Prazo", "content": "14 dias", "base_revision": 1 }))
+        .await
+        .assert_redirect_to(&url);
+
+    app.post(format!("{url}/restorations"))
+        .acting_as(&world.owner)
+        .json(json!({ "revision": 1, "base_revision": 1 }))
+        .await
+        .assert_invalid(&["base_revision"]);
+    app.post(format!("{url}/restorations"))
+        .acting_as(&world.owner)
+        .json(json!({ "revision": 1, "base_revision": 2 }))
+        .await
+        .assert_redirect_to(&url);
+    let restored = WikiPage::find_or_fail(page.id).await?;
+    assert_eq!((restored.content.as_str(), restored.revision), ("7 dias", 3));
+    app.get(format!("{url}?revision=2"))
+        .acting_as(&world.owner)
+        .await
+        .assert_inertia()
+        .equals("viewing.content", "14 dias")
+        .has_count("revisions", 3);
+
+    app.delete(&url)
+        .acting_as(&world.owner)
+        .await
+        .assert_redirect_to(wiki_url(&world));
+    assert_eq!(WikiPage::query().count().await?, 0);
+    assert_eq!(WikiPageRevision::query().count().await?, 0);
+    events.assert_dispatched_where::<WikiUpdated>(|event| event.page_id == page.id && event.deleted);
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn deleting_a_channel_deletes_its_pages(_app: Application) -> laravel::Result<()> {
+    let world = world().await?;
+    let channel = world.channel().await?;
+    page_in(&world, Some(&channel), "Do canal", "x").await?;
+    page_in(&world, None, "Do workspace", "y").await?;
+
+    Channel::query().filter(Channel::id.eq(channel.id)).delete().await?;
+
+    let left: Vec<String> = WikiPage::query()
+        .get()
+        .await?
+        .into_iter()
+        .map(|page| page.title)
+        .collect();
+    assert_eq!(left, ["Do workspace"]);
+
+    Ok(())
+}
+
+async fn admin(world: &World, role: MemberRole) -> laravel::Result<User> {
+    let user = User::factory().create().await?;
+    Member::factory()
+        .for_(Member::workspace, &world.workspace)
+        .for_(Member::user, &user)
+        .state(move |member, _| member.role(role))
+        .create()
+        .await?;
+
+    Ok(user)
+}
+
+#[laravel::test]
+async fn an_admin_edits_and_restores_the_memory_and_a_plain_member_neither_reads_nor_edits_it(
+    app: Application,
+) -> laravel::Result<()> {
+    let world = world().await?;
+    let agent = world.agent("revisor", "/r").await?;
+    let admin = admin(&world, MemberRole::Admin).await?;
+    let (plain, _) = world.other_members().await?;
+    let url = format!("/workspaces/{}/agents/{}", world.workspace.id, agent.id);
+    let write = |content: String, base: i32| json!({ "content": content, "base_revision": base });
+
+    app.get(&url)
+        .acting_as(&plain)
+        .await
+        .assert_inertia()
+        .equals("memory", json!(null));
+    app.put(format!("{url}/memory"))
+        .acting_as(&plain)
+        .json(write("intruso".to_owned(), 0))
+        .await
+        .assert_forbidden();
+
+    app.put(format!("{url}/memory"))
+        .acting_as(&admin)
+        .json(write("a".repeat(16_384), 0))
+        .await
+        .assert_redirect_to(&url);
+    app.put(format!("{url}/memory"))
+        .acting_as(&admin)
+        .json(write("a".repeat(16_385), 1))
+        .await
+        .assert_invalid_messages(&[(
+            "content",
+            "A memória tem 16385 bytes e o teto é 16384. Condense o texto: nada foi gravado.",
+        )]);
+    app.put(format!("{url}/memory"))
+        .acting_as(&world.owner)
+        .json(write("curta".to_owned(), 0))
+        .await
+        .assert_invalid_messages(&[(
+            "base_revision",
+            "A memória mudou enquanto você editava: agora está na revisão 1. Nada foi gravado.",
+        )]);
+    app.put(format!("{url}/memory"))
+        .acting_as(&world.owner)
+        .json(write("curta".to_owned(), 1))
+        .await
+        .assert_redirect_to(&url);
+    app.post(format!("{url}/memory/restorations"))
+        .acting_as(&world.owner)
+        .json(json!({ "revision": 1, "base_revision": 2 }))
+        .await
+        .assert_redirect_to(&url);
+
+    let memory = AgentMemory::query().first_or_fail().await?;
+    assert_eq!((memory.content.len(), memory.revision), (16_384, 3));
+    app.get(&url)
+        .acting_as(&admin)
+        .await
+        .assert_inertia()
+        .equals("memory.revision", 3)
+        .has_count("memory.revisions", 3)
+        .equals("memory.revisions.1.content", "curta");
+    assert_eq!(agent_memory::revision(agent.id).await?, 3);
 
     Ok(())
 }

@@ -114,6 +114,7 @@ pub(crate) async fn run(run: &Run, agent: &Agent, name: &str, arguments: &Value)
             {
                 Ok(page) => Ok(format!("Saved [[{}]] at revision {}.", page.title, page.revision)),
                 Err(WriteError::Invalid(reason)) => Err(refused(reason)),
+                Err(WriteError::Taken) => Err(refused("Another page of this scope has that title.")),
                 Err(WriteError::Conflict(page)) => Err(Failure::Tool(format!(
                     "Nothing was saved: the page is at revision {} now. Merge with it and write again with base_revision {}.\n\n{}",
                     page.revision,

@@ -86,3 +86,28 @@ pub async fn write(
         None => Err(MemoryError::Conflict(of(agent_id).await?)),
     })
 }
+
+#[derive(Debug, serde::Serialize, db::FromRow)]
+pub struct MemoryRevisionEntry {
+    pub revision: i32,
+    pub content: String,
+    pub author: Option<String>,
+    pub by_agent: bool,
+    pub created_at: laravel::time::Timestamp,
+}
+
+/// The 20 latest revisions of the memory of `agent_id`, the newest first, with who wrote each.
+pub async fn revisions(agent_id: i64) -> laravel::Result<Vec<MemoryRevisionEntry>> {
+    db::query!(
+        "SELECT r.revision, r.content, coalesce(u.name, a.name) AS author, r.agent_id IS NOT NULL AS by_agent,
+                r.created_at
+         FROM agent_memory_revisions r JOIN agent_memories mem ON mem.id = r.agent_memory_id
+         LEFT JOIN members m ON m.id = r.member_id LEFT JOIN users u ON u.id = m.user_id
+         LEFT JOIN agents a ON a.id = r.agent_id
+         WHERE mem.agent_id = {agent_id}
+         ORDER BY r.revision DESC
+         LIMIT 20"
+    )
+    .select_as()
+    .await
+}

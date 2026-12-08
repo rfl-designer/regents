@@ -91,3 +91,16 @@ pub struct ApprovalUpdated {
     pub workspace_id: i64,
     pub groups: Vec<(Vec<i64>, ApprovalPayload)>,
 }
+
+/// A `WikiPage` was written or deleted: the summary, never the content.
+#[derive(Event)]
+pub struct WikiUpdated {
+    pub workspace_id: i64,
+    pub page_id: i64,
+    pub channel_id: Option<i64>,
+    pub title: String,
+    pub summary: String,
+    pub revision: i32,
+    pub deleted: bool,
+    pub recipient_user_ids: Vec<i64>,
+}
