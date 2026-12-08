@@ -278,7 +278,9 @@ export function CliPicker({
                                 onChange={() => onChange(cli)}
                                 className="sr-only"
                             />
-                            <CliChip cli={cli} />
+                            <span>
+                                <CliChip cli={cli} />
+                            </span>
                             <span
                                 className={`truncate text-xs ${problem && cli === value ? 'text-danger' : 'text-muted'}`}
                             >
