@@ -40,8 +40,7 @@ export default function Index({ pages, scopes, channel }: Props) {
             </header>
             <div className="flex flex-col gap-6 overflow-y-auto p-4">
                 <p className="max-w-prose text-sm text-muted">
-                    O que o time e os Agents aprenderam, em páginas. Uma página do Workspace vale para todos; uma página
-                    de canal fica com quem vê o canal. Os Agents leem e escrevem aqui pelas ferramentas wiki_*.
+                    O que o time e os Agents aprenderam. Uma página de canal fica só com quem vê o canal.
                 </p>
                 <label className="flex max-w-sm flex-col gap-1 text-sm">
                     <span className="font-medium">Escopo</span>

@@ -3,7 +3,7 @@ import { type ReactNode, useState } from 'react';
 
 import WikiBody, { type WikiLink } from '@/components/WikiBody';
 import { useStreamEvent } from '@/hooks/useWorkspaceStream';
-import ShellLayout, { useShowChannelList } from '@/layouts/ShellLayout';
+import ShellLayout from '@/layouts/ShellLayout';
 import type { Shell } from '@/types/shell';
 import { WHEN, type WikiEntry, type WikiPage, type WikiRevision, type WikiUpdate } from '@/types/wiki';
 
@@ -24,7 +24,6 @@ export default function Show({ page, viewing, links, backlinks, revisions }: Pro
     const { shell, errors } = usePage<{ shell: Shell; errors: Record<string, string> }>().props;
     const base = `/workspaces/${shell.workspace.id}/wiki`;
     const url = `${base}/${page.id}`;
-    const showChannelList = useShowChannelList();
     const [busy, setBusy] = useState(false);
     const [gone, setGone] = useState(false);
     useStreamEvent<WikiUpdate>('wiki.updated', (update) => {
@@ -50,24 +49,22 @@ export default function Show({ page, viewing, links, backlinks, revisions }: Pro
     return (
         <>
             <Head title={page.title} />
-            <header className="flex min-h-14 flex-wrap items-center gap-2 border-b border-line px-2 min-[821px]:px-4">
-                <button
-                    type="button"
-                    onClick={showChannelList}
-                    className="flex min-h-11 items-center rounded-lg px-3 text-sm text-muted hover:text-ink min-[821px]:hidden"
-                >
-                    ← Voltar
-                </button>
+            <header className="flex min-h-14 items-center gap-2 border-b border-line px-2 min-[821px]:px-4">
                 <Link
                     href={page.channel_id ? `${base}?channel=${page.channel_id}` : base}
-                    className="flex min-h-11 items-center rounded-lg px-2 text-sm text-muted hover:text-ink"
+                    className="flex min-h-11 shrink-0 items-center rounded-lg px-2 text-sm text-muted hover:text-ink"
                 >
-                    Wiki
+                    <span className="min-[821px]:hidden">{'← '}</span>Wiki
                 </Link>
-                <span aria-hidden="true" className="text-muted">
+                <span aria-hidden="true" className="text-muted max-[820px]:hidden">
                     /
                 </span>
                 <h1 className="min-w-0 flex-1 truncate font-display text-lg font-semibold">{page.title}</h1>
+                {!viewing && !gone && (
+                    <Link href={`${url}/edit`} className={button}>
+                        Editar
+                    </Link>
+                )}
             </header>
             <div className="flex flex-col gap-6 overflow-y-auto p-4">
                 {gone && (
@@ -106,22 +103,12 @@ export default function Show({ page, viewing, links, backlinks, revisions }: Pro
                     </p>
                 )}
                 <section className="flex flex-col gap-1">
-                    <p className="text-sm text-muted">
+                    <p className="max-w-prose text-base">{shown.summary}</p>
+                    <p className="text-xs text-muted">
                         {page.channel_name ? `#${page.channel_name}` : 'Workspace'} · revisão {shown.revision}
                         {!viewing && ` · ${WHEN.format(new Date(page.updated_at))}`}
                     </p>
-                    <p className="max-w-prose text-base">{shown.summary}</p>
                 </section>
-                {!viewing && !gone && (
-                    <div className="flex flex-wrap gap-2">
-                        <Link href={`${url}/edit`} className={button}>
-                            Editar
-                        </Link>
-                        <button type="button" disabled={busy} onClick={destroy} className={`${button} text-danger`}>
-                            Apagar
-                        </button>
-                    </div>
-                )}
                 <article className="border-t border-line pt-4">
                     {shown.content.trim() ? (
                         <WikiBody
@@ -181,6 +168,13 @@ export default function Show({ page, viewing, links, backlinks, revisions }: Pro
                         })}
                     </ul>
                 </section>
+                {!viewing && !gone && (
+                    <div className="border-t border-line pt-4">
+                        <button type="button" disabled={busy} onClick={destroy} className={`${button} text-danger`}>
+                            Apagar página
+                        </button>
+                    </div>
+                )}
             </div>
         </>
     );
