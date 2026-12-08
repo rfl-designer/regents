@@ -225,7 +225,11 @@ export function AutonomyPicker({
 /** How to make the CLI ready on the `Device`: the same text as the refusal of the server. */
 export function CliHint({ cli, problem }: { cli: Cli; problem: 'missing' | 'logged_out' }) {
     if (problem === 'missing') {
-        return <>O {cli} não está instalado no Device.</>;
+        return (
+            <>
+                O {cli} não está instalado no Device. Instale o {cli} na máquina do Device.
+            </>
+        );
     }
 
     return (

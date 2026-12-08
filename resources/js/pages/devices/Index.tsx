@@ -187,7 +187,7 @@ function InventoryLine({ inventory }: { inventory: Inventory | null }) {
                             className={`size-2 shrink-0 self-center rounded-full ${installed && logged_in ? 'bg-accent' : 'border border-line'}`}
                         />
                         <code className="font-mono text-ink">{cli}</code>
-                        {!installed && <span>não instalado</span>}
+                        {!installed && <span>não instalada</span>}
                         {installed && logged_in && <span>{version ?? ''} — com login</span>}
                         {installed && !logged_in && (
                             <span>
