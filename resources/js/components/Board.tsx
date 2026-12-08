@@ -218,16 +218,16 @@ export function BoardLens({
                             }}
                             onDragLeave={() => setOver((current) => (current === column.id ? null : current))}
                             onDrop={(event) => drop(event, column)}
-                            className={`flex shrink-0 flex-col rounded-xl border bg-canvas min-[821px]:max-w-72 min-[821px]:min-w-44 min-[821px]:flex-1 min-[821px]:shrink min-[821px]:overflow-hidden ${over === column.id ? 'border-accent' : 'border-line'}`}
+                            className={`flex shrink-0 flex-col rounded-xl border bg-canvas min-[821px]:max-w-72 min-[821px]:min-w-44 [@media(max-height:500px)]:min-w-56 min-[821px]:flex-1 min-[821px]:shrink min-[821px]:overflow-hidden ${over === column.id ? 'border-accent' : 'border-line'}`}
                         >
                             <header className="relative flex gap-3 border-b border-line p-3 min-[821px]:flex-col min-[821px]:gap-2 [@media(max-height:500px)]:flex-row [@media(max-height:500px)]:p-2">
                                 <Responsible column={column} agents={agents} size={36} />
                                 <div className="min-w-0 flex-1 leading-tight">
                                     <h2 className="flex items-baseline gap-2 font-display font-semibold">
-                                        <span className="truncate">{column.name}</span>
+                                        <span className="min-w-0 break-words">{column.name}</span>
                                         <span className="font-mono text-xs font-normal text-muted">{tasks.length}</span>
                                     </h2>
-                                    <p className="truncate text-xs text-muted">
+                                    <p className="break-words text-xs text-muted">
                                         {column.kind === 'agent'
                                             ? agent
                                                 ? `@${agent.name}`
