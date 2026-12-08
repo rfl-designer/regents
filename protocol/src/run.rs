@@ -16,6 +16,9 @@ pub enum RunEvent {
     PlanUpdated { index: u32, items: Vec<PlanItem> },
     #[serde(rename = "approval.requested")]
     ApprovalRequested(ApprovalAsk),
+    /// O total do `Run` até agora, não o delta: reenviar é idempotente.
+    #[serde(rename = "usage.updated")]
+    UsageUpdated { tokens: Tokens },
     #[serde(rename = "finished")]
     Finished {
         result: FinishResult,

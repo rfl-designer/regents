@@ -380,7 +380,7 @@ fn finished(events: &[(i64, Value)]) -> &Value {
 fn shape(events: &[(i64, Value)]) -> Vec<String> {
     events
         .iter()
-        .filter(|(_, event)| event["kind"] != "part.delta")
+        .filter(|(_, event)| !["part.delta", "usage.updated"].contains(&event["kind"].as_str().unwrap()))
         .map(|(_, event)| {
             let part = &event["part"];
             let name = part["name"].as_str().unwrap_or_default();
@@ -1586,4 +1586,59 @@ fn a_codex_or_agy_that_ignores_the_stop_dies_with_its_group_after_the_grace() {
             std::thread::sleep(Duration::from_millis(50));
         }
     }
+}
+
+fn usage_totals(events: &[(i64, Value)]) -> Vec<Value> {
+    events
+        .iter()
+        .filter(|(_, event)| event["kind"] == "usage.updated")
+        .map(|(_, event)| event["tokens"].clone())
+        .collect()
+}
+
+#[test]
+fn a_claude_run_reports_its_running_total_after_every_message_delta() {
+    let instance = Instance::start();
+    let setup = Setup::new(&instance);
+    let transcript = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/claude-usage.ndjson");
+    setup.play(&transcript);
+    let _daemon = setup.spawn();
+    instance.wait_for_hello();
+    instance.send(run_start(30, &setup.dir("projeto")));
+    let events = instance.run_events(30);
+
+    let totals = usage_totals(&events);
+    assert_eq!(
+        totals,
+        [
+            json!({ "input": 2, "cache_write": 14408, "cache_read": 28163, "output": 249 }),
+            json!({ "input": 4, "cache_write": 14700, "cache_read": 70734, "output": 371 }),
+            json!({ "input": 6, "cache_write": 14861, "cache_read": 113597, "output": 990 }),
+        ]
+    );
+    assert_eq!(&finished(&events)["tokens"], totals.last().unwrap());
+    assert_numbered_from_one(&events);
+}
+
+#[test]
+fn a_codex_run_reports_its_accumulated_total_after_every_token_update() {
+    let instance = Instance::start();
+    let setup = Setup::new(&instance);
+    setup.play(&recorded("codex", "resume"));
+    let _daemon = setup.spawn();
+    instance.wait_for_hello();
+    let thread = "01a2537d-50e1-78c3-bbad-c0c8f6e03432";
+    let start = start_cli(31, "codex", &setup.dir("projeto"), "edits_allowed");
+    instance.send(with(start, "native_session_id", json!(thread)));
+    let events = instance.run_events(31);
+
+    let totals = usage_totals(&events);
+    assert_eq!(
+        totals,
+        [
+            json!({ "input": 12229, "cache_write": 0, "cache_read": 13440, "output": 5 }),
+            json!({ "input": 12451, "cache_write": 0, "cache_read": 38912, "output": 12 }),
+        ]
+    );
+    assert_eq!(&finished(&events)["tokens"], totals.last().unwrap());
 }

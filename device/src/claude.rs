@@ -85,6 +85,9 @@ pub struct Translator {
     tools: HashMap<String, OpenTool>,
     seen: HashSet<String>,
     plan: Option<OpenPlan>,
+    /// O uso por `message.id`: o `message_start` abre, o `message_delta` fecha; os eventos `assistant` trazem `output_tokens` velho.
+    usage: HashMap<String, Tokens>,
+    message: Option<String>,
     started: bool,
     outcome: Option<Outcome>,
 }
@@ -232,6 +235,25 @@ impl Translator {
                 let part = block.part;
                 self.parts.delta(steps, part, text);
             }
+            Some("message_start") => {
+                let id = event["message"]["id"].as_str().unwrap_or_default().to_owned();
+                self.usage
+                    .insert(id.clone(), tokens_of(&event["message"]["usage"], adapter::NO_TOKENS));
+                self.message = Some(id);
+            }
+            Some("message_delta") => {
+                let Some(tokens) = self.message.as_ref().and_then(|id| self.usage.get_mut(id)) else {
+                    return;
+                };
+                *tokens = tokens_of(&event["usage"], *tokens);
+                let total = self.usage.values().fold(adapter::NO_TOKENS, |sum, tokens| Tokens {
+                    input: sum.input + tokens.input,
+                    cache_write: sum.cache_write + tokens.cache_write,
+                    cache_read: sum.cache_read + tokens.cache_read,
+                    output: sum.output + tokens.output,
+                });
+                self.event(steps, RunEvent::UsageUpdated { tokens: total });
+            }
             Some("content_block_stop") => {
                 if let Some(block) = self.blocks.remove(&block_index) {
                     let closed = block.part_with(block.text.clone());
@@ -374,6 +396,17 @@ impl Outcome {
                 output: count("output_tokens"),
             },
         }
+    }
+}
+
+/// Os campos nulos ou ausentes ficam como estavam em `base`.
+fn tokens_of(usage: &Value, base: Tokens) -> Tokens {
+    let field = |name: &str, old: u64| usage[name].as_u64().unwrap_or(old);
+    Tokens {
+        input: field("input_tokens", base.input),
+        cache_write: field("cache_creation_input_tokens", base.cache_write),
+        cache_read: field("cache_read_input_tokens", base.cache_read),
+        output: field("output_tokens", base.output),
     }
 }
 

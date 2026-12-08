@@ -164,6 +164,10 @@ fn run_events_roundtrip() {
         "items": [{ "text": "ler", "state": "completed" }, { "text": "editar", "state": "pending" }],
     }));
     roundtrip::<RunEvent>(json!({
+        "kind": "usage.updated",
+        "tokens": { "input": 10, "cache_write": 20, "cache_read": 30, "output": 40 },
+    }));
+    roundtrip::<RunEvent>(json!({
         "kind": "finished",
         "result": "completed",
         "exit_code": 0,
