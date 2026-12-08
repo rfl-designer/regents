@@ -424,6 +424,7 @@ async fn a_person_who_moves_the_task_wins_over_the_agent(app: Application) -> la
             .is_none()
     );
     assert_eq!(fresh(&task).await?.column_id, line.backlog);
+    assert_eq!(fresh(&task).await?.entry, task.entry + 1, "each move is a new entry");
     assert_eq!(runs_in(&task).await?.len(), 1);
     line.move_to(&app, &task, line.backlog)
         .await
@@ -802,6 +803,30 @@ async fn the_ready_line_is_chained_and_only_for_a_board_without_one(app: Applica
         assert_eq!(pair[0].next_column_id, Some(pair[1].id));
     }
     post(&app, &world, "board/line", body).await.assert_invalid(&["line"]);
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn an_agent_called_into_the_thread_of_another_column_cannot_move_the_task(
+    app: Application,
+) -> laravel::Result<()> {
+    let line = line(&app).await?;
+    let mut daemon = line.daemon().await;
+    let task = line.create(&app, line.build, "Visita").await?;
+    start_of(&mut daemon).await;
+    line.say(&app, &task, "@qa dá uma olhada").await;
+    let visit = start_of(&mut daemon).await;
+    assert_eq!(Run::find_or_fail(visit.run_id).await?.agent_id, line.qa.id);
+
+    assert!(
+        !names(&mut daemon, visit.run_id)
+            .await
+            .contains(&"complete_task".to_owned())
+    );
+    let (ok, _) = call(&mut daemon, visit.run_id, "complete_task", json!({})).await;
+    assert!(!ok, "only the Agent of the Column signals");
+    assert_eq!(Run::find_or_fail(visit.run_id).await?.signal, None);
 
     Ok(())
 }

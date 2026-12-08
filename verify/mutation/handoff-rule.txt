@@ -1,0 +1,6 @@
+killed  src/models/board.rs  um sinal de uma entrada antiga move a Task
+killed  src/models/board.rs  um Agent que não é o da coluna move a Task
+killed  src/models/board.rs  a Task pausada anda
+killed  src/models/board.rs  um comentário esperando é ignorado
+killed  src/models/board.rs  o limite deixa passar um Handoff a mais
+killed  src/models/board.rs  rejeitar avança

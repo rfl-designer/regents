@@ -1,0 +1,5 @@
+killed  src/models/board.rs  qualquer Member configura o Board
+killed  src/http/handlers/boards.rs  uma DirectMessage ganha Board
+killed  src/http/handlers/boards.rs  quem não participa vê o Board
+killed  src/actions/boards.rs  coluna aceita Agent de fora
+killed  src/actions/boards.rs  remove coluna com Task

@@ -1,0 +1,44 @@
+FAIL
+defeito plantado: qualquer Member configura o Board (src/models/board.rs)
+comando: cargo test -q --test boards
+
+.......
+failures:
+
+---- only_who_may_configure_changes_columns_and_only_participants_see_the_board stdout ----
+
+thread 'only_who_may_configure_changes_columns_and_only_participants_see_the_board' (27847013) panicked at tests/boards.rs:606:10:
+expected status 403 Forbidden, got 302 Found
+
+302 Found, redirecting to /workspaces/2/channels/3?view=board
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+
+failures:
+    only_who_may_configure_changes_columns_and_only_participants_see_the_board
+
+test result: FAILED. 13 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out; finished in 5.01s
+
+warning: unused import: `MemberRole`
+ --> src/models/board.rs:5:38
+  |
+5 | use crate::models::{Channel, Member, MemberRole};
+  |                                      ^^^^^^^^^^
+  |
+  = note: `#[warn(unused_imports)]` (part of `#[warn(unused)]`) on by default
+
+warning: unused variable: `member`
+   --> src/models/board.rs:139:22
+    |
+139 | pub fn can_configure(member: &Member, channel: &Channel) -> bool {
+    |                      ^^^^^^ help: if this is intentional, prefix it with an underscore: `_member`
+    |
+    = note: `#[warn(unused_variables)]` (part of `#[warn(unused)]`) on by default
+
+warning: unused variable: `channel`
+   --> src/models/board.rs:139:39
+    |
+139 | pub fn can_configure(member: &Member, channel: &Channel) -> bool {
+    |                                       ^^^^^^^ help: if this is intentional, prefix it with an underscore: `_channel`
+
+error: test failed, to rerun pass `--test boards`
