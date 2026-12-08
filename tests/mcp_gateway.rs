@@ -205,6 +205,9 @@ async fn the_list_has_the_native_tools_and_the_namespaced_ones_without_the_block
         [
             "read_messages",
             "post_message",
+            "wiki_search",
+            "wiki_read",
+            "wiki_write",
             "github__get_issue",
             "github__create_issue"
         ]
@@ -366,7 +369,16 @@ async fn a_server_that_is_down_leaves_the_run_with_a_warning(app: Application) -
     drop(http);
     let _down = client::fake().with("mcp.test/*", client::failed_connection());
 
-    assert_eq!(live.tool_names().await, ["read_messages", "post_message"]);
+    assert_eq!(
+        live.tool_names().await,
+        [
+            "read_messages",
+            "post_message",
+            "wiki_search",
+            "wiki_read",
+            "wiki_write"
+        ]
+    );
     assert_eq!(Run::find_or_fail(live.run.id).await?.warnings.0, ["github"]);
 
     Ok(())
