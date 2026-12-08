@@ -218,3 +218,25 @@ ts	id	event	commit	hash	note	result
 2026-12-08T04:45:14Z	cli-parts	sync	28f4c6d	d691d1f68897d0b9	li o diff de 28f4c6d: muda o modo do codex, o veredito de leitura do agy, o card de edição e o fim do processo; a chave, o estado das chaves e as partes não mudam	holds
 2026-12-08T04:45:14Z	device-env	sync	28f4c6d	d751f4659cbe1818	li o diff de 28f4c6d em runner.rs: só a leitura da saída (erro mata o grupo) e a espera com prazo; o ambiente do login e os segredos não mudam	holds
 2026-12-08T04:45:14Z	handoff-flow	sync	28f4c6d	ea7b797c0f8d301c	li o diff de 28f4c6d em runs.rs: o dispatch grava cli: agent.cli junto de root e autonomy; a regra do Handoff não muda	holds
+2026-12-08T04:46:49Z	gateway-risk	run	e467f75	1326e11eb3a8e50d	exit 0, 0.6 s	holds
+2026-12-08T04:46:50Z	gateway-call	run	e467f75	1477f97303901f79	exit 0, 8.5 s	holds
+2026-12-08T04:46:58Z	native-tools	run	e467f75	c1922b778afcd4fc	exit 0, 0.5 s	holds
+2026-12-08T04:46:59Z	catalog-secrets	run	e467f75	2690984085c892de	exit 0, 0.6 s	holds
+2026-12-08T04:46:59Z	device-env	run	e467f75	d751f4659cbe1818	exit 0, 2.5 s	holds
+2026-12-08T04:47:02Z	catalog-refresh	run	e467f75	7aa324f461d99d63	exit 0, 0.3 s	holds
+2026-12-08T04:47:02Z	handoff-rule	run	e467f75	3fe32952e72e551f	exit 0, 0.3 s	holds
+2026-12-08T04:47:02Z	handoff-flow	run	e467f75	ea7b797c0f8d301c	exit 0, 5.2 s	holds
+2026-12-08T04:47:08Z	board-permissions	run	e467f75	dd927597be7695ee	exit 0, 4.9 s	holds
+2026-12-08T04:47:13Z	cli-approval	run	e467f75	4e6fd9e96ea106d7	exit 0, 29.8 s	holds
+2026-12-08T04:47:42Z	cli-keys	run	e467f75	4e6fd9e96ea106d7	exit 0, 28.7 s	holds
+2026-12-08T04:48:11Z	cli-state	run	e467f75	4e6fd9e96ea106d7	exit 0, 28.4 s	holds
+2026-12-08T04:48:39Z	cli-finish	run	e467f75	4e6fd9e96ea106d7	exit 0, 28.4 s	holds
+2026-12-08T04:49:08Z	cli-parts	run	e467f75	4e6fd9e96ea106d7	exit 0, 28.5 s	holds
+2026-12-08T04:49:36Z	cli-stop	run	e467f75	b972f404cdc355ab	exit 0, 32.7 s	holds
+2026-12-08T04:50:09Z	agent-cli	run	e467f75	aa19d9734d1e917d	exit 0, 1.5 s	holds
+2026-12-08T04:50:11Z	cli-approval	sync	e467f75	4e6fd9e96ea106d7	li o diff de e467f75: só testes novos no módulo de testes do agy.rs (gravação real de edição); o código de produção não muda	holds
+2026-12-08T04:50:11Z	cli-keys	sync	e467f75	4e6fd9e96ea106d7	li o diff de e467f75: só testes novos no módulo de testes do agy.rs (gravação real de edição); o código de produção não muda	holds
+2026-12-08T04:50:11Z	cli-state	sync	e467f75	4e6fd9e96ea106d7	li o diff de e467f75: só testes novos no módulo de testes do agy.rs (gravação real de edição); o código de produção não muda	holds
+2026-12-08T04:50:11Z	cli-finish	sync	e467f75	4e6fd9e96ea106d7	li o diff de e467f75: só testes novos no módulo de testes do agy.rs (gravação real de edição); o código de produção não muda	holds
+2026-12-08T04:50:11Z	cli-parts	sync	e467f75	4e6fd9e96ea106d7	li o diff de e467f75: só testes novos no módulo de testes do agy.rs (gravação real de edição); o código de produção não muda	holds
+2026-12-08T04:50:12Z	cli-stop	sync	e467f75	b972f404cdc355ab	li o diff de e467f75: só testes novos no módulo de testes do agy.rs (gravação real de edição); o código de produção não muda	holds
