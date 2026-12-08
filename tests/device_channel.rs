@@ -109,7 +109,13 @@ async fn a_valid_hello_records_roots_and_inventory_and_marks_the_device_online(
                 installed: true,
                 version: Some("2.0.1".to_owned()),
                 logged_in: true
-            }
+            },
+            codex: CliInventory {
+                installed: true,
+                version: Some("0.172.0".to_owned()),
+                logged_in: true
+            },
+            agy: CliInventory::default(),
         })
     );
     assert!(device.last_connected_at.is_some());

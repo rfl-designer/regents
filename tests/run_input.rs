@@ -610,6 +610,7 @@ async fn change_root(agent: &Agent) {
             kit: agent.kit(),
             root: "/r/novo".to_owned(),
             autonomy: agent.autonomy,
+            cli: None,
         },
     )
     .await

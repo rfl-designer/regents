@@ -87,6 +87,12 @@ impl FakeDaemon {
                     version: Some("2.0.1".to_owned()),
                     logged_in: true,
                 },
+                codex: CliInventory {
+                    installed: true,
+                    version: Some("0.172.0".to_owned()),
+                    logged_in: true,
+                },
+                agy: CliInventory::default(),
             },
             runs: vec![],
             approvals: vec![],

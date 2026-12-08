@@ -3,7 +3,7 @@ mod support;
 use app::actions::agents::{AgentChanges, update_agent};
 use app::actions::device_channel::Presence;
 use app::actions::direct_messages::{DirectTarget, open_direct_message};
-use app::models::{Agent, AgentSession, Channel, Message, Run, RunStatus, SessionStart};
+use app::models::{Agent, AgentCli, AgentSession, Channel, Message, Run, RunStatus, SessionStart};
 use app::services::workspace_stream::{StreamConnection, WorkspaceStream};
 use laravel::model::{create, update};
 use laravel::task;
@@ -126,6 +126,7 @@ fn changes_of(agent: &Agent, root: &str) -> AgentChanges {
         kit: agent.kit(),
         root: root.to_owned(),
         autonomy: agent.autonomy,
+        cli: None,
     }
 }
 
@@ -528,6 +529,68 @@ async fn changing_the_root_reseeds_each_session_with_an_id_and_leaves_the_one_wi
         (fresh.session_start, fresh.first_in_session),
         (Some(SessionStart::Fresh), true)
     );
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn changing_the_cli_reseeds_the_session_and_the_next_run_starts_on_the_new_cli(
+    app: Application,
+) -> laravel::Result<()> {
+    let world = world().await?;
+    let agent = world.agent("revisor", "/r").await?;
+    let mut daemon = daemon_of(&world).await;
+    world
+        .say(&app, &world.general, "@revisor primeira")
+        .await
+        .assert_status(201);
+    run_to_the_end(&mut daemon, "sessao-claude").await;
+
+    let refused = update_agent(
+        &agent,
+        AgentChanges {
+            cli: Some(AgentCli::Agy),
+            ..changes_of(&agent, "/r")
+        },
+    )
+    .await
+    .expect_err("the agy of the fake daemon is not installed");
+    assert_eq!(refused.to_string(), "O agy não está instalado no Device.");
+    assert_eq!(session_in(&agent, &world.general).await?.version, 0);
+
+    let changed = update_agent(
+        &agent,
+        AgentChanges {
+            cli: Some(AgentCli::Codex),
+            ..changes_of(&agent, "/r")
+        },
+    )
+    .await
+    .expect("codex is ready");
+    assert_eq!(changed.cli, AgentCli::Codex);
+    let session = session_in(&agent, &world.general).await?;
+    assert_eq!(
+        (session.native_session_id, session.reseed, session.version),
+        (None, true, 1)
+    );
+
+    world
+        .say(&app, &world.general, "@revisor depois da troca")
+        .await
+        .assert_status(201);
+    match daemon.recv().await {
+        Some(ServerMessage::RunStart {
+            cli,
+            native_session_id,
+            input,
+            ..
+        }) => {
+            assert_eq!(cli, "codex");
+            assert_eq!(native_session_id, None);
+            assert!(input.contains("@revisor primeira"), "input: {input}");
+        }
+        other => panic!("expected run.start, got {other:?}"),
+    }
 
     Ok(())
 }
