@@ -49,8 +49,7 @@ pub enum Verdict {
 /// leitura fora da raiz e MCP do `Device` pedem, exceto em `Autonomous`. Um MCP que o `Run` não declarou é sempre
 /// recusado.
 pub fn verdict(autonomy: Autonomy, tool: &Value, servers: &[String], root: &std::path::Path) -> Verdict {
-    let name = tool["name"].as_str().unwrap_or_default();
-    if let Some(rest) = name.strip_prefix("mcp_") {
+    if let Some(rest) = mcp_call(tool) {
         return match servers.iter().find(|server| rest.starts_with(&format!("{server}_"))) {
             Some(server) if server == "regents" => Verdict::Allow,
             Some(_) if autonomy == Autonomy::Autonomous => Verdict::Allow,
@@ -534,13 +533,32 @@ fn block_part(reasoning: bool, text: String) -> Part {
 fn tool_shape(tool: &Value) -> (String, Value) {
     let name = tool["name"].as_str().or(tool["title"].as_str()).unwrap_or_default();
     let raw = &tool["rawInput"];
+    if let Some((server, tool_name)) = mcp_call(tool).as_deref().and_then(|rest| rest.split_once('_')) {
+        let input = if name == CALL_MCP_TOOL { &raw["Arguments"] } else { raw };
+        return (format!("mcp__{server}__{tool_name}"), capped(input));
+    }
     match (name, tool["kind"].as_str()) {
         ("run_command", _) | (_, Some("execute")) => ("Bash".to_owned(), json!({ "command": command_of(tool) })),
-        _ => match name.strip_prefix("mcp_").and_then(|rest| rest.split_once('_')) {
-            Some((server, tool_name)) => (format!("mcp__{server}__{tool_name}"), capped(raw)),
-            None => (name.to_owned(), capped(raw)),
-        },
+        _ => (name.to_owned(), capped(raw)),
     }
+}
+
+/// O `agy` 1.5 chama um MCP por `call_mcp_tool` (`kind: execute`, servidor e ferramenta no `rawInput`); antes, por
+/// `mcp_<servidor>_<ferramenta>`.
+const CALL_MCP_TOOL: &str = "call_mcp_tool";
+
+/// `<servidor>_<ferramenta>` de uma chamada de MCP, nas duas formas.
+fn mcp_call(tool: &Value) -> Option<String> {
+    let name = tool["name"].as_str().unwrap_or_default();
+    if name == CALL_MCP_TOOL {
+        let raw = &tool["rawInput"];
+        return Some(format!(
+            "{}_{}",
+            raw["ServerName"].as_str().unwrap_or_default(),
+            raw["ToolName"].as_str().unwrap_or_default()
+        ));
+    }
+    name.strip_prefix("mcp_").map(str::to_owned)
 }
 
 fn command_of(tool: &Value) -> String {
@@ -556,7 +574,7 @@ fn command_of(tool: &Value) -> String {
 fn action(tool: &Value) -> ApprovalAction {
     let (name, input) = tool_shape(tool);
     match tool["kind"].as_str() {
-        Some("execute") => ApprovalAction::Command {
+        Some("execute") if mcp_call(tool).is_none() => ApprovalAction::Command {
             command: cut_output(&command_of(tool)),
         },
         Some("edit" | "delete" | "move") => {
@@ -591,7 +609,7 @@ fn contents(content: &Value) -> String {
 
 #[cfg(test)]
 mod tests {
-    use super::{Launch, Translator, Verdict, command, verdict};
+    use super::{Launch, Translator, Verdict, action, command, verdict};
     use crate::adapter::{Adapter, Step};
     use regents_protocol::channel::Autonomy;
     use regents_protocol::run::{ApprovalAction, Part, PlanState, RunEvent};
@@ -756,6 +774,32 @@ mod tests {
         let regents = json!({ "name": "mcp_regents_post_message", "kind": "other" });
         let github = json!({ "name": "mcp_github_list_issues", "kind": "other" });
         let foreign = json!({ "name": "mcp_herdr_send", "kind": "other" });
+        let call = |server: &str| {
+            json!({ "name": "call_mcp_tool", "kind": "execute", "title": "MCP Tool x",
+                "rawInput": { "ServerName": server, "ToolName": "wiki_search", "Arguments": {} } })
+        };
+        for autonomy in [
+            Autonomy::Supervised,
+            Autonomy::EditsAllowed,
+            Autonomy::Unknown,
+            Autonomy::Autonomous,
+        ] {
+            assert_eq!(verdict(autonomy, &call("regents"), &servers, root), Verdict::Allow);
+            assert_eq!(verdict(autonomy, &call("herdr"), &servers, root), Verdict::Reject);
+        }
+        assert_eq!(
+            verdict(Autonomy::Supervised, &call("github"), &servers, root),
+            Verdict::Ask
+        );
+        assert_eq!(
+            verdict(Autonomy::Autonomous, &call("github"), &servers, root),
+            Verdict::Allow
+        );
+        let shown = action(&call("github"));
+        assert!(
+            matches!(&shown, ApprovalAction::Tool { name, .. } if name == "mcp__github__wiki_search"),
+            "{shown:?}"
+        );
         let table = [
             (
                 Autonomy::Supervised,
