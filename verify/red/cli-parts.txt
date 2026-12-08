@@ -1,0 +1,22 @@
+FAIL
+defeito plantado: o agy deixa o plano aberto no Finished (device/src/agy.rs)
+comando: cargo test -q -p regents-device --bin regents-device explore
+
+running 2 tests
+explore::an_agy_run_never_executes_without_approve_and_always_finishes_once --- FAILED
+.
+failures:
+
+---- explore::an_agy_run_never_executes_without_approve_and_always_finishes_once stdout ----
+
+thread 'explore::an_agy_run_never_executes_without_approve_and_always_finishes_once' (28247950) panicked at device/src/explore.rs:392:5:
+o plano ficou aberto depois do Finished: agy Supervised [Tick, Tick, Native(4)]
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+
+failures:
+    explore::an_agy_run_never_executes_without_approve_and_always_finishes_once
+
+test result: FAILED. 1 passed; 1 failed; 0 ignored; 0 measured; 15 filtered out; finished in 6.84s
+
+error: test failed, to rerun pass `-p regents-device --bin regents-device`

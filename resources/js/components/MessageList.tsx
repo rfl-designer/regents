@@ -192,7 +192,7 @@ const MessageItem = memo(function MessageItem({
     onOpenThread,
 }: ItemProps) {
     return (
-        <li className="group flex gap-3 rounded-lg px-2 py-1.5">
+        <li className="group grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 rounded-lg px-2 py-1.5 sm:grid-cols-[auto_minmax(0,1fr)_auto]">
             <MemberAvatar memberId={author.member_id} name={author.name} size={36} />
             <div className="min-w-0 flex-1">
                 <p className="text-sm font-semibold">{author.name}</p>
@@ -215,7 +215,8 @@ const MessageItem = memo(function MessageItem({
                         <p className="text-xs text-muted">Enviando…</p>
                     ))}
             </div>
-            <div className="flex shrink-0 flex-col items-end self-start">
+            {/* Below the text on a phone, so a mention keeps the full width. */}
+            <div className="col-start-2 -ml-2 flex flex-wrap sm:col-start-3 sm:row-start-1 sm:ml-0 sm:flex-col sm:items-end sm:self-start">
                 {messageId !== undefined && !thread && onOpenThread && (
                     <ThreadReply messageId={messageId} onOpen={onOpenThread} />
                 )}

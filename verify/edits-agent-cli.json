@@ -1,0 +1,32 @@
+[
+    {
+        "file": "src/actions/agents.rs",
+        "find": "if !inventory.is_some_and(|inventory| inventory.logged_in) {",
+        "replace": "if inventory.is_none() {",
+        "why": "um Agent nasce numa CLI instalada mas sem login"
+    },
+    {
+        "file": "src/actions/agents.rs",
+        "find": "if cli != current.cli\n            && let Err(refusal) = ready(&device, cli)",
+        "replace": "if false\n            && let Err(refusal) = ready(&device, cli)",
+        "why": "editar troca para uma CLI que não está pronta"
+    },
+    {
+        "file": "src/actions/agents.rs",
+        "find": "let root_changed = root != current.root || cli != current.cli;",
+        "replace": "let root_changed = root != current.root;",
+        "why": "trocar a CLI não faz reseed e o Run retoma a sessão da CLI velha"
+    },
+    {
+        "file": "src/actions/agents.rs",
+        "find": "let model = if cli != current.cli && input.model == current.model {",
+        "replace": "let model = if false && cli != current.cli && input.model == current.model {",
+        "why": "trocar a CLI mantém o modelo da CLI velha"
+    },
+    {
+        "file": "src/actions/runs.rs",
+        "find": "                    cli: agent.cli,\n                    root: agent.root.clone(),",
+        "replace": "                    root: agent.root.clone(),",
+        "why": "o Run da fila guarda a CLI de antes da troca"
+    }
+]

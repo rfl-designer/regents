@@ -60,9 +60,11 @@ pub enum RejectReason {
     Unknown,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Autonomy {
+    /// O mais estrito: é o que vale quando falta o nível.
+    #[default]
     Supervised,
     EditsAllowed,
     Autonomous,

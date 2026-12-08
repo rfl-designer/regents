@@ -1,6 +1,7 @@
-import { useHttp } from '@inertiajs/react';
+import { Link, useHttp, usePage } from '@inertiajs/react';
 import { Fragment, memo } from 'react';
 
+import CliChip from '@/components/CliChip';
 import AgentAvatar, { type AvatarRing } from '@/components/AgentAvatar';
 import ApprovalCard from '@/components/ApprovalCard';
 import MessageBody from '@/components/MessageBody';
@@ -9,6 +10,8 @@ import { ThreadLink, ThreadReply } from '@/components/ThreadLink';
 import { useApprovals } from '@/hooks/useApprovals';
 import { useRunParts } from '@/hooks/useRunParts';
 import { toolName } from '@/lib/tools';
+import type { Shell } from '@/types/shell';
+import type { ApprovalPayload, ApprovalState } from '@/types/approvals';
 import type { AgentAuthor, MessagePayload, ThreadSummary } from '@/types/messages';
 import type { PlanItem, ProjectedPart, RunPayload, ToolState } from '@/types/runs';
 
@@ -104,18 +107,51 @@ function footer(run: RunPayload): string | null {
     }
 }
 
-const TOOL_STATES: Record<ToolState, string> = {
-    running: 'em execução',
-    completed: 'concluída',
-    failed: 'falhou',
-};
+/** A pending approval wins over a rejected one: the tool waits for the last card of its part. */
+function askedOf(approvals: ApprovalPayload[], index: number): ApprovalState | undefined {
+    const states = approvals.filter((approval) => approval.part_index === index).map((approval) => approval.state);
+
+    return states.includes('pending') ? 'pending' : states.includes('rejected') ? 'rejected' : undefined;
+}
+
+/** "Comando" is the one masculine tool name; Edição, Leitura, Busca and "ferramenta" are feminine. */
+function toolState(name: string, state: ToolState | 'interrupted' | 'pending' | 'rejected'): string {
+    const ending = name === 'Comando' ? 'o' : 'a';
+
+    switch (state) {
+        case 'running':
+            return 'em execução';
+        case 'failed':
+            return 'falhou';
+        case 'pending':
+            return 'aguardando aprovação';
+        case 'completed':
+            return `concluíd${ending}`;
+        case 'interrupted':
+            return `interrompid${ending}`;
+        case 'rejected':
+            return `rejeitad${ending}`;
+    }
+}
 const PLAN_MARKS: Record<PlanItem['state'], string> = {
     pending: '☐',
     in_progress: '◐',
     completed: '☑',
 };
 
-function PartView({ part }: { part: ProjectedPart }) {
+/** `ended`: the `Run` is over, so a tool still `running` lost its process; `stopped`: a Member stopped it, so a tool
+ * that did not complete was cut, not failed. `asked`: the state of the approval of this part. */
+function PartView({
+    part,
+    ended,
+    stopped,
+    asked,
+}: {
+    part: ProjectedPart;
+    ended: boolean;
+    stopped: boolean;
+    asked?: ApprovalState;
+}) {
     switch (part.type) {
         case 'text':
             return part.text === '' ? null : <MessageBody body={part.text} />;
@@ -133,7 +169,16 @@ function PartView({ part }: { part: ProjectedPart }) {
                 <details className="text-sm">
                     <summary className="min-h-11 cursor-pointer py-2">
                         <span className="font-medium">{toolName(part.name)}</span>{' '}
-                        <span className="text-muted">{TOOL_STATES[part.state]}</span>
+                        <span className="text-muted">
+                            {toolState(
+                                toolName(part.name),
+                                asked === 'pending' || asked === 'rejected'
+                                    ? asked
+                                    : (ended && part.state === 'running') || (stopped && part.state === 'failed')
+                                      ? 'interrupted'
+                                      : part.state,
+                            )}
+                        </span>
                     </summary>
                     <Preview label="Entrada" text={input ?? ''} />
                     {part.output !== null && <Preview label="Saída" text={part.output} />}
@@ -164,6 +209,8 @@ function AgentMessage({ message, author, runsUrl, onRun, onMarkUnread, thread = 
     const parts = useRunParts(run?.id, message.parts ?? []);
     const approvals = useApprovals(message.id, message.approvals ?? []);
     const http = useHttp<object, { run: RunPayload }>();
+    const cli = run?.cli ?? null;
+    const { shell } = usePage<{ shell: Shell }>().props;
     const status = run && statusLine(run);
     const end = run && footer(run);
     const seal = run && sessionSeal(run);
@@ -177,11 +224,11 @@ function AgentMessage({ message, author, runsUrl, onRun, onMarkUnread, thread = 
     return (
         <li className="group flex gap-3 rounded-lg px-2 py-1.5">
             <AgentAvatar kit={author.kit} size={32} ring={run ? ringOf(run) : 'idle'} agentId={author.agent_id} />
-            <div className="min-w-0 flex-1">
-                <p className="text-sm font-semibold">
-                    {author.name} <span className="font-normal text-muted">claude</span>
+            <div className="min-w-0 max-w-[80ch] flex-1">
+                <p className="flex flex-wrap items-baseline gap-x-2 gap-y-1 text-sm font-semibold">
+                    {author.name} {cli && <CliChip cli={cli} />}
                     {seal && (
-                        <span className="ml-2 rounded-full border border-line px-2 py-0.5 text-xs font-normal text-muted">
+                        <span className="rounded-full border border-line px-2 py-0.5 text-xs font-normal text-muted">
                             {seal}
                         </span>
                     )}
@@ -189,7 +236,12 @@ function AgentMessage({ message, author, runsUrl, onRun, onMarkUnread, thread = 
                 {parts.length > 0
                     ? parts.map((part, index) => (
                           <Fragment key={index}>
-                              <PartView part={part} />
+                              <PartView
+                                  part={part}
+                                  ended={!!run && run.status !== 'queued' && run.status !== 'running'}
+                                  stopped={run?.status === 'stopped'}
+                                  asked={askedOf(approvals, index)}
+                              />
                               {approvals
                                   .filter((approval) => approval.part_index === index)
                                   .map((approval) => (
@@ -203,12 +255,35 @@ function AgentMessage({ message, author, runsUrl, onRun, onMarkUnread, thread = 
                     .map((approval) => (
                         <ApprovalCard key={approval.id} approval={approval} />
                     ))}
+                {run?.status === 'completed' &&
+                    !parts.some((part) => part.type === 'text' && part.text.trim() !== '') &&
+                    approvals.some((approval) => approval.state === 'rejected') && (
+                        <p className="text-sm text-muted">{author.name} parou depois da rejeição, sem resposta.</p>
+                    )}
                 {status && (
                     <p role="status" className="text-sm text-muted">
                         {status}
                     </p>
                 )}
-                {end && <p className="text-xs text-muted">{end}</p>}
+                {end &&
+                    (run?.status === 'failed' ? (
+                        <p className="text-sm text-danger">
+                            {end}
+                            {/model/i.test(run.error ?? '') && (
+                                <>
+                                    {' '}
+                                    <Link
+                                        href={`/workspaces/${shell.workspace.id}/agents/${author.agent_id}`}
+                                        className="underline"
+                                    >
+                                        Editar o Agent
+                                    </Link>
+                                </>
+                            )}
+                        </p>
+                    ) : (
+                        <p className="text-xs text-muted">{end}</p>
+                    ))}
                 {run?.warnings.map((server) => (
                     <p key={server} className="text-xs text-(--warn-fg)">
                         O servidor MCP {server} não respondeu: este Run seguiu sem as ferramentas dele.
@@ -238,9 +313,12 @@ function AgentMessage({ message, author, runsUrl, onRun, onMarkUnread, thread = 
                     <button
                         type="button"
                         onClick={() => onMarkUnread(message.id)}
+                        aria-label="Marcar como não lida"
                         className="min-h-11 rounded-lg px-2 text-xs text-muted hover:text-ink pointer-fine:opacity-0 group-hover:opacity-100 focus-visible:opacity-100"
                     >
-                        Marcar como não lida
+                        {/* Short on a phone, so Parar and Responder em Thread stay on one line. */}
+                        <span className="sm:hidden">Não lida</span>
+                        <span className="max-sm:hidden">Marcar como não lida</span>
                     </button>
                 </div>
             </div>

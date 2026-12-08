@@ -1,0 +1,26 @@
+[
+    {
+        "file": "device/src/runner.rs",
+        "find": "kill_group(child.id());\n                kill_at = None;",
+        "replace": "let _ = child.id();\n                kill_at = None;",
+        "why": "o prazo do Parar acaba e o grupo não morre"
+    },
+    {
+        "file": "device/src/runner.rs",
+        "find": "kill_group(child.id());\n                break;",
+        "replace": "break;",
+        "why": "a CLI de saída ilegível fica viva e o Run nunca fecha"
+    },
+    {
+        "file": "device/src/runner.rs",
+        "find": "            kill_group(child.id());\n            child.wait().await",
+        "replace": "            child.wait().await",
+        "why": "a CLI de saída ilegível fica viva e o Run nunca fecha"
+    },
+    {
+        "file": "device/src/runner.rs",
+        "find": "match tokio::time::timeout(STOP_GRACE, child.wait()).await {",
+        "replace": "match Ok::<_, ()>(child.wait().await) {",
+        "why": "a CLI de saída ilegível fica viva e o Run nunca fecha"
+    }
+]

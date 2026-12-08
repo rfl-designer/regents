@@ -1,3 +1,4 @@
+import CliChip from '@/components/CliChip';
 import AgentAvatar from '@/components/AgentAvatar';
 import { ringOf, STATUS } from '@/layouts/ShellLayout';
 import type { ChannelAgent } from '@/types/agents';
@@ -60,6 +61,7 @@ export default function MentionAutocomplete({ matches, active, onPick }: Props) 
                 >
                     <AgentAvatar kit={agent.kit} size={24} ring={ringOf(agent)} agentId={agent.id} />
                     <span className="truncate font-medium">{agent.name}</span>
+                    <CliChip cli={agent.cli} />
                     <span className="ml-auto shrink-0 text-xs text-muted">{STATUS[ringOf(agent)]}</span>
                 </li>
             ))}

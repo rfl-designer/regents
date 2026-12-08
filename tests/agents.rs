@@ -7,8 +7,8 @@ use app::actions::device_grants::revoke_grant;
 use app::actions::workspaces::create_workspace;
 use app::events::AgentUpdated;
 use app::models::{
-    Agent, AgentActivity, AgentChannelParticipant, AgentColor, AgentEyes, AgentSession, AgentShape, AutonomyLevel,
-    Device, DeviceGrant, DeviceState, Kit, Member, MemberRole, User, Workspace, is_valid_model,
+    Agent, AgentActivity, AgentChannelParticipant, AgentCli, AgentColor, AgentEyes, AgentSession, AgentShape,
+    AutonomyLevel, Device, DeviceGrant, DeviceState, Kit, Member, MemberRole, User, Workspace, is_valid_model,
 };
 use laravel::db::{self, Json};
 use laravel::event;
@@ -35,6 +35,7 @@ fn inventory(installed: bool, logged_in: bool) -> Inventory {
             version: installed.then(|| "2.0.1".to_owned()),
             logged_in,
         },
+        ..Default::default()
     }
 }
 
@@ -112,6 +113,7 @@ fn new_agent(grant: &DeviceGrant, name: &str, kit: Kit) -> NewAgent {
         name: name.to_owned(),
         device_grant_id: grant.id,
         root: "/srv/api".to_owned(),
+        cli: AgentCli::Claude,
         model: None,
         kit,
         invite_default: false,
@@ -247,7 +249,11 @@ async fn the_form_lists_the_active_grants_the_used_kits_and_a_free_suggestion(ap
             "folders": ["/srv/api", "/srv/web"],
             "autonomy_cap": "edits_allowed",
             "device": { "id": device.id, "name": device.name, "state": "online" },
-            "inventory": { "claude": { "installed": true, "version": "2.0.1", "logged_in": true } },
+            "inventory": {
+                "claude": { "installed": true, "version": "2.0.1", "logged_in": true },
+                "codex": { "installed": false, "version": null, "logged_in": false },
+                "agy": { "installed": false, "version": null, "logged_in": false },
+            },
         }])
     );
 
@@ -349,6 +355,74 @@ async fn an_offline_device_or_a_missing_or_logged_out_claude_refuses_the_agent_w
         "O claude não está instalado no Device."
     );
     assert!(agents_of(&workspace).await?.is_empty());
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn a_codex_or_agy_agent_needs_its_own_cli_ready_and_keeps_the_choice(app: Application) -> laravel::Result<()> {
+    let Setup {
+        owner,
+        workspace,
+        mut device,
+        grant,
+    } = setup().await?;
+    let member = member_row(&workspace, &owner).await?;
+    let attempt = |cli| NewAgent {
+        cli,
+        ..new_agent(&grant, "revisor", first_kit())
+    };
+    let mut codex_body = body(&grant, "revisor", &first_kit());
+    codex_body["cli"] = json!("codex");
+
+    assert_eq!(
+        refusal(&member, attempt(AgentCli::Codex)).await,
+        "O codex não está instalado no Device."
+    );
+    assert_eq!(
+        refusal(&member, attempt(AgentCli::Agy)).await,
+        "O agy não está instalado no Device."
+    );
+    app.post(agents_url(&workspace))
+        .acting_as(&owner)
+        .json(codex_body.clone())
+        .await
+        .assert_invalid_messages(&[("cli", "O codex não está instalado no Device.")]);
+
+    let mut both = inventory(true, true);
+    both.codex = CliInventory {
+        installed: true,
+        version: Some("0.172.0".to_owned()),
+        logged_in: false,
+    };
+    both.agy = CliInventory {
+        installed: true,
+        version: Some("1.5.19".to_owned()),
+        logged_in: false,
+    };
+    update!(device {
+        inventory: Json(both.clone()),
+    })
+    .await?;
+    assert_eq!(
+        refusal(&member, attempt(AgentCli::Codex)).await,
+        "Rode codex login na máquina."
+    );
+    assert_eq!(
+        refusal(&member, attempt(AgentCli::Agy)).await,
+        "Rode agy e faça login na máquina."
+    );
+
+    both.codex.logged_in = true;
+    update!(device { inventory: Json(both) }).await?;
+    app.post(agents_url(&workspace))
+        .acting_as(&owner)
+        .json(codex_body)
+        .await
+        .assert_redirect();
+    let created = agents_of(&workspace).await?;
+    assert_eq!(created.len(), 1);
+    assert_eq!(created[0].cli, AgentCli::Codex);
 
     Ok(())
 }
@@ -768,6 +842,7 @@ fn changes(agent: &Agent) -> AgentChanges {
         kit: agent.kit(),
         root: agent.root.clone(),
         autonomy: agent.autonomy,
+        cli: None,
     }
 }
 

@@ -1,6 +1,7 @@
 import { Form, Head, Link, router, useHttp, usePage } from '@inertiajs/react';
 import { type ReactNode, useState } from 'react';
 
+import CliChip from '@/components/CliChip';
 import AgentAvatar from '@/components/AgentAvatar';
 import AgentTools, { type AgentToolsProps } from '@/components/AgentTools';
 import { AUTONOMY_LABEL } from '@/components/AgentFormParts';
@@ -9,13 +10,14 @@ import { useStreamEvent } from '@/hooks/useWorkspaceStream';
 import ShellLayout, { LockIcon, ringOf, useShowChannelList } from '@/layouts/ShellLayout';
 import type { AgentActivity, AgentUpdate, AutonomyLevel, Kit } from '@/types/agents';
 import type { RunPayload } from '@/types/runs';
-import type { DeviceState } from '@/types/devices';
+import { APPROVAL_NOTE, type Cli } from '@/lib/clis';
+import type { DeviceState, Inventory } from '@/types/devices';
 import type { ChannelVisibility, Shell } from '@/types/shell';
 
 type Agent = {
     id: number;
     name: string;
-    cli: 'claude';
+    cli: Cli;
     model: string | null;
     kit: Kit;
     paused: boolean;
@@ -63,7 +65,7 @@ const DEVICE_STATES: Record<DeviceState, string> = {
 
 type Props = {
     agent: Agent;
-    edit: { folders: string[] } | null;
+    edit: { folders: string[]; inventory: Inventory | null } | null;
     tools: AgentToolsProps | null;
     channels: AgentChannel[];
     queue: QueueRun[];
@@ -115,9 +117,10 @@ export default function Show({ agent, edit, tools, channels, queue, hidden_count
                 <h1 className="truncate font-display text-lg font-semibold">Agent</h1>
             </header>
             <div className="flex flex-col gap-6 overflow-y-auto p-4">
-                <section className="flex items-center gap-4">
+                {/* On a phone the text keeps the width and "Editar" goes below it. */}
+                <section className="flex flex-wrap items-center gap-4">
                     <AgentAvatar kit={agent.kit} size={64} ring={ring} agentId={agent.id} />
-                    <div className="flex min-w-0 flex-col gap-0.5">
+                    <div className="flex min-w-0 flex-1 basis-56 flex-col gap-0.5">
                         <h2 className="truncate font-display text-xl font-semibold">
                             @{agent.name}
                             {paused && (
@@ -127,7 +130,7 @@ export default function Show({ agent, edit, tools, channels, queue, hidden_count
                             )}
                         </h2>
                         <p className="text-sm text-muted">
-                            {agent.cli} · {agent.model ?? 'padrão'}
+                            <CliChip cli={agent.cli} /> {agent.model ? `modelo ${agent.model}` : 'modelo padrão'}
                         </p>
                         <p className="text-sm text-muted">
                             Device {agent.device.name} · {DEVICE_STATES[agent.device.state]}
@@ -137,6 +140,9 @@ export default function Show({ agent, edit, tools, channels, queue, hidden_count
                             {agent.effective !== agent.autonomy &&
                                 ` (limitado a ${AUTONOMY_LABEL[agent.effective]} pelo DeviceGrant)`}
                         </p>
+                        {agent.effective === 'supervised' && (
+                            <p className="text-sm text-muted">{APPROVAL_NOTE[agent.cli]}</p>
+                        )}
                         <p className="break-all font-mono text-sm text-muted">{agent.root}</p>
                         {paused && agent.paused_reason && <p className="text-sm">{agent.paused_reason}</p>}
                     </div>
@@ -145,6 +151,7 @@ export default function Show({ agent, edit, tools, channels, queue, hidden_count
                             workspaceId={shell.workspace.id}
                             agent={agent}
                             folders={edit.folders}
+                            inventory={edit.inventory}
                             usedKits={shell.agents.filter((other) => other.id !== agent.id).map((other) => other.kit)}
                             className="ml-auto flex min-h-11 shrink-0 items-center rounded-lg border border-line px-4 text-sm font-medium hover:bg-canvas"
                         />

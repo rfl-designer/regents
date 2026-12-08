@@ -1,6 +1,8 @@
 import { useHttp } from '@inertiajs/react';
 import { useEffect, useRef, useState } from 'react';
 
+import { useAgentCli } from '@/lib/clis';
+
 export type SessionAgent = { id: number; name: string };
 
 type Props = {
@@ -28,6 +30,7 @@ function reasonOf(error: unknown): string {
 export default function SessionMenu({ url, agents, direct, onMissing }: Props) {
     const dialog = useRef<HTMLDialogElement>(null);
     const [target, setTarget] = useState<SessionAgent | null>(null);
+    const cli = useAgentCli(target?.id ?? 0);
     const [error, setError] = useState<string | null>(null);
     const http = useHttp<object, unknown>();
     const style = 'flex min-h-11 w-full items-center rounded-lg px-2 text-left text-sm hover:bg-canvas';
@@ -103,8 +106,8 @@ export default function SessionMenu({ url, agents, direct, onMissing }: Props) {
                     Reiniciar a Session de @{target?.name}
                 </h2>
                 <p className="mt-2 text-sm text-muted">
-                    @{target?.name} começa uma conversa nova no claude, sem o histórico desta conversa. O histórico
-                    continua visível aqui.
+                    @{target?.name} começa uma conversa nova no {cli ?? 'CLI'}, sem o histórico desta conversa. O
+                    histórico continua visível aqui.
                 </p>
                 {error && (
                     <p role="alert" className="mt-2 text-sm text-danger">

@@ -10,7 +10,7 @@ use crate::actions::approvals::pending_counts;
 use crate::http::current_member::CurrentMember;
 use crate::http::shell::shell_props;
 use crate::models::{
-    Agent, AgentChannelParticipant, AgentMcpServer, AgentSecret, AutonomyLevel, Channel, ChannelVisibility,
+    Agent, AgentChannelParticipant, AgentCli, AgentMcpServer, AgentSecret, AutonomyLevel, Channel, ChannelVisibility,
     ConversationKind, Device, DeviceGrant, Kit, McpServer, Run, RunPayload, RunStatus, Task, Workspace, queue_label,
 };
 
@@ -20,6 +20,7 @@ pub struct StoreAgent {
     pub name: String,
     pub device_grant_id: i64,
     pub root: String,
+    pub cli: Option<AgentCli>,
     pub model: Option<String>,
     pub kit: Kit,
     pub invite_default: bool,
@@ -65,6 +66,7 @@ pub async fn store(current: CurrentMember, Valid(form): Valid<StoreAgent>) -> la
         name: form.name,
         device_grant_id: form.device_grant_id,
         root: form.root,
+        cli: form.cli.unwrap_or(AgentCli::Claude),
         model: trimmed(form.model),
         kit: form.kit,
         invite_default: form.invite_default,
@@ -89,6 +91,7 @@ pub struct UpdateAgent {
     pub model: Option<String>,
     pub kit: Kit,
     pub autonomy: AutonomyLevel,
+    pub cli: Option<AgentCli>,
 }
 
 pub async fn update(
@@ -104,6 +107,7 @@ pub async fn update(
         kit: form.kit,
         root: form.root,
         autonomy: form.autonomy,
+        cli: form.cli,
     };
 
     match update_agent(&agent, input).await {
@@ -143,7 +147,10 @@ pub async fn show(current: CurrentMember, Params((_, id)): Params<(i64, i64)>) -
                 "autonomy_cap": grant.autonomy_cap,
                 "device": { "name": grant.device.name, "state": grant.device.state },
             }),
-            edit => current.member.can_manage_agents().then(|| json!({ "folders": grant.folders.0 })),
+            edit => current.member.can_manage_agents().then(|| json!({
+                "folders": grant.folders.0,
+                "inventory": grant.device.inventory.as_ref().map(|inventory| &inventory.0),
+            })),
             tools => match current.member.can_manage_agents() {
                 true => Some(tools_of(&agent, &grant).await?),
                 false => None,
@@ -293,6 +300,7 @@ fn field_of(refusal: &AgentError) -> &'static str {
         AgentError::RootOutside => "root",
         AgentError::InvalidModel => "model",
         AgentError::AboveCap(_) => "autonomy",
+        AgentError::CliMissing(_) | AgentError::CliLoggedOut(_) => "cli",
         _ => "form",
     }
 }

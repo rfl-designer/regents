@@ -1,0 +1,22 @@
+FAIL
+defeito plantado: Supervisionado do codex deixa o modelo rodar comando sem pedir (device/src/codex.rs)
+comando: cargo test -q -p regents-device --bin regents-device explore
+
+running 2 tests
+explore::a_codex_run_never_executes_without_approve_and_always_finishes_once --- FAILED
+.
+failures:
+
+---- explore::a_codex_run_never_executes_without_approve_and_always_finishes_once stdout ----
+
+thread 'explore::a_codex_run_never_executes_without_approve_and_always_finishes_once' (28397984) panicked at device/src/explore.rs:442:5:
+Supervised roda com approvalPolicy on-request, que deixa comandos rodarem sem pedir
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+
+failures:
+    explore::a_codex_run_never_executes_without_approve_and_always_finishes_once
+
+test result: FAILED. 1 passed; 1 failed; 0 ignored; 0 measured; 20 filtered out; finished in 26.94s
+
+error: test failed, to rerun pass `-p regents-device --bin regents-device`

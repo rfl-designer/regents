@@ -43,6 +43,9 @@
         --pa3: #b4ebd3;
         --pa4: #dcf2a2;
         --pa5: #efc8f7;
+        --cli-claude: #c2410c;
+        --cli-codex: #0f766e;
+        --cli-agy: #6d28d9;
     }
 
     :root[data-theme='dark'] {
@@ -68,6 +71,9 @@
         --off-head: #8c9096;
         --off-visor: #2c2f34;
         --off-eye: #7d8187;
+        --cli-claude: #fb923c;
+        --cli-codex: #2dd4bf;
+        --cli-agy: #a78bfa;
     }
 
     @media (prefers-color-scheme: dark) {
@@ -94,6 +100,9 @@
             --off-head: #8c9096;
             --off-visor: #2c2f34;
             --off-eye: #7d8187;
+            --cli-claude: #fb923c;
+            --cli-codex: #2dd4bf;
+            --cli-agy: #a78bfa;
         }
     }
 

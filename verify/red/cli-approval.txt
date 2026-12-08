@@ -1,0 +1,22 @@
+FAIL
+defeito plantado: o agy roda comando sem perguntar em Supervisionado (device/src/agy.rs)
+comando: cargo test -q -p regents-device --bin regents-device explore
+
+running 2 tests
+explore::an_agy_run_never_executes_without_approve_and_always_finishes_once --- FAILED
+.
+failures:
+
+---- explore::an_agy_run_never_executes_without_approve_and_always_finishes_once stdout ----
+
+thread 'explore::an_agy_run_never_executes_without_approve_and_always_finishes_once' (28394161) panicked at device/src/explore.rs:346:21:
+o pedido 20 executou sem Aprovar: agy Supervised [Tick, Tick, Ask(0)]
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+
+failures:
+    explore::an_agy_run_never_executes_without_approve_and_always_finishes_once
+
+test result: FAILED. 1 passed; 1 failed; 0 ignored; 0 measured; 20 filtered out; finished in 13.70s
+
+error: test failed, to rerun pass `-p regents-device --bin regents-device`

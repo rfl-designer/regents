@@ -1,8 +1,13 @@
+mod adapter;
+mod agy;
 mod approval;
 mod claude;
+mod codex;
 mod config;
 mod connection;
 mod environment;
+#[cfg(test)]
+mod explore;
 mod inventory;
 mod logging;
 mod mcp;

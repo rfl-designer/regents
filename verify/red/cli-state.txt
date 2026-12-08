@@ -1,0 +1,29 @@
+FAIL
+defeito plantado: Parar recusa os pedidos e deixa as chaves abertas (device/src/runner.rs)
+comando: cargo test -q -p regents-device --bin regents-device explore
+
+running 2 tests
+explore::a_codex_run_never_executes_without_approve_and_always_finishes_once --- FAILED
+explore::an_agy_run_never_executes_without_approve_and_always_finishes_once --- FAILED
+
+failures:
+
+---- explore::a_codex_run_never_executes_without_approve_and_always_finishes_once stdout ----
+
+thread 'explore::a_codex_run_never_executes_without_approve_and_always_finishes_once' (28244552) panicked at device/src/explore.rs:282:17:
+Parar deixou chave aberta
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+---- explore::an_agy_run_never_executes_without_approve_and_always_finishes_once stdout ----
+
+thread 'explore::an_agy_run_never_executes_without_approve_and_always_finishes_once' (28244553) panicked at device/src/explore.rs:282:17:
+Parar deixou chave aberta
+
+
+failures:
+    explore::a_codex_run_never_executes_without_approve_and_always_finishes_once
+    explore::an_agy_run_never_executes_without_approve_and_always_finishes_once
+
+test result: FAILED. 0 passed; 2 failed; 0 ignored; 0 measured; 15 filtered out; finished in 0.28s
+
+error: test failed, to rerun pass `-p regents-device --bin regents-device`

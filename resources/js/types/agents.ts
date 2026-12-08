@@ -1,3 +1,4 @@
+import type { Cli } from '@/lib/clis';
 import type { DeviceState } from '@/types/devices';
 
 export type AgentShape = 'square' | 'wide' | 'tall' | 'hexagon' | 'screen' | 'shield' | 'diamond';
@@ -13,7 +14,7 @@ export type AgentActivity = 'idle' | 'running' | 'queued' | 'awaiting_approval';
 export type AgentItem = {
     id: number;
     name: string;
-    cli: 'claude';
+    cli: Cli;
     kit: Kit;
     paused: boolean;
     activity: AgentActivity;
@@ -27,6 +28,7 @@ export type AgentItem = {
 export type ChannelAgent = {
     id: number;
     name: string;
+    cli: Cli;
     kit: Kit;
     paused: boolean;
     activity: AgentActivity;
@@ -40,6 +42,7 @@ export type ChannelAgent = {
 export type AddableAgent = {
     id: number;
     name: string;
+    cli: Cli;
     kit: Kit;
     device_name: string;
     owner_name: string;

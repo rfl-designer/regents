@@ -52,6 +52,8 @@ pub struct AgentChannelParticipant {
 #[serde(rename_all = "snake_case")]
 pub enum AgentCli {
     Claude,
+    Codex,
+    Agy,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize, laravel::Enum)]
@@ -199,6 +201,17 @@ impl AgentCli {
     pub fn as_str(self) -> &'static str {
         match self {
             Self::Claude => "claude",
+            Self::Codex => "codex",
+            Self::Agy => "agy",
+        }
+    }
+
+    /// What the owner of the `Device` runs to log in.
+    pub fn login_hint(self) -> &'static str {
+        match self {
+            Self::Claude => "Rode claude e faça login na máquina.",
+            Self::Codex => "Rode codex login na máquina.",
+            Self::Agy => "Rode agy e faça login na máquina.",
         }
     }
 }

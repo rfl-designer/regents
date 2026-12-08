@@ -1,0 +1,22 @@
+FAIL
+defeito plantado: um Agent nasce numa CLI instalada mas sem login (src/actions/agents.rs)
+comando: cargo test -q --test agents codex_or_agy && cargo test -q --test agent_sessions cli
+
+running 1 test
+a_codex_or_agy_agent_needs_its_own_cli_ready_and_keeps_the_choice --- FAILED
+
+failures:
+
+---- a_codex_or_agy_agent_needs_its_own_cli_ready_and_keeps_the_choice stdout ----
+
+thread 'a_codex_or_agy_agent_needs_its_own_cli_ready_and_keeps_the_choice' (28403517) panicked at tests/agents.rs:135:10:
+the Agent should be refused: Agent { id: 1, workspace_id: 1, device_grant_id: 1, name: "revisor", cli: Codex, model: None, root: "/srv/api", autonomy: EditsAllowed, kit_shape: Square, kit_color: Pink, kit_eyes: Grain, paused_at: None, device_mcp: Json([]), created_at: 2026-12-08T04:36:09.528487Z, updated_at: 2026-12-08T04:36:09.528487Z, workspace: NotLoaded, device_grant: NotLoaded, __connection: __Connection(Some("postgres")) }
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+
+failures:
+    a_codex_or_agy_agent_needs_its_own_cli_ready_and_keeps_the_choice
+
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 30 filtered out; finished in 0.58s
+
+error: test failed, to rerun pass `--test agents`

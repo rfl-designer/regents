@@ -1,7 +1,9 @@
 use std::time::Duration;
 
 use app::actions::agents::{AgentError, NewAgent, create_agent};
-use app::models::{Agent, AgentColor, AgentEyes, AgentShape, Device, DeviceGrant, Kit, Member, User, Workspace};
+use app::models::{
+    Agent, AgentCli, AgentColor, AgentEyes, AgentShape, Device, DeviceGrant, Kit, Member, User, Workspace,
+};
 use laravel::db::Json;
 use laravel::model::update;
 use laravel::testing::prelude::*;
@@ -45,6 +47,7 @@ async fn rows() -> laravel::Result<Rows> {
                 version: None,
                 logged_in: true,
             },
+            ..Default::default()
         }),
     })
     .await?;
@@ -81,6 +84,7 @@ fn attempt(grant: &DeviceGrant, name: &str, eyes: AgentEyes) -> NewAgent {
         name: name.to_owned(),
         device_grant_id: grant.id,
         root: "/a/b".to_owned(),
+        cli: AgentCli::Claude,
         model: None,
         kit: Kit {
             shape: AgentShape::Square,

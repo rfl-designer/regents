@@ -17,7 +17,7 @@ use crate::actions::tasks;
 use crate::actions::threads::summary;
 use crate::events::{AgentUpdated, MessageCreated, RunUpdated, ThreadUpdated};
 use crate::models::{
-    Agent, AgentActivity, AgentSecret, AgentSession, Author, Channel, ConversationRef, Device, DeviceGrant,
+    Agent, AgentActivity, AgentCli, AgentSecret, AgentSession, Author, Channel, ConversationRef, Device, DeviceGrant,
     DeviceState, Message, MessagePayload, ProjectedPart, Run, RunCause, RunPayload, RunStatus, SessionStart,
     WaitReason,
 };
@@ -398,7 +398,7 @@ pub async fn reject(device: &Device, run_id: i64, reason: RejectReason) -> larav
             let root = run.root.clone().unwrap_or_else(|| agent.root.clone());
             update!(run {
                 status: RunStatus::Failed,
-                error: rejection_error(reason, &root),
+                error: rejection_error(reason, &root, agent.cli),
                 finished_at: laravel::now(),
             })
             .await?;
@@ -449,11 +449,11 @@ pub(crate) async fn runs_of_device(device_id: i64, ids: &[i64]) -> laravel::Resu
     Ok(runs.into_iter().filter(|run| owned.contains(&run.agent_id)).collect())
 }
 
-fn rejection_error(reason: RejectReason, root: &str) -> String {
+fn rejection_error(reason: RejectReason, root: &str, cli: AgentCli) -> String {
     match reason {
         RejectReason::RootOutside => format!("a pasta {root} está fora dos DeviceRoots do Device"),
         RejectReason::RootMissing => format!("a pasta {root} não existe no Device"),
-        RejectReason::CliUnavailable => "o claude não está disponível no Device".to_owned(),
+        RejectReason::CliUnavailable => format!("o {} não está disponível no Device", cli.as_str()),
         RejectReason::RootBusy | RejectReason::SessionLost | RejectReason::Unknown => {
             "o Device recusou o Run".to_owned()
         }
@@ -914,6 +914,7 @@ async fn start_runs(device_id: i64, release: bool) -> laravel::Result<Vec<Server
                 update!(run {
                     status: RunStatus::Running,
                     started_at: laravel::now(),
+                    cli: agent.cli,
                     root: agent.root.clone(),
                     autonomy: autonomy,
                     wait_reason: None::<WaitReason>,

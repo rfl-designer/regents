@@ -1,0 +1,61 @@
+FAIL
+defeito plantado: o prazo do Parar acaba e o grupo não morre (device/src/runner.rs)
+comando: cargo build -q -p regents-device --example fake_claude && cargo test -q -p regents-device --test runner ignores_the_stop && cargo test -q -p regents-device --test runner not_utf8
+
+running 1 test
+a_codex_or_agy_that_ignores_the_stop_dies_with_its_group_after_the_grace --- FAILED
+
+failures:
+
+---- a_codex_or_agy_that_ignores_the_stop_dies_with_its_group_after_the_grace stdout ----
+
+thread 'a_codex_or_agy_that_ignores_the_stop_dies_with_its_group_after_the_grace' (28400374) panicked at device/tests/runner.rs:63:13:
+esperava o fim do run 30; chegou [
+    Object {
+        "approvals": Array [],
+        "daemon_version": String("0.1.0"),
+        "inventory": Object {
+            "agy": Object {
+                "installed": Bool(true),
+                "logged_in": Bool(false),
+                "version": String("2.1.0"),
+            },
+            "claude": Object {
+                "installed": Bool(true),
+                "logged_in": Bool(false),
+                "version": String("2.1.0"),
+            },
+            "codex": Object {
+                "installed": Bool(true),
+                "logged_in": Bool(false),
+                "version": String("2.1.0"),
+            },
+        },
+        "platform": String("macos"),
+        "protocol": String("2.3"),
+        "roots": Array [
+            String("/private/var/folders/2w/gtrt0bqd2sng9ln5phwhp7hr0000gn/T/.tmplIobAB"),
+        ],
+        "runs": Array [],
+        "type": String("hello"),
+    },
+    Object {
+        "event": Object {
+            "kind": String("started"),
+            "native_session_id": String("t"),
+        },
+        "run_id": Number(30),
+        "sequence": Number(1),
+        "type": String("run.event"),
+    },
+]
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+
+failures:
+    a_codex_or_agy_that_ignores_the_stop_dies_with_its_group_after_the_grace
+
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 32 filtered out; finished in 21.83s
+
+Error reading the log directory/files: No such file or directory (os error 2)
+error: test failed, to rerun pass `-p regents-device --test runner`

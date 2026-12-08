@@ -189,7 +189,11 @@ impl Setup {
         }));
         std::fs::write(setup.home.path().join("token"), TOKEN).unwrap();
         setup.script("claude", "echo '2.1.0 (Claude Code)'");
-        setup.script("shell", "printf 'ANTHROPIC_API_KEY=chave\\0FOO=bar\\0'");
+        setup.script("codex", "echo 'codex-cli 0.172.0'");
+        setup.script(
+            "shell",
+            "printf 'ANTHROPIC_API_KEY=chave\\0OPENAI_API_KEY=chave\\0GEMINI_API_KEY=chave\\0FOO=bar\\0'",
+        );
         setup
     }
 
@@ -214,6 +218,8 @@ impl Setup {
             .env("XDG_STATE_HOME", self.state.path())
             .env("HOME", self.home.path())
             .env("REGENTS_CLAUDE_BIN", self.tools.path().join("claude"))
+            .env("REGENTS_CODEX_BIN", self.tools.path().join("codex"))
+            .env("REGENTS_AGY_BIN", self.tools.path().join("agy-ausente"))
             .env("SHELL", self.tools.path().join("shell"))
             .stderr(Stdio::piped())
             .spawn()
@@ -248,7 +254,7 @@ fn wait_for_state(setup: &Setup, connected: bool) -> Value {
 }
 
 #[test]
-fn hello_carries_the_token_the_live_roots_and_the_claude_inventory() {
+fn hello_carries_the_token_the_live_roots_and_the_inventory_of_the_three_clis() {
     let instance = Instance::start(vec![]);
     let setup = Setup::new(&instance.url);
     let live = setup.roots.path().join("viva");
@@ -267,11 +273,15 @@ fn hello_carries_the_token_the_live_roots_and_the_claude_inventory() {
         *hello,
         json!({
             "type": "hello",
-            "protocol": "2.2",
+            "protocol": "2.3",
             "daemon_version": env!("CARGO_PKG_VERSION"),
             "platform": if cfg!(target_os = "macos") { "macos" } else { "linux" },
             "roots": [real(&live)],
-            "inventory": { "claude": { "installed": true, "version": "2.1.0", "logged_in": true } },
+        "inventory": {
+                "claude": { "installed": true, "version": "2.1.0", "logged_in": true },
+                "codex": { "installed": true, "version": "0.172.0", "logged_in": true },
+                "agy": { "installed": false, "version": null, "logged_in": true },
+            },
             "runs": [],
             "approvals": [],
         })
@@ -280,6 +290,23 @@ fn hello_carries_the_token_the_live_roots_and_the_claude_inventory() {
         *instance.shared.authorizations.lock().unwrap(),
         [format!("Bearer {TOKEN}")]
     );
+}
+
+#[test]
+fn a_sigterm_leaves_the_state_as_that_of_a_stopped_daemon() {
+    let instance = Instance::start(vec![Script::say(vec![welcome()])]);
+    let setup = Setup::new(&instance.url);
+    let mut daemon = setup.spawn();
+    wait_for_state(&setup, true);
+
+    let sent = Command::new("kill")
+        .args(["-TERM", &daemon.child.id().to_string()])
+        .status()
+        .unwrap();
+    assert!(sent.success());
+
+    assert_eq!(daemon.exit().0, Some(0));
+    wait_for_state(&setup, false);
 }
 
 #[test]
@@ -325,7 +352,11 @@ fn inventory_refresh_gets_an_inventory() {
         inventories[0].1,
         json!({
             "type": "inventory",
-            "inventory": { "claude": { "installed": true, "version": "2.1.0", "logged_in": true } },
+        "inventory": {
+                "claude": { "installed": true, "version": "2.1.0", "logged_in": true },
+                "codex": { "installed": true, "version": "0.172.0", "logged_in": true },
+                "agy": { "installed": false, "version": null, "logged_in": true },
+            },
         })
     );
 }

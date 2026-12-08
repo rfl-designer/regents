@@ -1,48 +1,24 @@
+use crate::adapter::{self, Adapter, Launch, Outcome, Parts, Step, cut_message};
 use crate::approval;
-use regents_protocol::channel::Autonomy;
-use regents_protocol::run::{ApprovalAsk, FinishResult, Part, PlanItem, PlanState, RunEvent, Tokens, ToolState};
+use regents_protocol::channel::{Autonomy, Decision};
+use regents_protocol::run::{Part, PlanItem, PlanState, RunEvent, Tokens, ToolState};
 use serde_json::{Value, json};
 use std::collections::{HashMap, HashSet};
-use std::path::Path;
-use std::process::Stdio;
 use tokio::process::Command;
 
-pub const NO_CONVERSATION: &str = "No conversation found";
+const NO_CONVERSATION: &str = "No conversation found";
 pub(crate) const OUTPUT_LIMIT: usize = 64 * 1024;
-const MESSAGE_LIMIT: usize = 500;
-const NO_TOKENS: Tokens = Tokens {
-    input: 0,
-    cache_write: 0,
-    cache_read: 0,
-    output: 0,
-};
 
 /// Acima dos 30 minutos que um `ApprovalRequest` do gateway pode esperar.
 const MCP_TOOL_TIMEOUT_MS: &str = "1900000";
 
-pub fn command(
-    model: Option<&str>,
-    resume: Option<&str>,
-    autonomy: Autonomy,
-    root: &Path,
-    env: &HashMap<String, String>,
-    mcp_config: &Path,
-) -> Command {
-    let binary = std::env::var("REGENTS_CLAUDE_BIN").unwrap_or_else(|_| "claude".to_owned());
-    let mut command = Command::new(binary);
+pub fn command(launch: &Launch) -> Command {
+    let mut command = adapter::base("REGENTS_CLAUDE_BIN", "claude", launch);
     command
-        .args(args(model, resume, autonomy))
+        .args(args(launch.model, launch.resume, launch.autonomy))
         .arg("--mcp-config")
-        .arg(mcp_config)
-        .current_dir(root)
-        .env_clear()
-        .envs(env)
-        .env("MCP_TOOL_TIMEOUT", MCP_TOOL_TIMEOUT_MS)
-        .process_group(0)
-        .kill_on_drop(true)
-        .stdin(Stdio::piped())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::piped());
+        .arg(launch.mcp_config)
+        .env("MCP_TOOL_TIMEOUT", MCP_TOOL_TIMEOUT_MS);
     command
 }
 
@@ -84,21 +60,6 @@ fn permission_mode(autonomy: Autonomy) -> &'static str {
     }
 }
 
-pub fn user_message(input: &str) -> String {
-    json!({ "type": "user", "message": { "role": "user", "content": input } }).to_string()
-}
-
-pub fn interrupt() -> String {
-    json!({ "type": "control_request", "request_id": "regents-interrupt", "request": { "subtype": "interrupt" } })
-        .to_string()
-}
-
-pub enum Step {
-    Event(RunEvent),
-    Ask { request: Value, ask: ApprovalAsk },
-    CloseInput,
-}
-
 struct Block {
     part: u32,
     reasoning: bool,
@@ -116,40 +77,45 @@ struct OpenPlan {
     items: Vec<PlanItem>,
 }
 
-struct Outcome {
-    success: bool,
-    error: String,
-    tokens: Tokens,
-}
-
 #[derive(Default)]
 pub struct Translator {
-    next_part: u32,
+    input: String,
+    parts: Parts,
     blocks: HashMap<u64, Block>,
     tools: HashMap<String, OpenTool>,
     seen: HashSet<String>,
     plan: Option<OpenPlan>,
-    pending: Option<(u32, String)>,
     started: bool,
     outcome: Option<Outcome>,
 }
 
-impl Translator {
-    pub fn started(&self) -> bool {
-        self.started
+impl Adapter for Translator {
+    fn opening(&mut self) -> Vec<String> {
+        vec![json!({ "type": "user", "message": { "role": "user", "content": self.input } }).to_string()]
     }
 
-    pub fn has_pending(&self) -> bool {
-        self.pending.is_some()
+    fn reply(&mut self, request: &Value, decision: Decision, message: Option<&str>) -> Vec<String> {
+        vec![approval::reply(request, decision, message)]
     }
 
-    pub fn flush(&mut self) -> Option<RunEvent> {
-        self.pending
-            .take()
-            .map(|(index, text)| RunEvent::PartDelta { index, text })
+    fn interrupt(&mut self) -> Vec<Step> {
+        let line = json!({ "type": "control_request", "request_id": "regents-interrupt", "request": { "subtype": "interrupt" } });
+        vec![Step::Write(line.to_string())]
     }
 
-    pub fn feed(&mut self, message: &Value) -> Vec<Step> {
+    fn has_pending(&self) -> bool {
+        self.parts.has_pending()
+    }
+
+    fn flush(&mut self) -> Option<RunEvent> {
+        self.parts.flush()
+    }
+
+    fn session_lost(&self, stderr: &str) -> bool {
+        !self.started && stderr.contains(NO_CONVERSATION)
+    }
+
+    fn feed(&mut self, message: &Value) -> Vec<Step> {
         let mut steps = Vec::new();
         if message["type"] == "control_request" {
             if message["request"]["subtype"] == "can_use_tool" {
@@ -182,7 +148,7 @@ impl Translator {
         steps
     }
 
-    pub fn finish(&mut self, exit_code: Option<i32>, stderr: &str, stopped: bool) -> Vec<RunEvent> {
+    fn finish(&mut self, exit_code: Option<i32>, stderr: &str, stopped: bool) -> Vec<RunEvent> {
         let mut events: Vec<RunEvent> = self.flush().into_iter().collect();
         if let Some(plan) = self.plan.take() {
             events.push(RunEvent::PartClosed {
@@ -190,40 +156,31 @@ impl Translator {
                 part: Part::Plan { items: plan.items },
             });
         }
-        let (result, error, tokens) = match self.outcome.take() {
-            outcome if stopped => (
-                FinishResult::Stopped,
-                None,
-                outcome.map_or(NO_TOKENS, |outcome| outcome.tokens),
-            ),
-            Some(outcome) if outcome.success => (FinishResult::Completed, None, outcome.tokens),
-            Some(outcome) => (FinishResult::Failed, Some(outcome.error), outcome.tokens),
-            None => {
-                let message = match last_chars(stderr.trim(), MESSAGE_LIMIT) {
-                    tail if tail.is_empty() => "o `claude` terminou sem resultado".to_owned(),
-                    tail => tail,
-                };
-                (FinishResult::Failed, Some(message), NO_TOKENS)
-            }
-        };
-        events.push(RunEvent::Finished {
-            result,
+        events.push(adapter::finished(
+            self.outcome.take(),
+            stopped,
             exit_code,
-            error,
-            tokens,
-        });
+            stderr,
+            "claude",
+        ));
         events
+    }
+}
+
+impl Translator {
+    pub fn new(input: &str) -> Self {
+        Self {
+            input: input.to_owned(),
+            ..Self::default()
+        }
     }
 
     fn event(&mut self, steps: &mut Vec<Step>, event: RunEvent) {
-        steps.extend(self.flush().map(Step::Event));
-        steps.push(Step::Event(event));
+        self.parts.event(steps, event);
     }
 
     fn open_part(&mut self) -> u32 {
-        let index = self.next_part;
-        self.next_part += 1;
-        index
+        self.parts.open()
     }
 
     fn init(&mut self, message: &Value, steps: &mut Vec<Step>) {
@@ -273,12 +230,7 @@ impl Translator {
                 };
                 block.text.push_str(text);
                 let part = block.part;
-                if let Some((_, buffered)) = self.pending.as_mut().filter(|pending| pending.0 == part) {
-                    buffered.push_str(text);
-                } else {
-                    steps.extend(self.flush().map(Step::Event));
-                    self.pending = Some((part, text.to_owned()));
-                }
+                self.parts.delta(steps, part, text);
             }
             Some("content_block_stop") => {
                 if let Some(block) = self.blocks.remove(&block_index) {
@@ -398,7 +350,7 @@ impl Block {
 }
 
 impl Outcome {
-    fn parse(message: &Value) -> Self {
+    fn parse(message: &Value) -> Outcome {
         let count = |field: &str| message["usage"][field].as_u64().unwrap_or_default();
         let success = message["subtype"] == "success";
         let errors: Vec<&str> = message["errors"]
@@ -414,7 +366,7 @@ impl Outcome {
         };
         Self {
             success,
-            error: error.chars().take(MESSAGE_LIMIT).collect(),
+            error: cut_message(&error),
             tokens: Tokens {
                 input: count("input_tokens"),
                 cache_write: count("cache_creation_input_tokens"),
@@ -469,11 +421,6 @@ pub(crate) fn cut_output(text: &str) -> String {
         tail - head,
         &text[tail..]
     )
-}
-
-fn last_chars(text: &str, limit: usize) -> String {
-    let skip = text.chars().count().saturating_sub(limit);
-    text.chars().skip(skip).collect()
 }
 
 #[cfg(test)]

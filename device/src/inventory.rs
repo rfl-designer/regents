@@ -12,19 +12,35 @@ pub async fn collect(paths: &Paths) -> Inventory {
         .load()
         .map(|config| config.mcp_servers.into_keys().collect())
         .unwrap_or_default();
-    let version_text = claude_version(&env).await;
+    let (claude, codex, agy) = tokio::join!(
+        cli("REGENTS_CLAUDE_BIN", "claude", &env, claude_logged_in(&env)),
+        cli("REGENTS_CODEX_BIN", "codex", &env, async { codex_logged_in(&env) }),
+        cli("REGENTS_AGY_BIN", "agy", &env, agy_logged_in(&env)),
+    );
     Inventory {
+        claude,
+        codex,
+        agy,
         mcp_servers,
-        claude: CliInventory {
-            installed: version_text.is_some(),
-            version: version_text.as_deref().and_then(parse_version),
-            logged_in: logged_in(&env).await,
-        },
     }
 }
 
-async fn claude_version(env: &HashMap<String, String>) -> Option<String> {
-    let binary = std::env::var("REGENTS_CLAUDE_BIN").unwrap_or_else(|_| "claude".to_owned());
+async fn cli(
+    variable: &str,
+    binary: &str,
+    env: &HashMap<String, String>,
+    logged_in: impl Future<Output = bool>,
+) -> CliInventory {
+    let binary = std::env::var(variable).unwrap_or_else(|_| binary.to_owned());
+    let (version_text, logged_in) = tokio::join!(version(&binary, env), logged_in);
+    CliInventory {
+        installed: version_text.is_some(),
+        version: version_text.as_deref().and_then(parse_version),
+        logged_in,
+    }
+}
+
+async fn version(binary: &str, env: &HashMap<String, String>) -> Option<String> {
     let output = tokio::time::timeout(
         Duration::from_secs(10),
         Command::new(binary)
@@ -55,20 +71,40 @@ pub(crate) fn parse_version(text: &str) -> Option<String> {
         .map(str::to_owned)
 }
 
-async fn logged_in(env: &HashMap<String, String>) -> bool {
-    let has = |name: &str| env.get(name).is_some_and(|value| !value.is_empty());
-    if has("ANTHROPIC_API_KEY") || has("CLAUDE_CODE_OAUTH_TOKEN") {
-        return true;
-    }
-    let credentials_file = env
-        .get("HOME")
-        .is_some_and(|home| Path::new(home).join(".claude/.credentials.json").exists());
-    credentials_file || (cfg!(target_os = "macos") && keychain_has_credentials().await)
+fn has(env: &HashMap<String, String>, name: &str) -> bool {
+    env.get(name).is_some_and(|value| !value.is_empty())
 }
 
-async fn keychain_has_credentials() -> bool {
+fn home_has(env: &HashMap<String, String>, file: &str) -> bool {
+    env.get("HOME").is_some_and(|home| Path::new(home).join(file).exists())
+}
+
+async fn claude_logged_in(env: &HashMap<String, String>) -> bool {
+    if has(env, "ANTHROPIC_API_KEY") || has(env, "CLAUDE_CODE_OAUTH_TOKEN") {
+        return true;
+    }
+    home_has(env, ".claude/.credentials.json") || keychain_has("Claude Code-credentials").await
+}
+
+fn codex_logged_in(env: &HashMap<String, String>) -> bool {
+    let home = match env.get("CODEX_HOME") {
+        Some(home) if !home.is_empty() => Path::new(home).join("auth.json").exists(),
+        _ => home_has(env, ".codex/auth.json"),
+    };
+    home || has(env, "OPENAI_API_KEY") || has(env, "CODEX_API_KEY")
+}
+
+/// O `agy` guarda o OAuth do Google no chaveiro (`gemini`) ou em `~/.gemini/oauth_creds.json`.
+async fn agy_logged_in(env: &HashMap<String, String>) -> bool {
+    has(env, "GEMINI_API_KEY") || home_has(env, ".gemini/oauth_creds.json") || keychain_has("gemini").await
+}
+
+async fn keychain_has(service: &str) -> bool {
+    if !cfg!(target_os = "macos") {
+        return false;
+    }
     Command::new("security")
-        .args(["find-generic-password", "-s", "Claude Code-credentials"])
+        .args(["find-generic-password", "-s", service])
         .stdin(std::process::Stdio::null())
         .stdout(std::process::Stdio::null())
         .stderr(std::process::Stdio::null())

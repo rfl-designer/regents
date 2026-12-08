@@ -5,8 +5,8 @@ use crate::actions::device_grants::{lock_device, lock_workspace};
 use crate::actions::runs::{activity, dispatch};
 use crate::events::AgentUpdated;
 use crate::models::{
-    Agent, AgentActivity, AgentChannelParticipant, AgentCli, AutonomyLevel, Channel, DeviceGrant, DeviceState, Kit,
-    Member, is_valid_model, is_valid_name, normalize_name,
+    Agent, AgentActivity, AgentChannelParticipant, AgentCli, AutonomyLevel, Channel, Device, DeviceGrant, DeviceState,
+    Kit, Member, is_valid_model, is_valid_name, normalize_name,
 };
 use crate::support::paths::{contains, normalize_absolute};
 
@@ -14,6 +14,7 @@ pub struct NewAgent {
     pub name: String,
     pub device_grant_id: i64,
     pub root: String,
+    pub cli: AgentCli,
     pub model: Option<String>,
     pub kit: Kit,
     pub invite_default: bool,
@@ -33,10 +34,10 @@ pub enum AgentError {
     GrantUnavailable,
     #[error("O Device está offline. Inicie o daemon na máquina com regents-device run.")]
     DeviceOffline,
-    #[error("O claude não está instalado no Device.")]
-    CliMissing,
-    #[error("Rode claude e faça login na máquina.")]
-    CliLoggedOut,
+    #[error("O {} não está instalado no Device.", .0.as_str())]
+    CliMissing(AgentCli),
+    #[error("{}", .0.login_hint())]
+    CliLoggedOut(AgentCli),
     #[error("A raiz precisa ficar dentro de uma pasta do DeviceGrant.")]
     RootOutside,
     #[error("Use letras, números, ponto, hífen, sublinhado e dois-pontos.")]
@@ -87,12 +88,8 @@ pub async fn create_agent(member: &Member, input: NewAgent) -> Result<Agent, Age
         if device.state != DeviceState::Online {
             return Ok(Err(AgentError::DeviceOffline));
         }
-        let claude = device.inventory.as_ref().map(|inventory| &inventory.0.claude);
-        if !claude.is_some_and(|claude| claude.installed) {
-            return Ok(Err(AgentError::CliMissing));
-        }
-        if !claude.is_some_and(|claude| claude.logged_in) {
-            return Ok(Err(AgentError::CliLoggedOut));
+        if let Err(refusal) = ready(&device, input.cli) {
+            return Ok(Err(refusal));
         }
         let root = match normalize_absolute(&input.root) {
             Some(root) if grant.folders.0.iter().any(|folder| contains(folder, &root)) => root,
@@ -119,7 +116,7 @@ pub async fn create_agent(member: &Member, input: NewAgent) -> Result<Agent, Age
             workspace_id: member.workspace_id,
             device_grant_id: grant.id,
             name: name.as_str(),
-            cli: AgentCli::Claude,
+            cli: input.cli,
             model: input.model.clone(),
             root,
             autonomy: autonomy,
@@ -141,6 +138,21 @@ pub async fn create_agent(member: &Member, input: NewAgent) -> Result<Agent, Age
     .await?
 }
 
+/// The CLI is installed and logged in on the last inventory of the `Device`.
+fn ready(device: &Device, cli: AgentCli) -> Result<(), AgentError> {
+    let inventory = device
+        .inventory
+        .as_ref()
+        .and_then(|inventory| inventory.0.cli(cli.as_str()));
+    if !inventory.is_some_and(|inventory| inventory.installed) {
+        return Err(AgentError::CliMissing(cli));
+    }
+    if !inventory.is_some_and(|inventory| inventory.logged_in) {
+        return Err(AgentError::CliLoggedOut(cli));
+    }
+    Ok(())
+}
+
 fn checked_name_and_model(raw_name: &str, model: Option<&str>) -> Result<String, AgentError> {
     let name = normalize_name(raw_name);
     if !is_valid_name(&name) {
@@ -159,12 +171,15 @@ pub struct AgentChanges {
     pub kit: Kit,
     pub root: String,
     pub autonomy: AutonomyLevel,
+    /// `None` keeps the CLI.
+    pub cli: Option<AgentCli>,
 }
 
 /// Edits the fields of the `Agent`. It does not look at the `Device`, the inventory or the pause: editing never
-/// reactivates a paused `Agent`. A new root moves every `AgentSession` to a new version and clears its `claude` session,
-/// because the session belongs to the old folder. A `Session` that had one is marked to start the next `Run` with the
-/// transcript. Then it tells the `Device` to start what the new root changes. The `Workspace` lock makes
+/// reactivates a paused `Agent`. A new root or a new CLI moves every `AgentSession` to a new version and clears its
+/// native session, because the session belongs to the old folder or to the old CLI. A new CLI must be ready in the last
+/// inventory of the `Device`. A `Session` that had one is marked to start the next `Run` with the
+/// transcript. Then it tells the `Device` to start what the change frees. The `Workspace` lock makes
 /// the name and kit checks safe against a concurrent creation, and comes before the `Device` lock, which comes before the
 /// `Agent` lock. The cap is read after the `Device` lock, so a concurrent `update_grant` never crosses the new level.
 /// An `Agent` keeps a level above a lowered cap until someone raises it.
@@ -174,7 +189,7 @@ pub async fn update_agent(agent: &Agent, input: AgentChanges) -> Result<Agent, A
     let outcome = db::transaction(async |_| {
         lock_workspace(agent.workspace_id).await?;
         let device_id = DeviceGrant::find_or_fail(agent.device_grant_id).await?.device_id;
-        lock_device(device_id).await?;
+        let device = lock_device(device_id).await?;
         let mut current = Agent::query()
             .filter(Agent::id.eq(agent.id))
             .lock_for_update()
@@ -199,10 +214,23 @@ pub async fn update_agent(agent: &Agent, input: AgentChanges) -> Result<Agent, A
             return Ok(Err(AgentError::KitTaken));
         }
 
-        let root_changed = root != current.root;
+        let cli = input.cli.unwrap_or(current.cli);
+        if cli != current.cli
+            && let Err(refusal) = ready(&device, cli)
+        {
+            return Ok(Err(refusal));
+        }
+        let root_changed = root != current.root || cli != current.cli;
+        // The model of the old CLI is never valid on the new one: a `haiku` on codex fails every Run.
+        let model = if cli != current.cli && input.model == current.model {
+            None
+        } else {
+            input.model.clone()
+        };
         update!(current {
+            cli: cli,
             name: name.as_str(),
-            model: input.model.clone(),
+            model: model,
             kit_shape: input.kit.shape,
             kit_color: input.kit.color,
             kit_eyes: input.kit.eyes,

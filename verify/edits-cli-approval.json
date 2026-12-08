@@ -1,0 +1,32 @@
+[
+    {
+        "file": "device/src/agy.rs",
+        "find": "(Autonomy::Autonomous, _) | (_, \"think\") => Verdict::Allow,",
+        "replace": "(Autonomy::Autonomous, _) | (_, \"think\" | \"execute\") => Verdict::Allow,",
+        "why": "o agy roda comando sem perguntar em Supervisionado"
+    },
+    {
+        "file": "device/src/agy.rs",
+        "find": "(Autonomy::EditsAllowed, \"edit\" | \"delete\" | \"move\") if within() => Verdict::Allow,",
+        "replace": "(Autonomy::EditsAllowed, \"edit\" | \"delete\" | \"move\") => Verdict::Allow,",
+        "why": "o agy lê e edita fora da raiz sem perguntar"
+    },
+    {
+        "file": "device/src/codex.rs",
+        "find": "&& paths.iter().all(|path| !path.is_empty() && inside(&self.root, path));",
+        "replace": "&& paths.iter().all(|path| !path.is_empty());",
+        "why": "o codex em EditsAllowed aprova a edição fora da raiz"
+    },
+    {
+        "file": "device/src/codex.rs",
+        "find": "Decision::Reject | Decision::Unknown => \"decline\",",
+        "replace": "Decision::Reject => \"decline\",\n                Decision::Unknown => \"accept\",",
+        "why": "a decisão desconhecida aprova no codex"
+    },
+    {
+        "file": "device/src/agy.rs",
+        "find": "None => Verdict::Reject,",
+        "replace": "None => Verdict::Allow,",
+        "why": "um MCP que o Run não declarou roda no agy"
+    }
+]
