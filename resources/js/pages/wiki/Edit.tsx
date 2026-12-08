@@ -8,14 +8,24 @@ import ShellLayout from '@/layouts/ShellLayout';
 import type { Shell } from '@/types/shell';
 import { authorName, type WikiPage, type WikiScope, type WikiUpdate } from '@/types/wiki';
 
-type Props = { page: WikiPage | null; scopes: WikiScope[]; channel: number | null; title: string; backlinks: number };
+type Props = {
+    page: WikiPage | null;
+    scopes: WikiScope[];
+    channel: number | null;
+    title: string;
+    backlinks: number;
+    missing: boolean;
+};
+
+/** `CONTENT_LIMIT` of src/actions/wiki.rs. */
+const CONTENT_LIMIT = 100_000;
 
 const field =
     'min-h-11 w-full min-w-0 rounded-lg border border-line bg-canvas px-3 text-base text-ink outline-none focus:border-accent focus:ring-2 focus:ring-accent/30';
 const button =
     'flex min-h-11 shrink-0 items-center rounded-lg border border-line px-4 text-sm font-medium hover:bg-canvas disabled:opacity-60';
 
-export default function Edit({ page, scopes, channel, title, backlinks }: Props) {
+export default function Edit({ page, scopes, channel, title, backlinks, missing }: Props) {
     const { shell } = usePage<{ shell: Shell }>().props;
     const base = `/workspaces/${shell.workspace.id}/wiki`;
     const form = useForm({
@@ -30,16 +40,23 @@ export default function Edit({ page, scopes, channel, title, backlinks }: Props)
         summary: form.data.summary,
         content: form.data.content,
     });
+    // The text you opened goes with the draft, so "Continuar" after a recovery still tells your changes apart.
     const draft = useDraft(
-        `wiki-draft:${shell.workspace.id}:${page?.id ?? `new:${channel ?? ''}:${title}`}`,
-        form.data,
+        `wiki-draft:${shell.member.id}:${page?.id ?? `new:${channel ?? ''}:${title}`}`,
+        { ...form.data, opened },
         form.isDirty,
-        (saved) => form.setData(saved),
+        ({ opened: kept, ...saved }) => {
+            form.setData(saved);
+            if (kept) {
+                setOpened(kept);
+            }
+        },
     );
     const discardDraft = () => {
         form.reset();
         draft.forget();
     };
+    const contentBytes = new TextEncoder().encode(form.data.content).length;
     const [gone, setGone] = useState(false);
     useStreamEvent<WikiUpdate>('wiki.updated', (update) => {
         if (!page || update.id !== page.id) {
@@ -52,7 +69,7 @@ export default function Edit({ page, scopes, channel, title, backlinks }: Props)
             router.reload({ only: ['page'] });
         }
     });
-    useUnsavedGuard(form.isDirty && !form.processing);
+    useUnsavedGuard(form.isDirty && !form.processing, draft.forget);
     const preview = useHttp<{ content: string; channel_id: number | null }, { links: WikiLink[] }>({
         content: '',
         channel_id: null,
@@ -101,7 +118,7 @@ export default function Edit({ page, scopes, channel, title, backlinks }: Props)
                         </button>
                     </div>
                 )}
-                {!page && title && (
+                {!page && missing && (
                     <p className="text-sm text-muted">Não há página com o título “{title}”. Você pode criá-la.</p>
                 )}
                 {gone && (
@@ -164,6 +181,7 @@ export default function Edit({ page, scopes, channel, title, backlinks }: Props)
                         onChange={(event) => form.setData('title', event.target.value)}
                         maxLength={120}
                         required
+                        aria-label="Título"
                         autoFocus={!page}
                         aria-invalid={form.errors.title ? true : undefined}
                         className={field}
@@ -171,8 +189,9 @@ export default function Edit({ page, scopes, channel, title, backlinks }: Props)
                     <span className="text-muted">Outras páginas citam esta como [[Título]]. Sem colchetes.</span>
                     {page && backlinks > 0 && form.data.title.trim() !== page.title && (
                         <span role="status" className="text-danger">
-                            {backlinks === 1 ? '1 página cita' : `${backlinks} páginas citam`} o título antigo; os links
-                            delas deixam de abrir esta página.
+                            {backlinks === 1
+                                ? '1 página cita o título antigo; o link dela deixa de abrir esta página.'
+                                : `${backlinks} páginas citam o título antigo; os links delas deixam de abrir esta página.`}
                         </span>
                     )}
                     {form.errors.title && <span className="text-danger">{form.errors.title}</span>}
@@ -190,6 +209,7 @@ export default function Edit({ page, scopes, channel, title, backlinks }: Props)
                         maxLength={200}
                         rows={3}
                         required
+                        aria-label="Resumo"
                         aria-invalid={form.errors.summary ? true : undefined}
                         className={`${field} resize-none py-2`}
                     />
@@ -260,12 +280,16 @@ export default function Edit({ page, scopes, channel, title, backlinks }: Props)
                     <span className="text-muted">
                         Markdown. Cite outra página com [[Título]]. O título já aparece no topo da página.
                     </span>
+                    <span className={contentBytes > CONTENT_LIMIT ? 'text-danger' : 'text-muted'}>
+                        {contentBytes.toLocaleString('pt-BR')} de {CONTENT_LIMIT.toLocaleString('pt-BR')} bytes
+                        {contentBytes > CONTENT_LIMIT && '. Encurte o texto antes de gravar.'}
+                    </span>
                     {form.errors.content && <span className="text-danger">{form.errors.content}</span>}
                 </div>
                 <div className="sticky bottom-0 flex flex-wrap gap-2 border-t border-line bg-canvas py-3">
                     <button
                         type="submit"
-                        disabled={form.processing}
+                        disabled={form.processing || contentBytes > CONTENT_LIMIT}
                         className="flex min-h-11 items-center rounded-lg bg-accent px-4 text-sm font-medium text-on-accent disabled:opacity-60"
                     >
                         {gone ? 'Criar a página de novo' : page ? 'Gravar' : 'Criar página'}

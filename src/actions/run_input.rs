@@ -132,7 +132,9 @@ pub async fn build(run: &Run, session: &AgentSession) -> laravel::Result<(String
     };
     let earlier = if session.reseed { TRANSCRIPT.to_owned() } else { earlier };
     let fresh = session.reseed || session.native_session_id.is_none();
-    if fresh {
+    // A session with no memory on record never got this context: a resume the CLI turned into a new session.
+    let introduced = fresh || session.memory_revision.is_none();
+    if introduced {
         let reach = Reach::of_agent(channel.workspace_id, run.agent_id).await?;
         let index = wiki::index(&reach, Some(root.id)).await?;
         if !index.is_empty() {
@@ -142,8 +144,12 @@ pub async fn build(run: &Run, session: &AgentSession) -> laravel::Result<(String
     }
     let memory = agent_memory::of(run.agent_id).await?;
     let memory_revision = memory.as_ref().map_or(0, |memory| memory.revision);
-    if let Some(memory) = memory.filter(|memory| fresh || Some(memory.revision) != session.memory_revision) {
-        let title = if fresh { "Your memory" } else { "Your memory changed" };
+    if let Some(memory) = memory.filter(|memory| introduced || Some(memory.revision) != session.memory_revision) {
+        let title = if introduced {
+            "Your memory"
+        } else {
+            "Your memory changed"
+        };
         text.push_str(&format!(
             "## {title} (revision {})\n\n\
              The one document you keep across all your conversations. Change it with `memory_write`.\n\n{}\n\n",

@@ -11,6 +11,7 @@ import NewAgentDrawer from '@/components/NewAgentDrawer';
 import Notice from '@/components/Notice';
 import NewDirectMessageDrawer from '@/components/NewDirectMessageDrawer';
 import { advancesNow, type ReadMarkerState } from '@/hooks/useReadMarker';
+import { forgetDrafts } from '@/hooks/useUnsavedGuard';
 import { useStreamEvent, WorkspaceStreamGate, WorkspaceStreamProvider } from '@/hooks/useWorkspaceStream';
 import { getTheme, setTheme, type Theme } from '@/theme';
 import type { AgentItem, AgentUpdate } from '@/types/agents';
@@ -153,6 +154,7 @@ function UserMenu({ shell }: { shell: Shell }) {
                     href="/logout"
                     method="delete"
                     as="button"
+                    onClick={forgetDrafts}
                     className="mt-1 flex min-h-11 w-full items-center rounded-lg border-t border-line px-2 text-left text-sm hover:bg-canvas"
                 >
                     Sair

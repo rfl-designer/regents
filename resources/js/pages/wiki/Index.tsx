@@ -138,7 +138,9 @@ export default function Index({ pages, scopes, channel, q, results }: Props) {
                             >
                                 {results.length === 0
                                     ? `Nenhuma página com “${q}”`
-                                    : `${results.length} ${results.length === 1 ? 'página' : 'páginas'} com “${q}”`}
+                                    : results.length >= 20
+                                      ? `As 20 páginas que mais combinam com “${q}”`
+                                      : `${results.length} ${results.length === 1 ? 'página' : 'páginas'} com “${q}”`}
                             </h2>
                             <button
                                 type="button"
@@ -166,7 +168,7 @@ export default function Index({ pages, scopes, channel, q, results }: Props) {
                         </ul>
                     </section>
                 )}
-                {pages.length === 0 && !chosen ? (
+                {results ? null : pages.length === 0 && !chosen ? (
                     <p className="rounded-xl border border-dashed border-line p-6 text-center text-sm text-muted">
                         Nenhuma página ainda. Crie a primeira, ou peça a um Agent que registre aqui o que descobriu.
                     </p>

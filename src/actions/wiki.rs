@@ -42,6 +42,24 @@ impl Reach {
         })
     }
 
+    /// This reach without its private `Channel`s other than `current`: what an `Agent` reads when it names no channel,
+    /// so the facts of a private channel reach another conversation only when the `Agent` asks for them by name.
+    pub async fn without_other_private(&self, current: Option<i64>) -> laravel::Result<Self> {
+        let channel_ids = Channel::query()
+            .filter(Channel::id.is_in(&self.channel_ids))
+            .get()
+            .await?
+            .into_iter()
+            .filter(|channel| channel.visibility == ChannelVisibility::Public || Some(channel.id) == current)
+            .map(|channel| channel.id)
+            .collect();
+
+        Ok(Self {
+            workspace_id: self.workspace_id,
+            channel_ids,
+        })
+    }
+
     /// The `Workspace` and the `Channel`s the `Member` sees: the public ones and the private ones it is in.
     pub async fn of_member(workspace_id: i64, member_id: i64) -> laravel::Result<Self> {
         let joined: Vec<i64> = ChannelParticipant::query()
@@ -171,29 +189,107 @@ pub async fn search(reach: &Reach, query: &str, channel_id: Option<i64>) -> lara
 async fn search_words(reach: &Reach, query: &str, channel_id: Option<i64>, any: bool) -> laravel::Result<Vec<Entry>> {
     let (workspace_id, ids) = (reach.workspace_id, reach.ids());
     let only = channel_id.unwrap_or(-1);
+    let parsed = db::query!("SELECT websearch_to_tsquery('simple', regents_unaccent({query}))::text")
+        .scalar::<String>()
+        .await?
+        .unwrap_or_default();
+    let words = search_query(&parsed, any);
+    if words.is_empty() {
+        return Ok(vec![]);
+    }
 
-    // Each word is a prefix, so "alçada" finds "Alçadas" and "garant" finds "garantia". A final "s" after 4 letters is
-    // dropped first, so "reembolsos" finds "reembolso". shortcut: no stemming of other inflections; a `portuguese`
-    // search column would do it, at the cost of a migration of the index.
-    // `any` joins the words with OR, unless the query excludes a word: `a | !b` would match nearly every page.
     db::query!(
         "SELECT p.id, p.title, p.summary, p.channel_id, c.name AS channel_name, p.revision
-         FROM wiki_pages p LEFT JOIN channels c ON c.id = p.channel_id,
-              websearch_to_tsquery('simple', regents_unaccent({query})) w,
-              LATERAL (SELECT regexp_replace(
-                                  regexp_replace(w::text, '''([^''][^''][^''][^''][^'']*)s''', '''\\1''', 'g'),
-                                  '''([^'']+)''', '''\\1'':*', 'g') AS t) prefixed,
-              LATERAL (SELECT (CASE WHEN {any} AND position('!' in prefixed.t) = 0
-                                    THEN replace(prefixed.t, ' & ', ' | ') ELSE prefixed.t END)::tsquery AS q) words
+         FROM wiki_pages p LEFT JOIN channels c ON c.id = p.channel_id, (SELECT CAST({words} AS tsquery) AS q) w
          WHERE p.workspace_id = {workspace_id}
            AND (p.channel_id IS NULL OR p.channel_id IN ({...ids}))
            AND ({only} = -1 OR coalesce(p.channel_id, 0) = {only})
-           AND p.search @@ words.q
-         ORDER BY ts_rank(p.search, words.q) DESC, p.updated_at DESC
+           AND p.search @@ w.q
+         ORDER BY ts_rank(p.search, w.q) DESC, p.updated_at DESC
          LIMIT {SEARCH_LIMIT}"
     )
     .select_as()
     .await
+}
+
+/// Words a question is made of that say nothing of what it asks for, without accents.
+const QUESTION_WORDS: &[&str] = &[
+    "qual", "quais", "como", "quem", "onde", "quando", "para", "sobre", "uma", "umas", "uns", "com", "sem", "por",
+    "que", "pelo", "pela", "isso", "isto", "esta", "este", "essa", "esse", "the", "what", "how", "where", "when",
+    "which", "who", "does",
+];
+
+/// The `tsquery` of the words of `parsed` (the text of `websearch_to_tsquery`). A word of 4 letters or more is a prefix
+/// with its plural ending dropped, so "alçadas" finds "alçada", "aprovações" finds "aprovação" and "canais" finds
+/// "canal". `any` joins the words with OR and leaves out short words and question words, which would match nearly
+/// every page; a query that excludes a word or holds a phrase keeps its own operators.
+/// shortcut: plural endings only, no other stemming; a `portuguese` search column would do it, with a migration.
+pub fn search_query(parsed: &str, any: bool) -> String {
+    let mut words = vec![];
+    let mut kept = String::new();
+    let mut chars = parsed.chars().peekable();
+    while let Some(c) = chars.next() {
+        if c != '\'' {
+            kept.push(c);
+            continue;
+        }
+        let mut word = String::new();
+        while let Some(c) = chars.next() {
+            if c == '\'' && chars.peek() != Some(&'\'') {
+                break;
+            }
+            if c == '\'' {
+                chars.next();
+            }
+            word.push(c);
+        }
+        kept.push_str(&lexeme(&word));
+        words.push(word);
+    }
+    if !any || parsed.contains('!') || parsed.contains("<->") {
+        return kept;
+    }
+    let telling: Vec<&String> = words
+        .iter()
+        .filter(|word| word.chars().count() > 3 && !QUESTION_WORDS.contains(&word.as_str()))
+        .collect();
+    let chosen = if telling.is_empty() {
+        words.iter().collect()
+    } else {
+        telling
+    };
+
+    chosen
+        .into_iter()
+        .map(|word| lexeme(word))
+        .collect::<Vec<_>>()
+        .join(" | ")
+}
+
+fn lexeme(word: &str) -> String {
+    let quoted = |text: &str| format!("'{}'", text.replace('\'', "''"));
+    if word.chars().count() < 4 {
+        return quoted(word);
+    }
+    let plural = word.chars().count() >= 5;
+    let stem = ["oes", "aes", "aos"]
+        .iter()
+        .filter(|_| plural)
+        .find_map(|ending| word.strip_suffix(ending).map(|base| format!("{base}a")))
+        .or_else(|| {
+            ["ais", "eis", "ois"]
+                .iter()
+                .filter(|_| plural)
+                .find_map(|ending| word.strip_suffix(ending).map(|base| format!("{base}{}", &ending[..1])))
+        })
+        .or_else(|| {
+            word.strip_suffix('s')
+                .filter(|base| base.chars().count() >= 4)
+                .map(str::to_owned)
+        })
+        .unwrap_or_else(|| word.to_owned());
+
+    format!("{}:*", quoted(&stem))
 }
 
 /// The page `title` in `channel_id`, or, with no `Channel` named, in `current`, then the `Workspace`, then another

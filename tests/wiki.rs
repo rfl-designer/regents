@@ -679,3 +679,66 @@ async fn a_title_inside_code_is_no_link_and_no_backlink(_app: Application) -> la
 
     Ok(())
 }
+
+#[laravel::test]
+async fn a_question_finds_its_page_first_among_ordinary_pages_and_plurals_find_the_singular(
+    _app: Application,
+) -> laravel::Result<()> {
+    let world = world().await?;
+    let reach = Reach {
+        workspace_id: world.workspace.id,
+        channel_ids: vec![],
+    };
+    for title in [
+        "Depósito de Osasco",
+        "Operação de estoque",
+        "Guia de estilo de código",
+        "Devoluções de produtos",
+        "Despesas de viagem",
+        "Política de férias",
+        "Rotina de deploy",
+        "Onboarding de pessoas",
+        "Orçamento do ano",
+        "Organização do time",
+        "Definição de pronto",
+        "Desenho da arquitetura",
+        "Quadro de metas",
+        "Escala de plantão",
+        "Contratos de fornecedores",
+        "Ordem de compra",
+        "Documentação da API",
+        "Decisões de produto",
+        "Equipe de dados",
+        "Ouvidoria",
+    ] {
+        page_in(&world, None, title, "de o e qual de o de o de o de").await?;
+    }
+    page_in(
+        &world,
+        None,
+        "Política de reembolso",
+        "O prazo de reembolso é de 14 dias.",
+    )
+    .await?;
+    page_in(&world, None, "Alçadas de aprovação", "Quem aprova o quê.").await?;
+    page_in(&world, None, "Canal de vendas", "Onde vender.").await?;
+
+    let found = wiki::search(&reach, "qual é o prazo de reembolso?", None).await?;
+    assert_eq!(
+        titles(&found).first(),
+        Some(&"Política de reembolso"),
+        "{:?}",
+        titles(&found)
+    );
+    assert_eq!(
+        titles(&wiki::search(&reach, "aprovações", None).await?),
+        ["Alçadas de aprovação"]
+    );
+    assert_eq!(
+        titles(&wiki::search(&reach, "canais", None).await?),
+        ["Canal de vendas"]
+    );
+    assert!(wiki::search(&reach, "o", None).await?.len() <= wiki::SEARCH_LIMIT as usize);
+
+    Ok(())
+}

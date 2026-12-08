@@ -12,13 +12,13 @@ use crate::models::{Agent, AgentMemory, Channel, ChannelVisibility, Run, WikiPag
 pub(crate) fn definitions() -> Vec<Value> {
     let channel = json!({
         "type": "string",
-        "description": "`workspace` or a #channel you are in. Omit it to use this channel, then the workspace.",
+        "description": "`workspace` or a #channel you are in. Omit it to use this channel, the workspace and your public channels; a page of another private channel needs its name here.",
     });
 
     vec![
         json!({
             "name": "wiki_search",
-            "description": "Search the wiki of this workspace: pages of the workspace and of the channels you are in. Accents and case do not matter. Use 1 to 3 key words. With no query, list the index (title and summary).",
+            "description": "Search the wiki of this workspace: pages of the workspace and of the channels you are in. Accents, case and plurals do not matter. Use 1 to 3 key words. With no query, list the index (title and summary).",
             "inputSchema": { "type": "object", "properties": {
                 "query": { "type": "string", "description": "Words to find in titles, summaries and content." },
                 "channel": channel,
@@ -38,7 +38,7 @@ pub(crate) fn definitions() -> Vec<Value> {
             "inputSchema": { "type": "object", "required": ["title", "summary", "content"], "properties": {
                 "title": { "type": "string", "description": "Up to 120 characters, no [ or ]." },
                 "summary": { "type": "string", "description": "One line, up to 200 characters." },
-                "content": { "type": "string", "description": "Markdown, up to 100 KB. The page shows the title already: do not start with it as a heading." },
+                "content": { "type": "string", "description": "Markdown, up to 100,000 bytes. The page shows the title already: do not start with it as a heading." },
                 "channel": { "type": "string", "description": "`workspace` or a #channel you are in. Omit it to replace the page wiki_read finds (with base_revision), or to create in this channel when it is private, else in the workspace." },
                 "base_revision": { "type": "integer" },
             } },
@@ -77,14 +77,22 @@ pub(crate) async fn run(run: &Run, agent: &Agent, name: &str, arguments: &Value)
         None => None,
     };
     let text = |key: &str| arguments[key].as_str().unwrap_or_default();
+    // With no channel named, the other private channels of the Agent stay out, as a person of this conversation sees.
+    let seen = match scope {
+        Some(_) => Reach {
+            workspace_id: reach.workspace_id,
+            channel_ids: reach.channel_ids.clone(),
+        },
+        None => reach.without_other_private(current).await?,
+    };
 
     match name {
         "wiki_search" => {
             let query = text("query").trim();
             let entries = if query.is_empty() {
-                wiki::index(&reach, scope.flatten().or(current)).await?
+                wiki::index(&seen, scope.flatten().or(current)).await?
             } else {
-                wiki::search(&reach, query, scope.map(|scope| scope.unwrap_or(0))).await?
+                wiki::search(&seen, query, scope.map(|scope| scope.unwrap_or(0))).await?
             };
             if entries.is_empty() {
                 return Ok("No pages.".to_owned());
@@ -93,10 +101,10 @@ pub(crate) async fn run(run: &Run, agent: &Agent, name: &str, arguments: &Value)
             Ok(entries.iter().map(Entry::line).collect::<Vec<_>>().join("\n"))
         }
         "wiki_read" => {
-            let page = wiki::find(&reach, text("title").trim(), scope, current)
+            let page = wiki::find(&seen, text("title").trim(), scope, current)
                 .await?
                 .ok_or_else(|| refused("There is no page with that title within your reach."))?;
-            let backlinks = wiki::backlinks(&reach, &page).await?;
+            let backlinks = wiki::backlinks(&seen, &page).await?;
 
             Ok(render(&page, &backlinks).await?)
         }
@@ -112,11 +120,26 @@ pub(crate) async fn run(run: &Run, agent: &Agent, name: &str, arguments: &Value)
             let base = revision_of(&arguments["base_revision"])?;
             // A replace with no channel finds the page as wiki_read does, so it never forks a copy into the workspace.
             // A new page of a private channel stays in it, so its facts never reach every member by default.
+            // A new page with no channel and the title of a page wiki_read finds would fork a second page.
+            let found = match (scope, base) {
+                (None, _) => wiki::find(&seen, draft.title.trim(), None, current).await?,
+                _ => None,
+            };
             let scope = match (scope, base) {
-                (None, Some(_)) => wiki::find(&reach, draft.title.trim(), None, current)
-                    .await?
-                    .map(|page| page.channel_id),
-                (None, None) if private_here => Some(current),
+                (None, Some(_)) => found.map(|page| page.channel_id),
+                (None, None) => match found {
+                    Some(page) => {
+                        return Err(Failure::Tool(format!(
+                            "Nothing was saved: [[{}]] exists in {} at revision {}. Read it with wiki_read and write with base_revision {}, or pass channel to create a page in another scope.",
+                            page.title,
+                            label_of(page.channel_id).await?,
+                            page.revision,
+                            page.revision,
+                        )));
+                    }
+                    None if private_here => Some(current),
+                    None => None,
+                },
                 (scope, _) => scope,
             };
             match wiki::write(
@@ -128,7 +151,12 @@ pub(crate) async fn run(run: &Run, agent: &Agent, name: &str, arguments: &Value)
             )
             .await?
             {
-                Ok(page) => Ok(format!("Saved [[{}]] at revision {}.", page.title, page.revision)),
+                Ok(page) => Ok(format!(
+                    "Saved [[{}]] in {} at revision {}.",
+                    page.title,
+                    label_of(page.channel_id).await?,
+                    page.revision
+                )),
                 Err(WriteError::Invalid(reason)) => Err(refused(reason)),
                 Err(WriteError::Taken) => Err(refused("Another page of this scope has that title.")),
                 Err(WriteError::Conflict(page)) => Err(Failure::Tool(format!(
@@ -225,4 +253,18 @@ fn memory_text(memory: Option<&AgentMemory>) -> String {
         Some(memory) => format!("Revision {}\n\n{}", memory.revision, memory.content),
         None => "Revision 0: your memory is empty.".to_owned(),
     }
+}
+
+/// "the workspace", or the `#name` of the `Channel`, with "(private)" when it is one: who sees what was written.
+async fn label_of(channel_id: Option<i64>) -> laravel::Result<String> {
+    Ok(match channel_id {
+        None => "the workspace".to_owned(),
+        Some(id) => {
+            let channel = Channel::find_or_fail(id).await?;
+            match channel.visibility {
+                ChannelVisibility::Private => format!("#{} (private)", channel.name),
+                ChannelVisibility::Public => format!("#{}", channel.name),
+            }
+        }
+    })
 }

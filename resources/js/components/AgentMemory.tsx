@@ -1,7 +1,8 @@
-import { router, useForm } from '@inertiajs/react';
+import { router, useForm, usePage } from '@inertiajs/react';
 import { type FormEvent, useState } from 'react';
 
 import { useDraft, useUnsavedGuard } from '@/hooks/useUnsavedGuard';
+import type { Shell } from '@/types/shell';
 import { WHEN } from '@/types/wiki';
 
 /** The server sends the first 600 characters of each revision. */
@@ -24,14 +25,24 @@ const button =
 export default function AgentMemory({ memory, url, agentName }: { memory: Memory; url: string; agentName: string }) {
     const form = useForm({ content: memory.content, base_revision: memory.revision });
     const [restoring, setRestoring] = useState(false);
-    useUnsavedGuard(form.isDirty && !form.processing);
-    const draft = useDraft(`memory-draft:${url}`, form.data, form.isDirty, (saved) => form.setData(saved));
+    const { shell } = usePage<{ shell: Shell }>().props;
+    const draft = useDraft(`memory-draft:${shell.member.id}:${url}`, form.data, form.isDirty, (saved) =>
+        form.setData(saved),
+    );
+    useUnsavedGuard(form.isDirty && !form.processing, draft.forget);
     const [whole, setWhole] = useState<Record<number, string>>({});
+    const [unread, setUnread] = useState<number | null>(null);
     const readWhole = async (revision: number) => {
-        const response = await fetch(`${url}/revisions/${revision}`, { headers: { Accept: 'application/json' } });
-        if (response.ok) {
+        setUnread(null);
+        try {
+            const response = await fetch(`${url}/revisions/${revision}`, { headers: { Accept: 'application/json' } });
+            if (!response.ok) {
+                throw new Error(String(response.status));
+            }
             const read = (await response.json()) as { content: string };
             setWhole((shown) => ({ ...shown, [revision]: read.content }));
+        } catch {
+            setUnread(revision);
         }
     };
     const bytes = new TextEncoder().encode(form.data.content).length;
@@ -190,6 +201,11 @@ export default function AgentMemory({ memory, url, agentName }: { memory: Memory
                                         </button>
                                     )}
                                 </div>
+                                {unread === revision.revision && (
+                                    <p role="alert" className="text-danger">
+                                        Não foi possível ler a revisão {revision.revision}. Tente de novo.
+                                    </p>
+                                )}
                                 <pre
                                     className={`${whole[revision.revision] === undefined ? 'max-h-32' : 'max-h-[60vh]'} overflow-auto whitespace-pre-wrap font-mono text-xs text-muted`}
                                 >

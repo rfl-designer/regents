@@ -75,6 +75,9 @@ pub async fn index(current: CurrentMember, Query(query): Query<ScopeQuery>) -> l
 
 pub async fn create(current: CurrentMember, Query(query): Query<ScopeQuery>) -> laravel::Result<Page> {
     let reach = reach_of(&current).await?;
+    let channel = query.channel.filter(|id| reach.holds(Some(*id)));
+    let title = query.title.unwrap_or_default();
+    let missing = !title.trim().is_empty() && wiki::find(&reach, title.trim(), None, channel).await?.is_none();
 
     Ok(inertia::render(
         "wiki/Edit",
@@ -82,9 +85,10 @@ pub async fn create(current: CurrentMember, Query(query): Query<ScopeQuery>) -> 
             shell => shell_props(&current).await?,
             page => Value::Null,
             scopes => scopes(&reach).await?,
-            channel => query.channel.filter(|id| reach.holds(Some(*id))),
-            title => query.title.unwrap_or_default(),
+            channel => channel,
+            title => title,
             backlinks => 0,
+            missing => missing,
         },
     ))
 }
@@ -172,6 +176,7 @@ pub async fn edit(current: CurrentMember, Params((_, id)): Params<(i64, i64)>) -
             channel => page.channel_id,
             title => page.title.clone(),
             backlinks => wiki::backlinks(&reach, &page).await?.len(),
+            missing => false,
         },
     ))
 }
@@ -314,7 +319,7 @@ fn refuse_invalid(draft: &Draft) -> laravel::Result<()> {
                 match field {
                     "title" => "O título precisa de 1 a 120 caracteres, com ao menos uma letra ou um número, sem [, ] ou quebra de linha.",
                     "summary" => "O resumo precisa de 1 a 200 caracteres, numa linha só.",
-                    _ => "O conteúdo tem no máximo 100 KB, sem o caractere nulo.",
+                    _ => "O conteúdo tem no máximo 100.000 bytes, sem o caractere nulo.",
                 },
             )
             .into()),

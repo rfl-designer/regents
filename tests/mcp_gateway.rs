@@ -686,7 +686,9 @@ async fn the_wiki_of_a_private_channel_stays_out_of_reach_of_an_agent_outside_it
     assert_eq!(WikiPageRevision::query().count().await?, 3);
 
     live.world.enroll(&secret, &live.agent).await?;
-    let inside = live.call("wiki_search", json!({ "query": "cofre" })).await;
+    let inside = live
+        .call("wiki_search", json!({ "query": "cofre", "channel": secret.name }))
+        .await;
     assert!(text(&inside).contains("[[Cofre]]"));
 
     Ok(())
@@ -707,9 +709,9 @@ async fn each_wiki_write_of_an_agent_is_one_revision_and_a_stale_one_returns_the
     };
 
     let created = live.call("wiki_write", write("7 dias", None)).await;
-    assert_eq!(text(&created), "Saved [[Reembolso]] at revision 1.");
+    assert_eq!(text(&created), "Saved [[Reembolso]] in the workspace at revision 1.");
     let updated = live.call("wiki_write", write("14 dias", Some(1))).await;
-    assert_eq!(text(&updated), "Saved [[Reembolso]] at revision 2.");
+    assert_eq!(text(&updated), "Saved [[Reembolso]] in the workspace at revision 2.");
     let again = live.call("wiki_write", write("já existe", None)).await;
     assert_eq!(again["isError"], true);
     let stale = live.call("wiki_write", write("30 dias", Some(1))).await;
@@ -767,7 +769,13 @@ async fn a_replace_with_no_channel_writes_the_page_wiki_read_finds_and_a_questio
             json!({ "title": "Política de reembolso", "summary": "Prazo", "content": "30 dias.", "base_revision": 1 }),
         )
         .await;
-    assert_eq!(text(&written), "Saved [[Política de reembolso]] at revision 2.");
+    assert_eq!(
+        text(&written),
+        format!(
+            "Saved [[Política de reembolso]] in #{} at revision 2.",
+            live.world.general.name
+        )
+    );
     let page = WikiPage::query().first_or_fail().await?;
     assert_eq!(
         (page.channel_id, page.content.as_str()),
@@ -847,7 +855,10 @@ async fn a_new_page_with_no_channel_stays_in_the_private_channel_of_the_run(app:
             json!({ "title": "Senhas do cofre", "summary": "Só do canal", "content": "4242" }),
         )
         .await;
-    assert_eq!(text(&written), "Saved [[Senhas do cofre]] at revision 1.");
+    assert_eq!(
+        text(&written),
+        format!("Saved [[Senhas do cofre]] in #{} (private) at revision 1.", secret.name)
+    );
     assert_eq!(WikiPage::query().first_or_fail().await?.channel_id, Some(secret.id));
 
     Ok(())
@@ -883,6 +894,70 @@ async fn a_write_with_no_content_or_a_huge_base_is_refused_and_a_memory_write_mo
         Some(1),
         "the next resumed Run does not get its own write back"
     );
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn with_no_channel_an_agent_reads_no_page_of_another_private_channel_and_never_forks_a_page(
+    app: Application,
+) -> laravel::Result<()> {
+    let _http = remote();
+    let mut live = live(&app).await?;
+    let secret = Channel::factory()
+        .for_(Channel::workspace, &live.world.workspace)
+        .private()
+        .create()
+        .await?;
+    live.world.enroll(&secret, &live.agent).await?;
+    let member = Writer::Member(live.world.member.id);
+    let draft = |title, content| Draft {
+        title,
+        summary: "Do canal",
+        content,
+    };
+    let workspace = live.world.workspace.id;
+    wiki::write(
+        workspace,
+        Some(secret.id),
+        &draft("Alçadas", "Joana: R$ 3.200"),
+        None,
+        member,
+    )
+    .await?
+    .unwrap();
+    wiki::write(
+        workspace,
+        Some(live.world.general.id),
+        &draft("Tom de voz", "curto"),
+        None,
+        member,
+    )
+    .await?
+    .unwrap();
+
+    assert_eq!(
+        text(&live.call("wiki_search", json!({ "query": "alçadas" })).await),
+        "No pages."
+    );
+    assert_eq!(
+        live.call("wiki_read", json!({ "title": "Alçadas" })).await["isError"],
+        true
+    );
+    let named = live
+        .call("wiki_read", json!({ "title": "Alçadas", "channel": secret.name }))
+        .await;
+    assert!(text(&named).contains("R$ 3.200"), "{named}");
+
+    let fork = live
+        .call(
+            "wiki_write",
+            json!({ "title": "Tom de voz", "summary": "x", "content": "outro" }),
+        )
+        .await;
+    assert_eq!(fork["isError"], true);
+    assert!(text(&fork).contains("base_revision 1"), "{fork}");
+    assert_eq!(WikiPage::query().count().await?, 2);
 
     Ok(())
 }

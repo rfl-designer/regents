@@ -1,8 +1,9 @@
 import { router } from '@inertiajs/react';
 import { useEffect, useState } from 'react';
 
-/** While `dirty`, leaving the page (a link, the back button, closing the tab) asks first. */
-export function useUnsavedGuard(dirty: boolean) {
+/** While `dirty`, leaving the page (a link, the back button, closing the tab) asks first. `onLeave`: the person
+ * chose to leave and lose the text. */
+export function useUnsavedGuard(dirty: boolean, onLeave?: () => void) {
     useEffect(() => {
         if (!dirty) {
             return;
@@ -15,7 +16,9 @@ export function useUnsavedGuard(dirty: boolean) {
             if (visit.method !== 'get' || visit.only.length > 0 || visit.except.length > 0) {
                 return;
             }
-            if (!window.confirm('Sair sem gravar? O texto que você escreveu se perde.')) {
+            if (window.confirm('Sair sem gravar? O texto que você escreveu se perde.')) {
+                onLeave?.();
+            } else {
                 event.preventDefault();
             }
         });
@@ -24,7 +27,22 @@ export function useUnsavedGuard(dirty: boolean) {
             window.removeEventListener('beforeunload', warn);
             leave();
         };
+        // `onLeave` is a new function each render; the listener only needs the last one when it fires.
+        // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [dirty]);
+}
+
+const DRAFTS = ['wiki-draft:', 'memory-draft:'];
+
+/** Drops every draft kept in this tab, so the next person to sign in here does not get it. */
+export function forgetDrafts() {
+    try {
+        Object.keys(sessionStorage)
+            .filter((key) => DRAFTS.some((prefix) => key.startsWith(prefix)))
+            .forEach((key) => sessionStorage.removeItem(key));
+    } catch {
+        // No storage, no drafts.
+    }
 }
 
 /**

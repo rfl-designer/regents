@@ -796,5 +796,12 @@ async fn a_new_native_session_gets_the_wiki_index_and_the_memory_and_a_resumed_o
     assert!(reseeded.contains("## Wiki") && reseeded.contains("[[Política de reembolso]]"));
     assert!(reseeded.contains("## Your memory (revision 2)"));
 
+    // A resume the CLI turned into another session: that session never got the index, so the next Run brings it.
+    ask("@revisor quinta", "sessao-3").await;
+    let after_lost = ask("@revisor sexta", "sessao-3").await;
+    assert!(after_lost.contains("## Wiki") && after_lost.contains("## Your memory (revision 2)"));
+    let settled = ask("@revisor sétima", "sessao-3").await;
+    assert!(!settled.contains("## Wiki") && !settled.contains("Your memory"));
+
     Ok(())
 }
