@@ -2,7 +2,7 @@ import { Head, Link, router, useForm, usePage } from '@inertiajs/react';
 import type { FormEvent, ReactNode } from 'react';
 
 import { useStreamEvent } from '@/hooks/useWorkspaceStream';
-import ShellLayout, { useShowChannelList } from '@/layouts/ShellLayout';
+import ShellLayout from '@/layouts/ShellLayout';
 import type { Shell } from '@/types/shell';
 import type { WikiPage, WikiScope, WikiUpdate } from '@/types/wiki';
 
@@ -16,7 +16,6 @@ const button =
 export default function Edit({ page, scopes, channel, title }: Props) {
     const { shell } = usePage<{ shell: Shell }>().props;
     const base = `/workspaces/${shell.workspace.id}/wiki`;
-    const showChannelList = useShowChannelList();
     const form = useForm({
         title: page?.title ?? title,
         summary: page?.summary ?? '',
@@ -45,18 +44,17 @@ export default function Edit({ page, scopes, channel, title }: Props) {
         <>
             <Head title={page ? `Editar ${page.title}` : 'Nova página'} />
             <header className="flex min-h-14 items-center gap-2 border-b border-line px-2 min-[821px]:px-4">
-                <button
-                    type="button"
-                    onClick={showChannelList}
-                    className="flex min-h-11 items-center rounded-lg px-3 text-sm text-muted hover:text-ink min-[821px]:hidden"
+                <Link
+                    href={cancel}
+                    className="flex min-h-11 shrink-0 items-center gap-1 rounded-lg px-2 text-sm text-muted hover:text-ink"
                 >
-                    ← Voltar
-                </button>
+                    <span aria-hidden="true">←</span>Voltar
+                </Link>
                 <h1 className="truncate font-display text-lg font-semibold">
                     {page ? `Editar ${page.title}` : 'Nova página'}
                 </h1>
             </header>
-            <form onSubmit={submit} className="flex flex-col gap-4 overflow-y-auto p-4">
+            <form onSubmit={submit} className="flex max-w-3xl flex-col gap-4 overflow-y-auto p-4">
                 {moved && (
                     <div role="alert" className="flex flex-col gap-2 rounded-lg border border-danger p-3 text-sm">
                         <p>
@@ -142,9 +140,9 @@ export default function Edit({ page, scopes, channel, title }: Props) {
                     <textarea
                         value={form.data.content}
                         onChange={(event) => form.setData('content', event.target.value)}
-                        rows={16}
+                        rows={10}
                         aria-invalid={form.errors.content ? true : undefined}
-                        className={`${field} py-2 font-mono text-sm`}
+                        className={`${field} py-2 font-mono text-sm min-[821px]:min-h-96`}
                     />
                     <span className="text-muted">Markdown. Cite outra página com [[Título]].</span>
                     {form.errors.content && <span className="text-danger">{form.errors.content}</span>}

@@ -52,9 +52,12 @@ export default function Show({ page, viewing, links, backlinks, revisions }: Pro
             <header className="flex min-h-14 items-center gap-2 border-b border-line px-2 min-[821px]:px-4">
                 <Link
                     href={page.channel_id ? `${base}?channel=${page.channel_id}` : base}
-                    className="flex min-h-11 shrink-0 items-center rounded-lg px-2 text-sm text-muted hover:text-ink"
+                    className="flex min-h-11 shrink-0 items-center gap-1 rounded-lg px-2 text-sm text-muted hover:text-ink"
                 >
-                    <span className="min-[821px]:hidden">{'← '}</span>Wiki
+                    <span aria-hidden="true" className="min-[821px]:hidden">
+                        ←
+                    </span>
+                    Wiki
                 </Link>
                 <span aria-hidden="true" className="text-muted max-[820px]:hidden">
                     /

@@ -221,6 +221,14 @@ export default function Show({ agent, edit, tools, memory, channels, queue, hidd
                         </p>
                     )}
                 </section>
+                {memory && (
+                    <AgentMemory
+                        key={agent.id}
+                        memory={memory}
+                        url={`/workspaces/${shell.workspace.id}/agents/${agent.id}/memory`}
+                        agentName={agent.name}
+                    />
+                )}
                 {tools && (
                     <AgentTools
                         // Another Agent in the same page component starts its own form.
@@ -228,14 +236,6 @@ export default function Show({ agent, edit, tools, memory, channels, queue, hidd
                         base={`/workspaces/${shell.workspace.id}/agents/${agent.id}`}
                         workspaceId={shell.workspace.id}
                         tools={tools}
-                    />
-                )}
-                {memory && (
-                    <AgentMemory
-                        key={agent.id}
-                        memory={memory}
-                        url={`/workspaces/${shell.workspace.id}/agents/${agent.id}/memory`}
-                        agentName={agent.name}
                     />
                 )}
                 <section className="flex flex-col gap-1">

@@ -52,11 +52,11 @@ export default function WikiBody({
                             return (
                                 <Link
                                     href={target}
-                                    title="Página inexistente: abrir para criar"
-                                    className="text-danger decoration-dashed"
+                                    title={`Não há página com este título ${channelId ? 'neste canal nem ' : ''}no Workspace. Abrir para criar.`}
+                                    className="text-muted underline decoration-dashed underline-offset-4 hover:text-ink"
                                 >
                                     {children}
-                                    <span className="sr-only"> (página inexistente)</span>
+                                    <span className="sr-only"> (página ainda não existe neste escopo)</span>
                                 </Link>
                             );
                         }
