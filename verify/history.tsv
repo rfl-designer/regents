@@ -288,3 +288,38 @@ ts	id	event	commit	hash	note	result
 2026-12-08T15:20:34Z	wiki-postcondition	run	c8bd6bc	c79e64d517146623	exit 0, 0.9 s	holds
 2026-12-08T15:20:35Z	wiki-invariant	run	c8bd6bc	98b5ff3752917807	exit 0, 0.9 s	holds
 2026-12-08T15:20:36Z	memory-liveness	run	c8bd6bc	f3d021e480de965d	exit 0, 6.5 s	holds
+2026-12-08T20:30:21Z	wiki-state	run	f156641	e03efc2ca814e241	exit 0, 12.9 s	holds
+2026-12-08T20:30:34Z	wiki-transition	run	f156641	8312841e41c5edac	exit 0, 0.9 s	holds
+2026-12-08T20:30:35Z	wiki-precondition	run	f156641	2ff7c7e6363a1972	exit 0, 0.9 s	holds
+2026-12-08T20:30:36Z	wiki-postcondition	run	f156641	c302cdbaa9e092c3	exit 0, 0.8 s	holds
+2026-12-08T20:30:37Z	wiki-invariant	run	f156641	0b2dec37fc6c059d	exit 0, 0.8 s	holds
+2026-12-08T20:30:38Z	memory-liveness	run	f156641	5a76e768b5c2263b	exit 0, 4.5 s	holds
+2026-12-08T20:30:59Z	wiki-state	sync	f156641	e03efc2ca814e241	rodadas 1-5 (051fc6b..f156641): restauração, renome com lock_title e memory_revision no Run não mudam a numeração; write e restore ainda gravam revisão = atual + 1 numa transação; verify run passa no HEAD	holds
+2026-12-08T20:30:59Z	wiki-transition	sync	f156641	8312841e41c5edac	rodadas 1-5: wiki::write, restore e agent_memory::write continuam a criar uma linha de revisão por gravação aceita; a recusa nova do wiki_write (página repetida, DirectMessage sem channel) retorna antes de gravar; verify run passa no HEAD	holds
+2026-12-08T20:31:00Z	wiki-precondition	sync	f156641	2ff7c7e6363a1972	rodadas 1-5: content obrigatório no wiki_write e memory_write, teto de 100.000 bytes da página com mensagem, base_revision continua exigida; o alcance sem channel ficou mais estreito (without_other_private), nunca mais largo; verify run passa no HEAD	holds
+2026-12-08T20:31:00Z	wiki-postcondition	sync	f156641	c302cdbaa9e092c3	rodadas 1-5: conflito devolve o conteúdo atual, renomes concorrentes são recusados por pg_advisory_xact_lock(lock_title), recusas do MCP não gravam; verify run passa no HEAD	holds
+2026-12-08T20:31:00Z	wiki-invariant	sync	f156641	0b2dec37fc6c059d	rodadas 1-5: busca reescrita (search_query, ordem por palavras), alcance sem channel e com workspace sem os outros canais privados, backlinks usam o mesmo seen; nenhum caminho lê fora do Reach; título único sem caixa mantido; verify run passa no HEAD	holds
+2026-12-08T20:31:00Z	memory-liveness	sync	f156641	5a76e768b5c2263b	rodadas 1-5: run_input usa introduced = sessão nova ou sem memory_revision, e memory_write grava memory_revision no Run; o próximo Run de cada sessão leva a memória nova e um sem mudança não a leva; verify run passa no HEAD	holds
+2026-12-08T20:31:28Z	wiki-invariant	amend	f156641	bf2e15ee1a7b1cd8	was {"property":"Título único por escopo sem diferença de caixa; busca, índice, leitura e backlinks de um Agent ou Member só mostram páginas do Workspace e dos Channels do alcance dele","covers":"src/actions/wiki.rs,src/actions/mcp_wiki_tools.rs,src/http/handlers/wiki_pages.rs,src/http/handlers/wiki_links.rs","command":"cargo test -q --test wiki && cargo test -q --test mcp_gateway -- wiki memory","level":"sampled"} evidence: a rodada 2 criou src/http/handlers/wiki_previews.rs: a prévia resolve [[ ]] só no alcance de quem edita, coberta por tests/wiki.rs	unchecked
+2026-12-08T20:31:28Z	wiki-precondition	amend	f156641	eac115e35ba24411	was {"property":"Gravar exige base_revision igual à atual (exceto criar) e um escopo no alcance de quem grava; a memória exige no máximo 16384 bytes e ser o próprio Agent ou Owner/Admin","covers":"src/actions/wiki.rs,src/actions/agent_memory.rs,src/actions/mcp_wiki_tools.rs,src/http/handlers/wiki_pages.rs,src/http/handlers/agent_memories.rs","command":"cargo test -q --test wiki && cargo test -q --test mcp_gateway -- wiki memory","level":"sampled"} evidence: a rodada 3 criou src/http/handlers/agent_memory_revisions.rs: ler uma revisão inteira da memória exige Owner/Admin, tests/wiki.rs:653 confere 403 ao Member	unchecked
+2026-12-08T20:31:29Z	wiki-invariant	run	f156641	bf2e15ee1a7b1cd8	exit 0, 2 s	holds
+2026-12-08T20:31:31Z	wiki-precondition	run	f156641	eac115e35ba24411	exit 0, 0.8 s	holds
+2026-12-08T20:31:32Z	gateway-call	run	f156641	08ccc9f682501edf	exit 0, 7.6 s	holds
+2026-12-08T20:31:40Z	handoff-flow	run	f156641	9b3f25323c1bb952	exit 0, 35.4 s	holds
+2026-12-08T20:32:16Z	cli-approval	run	f156641	f468b2988e4a0ad9	exit 0, 31.7 s	holds
+2026-12-08T20:32:47Z	cli-keys	run	f156641	f468b2988e4a0ad9	exit 0, 29.3 s	holds
+2026-12-08T20:33:17Z	cli-state	run	f156641	f468b2988e4a0ad9	exit 0, 28.8 s	holds
+2026-12-08T20:33:46Z	cli-finish	run	f156641	f468b2988e4a0ad9	exit 0, 28.5 s	holds
+2026-12-08T20:34:15Z	cli-parts	run	f156641	f468b2988e4a0ad9	exit 0, 28.8 s	holds
+2026-12-08T20:34:44Z	cli-stop	run	f156641	fd65817828c090ec	exit 0, 34.8 s	holds
+2026-12-08T20:35:28Z	gateway-call	sync	f156641	08ccc9f682501edf	M8 só acrescenta as ferramentas internas wiki_* e memory_* ao lado das *_task: respondem pelo mesmo ramo interno, sem McpServer e sem credencial; o caminho de risco, approval e Run vivo não mudou; verify run passa no HEAD	holds
+2026-12-08T20:35:28Z	handoff-flow	sync	f156641	9b3f25323c1bb952	M8 mudou em runs.rs só a sessão retomada que a CLI trocou (lost) e o memory_revision gravado no Run; nada do Handoff, da Task nem do limite; verify run passa no HEAD	holds
+2026-12-08T20:35:28Z	cli-approval	sync	f156641	f468b2988e4a0ad9	M8 (aba2b2d) acrescenta mcp_call em device/src/agy.rs: a chamada genérica call_mcp_tool do agy 1.5.26 vira mcp__<server>__<tool> no veredito, no nome e no card; as chaves, os estados, o fim e o Parar não mudaram; verify run passa no HEAD	holds
+2026-12-08T20:35:28Z	cli-keys	sync	f156641	f468b2988e4a0ad9	M8 (aba2b2d) acrescenta mcp_call em device/src/agy.rs: a chamada genérica call_mcp_tool do agy 1.5.26 vira mcp__<server>__<tool> no veredito, no nome e no card; as chaves, os estados, o fim e o Parar não mudaram; verify run passa no HEAD	holds
+2026-12-08T20:35:28Z	cli-state	sync	f156641	f468b2988e4a0ad9	M8 (aba2b2d) acrescenta mcp_call em device/src/agy.rs: a chamada genérica call_mcp_tool do agy 1.5.26 vira mcp__<server>__<tool> no veredito, no nome e no card; as chaves, os estados, o fim e o Parar não mudaram; verify run passa no HEAD	holds
+2026-12-08T20:35:29Z	cli-finish	sync	f156641	f468b2988e4a0ad9	M8 (aba2b2d) acrescenta mcp_call em device/src/agy.rs: a chamada genérica call_mcp_tool do agy 1.5.26 vira mcp__<server>__<tool> no veredito, no nome e no card; as chaves, os estados, o fim e o Parar não mudaram; verify run passa no HEAD	holds
+2026-12-08T20:35:29Z	cli-parts	sync	f156641	f468b2988e4a0ad9	M8 (aba2b2d) acrescenta mcp_call em device/src/agy.rs: a chamada genérica call_mcp_tool do agy 1.5.26 vira mcp__<server>__<tool> no veredito, no nome e no card; as chaves, os estados, o fim e o Parar não mudaram; verify run passa no HEAD	holds
+2026-12-08T20:35:29Z	cli-stop	sync	f156641	fd65817828c090ec	M8 (aba2b2d) acrescenta mcp_call em device/src/agy.rs: a chamada genérica call_mcp_tool do agy 1.5.26 vira mcp__<server>__<tool> no veredito, no nome e no card; as chaves, os estados, o fim e o Parar não mudaram; verify run passa no HEAD	holds
+2026-12-08T20:35:34Z	waived-resources-js-components-notice-tsx	waive	f156641		tela e texto: aviso flutuante e página de erro, sem regra de domínio; o servidor decide o status	waived
+2026-12-08T20:35:34Z	waived-resources-js-pages-error-tsx	waive	f156641		tela e texto: aviso flutuante e página de erro, sem regra de domínio; o servidor decide o status	waived
+2026-12-08T20:35:35Z	waived-resources-js-hooks-useunsavedguard-ts	waive	f156641		rascunho local em sessionStorage do navegador, sem dado no servidor; conferido por Playwright em .100x/review/r4fix-check.txt	waived
