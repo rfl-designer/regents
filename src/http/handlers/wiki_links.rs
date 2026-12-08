@@ -5,8 +5,8 @@ use crate::actions::wiki;
 use crate::http::current_member::CurrentMember;
 use crate::http::handlers::wiki_pages::{ScopeQuery, reach_of};
 
-/// Opens the page a `[[Title]]` of a `Message` names: in the `Channel` first, then in the `Workspace`, or the form
-/// that creates it.
+/// Opens the page a `[[Title]]` of a `Message` names: in the `Channel` first, then in the `Workspace`, then in another
+/// `Channel` the `Member` sees, or the form that creates it.
 pub async fn show(current: CurrentMember, Query(query): Query<ScopeQuery>) -> laravel::Result<Redirect> {
     let reach = reach_of(&current).await?;
     let title = query.title.unwrap_or_default();
@@ -15,7 +15,10 @@ pub async fn show(current: CurrentMember, Query(query): Query<ScopeQuery>) -> la
     let found = wiki::links(&reach, &format!("[[{title}]]"), channel).await?.pop();
 
     Ok(match found {
-        Some((_, Some(id))) => Redirect::to(format!("{base}/{id}")),
+        Some(wiki::Link { id: Some(id), .. }) => Redirect::to(format!("{base}/{id}")),
+        Some(wiki::Link {
+            elsewhere: Some(other), ..
+        }) => Redirect::to(format!("{base}/{}", other.id)),
         _ => {
             let mut form = Serializer::new(String::new());
             form.append_pair("title", title.trim());

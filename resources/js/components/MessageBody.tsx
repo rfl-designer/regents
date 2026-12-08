@@ -28,7 +28,7 @@ export default function MessageBody({ body }: { body: string }) {
                         }
                         if (href.startsWith(wiki)) {
                             return (
-                                <Link href={href} className="transition-colors hover:text-ink">
+                                <Link href={href}>
                                     <PageTitle>{children}</PageTitle>
                                 </Link>
                             );

@@ -46,7 +46,7 @@ export default function AgentMemory({ memory, url, agentName }: { memory: Memory
         );
 
     return (
-        <section className="flex flex-col gap-2">
+        <section className="flex max-w-3xl flex-col gap-2">
             <h2 className="font-display text-base font-semibold">Memória</h2>
             <p className="max-w-prose text-sm text-muted">
                 O que @{agentName} guarda entre todas as conversas. Uma sessão nova recebe o texto inteiro; uma sessão

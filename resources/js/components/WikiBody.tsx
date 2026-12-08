@@ -3,7 +3,11 @@ import type { ReactNode } from 'react';
 import Markdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 
-export type WikiLink = { title: string; id: number | null };
+export type WikiLink = {
+    title: string;
+    id: number | null;
+    elsewhere: { id: number; channel_name: string } | null;
+};
 
 const MISSING = '/wiki/create?';
 
@@ -31,15 +35,15 @@ function PageIcon() {
     return (
         <svg
             aria-hidden="true"
-            width="13"
-            height="13"
+            width="14"
+            height="14"
             viewBox="0 0 16 16"
             fill="none"
             className="mr-0.5 inline-block stroke-current align-[-1px]"
             strokeWidth="1.6"
         >
             <path d="M4 1.75h5.5L12.25 4.5v9.75H4z" />
-            <path d="M9.25 1.75V4.75h3M6 8h4.5M6 10.75h4.5" />
+            <path d="M9.25 1.75V4.75h3" />
         </svg>
     );
 }
@@ -60,9 +64,10 @@ export default function WikiBody({
     channelId: number | null;
 }) {
     const base = `/workspaces/${workspaceId}/wiki`;
-    const found = new Map(links.map((link) => [link.title, link.id]));
+    const found = new Map(links.map((link) => [link.title, link]));
     const href = (title: string) => {
-        const id = found.get(title);
+        const link = found.get(title);
+        const id = link?.id ?? link?.elsewhere?.id;
         if (id) {
             return `${base}/${id}`;
         }
@@ -70,6 +75,7 @@ export default function WikiBody({
 
         return `${base}/create?title=${encodeURIComponent(title)}${scope}`;
     };
+    const missing = `Nenhuma página com este título ${channelId ? 'neste canal, no Workspace ou em outro canal que você vê' : 'no Workspace ou num canal que você vê'}. Abrir para criar.`;
     // shortcut: a `[[Title]]` inside a code block also becomes a link; parse the Markdown tree if that bothers anyone.
     const markdown = content.replace(/\[\[([^[\]\n]+?)\]\]/g, (whole, raw: string) => {
         const title = raw.trim();
@@ -90,19 +96,28 @@ export default function WikiBody({
                             return (
                                 <Link
                                     href={target}
-                                    title={`Não há página com este título ${channelId ? 'neste canal nem ' : ''}no Workspace. Abrir para criar.`}
+                                    title={missing}
                                     className="text-muted underline decoration-dashed underline-offset-4 hover:text-ink"
                                 >
                                     {children}
-                                    <span className="sr-only"> (página ainda não existe neste escopo)</span>
+                                    <span className="sr-only"> ({missing})</span>
                                 </Link>
                             );
                         }
                         if (target.startsWith(base)) {
+                            const elsewhere = links.find(
+                                (link) => !link.id && `${base}/${link.elsewhere?.id}` === target,
+                            )?.elsewhere;
+
                             return (
-                                <Link href={target} className="text-accent transition-colors hover:text-ink">
-                                    <PageTitle>{children}</PageTitle>
-                                </Link>
+                                <>
+                                    <Link href={target} className="text-accent">
+                                        <PageTitle>{children}</PageTitle>
+                                    </Link>
+                                    {elsewhere && (
+                                        <span className="text-sm text-muted"> (em #{elsewhere.channel_name})</span>
+                                    )}
+                                </>
                             );
                         }
 

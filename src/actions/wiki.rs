@@ -448,24 +448,50 @@ async fn announce(page: &WikiPage, deleted: bool) -> laravel::Result<()> {
     .await
 }
 
-/// The `[[Title]]` links of `content`, each with the page it opens: in `channel_id` first, then in the `Workspace`.
-pub async fn links(
-    reach: &Reach,
-    content: &str,
-    channel_id: Option<i64>,
-) -> laravel::Result<Vec<(String, Option<i64>)>> {
-    let mut found: Vec<(String, Option<i64>)> = Vec::new();
+#[derive(Debug, serde::Serialize)]
+pub struct Link {
+    pub title: String,
+    /// The page the link opens: in its `Channel` first, then in the `Workspace`.
+    pub id: Option<i64>,
+    /// With no such page, one of the same title in another `Channel` of the reach, so the reader isn't sent to create
+    /// a copy of a page they can already see.
+    pub elsewhere: Option<Elsewhere>,
+}
+
+#[derive(Debug, serde::Serialize)]
+pub struct Elsewhere {
+    pub id: i64,
+    pub channel_name: String,
+}
+
+/// The `[[Title]]` links of `content`, each with the page it opens.
+pub async fn links(reach: &Reach, content: &str, channel_id: Option<i64>) -> laravel::Result<Vec<Link>> {
+    let mut found: Vec<Link> = Vec::new();
     for title in link_titles(content) {
-        if found.iter().any(|(seen, _)| seen.eq_ignore_ascii_case(&title)) {
+        if found.iter().any(|link| link.title.eq_ignore_ascii_case(&title)) {
             continue;
         }
-        let mut target = None;
+        let mut id = None;
         for scope in [channel_id, None] {
-            if target.is_none() && reach.holds(scope) {
-                target = find(reach, &title, Some(scope), None).await?.map(|page| page.id);
+            if id.is_none() && reach.holds(scope) {
+                id = find(reach, &title, Some(scope), None).await?.map(|page| page.id);
             }
         }
-        found.push((title, target));
+        let elsewhere = match id {
+            Some(_) => None,
+            None => match find(reach, &title, None, None).await? {
+                Some(WikiPage {
+                    id,
+                    channel_id: Some(channel_id),
+                    ..
+                }) => Channel::find(channel_id).await?.map(|channel| Elsewhere {
+                    id,
+                    channel_name: channel.name,
+                }),
+                _ => None,
+            },
+        };
+        found.push(Link { title, id, elsewhere });
     }
 
     Ok(found)

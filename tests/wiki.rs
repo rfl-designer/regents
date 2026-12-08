@@ -251,7 +251,7 @@ async fn a_link_opens_the_page_of_its_scope_then_of_the_workspace_and_a_missing_
     let near = page_in(&world, Some(&world.general), "Prazo", "do canal").await?;
     page_in(&world, None, "Prazo", "do workspace").await?;
     let wide = page_in(&world, None, "Glossário", "termos").await?;
-    page_in(&world, Some(&other), "Só do outro", "longe").await?;
+    let far = page_in(&world, Some(&other), "Só do outro", "longe").await?;
     let page = page_in(
         &world,
         Some(&world.general),
@@ -268,10 +268,10 @@ async fn a_link_opens_the_page_of_its_scope_then_of_the_workspace_and_a_missing_
         .equals(
             "links",
             json!([
-                { "title": "prazo", "id": near.id },
-                { "title": "Glossário", "id": wide.id },
-                { "title": "Só do outro", "id": null },
-                { "title": "Nada", "id": null },
+                { "title": "prazo", "id": near.id, "elsewhere": null },
+                { "title": "Glossário", "id": wide.id, "elsewhere": null },
+                { "title": "Só do outro", "id": null, "elsewhere": { "id": far.id, "channel_name": other.name } },
+                { "title": "Nada", "id": null, "elsewhere": null },
             ]),
         );
     app.get(format!("{}/{}", wiki_url(&world), wide.id))
@@ -293,7 +293,7 @@ async fn a_link_in_a_message_opens_the_page_of_the_channel_then_of_the_workspace
     let secret = private_channel(&world).await?;
     let near = page_in(&world, Some(&world.general), "Prazo", "do canal").await?;
     let wide = page_in(&world, None, "Prazo", "do workspace").await?;
-    page_in(&world, Some(&secret), "Cofre", "senha 4242").await?;
+    let vault = page_in(&world, Some(&secret), "Cofre", "senha 4242").await?;
     let link = |title: &str, channel: i64| {
         format!(
             "{}/links?title={}&channel={channel}",
@@ -311,6 +311,10 @@ async fn a_link_in_a_message_opens_the_page_of_the_channel_then_of_the_workspace
         .acting_as(&world.owner)
         .await
         .assert_redirect_to(format!("{}/{}", wiki_url(&world), wide.id));
+    app.get(link("Cofre", world.general.id))
+        .acting_as(&world.owner)
+        .await
+        .assert_redirect_to(format!("{}/{}", wiki_url(&world), vault.id));
     app.get(link("Cofre", world.general.id))
         .acting_as(&outside)
         .await

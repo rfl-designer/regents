@@ -109,11 +109,7 @@ pub async fn show(
         None => None,
     };
     let content = viewing.as_ref().map_or(&page.content, |revision| &revision.content);
-    let links: Vec<Value> = wiki::links(&reach, content, page.channel_id)
-        .await?
-        .into_iter()
-        .map(|(title, id)| json!({ "title": title, "id": id }))
-        .collect();
+    let links = wiki::links(&reach, content, page.channel_id).await?;
 
     Ok(inertia::render(
         "wiki/Show",
