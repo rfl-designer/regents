@@ -152,3 +152,37 @@ ts	id	event	commit	hash	note	result
 2026-12-08T00:55:26Z	handoff-flow	run	be2c2f8	a45af95c65d6afcb	exit 0, 5.7 s	holds
 2026-12-08T00:55:31Z	board-permissions	run	be2c2f8	dd927597be7695ee	exit 0, 5 s	holds
 2026-12-08T00:55:37Z	handoff-flow	sync	be2c2f8	a45af95c65d6afcb	rodada 2 (be2c2f8): estado de devolvida na revisão humana e textos de tela; regra do Handoff igual; 18 testes verdes	holds
+2026-12-08T03:35:13Z	cli-approval	add	0b3503f	343a83584322d375	Uma resposta que deixa o codex ou o agy executar só sai para o que o AutonomyLevel libera ou para uma chave aberta depois de um Aprovar humano; um MCP que o Run não declarou é sempre recusado	unchecked
+2026-12-08T03:35:14Z	cli-keys	add	0b3503f	343a83584322d375	Cada pedido nativo de permissão abre uma chave; a decisão humana ou o Parar a fecha com uma única resposta, e uma decisão para chave fechada ou desconhecida não chega à CLI	unchecked
+2026-12-08T03:35:14Z	cli-state	add	0b3503f	343a83584322d375	O Run guarda só os pedidos que esperam um humano, e depois do Parar nenhuma chave de aprovação fica aberta	unchecked
+2026-12-08T03:35:14Z	cli-finish	add	0b3503f	343a83584322d375	Cada Run do codex ou do agy manda exatamente um Finished, o último evento, Stopped quando houve Parar; o modo nativo do codex nunca é mais solto que o AutonomyLevel	unchecked
+2026-12-08T03:35:14Z	cli-parts	add	0b3503f	343a83584322d375	Depois do Finished nenhum plano fica aberto, e cada parte abre uma vez e só recebe delta ou fechamento enquanto está aberta	unchecked
+2026-12-08T03:35:14Z	cli-stop	add	0b3503f	b2371919b8d26d04	Depois do Parar, um codex ou agy que ignora o pedido morre com o grupo, netos incluídos, no prazo STOP_GRACE, e o Run fecha como Stopped	unchecked
+2026-12-08T03:35:17Z	cli-approval	run	0b3503f	343a83584322d375	exit 0, 17.3 s	holds
+2026-12-08T03:35:34Z	cli-keys	run	0b3503f	343a83584322d375	exit 0, 14.7 s	holds
+2026-12-08T03:35:49Z	cli-state	run	0b3503f	343a83584322d375	exit 0, 14.6 s	holds
+2026-12-08T03:36:04Z	cli-finish	run	0b3503f	343a83584322d375	exit 0, 14.5 s	holds
+2026-12-08T03:36:19Z	cli-parts	run	0b3503f	343a83584322d375	exit 0, 14.4 s	holds
+2026-12-08T03:36:33Z	cli-stop	run	0b3503f	b2371919b8d26d04	exit 0, 23.7 s	holds
+2026-12-08T03:37:13Z	device-env	run	0b3503f	cb19563aad74991c	exit 0, 4.4 s	holds
+2026-12-08T03:37:17Z	handoff-flow	run	0b3503f	ddb3839ed60a7e91	exit 0, 36.6 s	holds
+2026-12-08T03:37:58Z	handoff-flow	sync	0b3503f	ddb3839ed60a7e91	li o diff do M7 em src/actions/runs.rs: só a mensagem de CliUnavailable passa a nomear a CLI do Agent; a regra do Handoff não mudou	holds
+2026-12-08T03:37:58Z	device-env	sync	0b3503f	cb19563aad74991c	li o diff do M7: runner.rs passa o mesmo env filtrado, a ponte e os MCP ligados pelo Launch a claude, codex e agy; base() faz env_clear; Autonomy ganhou Default=Supervised. A promessa vale para as 3 CLIs	holds
+2026-12-08T03:40:37Z	agent-cli	add	0b3503f	b017402b7c2f2d57	Um Agent só nasce ou troca para uma CLI instalada e com login no Device; trocar a CLI zera a sessão nativa e faz reseed	unchecked
+2026-12-08T03:40:37Z	waived-device-src-explore-rs	waive	0b3503f		é o próprio explorador (teste) das linhas cli-*	waived
+2026-12-08T03:40:37Z	waived-device-src-approval-rs	waive	0b3503f		só tornou capped pub(crate) para o codex/agy; a regra fica em cli-approval	waived
+2026-12-08T03:40:37Z	waived-resources-js-components-agentformparts-tsx	waive	0b3503f		tela; a regra está no servidor (agent-cli) e no daemon (cli-*)	waived
+2026-12-08T03:40:37Z	waived-resources-js-components-editagentdrawer-tsx	waive	0b3503f		tela; a regra está no servidor (agent-cli) e no daemon (cli-*)	waived
+2026-12-08T03:40:37Z	waived-resources-js-components-messagelist-tsx	waive	0b3503f		tela; a regra está no servidor (agent-cli) e no daemon (cli-*)	waived
+2026-12-08T03:40:37Z	waived-resources-js-components-newagentdrawer-tsx	waive	0b3503f		tela; a regra está no servidor (agent-cli) e no daemon (cli-*)	waived
+2026-12-08T03:40:37Z	waived-resources-js-components-sessionmenu-tsx	waive	0b3503f		tela; a regra está no servidor (agent-cli) e no daemon (cli-*)	waived
+2026-12-08T03:40:37Z	waived-resources-js-lib-clis-ts	waive	0b3503f		tela; a regra está no servidor (agent-cli) e no daemon (cli-*)	waived
+2026-12-08T03:40:37Z	waived-resources-js-types-agents-ts	waive	0b3503f		tela; a regra está no servidor (agent-cli) e no daemon (cli-*)	waived
+2026-12-08T03:40:38Z	agent-cli	run	0b3503f	b017402b7c2f2d57	exit 0, 20.2 s	holds
+2026-12-08T03:41:11Z	cli-approval	run	0b3503f	343a83584322d375	exit 0, 14.6 s	holds
+2026-12-08T03:41:26Z	cli-keys	run	0b3503f	343a83584322d375	exit 0, 14.3 s	holds
+2026-12-08T03:41:40Z	cli-state	run	0b3503f	343a83584322d375	exit 0, 15.2 s	holds
+2026-12-08T03:41:56Z	cli-finish	run	0b3503f	343a83584322d375	exit 0, 14.4 s	holds
+2026-12-08T03:42:10Z	cli-parts	run	0b3503f	343a83584322d375	exit 0, 14.5 s	holds
+2026-12-08T03:42:25Z	cli-stop	run	0b3503f	b2371919b8d26d04	exit 0, 21.8 s	holds
+2026-12-08T03:42:47Z	agent-cli	run	0b3503f	b017402b7c2f2d57	exit 0, 1.8 s	holds

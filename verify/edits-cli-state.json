@@ -1,0 +1,8 @@
+[
+    {
+        "file": "device/src/runner.rs",
+        "find": "        self.0\n            .drain()",
+        "replace": "        self.0\n            .clone()\n            .into_iter()",
+        "why": "Parar recusa os pedidos e deixa as chaves abertas"
+    }
+]

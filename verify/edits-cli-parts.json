@@ -1,0 +1,14 @@
+[
+    {
+        "file": "device/src/agy.rs",
+        "find": "if let Some((index, items)) = self.plan.take() {",
+        "replace": "if let Some((index, items)) = self.plan.take().filter(|_| false) {",
+        "why": "o agy deixa o plano aberto no Finished"
+    },
+    {
+        "file": "device/src/codex.rs",
+        "find": "if let Some((index, items)) = self.plan.take() {",
+        "replace": "if let Some((index, items)) = self.plan.take().filter(|_| false) {",
+        "why": "o codex deixa o plano aberto no Finished"
+    }
+]

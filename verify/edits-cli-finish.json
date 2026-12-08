@@ -1,0 +1,20 @@
+[
+    {
+        "file": "device/src/codex.rs",
+        "find": "Autonomy::Supervised | Autonomy::Unknown => (\"on-request\", \"read-only\"),",
+        "replace": "Autonomy::Supervised | Autonomy::Unknown => (\"on-request\", \"workspace-write\"),",
+        "why": "Supervisionado do codex escreve no workspace"
+    },
+    {
+        "file": "device/src/codex.rs",
+        "find": "events.push(adapter::finished(outcome, stopped, exit_code, stderr, \"codex\"));",
+        "replace": "events.push(adapter::finished(None, stopped, exit_code, stderr, \"codex\"));\n        events.push(adapter::finished(outcome, stopped, exit_code, stderr, \"codex\"));",
+        "why": "o codex manda dois Finished"
+    },
+    {
+        "file": "device/src/adapter.rs",
+        "find": "outcome if stopped => (",
+        "replace": "outcome if stopped && outcome.is_some() => (",
+        "why": "um Run parado antes do resultado termina como falha"
+    }
+]

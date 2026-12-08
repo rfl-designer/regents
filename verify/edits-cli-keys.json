@@ -1,0 +1,8 @@
+[
+    {
+        "file": "device/src/runner.rs",
+        "find": "let request = self.0.remove(key)?;",
+        "replace": "let request = self.0.get(key).cloned()?;",
+        "why": "a decisão não fecha a chave e uma segunda responde de novo"
+    }
+]

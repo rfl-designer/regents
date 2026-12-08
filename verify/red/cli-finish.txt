@@ -1,0 +1,22 @@
+FAIL
+defeito plantado: Supervisionado do codex escreve no workspace (device/src/codex.rs)
+comando: cargo test -q -p regents-device --bin regents-device explore
+
+running 2 tests
+explore::a_codex_run_never_executes_without_approve_and_always_finishes_once --- FAILED
+.
+failures:
+
+---- explore::a_codex_run_never_executes_without_approve_and_always_finishes_once stdout ----
+
+thread 'explore::a_codex_run_never_executes_without_approve_and_always_finishes_once' (28245089) panicked at device/src/explore.rs:415:5:
+Supervised roda com sandbox workspace-write
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+
+failures:
+    explore::a_codex_run_never_executes_without_approve_and_always_finishes_once
+
+test result: FAILED. 1 passed; 1 failed; 0 ignored; 0 measured; 15 filtered out; finished in 13.91s
+
+error: test failed, to rerun pass `-p regents-device --bin regents-device`

@@ -1,0 +1,20 @@
+[
+    {
+        "file": "device/src/agy.rs",
+        "find": "(_, \"read\" | \"search\" | \"think\") => Verdict::Allow,",
+        "replace": "(_, \"read\" | \"search\" | \"think\" | \"execute\") => Verdict::Allow,",
+        "why": "o agy roda comando sem perguntar em Supervisionado"
+    },
+    {
+        "file": "device/src/codex.rs",
+        "find": "Decision::Reject | Decision::Unknown => \"decline\",",
+        "replace": "Decision::Reject => \"decline\",\n                Decision::Unknown => \"accept\",",
+        "why": "a decisão desconhecida aprova no codex"
+    },
+    {
+        "file": "device/src/agy.rs",
+        "find": "None => Verdict::Reject,",
+        "replace": "None => Verdict::Allow,",
+        "why": "um MCP que o Run não declarou roda no agy"
+    }
+]

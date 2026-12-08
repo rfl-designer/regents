@@ -1,0 +1,8 @@
+[
+    {
+        "file": "device/src/runner.rs",
+        "find": "kill_group(child.id());",
+        "replace": "let _ = child.id();",
+        "why": "o prazo do Parar acaba e o grupo não morre"
+    }
+]
