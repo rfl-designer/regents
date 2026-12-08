@@ -1,7 +1,7 @@
 import { router, useForm } from '@inertiajs/react';
 import { type FormEvent, useState } from 'react';
 
-import { useUnsavedGuard } from '@/hooks/useUnsavedGuard';
+import { useDraft, useUnsavedGuard } from '@/hooks/useUnsavedGuard';
 import { WHEN } from '@/types/wiki';
 
 /** The server sends the first 600 characters of each revision. */
@@ -25,6 +25,15 @@ export default function AgentMemory({ memory, url, agentName }: { memory: Memory
     const form = useForm({ content: memory.content, base_revision: memory.revision });
     const [restoring, setRestoring] = useState(false);
     useUnsavedGuard(form.isDirty && !form.processing);
+    const draft = useDraft(`memory-draft:${url}`, form.data, form.isDirty, (saved) => form.setData(saved));
+    const [whole, setWhole] = useState<Record<number, string>>({});
+    const readWhole = async (revision: number) => {
+        const response = await fetch(`${url}/revisions/${revision}`, { headers: { Accept: 'application/json' } });
+        if (response.ok) {
+            const read = (await response.json()) as { content: string };
+            setWhole((shown) => ({ ...shown, [revision]: read.content }));
+        }
+    };
     const bytes = new TextEncoder().encode(form.data.content).length;
     const over = bytes > memory.limit;
     const moved = memory.revision !== form.data.base_revision;
@@ -34,6 +43,7 @@ export default function AgentMemory({ memory, url, agentName }: { memory: Memory
         const next = { content: saved.content, base_revision: saved.revision };
         form.setDefaults(next);
         form.setData(next);
+        draft.forget();
     };
     const submit = (event: FormEvent) => {
         event.preventDefault();
@@ -62,6 +72,24 @@ export default function AgentMemory({ memory, url, agentName }: { memory: Memory
                 retomada recebe o texto só quando ele muda. O próprio Agent a reescreve com memory_write.
             </p>
             <form onSubmit={submit} className="flex flex-col gap-2">
+                {draft.recovered && (
+                    <div
+                        role="status"
+                        className="flex flex-wrap items-center gap-2 rounded-lg border border-line p-3 text-sm"
+                    >
+                        <p className="min-w-0 flex-1">Rascunho recuperado: o texto que você não gravou voltou.</p>
+                        <button
+                            type="button"
+                            onClick={() => {
+                                form.reset();
+                                draft.forget();
+                            }}
+                            className={button}
+                        >
+                            Descartar rascunho
+                        </button>
+                    </div>
+                )}
                 {moved && (
                     <div role="alert" className="flex flex-col gap-2 rounded-lg border border-danger p-3 text-sm">
                         <p>
@@ -132,6 +160,25 @@ export default function AgentMemory({ memory, url, agentName }: { memory: Memory
                                         {revision.by_agent ? `@${revision.author ?? agentName}` : revision.author} ·{' '}
                                         {WHEN.format(new Date(revision.created_at))}
                                     </span>
+                                    {revision.content.length >= PREVIEW && (
+                                        <button
+                                            type="button"
+                                            aria-expanded={whole[revision.revision] !== undefined}
+                                            onClick={() =>
+                                                whole[revision.revision] === undefined
+                                                    ? void readWhole(revision.revision)
+                                                    : setWhole((shown) => {
+                                                          const rest = { ...shown };
+                                                          delete rest[revision.revision];
+
+                                                          return rest;
+                                                      })
+                                            }
+                                            className={button}
+                                        >
+                                            {whole[revision.revision] === undefined ? 'Ver inteira' : 'Recolher'}
+                                        </button>
+                                    )}
                                     {revision.revision !== memory.revision && (
                                         <button
                                             type="button"
@@ -143,10 +190,13 @@ export default function AgentMemory({ memory, url, agentName }: { memory: Memory
                                         </button>
                                     )}
                                 </div>
-                                <pre className="max-h-32 overflow-auto whitespace-pre-wrap font-mono text-xs text-muted">
-                                    {revision.content
-                                        ? `${revision.content}${revision.content.length >= PREVIEW ? '…' : ''}`
-                                        : '(vazia)'}
+                                <pre
+                                    className={`${whole[revision.revision] === undefined ? 'max-h-32' : 'max-h-[60vh]'} overflow-auto whitespace-pre-wrap font-mono text-xs text-muted`}
+                                >
+                                    {whole[revision.revision] ??
+                                        (revision.content
+                                            ? `${revision.content}${revision.content.length >= PREVIEW ? '…' : ''}`
+                                            : '(vazia)')}
                                 </pre>
                             </li>
                         ))}

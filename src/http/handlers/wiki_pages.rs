@@ -41,7 +41,7 @@ pub struct UpdateWikiPage {
     #[validate(required.message("Escreva o resumo em uma linha."))]
     pub summary: String,
     pub content: Option<String>,
-    #[validate(required.message("Recarregue a página e grave de novo."))]
+    #[validate(required.message("Recarregue a página e grave de novo."), invalid = "Recarregue a página e grave de novo.")]
     pub base_revision: i32,
 }
 
@@ -50,7 +50,13 @@ pub async fn index(current: CurrentMember, Query(query): Query<ScopeQuery>) -> l
     let channel = query.channel.filter(|id| reach.holds(Some(*id)));
     let q = query.q.as_deref().map(str::trim).filter(|q| !q.is_empty());
     let results = match q {
-        Some(q) => Some(wiki::search(&reach, q, None).await?),
+        Some(q) => {
+            let mut found = wiki::search(&reach, q, None).await?;
+            if channel.is_some() {
+                found.retain(|entry| entry.channel_id.is_none() || entry.channel_id == channel);
+            }
+            Some(found)
+        }
         None => None,
     };
 
@@ -78,6 +84,7 @@ pub async fn create(current: CurrentMember, Query(query): Query<ScopeQuery>) -> 
             scopes => scopes(&reach).await?,
             channel => query.channel.filter(|id| reach.holds(Some(*id))),
             title => query.title.unwrap_or_default(),
+            backlinks => 0,
         },
     ))
 }
@@ -164,6 +171,7 @@ pub async fn edit(current: CurrentMember, Params((_, id)): Params<(i64, i64)>) -
             scopes => scopes(&reach).await?,
             channel => page.channel_id,
             title => page.title.clone(),
+            backlinks => wiki::backlinks(&reach, &page).await?.len(),
         },
     ))
 }
@@ -190,7 +198,7 @@ pub async fn update(
 #[laravel::input]
 #[validate(authenticated)]
 pub struct DestroyWikiPage {
-    #[validate(required.message("Recarregue a página e apague de novo."))]
+    #[validate(required.message("Recarregue a página e apague de novo."), invalid = "Recarregue a página e apague de novo.")]
     pub base_revision: i32,
 }
 
@@ -306,7 +314,7 @@ fn refuse_invalid(draft: &Draft) -> laravel::Result<()> {
                 match field {
                     "title" => "O título precisa de 1 a 120 caracteres, com ao menos uma letra ou um número, sem [, ] ou quebra de linha.",
                     "summary" => "O resumo precisa de 1 a 200 caracteres, numa linha só.",
-                    _ => "O conteúdo tem no máximo 100 KB.",
+                    _ => "O conteúdo tem no máximo 100 KB, sem o caractere nulo.",
                 },
             )
             .into()),

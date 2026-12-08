@@ -37,7 +37,10 @@ export default function Index({ pages, scopes, channel, q, results }: Props) {
     for (const page of pages) {
         groups.set(page.channel_id, [...(groups.get(page.channel_id) ?? []), page]);
     }
-    const sorted = [...groups].sort(([a], [b]) => Number(a !== null) - Number(b !== null));
+    // With a channel chosen, its pages come first; otherwise the Workspace comes first.
+    const sorted = [...groups].sort(([a], [b]) =>
+        chosen ? Number(b === chosen.id) - Number(a === chosen.id) : Number(a !== null) - Number(b !== null),
+    );
     const visit = (data: { channel?: number | null; q?: string }) => {
         const next = { channel: channel ?? undefined, q: q || undefined, ...data };
         router.get(

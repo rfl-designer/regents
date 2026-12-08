@@ -61,7 +61,9 @@ export default function Show({ page, viewing, links, backlinks, revisions, from 
         preserveScroll: true,
     };
     const restore = (revision: number) =>
-        router.post(`${url}/restorations`, { revision, base_revision: page.revision }, pending);
+        window.confirm(
+            `Trocar o texto da página pelo da revisão ${revision}? A revisão ${page.revision} fica no histórico.`,
+        ) && router.post(`${url}/restorations`, { revision, base_revision: page.revision }, pending);
     const destroy = () => {
         if (window.confirm(`Apagar a página “${page.title}” e todas as revisões dela?`)) {
             router.delete(url, { ...pending, data: { base_revision: page.revision } });
@@ -193,6 +195,11 @@ export default function Show({ page, viewing, links, backlinks, revisions, from 
                 </section>
                 <section className="flex flex-col gap-1">
                     <h2 className="font-display text-base font-semibold">Revisões</h2>
+                    {revisions.length >= 100 && (
+                        <p className="text-sm text-muted">
+                            Mostrando as 100 revisões mais novas. Uma mais velha abre pelo endereço com ?revision=N.
+                        </p>
+                    )}
                     <ul className="flex flex-col">
                         {revisions.map((revision) => {
                             const current = revision.revision === page.revision;

@@ -172,13 +172,19 @@ async fn search_words(reach: &Reach, query: &str, channel_id: Option<i64>, any: 
     let (workspace_id, ids) = (reach.workspace_id, reach.ids());
     let only = channel_id.unwrap_or(-1);
 
+    // Each word is a prefix, so "alçada" finds "Alçadas" and "garant" finds "garantia". A final "s" after 4 letters is
+    // dropped first, so "reembolsos" finds "reembolso". shortcut: no stemming of other inflections; a `portuguese`
+    // search column would do it, at the cost of a migration of the index.
     // `any` joins the words with OR, unless the query excludes a word: `a | !b` would match nearly every page.
     db::query!(
         "SELECT p.id, p.title, p.summary, p.channel_id, c.name AS channel_name, p.revision
          FROM wiki_pages p LEFT JOIN channels c ON c.id = p.channel_id,
               websearch_to_tsquery('simple', regents_unaccent({query})) w,
-              LATERAL (SELECT CASE WHEN {any} AND position('!' in w::text) = 0
-                                   THEN replace(w::text, ' & ', ' | ')::tsquery ELSE w END AS q) words
+              LATERAL (SELECT regexp_replace(
+                                  regexp_replace(w::text, '''([^''][^''][^''][^''][^'']*)s''', '''\\1''', 'g'),
+                                  '''([^'']+)''', '''\\1'':*', 'g') AS t) prefixed,
+              LATERAL (SELECT (CASE WHEN {any} AND position('!' in prefixed.t) = 0
+                                    THEN replace(prefixed.t, ' & ', ' | ') ELSE prefixed.t END)::tsquery AS q) words
          WHERE p.workspace_id = {workspace_id}
            AND (p.channel_id IS NULL OR p.channel_id IN ({...ids}))
            AND ({only} = -1 OR coalesce(p.channel_id, 0) = {only})
@@ -343,6 +349,7 @@ pub async fn write(
     }
 
     let created: Option<i64> = db::transaction(async |tx| {
+        lock_title(tx, workspace_id, scope, title).await?;
         let id = db::query!(
             tx,
             "INSERT INTO wiki_pages (workspace_id, channel_id, title, summary, content, revision, created_at, updated_at)
@@ -390,6 +397,16 @@ pub async fn revise(
     let (title, summary, content, now) = (draft.title.trim(), draft.summary.trim(), draft.content, laravel::now());
 
     let outcome: Result<(), Option<()>> = db::transaction(async |tx| {
+        let (workspace_id, scope) = db::query!(
+            tx,
+            "SELECT workspace_id, coalesce(channel_id, 0) FROM wiki_pages WHERE id = {id}"
+        )
+        .select_as::<(i64, i64)>()
+        .await?
+        .into_iter()
+        .next()
+        .ok_or_else(|| laravel::Error::msg("the page is gone"))?;
+        lock_title(tx, workspace_id, scope, title).await?;
         let taken = db::query!(
             tx,
             "SELECT EXISTS (SELECT 1 FROM wiki_pages o JOIN wiki_pages p ON p.id = {id}
@@ -456,6 +473,21 @@ pub async fn destroy(page: &WikiPage, base_revision: i32) -> laravel::Result<boo
     }
 
     Ok(deleted)
+}
+
+/// Holds the title in its scope until the transaction ends, so two writes of one title never race to the unique index.
+async fn lock_title(
+    tx: &mut db::AnyTransaction<'_>,
+    workspace_id: i64,
+    scope: i64,
+    title: &str,
+) -> laravel::Result<()> {
+    let key = format!("wiki:{workspace_id}:{scope}:{}", title.to_lowercase());
+    db::query!(tx, "SELECT pg_advisory_xact_lock(hashtext({key}))::text")
+        .scalar::<String>()
+        .await?;
+
+    Ok(())
 }
 
 async fn add_revision(
@@ -598,9 +630,21 @@ async fn pages_titled(reach: &Reach, titles: &[String]) -> laravel::Result<Vec<E
     .await
 }
 
-/// The titles between `[[` and `]]`, as written.
+/// The titles between `[[` and `]]`, as written, outside code blocks and code spans.
 pub fn link_titles(content: &str) -> Vec<String> {
-    content
+    let mut fenced = false;
+    let mut prose = String::new();
+    for line in content.lines() {
+        let trimmed = line.trim_start();
+        if trimmed.starts_with("```") || trimmed.starts_with("~~~") {
+            fenced = !fenced;
+        } else if !fenced {
+            line.split('`').step_by(2).for_each(|part| prose.push_str(part));
+            prose.push('\n');
+        }
+    }
+
+    prose
         .split("[[")
         .skip(1)
         .filter_map(|rest| rest.split_once("]]").map(|(title, _)| title.trim()))

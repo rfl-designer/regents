@@ -8,7 +8,9 @@ use crate::models::WikiPageRevision;
 #[laravel::input]
 #[validate(authenticated)]
 pub struct StoreRestoration {
+    #[validate(required.message("Escolha uma revisão da lista."), invalid = "Escolha uma revisão da lista.")]
     pub revision: i32,
+    #[validate(required.message("Recarregue a página e grave de novo."), invalid = "Recarregue a página e grave de novo.")]
     pub base_revision: i32,
 }
 

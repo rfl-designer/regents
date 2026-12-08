@@ -4,7 +4,8 @@ use laravel::prelude::*;
 use crate::http::handlers::messages;
 use crate::http::handlers::setup;
 use crate::http::handlers::{
-    agent_memories, agent_memory_restorations, wiki_links, wiki_page_restorations, wiki_pages, wiki_previews,
+    agent_memories, agent_memory_restorations, agent_memory_revisions, wiki_links, wiki_page_restorations, wiki_pages,
+    wiki_previews,
 };
 use crate::http::handlers::{
     agent_runs, agent_secrets, agent_sessions, agent_tools, agents, approval_decisions, channel_agents,
@@ -65,6 +66,10 @@ pub fn routes(route: &mut Router) {
         route.post(
             "/workspaces/{workspace}/agents/{agent}/memory/restorations",
             agent_memory_restorations::store,
+        );
+        route.get(
+            "/workspaces/{workspace}/agents/{agent}/memory/revisions/{revision}",
+            agent_memory_revisions::show,
         );
         route.post("/workspaces/{workspace}/agents/{agent}/secrets", agent_secrets::store);
         route.delete(

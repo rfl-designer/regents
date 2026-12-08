@@ -64,6 +64,16 @@ async fn search_ignores_accents_and_case_in_title_summary_and_content(_app: Appl
         ["Deploy"]
     );
     assert!(wiki::search(&reach, "reembolso", None).await?.is_empty());
+    assert_eq!(
+        titles(&wiki::search(&reach, "contratos", None).await?),
+        ["Plano de Ação"],
+        "a plural finds the singular"
+    );
+    assert_eq!(
+        titles(&wiki::search(&reach, "revis", None).await?),
+        ["Plano de Ação"],
+        "the start of a word finds the word"
+    );
 
     Ok(())
 }
@@ -174,6 +184,29 @@ async fn two_writes_on_the_same_base_revision_never_both_win(_app: Application) 
     Ok(())
 }
 
+#[laravel::test]
+async fn two_renames_to_one_title_at_once_leave_one_and_refuse_the_other(_app: Application) -> laravel::Result<()> {
+    let world = world().await?;
+    let (id, writer) = (world.workspace.id, Writer::Member(world.member.id));
+    let one = wiki::write(id, None, &draft("Um", "x", ""), None, writer)
+        .await?
+        .unwrap();
+    let two = wiki::write(id, None, &draft("Dois", "x", ""), None, writer)
+        .await?
+        .unwrap();
+    let wanted = draft("Corrida", "x", "");
+
+    let (first, second) = tokio::join!(
+        wiki::revise(one.id, &wanted, 1, writer),
+        wiki::revise(two.id, &wanted, 1, writer)
+    );
+    let (first, second) = (first?, second?);
+    assert_eq!(first.is_ok() as u8 + second.is_ok() as u8, 1);
+    assert!(matches!(first.err().or(second.err()), Some(WriteError::Taken)));
+
+    Ok(())
+}
+
 fn wiki_url(world: &World) -> String {
     format!("/workspaces/{}/wiki", world.workspace.id)
 }
@@ -234,6 +267,12 @@ async fn a_member_sees_the_pages_of_the_workspace_and_of_the_channels_it_sees(ap
         .assert_inertia()
         .has_count("results", 1)
         .equals("results.0.title", "Cofre");
+    // With a channel chosen, a search keeps to that channel and the workspace.
+    app.get(format!("{}?q=senha&channel={}", wiki_url(&world), world.general.id))
+        .acting_as(&world.owner)
+        .await
+        .assert_inertia()
+        .has_count("results", 0);
     app.get(wiki_url(&world))
         .acting_as(&world.owner)
         .await
@@ -611,6 +650,32 @@ async fn an_admin_edits_and_restores_the_memory_and_a_plain_member_neither_reads
         .has_count("memory.revisions", 3)
         .equals("memory.revisions.1.content", "curta");
     assert_eq!(agent_memory::revision(agent.id).await?, 3);
+    app.get(format!("{url}/memory/revisions/1"))
+        .acting_as(&plain)
+        .await
+        .assert_forbidden();
+    app.get(format!("{url}/memory/revisions/1"))
+        .acting_as(&admin)
+        .await
+        .assert_ok()
+        .assert_json_path("content", "a".repeat(16_384));
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn a_title_inside_code_is_no_link_and_no_backlink(_app: Application) -> laravel::Result<()> {
+    let world = world().await?;
+    let target = page_in(&world, None, "Alvo", "o alvo").await?;
+    page_in(&world, None, "Código", "```\n[[Alvo]]\n```\nE `[[Alvo]]` no meio.").await?;
+    page_in(&world, None, "Citação", "Veja [[Alvo]].").await?;
+    let reach = Reach {
+        workspace_id: world.workspace.id,
+        channel_ids: vec![],
+    };
+
+    let backlinks = wiki::backlinks(&reach, &target).await?;
+    assert_eq!(titles(&backlinks), ["Citação"]);
 
     Ok(())
 }

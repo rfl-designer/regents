@@ -115,6 +115,13 @@ function askedOf(approvals: ApprovalPayload[], index: number): ApprovalState | u
     return states.includes('pending') ? 'pending' : states.includes('rejected') ? 'rejected' : undefined;
 }
 
+/** A read of a title with no page is an answer, not a failure: the Agent learns it may create the page. */
+function missing(part: { name: string; output: string | null }): boolean {
+    return (
+        part.name === 'mcp__regents__wiki_read' && (part.output?.includes('There is no page with that title') ?? false)
+    );
+}
+
 /** "Comando" is the one masculine tool name; Edição, Leitura, Busca and "ferramenta" are feminine. */
 function toolState(name: string, state: ToolState | 'interrupted' | 'pending' | 'rejected'): string {
     const ending = name === 'Comando' ? 'o' : 'a';
@@ -201,14 +208,16 @@ function PartView({
                         <span className="font-medium">{toolName(part.name)}</span>{' '}
                         <WikiArgument name={part.name} input={part.input} output={part.output} />{' '}
                         <span className="text-muted">
-                            {toolState(
-                                toolName(part.name),
-                                asked === 'pending' || asked === 'rejected'
-                                    ? asked
-                                    : (ended && part.state === 'running') || (stopped && part.state === 'failed')
-                                      ? 'interrupted'
-                                      : part.state,
-                            )}
+                            {missing(part)
+                                ? 'não achou a página'
+                                : toolState(
+                                      toolName(part.name),
+                                      asked === 'pending' || asked === 'rejected'
+                                          ? asked
+                                          : (ended && part.state === 'running') || (stopped && part.state === 'failed')
+                                            ? 'interrupted'
+                                            : part.state,
+                                  )}
                         </span>
                     </summary>
                     <Preview label="Entrada" text={input ?? ''} />

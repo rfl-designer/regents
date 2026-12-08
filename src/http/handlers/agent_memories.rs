@@ -11,7 +11,7 @@ use crate::models::{Agent, AgentMemory};
 #[validate(authenticated)]
 pub struct UpdateMemory {
     pub content: Option<String>,
-    #[validate(required.message("Recarregue a página e grave de novo."))]
+    #[validate(required.message("Recarregue a página e grave de novo."), invalid = "Recarregue a página e grave de novo.")]
     pub base_revision: i32,
 }
 

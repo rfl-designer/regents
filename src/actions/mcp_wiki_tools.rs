@@ -5,7 +5,9 @@ use serde_json::{Value, json};
 use crate::actions::agent_memory::{self, MEMORY_LIMIT, MemoryError};
 use crate::actions::mcp_gateway::Failure;
 use crate::actions::wiki::{self, Draft, Entry, Reach, WriteError, Writer};
-use crate::models::{Agent, AgentMemory, Channel, Run, WikiPage};
+use laravel::db;
+
+use crate::models::{Agent, AgentMemory, Channel, ChannelVisibility, Run, WikiPage};
 
 pub(crate) fn definitions() -> Vec<Value> {
     let channel = json!({
@@ -37,7 +39,7 @@ pub(crate) fn definitions() -> Vec<Value> {
                 "title": { "type": "string", "description": "Up to 120 characters, no [ or ]." },
                 "summary": { "type": "string", "description": "One line, up to 200 characters." },
                 "content": { "type": "string", "description": "Markdown, up to 100 KB. The page shows the title already: do not start with it as a heading." },
-                "channel": { "type": "string", "description": "`workspace` or a #channel you are in. Omit it to replace the page wiki_read finds (with base_revision) or to create in the workspace." },
+                "channel": { "type": "string", "description": "`workspace` or a #channel you are in. Omit it to replace the page wiki_read finds (with base_revision), or to create in this channel when it is private, else in the workspace." },
                 "base_revision": { "type": "integer" },
             } },
         }),
@@ -60,10 +62,12 @@ pub(crate) fn definitions() -> Vec<Value> {
 pub(crate) async fn run(run: &Run, agent: &Agent, name: &str, arguments: &Value) -> Result<String, Failure> {
     let refused = |message: &str| Failure::Tool(message.to_owned());
     if name.starts_with("memory_") {
-        return memory(agent, name, arguments).await;
+        return memory(run, agent, name, arguments).await;
     }
     let reach = Reach::of_agent(agent.workspace_id, agent.id).await?;
-    let current = Some(Channel::find_or_fail(run.channel_id).await?.root_id()).filter(|id| reach.holds(Some(*id)));
+    let root = Channel::find_or_fail(Channel::find_or_fail(run.channel_id).await?.root_id()).await?;
+    let current = Some(root.id).filter(|id| reach.holds(Some(*id)));
+    let private_here = current.is_some() && root.visibility == ChannelVisibility::Private;
     let scope = match arguments["channel"].as_str().filter(|name| !name.trim().is_empty()) {
         Some(name) => Some(
             wiki::scope_named(&reach, name)
@@ -97,17 +101,22 @@ pub(crate) async fn run(run: &Run, agent: &Agent, name: &str, arguments: &Value)
             Ok(render(&page, &backlinks).await?)
         }
         "wiki_write" => {
+            let Some(content) = arguments["content"].as_str() else {
+                return Err(refused("content is required: the whole page in Markdown."));
+            };
             let draft = Draft {
                 title: text("title"),
                 summary: text("summary"),
-                content: text("content"),
+                content,
             };
-            let base = arguments["base_revision"].as_i64().map(|base| base as i32);
+            let base = revision_of(&arguments["base_revision"])?;
             // A replace with no channel finds the page as wiki_read does, so it never forks a copy into the workspace.
+            // A new page of a private channel stays in it, so its facts never reach every member by default.
             let scope = match (scope, base) {
                 (None, Some(_)) => wiki::find(&reach, draft.title.trim(), None, current)
                     .await?
                     .map(|page| page.channel_id),
+                (None, None) if private_here => Some(current),
                 (scope, _) => scope,
             };
             match wiki::write(
@@ -155,18 +164,49 @@ async fn render(page: &WikiPage, backlinks: &[Entry]) -> laravel::Result<String>
     Ok(text)
 }
 
-async fn memory(agent: &Agent, name: &str, arguments: &Value) -> Result<String, Failure> {
+/// An optional `base_revision`: a number in the range of a revision, or a refusal.
+fn revision_of(value: &Value) -> Result<Option<i32>, Failure> {
+    match value {
+        Value::Null => Ok(None),
+        value => value
+            .as_i64()
+            .and_then(|base| i32::try_from(base).ok())
+            .map(Some)
+            .ok_or_else(|| Failure::Tool("base_revision must be the revision number you read.".to_owned())),
+    }
+}
+
+async fn memory(run: &Run, agent: &Agent, name: &str, arguments: &Value) -> Result<String, Failure> {
     match name {
         "memory_read" => Ok(memory_text(agent_memory::of(agent.id).await?.as_ref())),
         "memory_write" => {
-            let Some(base) = arguments["base_revision"].as_i64() else {
+            let Some(base) = revision_of(&arguments["base_revision"])? else {
                 return Err(Failure::Tool(
                     "base_revision is required: the revision you read, 0 for an empty memory.".to_owned(),
                 ));
             };
-            let content = arguments["content"].as_str().unwrap_or_default();
-            match agent_memory::write(agent.id, content, base as i32, Writer::Agent(agent.id)).await? {
-                Ok(memory) => Ok(format!("Saved your memory at revision {}.", memory.revision)),
+            let Some(content) = arguments["content"].as_str() else {
+                return Err(Failure::Tool(
+                    "content is required: the whole memory in Markdown.".to_owned(),
+                ));
+            };
+            match agent_memory::write(agent.id, content, base, Writer::Agent(agent.id)).await? {
+                Ok(memory) => {
+                    // The session wrote this text itself: the next `Run` of the session does not send it back.
+                    let (run_id, revision) = (run.id, memory.revision);
+                    let (agent_id, channel_id, version) = (run.agent_id, run.channel_id, run.session_version);
+                    db::query!("UPDATE runs SET memory_revision = {revision} WHERE id = {run_id}")
+                        .update()
+                        .await?;
+                    db::query!(
+                        "UPDATE agent_sessions SET memory_revision = {revision}
+                         WHERE agent_id = {agent_id} AND channel_id = {channel_id} AND version = {version}
+                           AND has_started"
+                    )
+                    .update()
+                    .await?;
+                    Ok(format!("Saved your memory at revision {revision}."))
+                }
                 Err(MemoryError::TooLong(bytes)) => Err(Failure::Tool(format!(
                     "Nothing was saved: {bytes} bytes is over the limit of {MEMORY_LIMIT}. Condense the memory and write it again."
                 ))),

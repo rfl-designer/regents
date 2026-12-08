@@ -2,20 +2,20 @@ import { Head, Link, router, useForm, useHttp, usePage } from '@inertiajs/react'
 import { type FormEvent, type ReactNode, useState } from 'react';
 
 import WikiBody, { type WikiLink } from '@/components/WikiBody';
-import { useUnsavedGuard } from '@/hooks/useUnsavedGuard';
+import { useDraft, useUnsavedGuard } from '@/hooks/useUnsavedGuard';
 import { useStreamEvent } from '@/hooks/useWorkspaceStream';
 import ShellLayout from '@/layouts/ShellLayout';
 import type { Shell } from '@/types/shell';
 import { authorName, type WikiPage, type WikiScope, type WikiUpdate } from '@/types/wiki';
 
-type Props = { page: WikiPage | null; scopes: WikiScope[]; channel: number | null; title: string };
+type Props = { page: WikiPage | null; scopes: WikiScope[]; channel: number | null; title: string; backlinks: number };
 
 const field =
     'min-h-11 w-full min-w-0 rounded-lg border border-line bg-canvas px-3 text-base text-ink outline-none focus:border-accent focus:ring-2 focus:ring-accent/30';
 const button =
     'flex min-h-11 shrink-0 items-center rounded-lg border border-line px-4 text-sm font-medium hover:bg-canvas disabled:opacity-60';
 
-export default function Edit({ page, scopes, channel, title }: Props) {
+export default function Edit({ page, scopes, channel, title, backlinks }: Props) {
     const { shell } = usePage<{ shell: Shell }>().props;
     const base = `/workspaces/${shell.workspace.id}/wiki`;
     const form = useForm({
@@ -25,6 +25,21 @@ export default function Edit({ page, scopes, channel, title }: Props) {
         channel_id: page ? page.channel_id : channel,
         base_revision: page?.revision ?? 0,
     });
+    const [opened, setOpened] = useState({
+        title: form.data.title,
+        summary: form.data.summary,
+        content: form.data.content,
+    });
+    const draft = useDraft(
+        `wiki-draft:${shell.workspace.id}:${page?.id ?? `new:${channel ?? ''}:${title}`}`,
+        form.data,
+        form.isDirty,
+        (saved) => form.setData(saved),
+    );
+    const discardDraft = () => {
+        form.reset();
+        draft.forget();
+    };
     const [gone, setGone] = useState(false);
     useStreamEvent<WikiUpdate>('wiki.updated', (update) => {
         if (!page || update.id !== page.id) {
@@ -51,7 +66,7 @@ export default function Edit({ page, scopes, channel, title }: Props) {
     const moved = page !== null && !gone && page.revision !== form.data.base_revision;
     const submit = (event: FormEvent) => {
         event.preventDefault();
-        const options = { preserveScroll: true };
+        const options = { preserveScroll: true, onSuccess: draft.forget };
         if (page && !gone) {
             form.put(`${base}/${page.id}`, options);
         } else {
@@ -75,6 +90,20 @@ export default function Edit({ page, scopes, channel, title }: Props) {
                 </h1>
             </header>
             <form onSubmit={submit} className="flex max-w-3xl flex-col gap-4 overflow-y-auto px-4 pt-4">
+                {draft.recovered && (
+                    <div
+                        role="status"
+                        className="flex flex-wrap items-center gap-2 rounded-lg border border-line p-3 text-sm"
+                    >
+                        <p className="min-w-0 flex-1">Rascunho recuperado: o texto que você não gravou voltou.</p>
+                        <button type="button" onClick={discardDraft} className={button}>
+                            Descartar rascunho
+                        </button>
+                    </div>
+                )}
+                {!page && title && (
+                    <p className="text-sm text-muted">Não há página com o título “{title}”. Você pode criá-la.</p>
+                )}
                 {gone && (
                     <div role="alert" className="flex flex-col gap-2 rounded-lg border border-danger p-3 text-sm">
                         <p>
@@ -106,7 +135,17 @@ export default function Edit({ page, scopes, channel, title }: Props) {
                         <button
                             type="button"
                             onClick={() => {
-                                form.setData('base_revision', page.revision);
+                                // A field you did not touch takes the new text; a field you changed keeps yours.
+                                const take = (field: 'title' | 'summary' | 'content') =>
+                                    form.data[field] === opened[field] ? page[field] : form.data[field];
+                                form.setData({
+                                    ...form.data,
+                                    title: take('title'),
+                                    summary: take('summary'),
+                                    content: take('content'),
+                                    base_revision: page.revision,
+                                });
+                                setOpened({ title: page.title, summary: page.summary, content: page.content });
                                 form.clearErrors('base_revision');
                             }}
                             className={`${button} self-start`}
@@ -130,6 +169,12 @@ export default function Edit({ page, scopes, channel, title }: Props) {
                         className={field}
                     />
                     <span className="text-muted">Outras páginas citam esta como [[Título]]. Sem colchetes.</span>
+                    {page && backlinks > 0 && form.data.title.trim() !== page.title && (
+                        <span role="status" className="text-danger">
+                            {backlinks === 1 ? '1 página cita' : `${backlinks} páginas citam`} o título antigo; os links
+                            delas deixam de abrir esta página.
+                        </span>
+                    )}
                     {form.errors.title && <span className="text-danger">{form.errors.title}</span>}
                 </label>
                 <label className="flex flex-col gap-1 text-sm">
@@ -143,7 +188,7 @@ export default function Edit({ page, scopes, channel, title }: Props) {
                         onChange={(event) => form.setData('summary', event.target.value.replace(/\s*\n\s*/g, ' '))}
                         onKeyDown={(event) => event.key === 'Enter' && event.preventDefault()}
                         maxLength={200}
-                        rows={2}
+                        rows={3}
                         required
                         aria-invalid={form.errors.summary ? true : undefined}
                         className={`${field} resize-none py-2`}

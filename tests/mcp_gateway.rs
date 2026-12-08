@@ -825,3 +825,64 @@ async fn the_memory_takes_16384_bytes_refuses_one_more_and_a_stale_base(app: App
 
     Ok(())
 }
+
+#[laravel::test]
+async fn a_new_page_with_no_channel_stays_in_the_private_channel_of_the_run(app: Application) -> laravel::Result<()> {
+    let _http = remote();
+    let mut live = live(&app).await?;
+    let secret = Channel::factory()
+        .for_(Channel::workspace, &live.world.workspace)
+        .private()
+        .create()
+        .await?;
+    live.world.enroll(&secret, &live.agent).await?;
+    let (run_id, channel_id) = (live.run.id, secret.id);
+    laravel::db::query!("UPDATE runs SET channel_id = {channel_id} WHERE id = {run_id}")
+        .update()
+        .await?;
+
+    let written = live
+        .call(
+            "wiki_write",
+            json!({ "title": "Senhas do cofre", "summary": "Só do canal", "content": "4242" }),
+        )
+        .await;
+    assert_eq!(text(&written), "Saved [[Senhas do cofre]] at revision 1.");
+    assert_eq!(WikiPage::query().first_or_fail().await?.channel_id, Some(secret.id));
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn a_write_with_no_content_or_a_huge_base_is_refused_and_a_memory_write_moves_the_run(
+    app: Application,
+) -> laravel::Result<()> {
+    let _http = remote();
+    let mut live = live(&app).await?;
+
+    for (tool, arguments) in [
+        ("wiki_write", json!({ "title": "Vazia", "summary": "x" })),
+        ("memory_write", json!({ "base_revision": 0 })),
+        (
+            "memory_write",
+            json!({ "content": "x", "base_revision": 4294967297_i64 }),
+        ),
+    ] {
+        let refused = live.call(tool, arguments).await;
+        assert_eq!(refused["isError"], true, "{tool}: {refused}");
+    }
+    assert_eq!(WikiPage::query().count().await?, 0);
+    assert_eq!(AgentMemoryRevision::query().count().await?, 0);
+
+    let saved = live
+        .call("memory_write", json!({ "content": "lembrar", "base_revision": 0 }))
+        .await;
+    assert_eq!(text(&saved), "Saved your memory at revision 1.");
+    assert_eq!(
+        Run::find_or_fail(live.run.id).await?.memory_revision,
+        Some(1),
+        "the next resumed Run does not get its own write back"
+    );
+
+    Ok(())
+}

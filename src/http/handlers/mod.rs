@@ -1,5 +1,6 @@
 pub mod agent_memories;
 pub mod agent_memory_restorations;
+pub mod agent_memory_revisions;
 pub mod agent_runs;
 pub mod agent_secrets;
 pub mod agent_sessions;
