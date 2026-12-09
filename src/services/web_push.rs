@@ -187,6 +187,11 @@ pub async fn send(push: &Push<'_>, key: &VapidKey, subject: &str) -> laravel::Re
     }
     let response = request.body(body, "application/octet-stream").await?;
     let status = response.status().as_u16();
+    tracing::info!(
+        status,
+        host = push.endpoint.split('/').nth(2).unwrap_or_default(),
+        "push sent"
+    );
 
     Ok(match status {
         200..=299 => Delivery::Accepted,
