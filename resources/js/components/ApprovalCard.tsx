@@ -269,7 +269,7 @@ export default function ApprovalCard({
                     </p>
                 )}
             </div>
-            <p className="truncate text-xs text-muted" title={`${approval.device_name} · ${approval.root}`}>
+            <p className="text-xs break-words text-muted" title={`${approval.device_name} · ${approval.root}`}>
                 {runsOnServer(approval.action)
                     ? 'Roda pelo gateway do Regents, fora do Device'
                     : `${shortHost(approval.device_name)} · ${shortRoot(approval.root)}`}
