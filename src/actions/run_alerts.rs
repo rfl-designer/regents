@@ -1,6 +1,9 @@
 //! A `Run` that ends badly while nobody watches: the person who started it hears at once, and the shell lists it until
 //! their `ReadMarker` passes the reply. Nothing here is stored: the status, the cause and the `ReadMarker` say it all.
 
+use laravel::db;
+use laravel::time::ToSpan;
+
 use crate::actions::push_notifications::{Notice, Outgoing, notify_user};
 use crate::actions::tasks::of_thread;
 use crate::jobs::PushRunEnd;
@@ -135,4 +138,40 @@ fn end_title(run: &Run, agent: &str) -> String {
         (RunStatus::Stopped, _) => format!("@{agent} parou: Budget esgotado"),
         _ => format!("@{agent} falhou"),
     }
+}
+
+/// How long an unread end stays in "Atenção imediata".
+const LISTED_HOURS: i64 = 7 * 24;
+
+/// The `Run`s of the `Workspace` of `member` that ended for attention in the last days, that `member` started and whose
+/// reply their `ReadMarker` has not passed, newest first.
+pub async fn unread_ends(member: &Member) -> laravel::Result<Vec<Run>> {
+    let (member_id, workspace_id) = (member.id, member.workspace_id);
+    let since = laravel::now().timestamp() - LISTED_HOURS.hours();
+    let candidates = db::query!(
+        "SELECT runs.id FROM runs
+         JOIN channels ON channels.id = runs.channel_id
+         JOIN messages ON messages.id = runs.message_id
+         JOIN channel_participants ON channel_participants.channel_id = coalesce(channels.root_channel_id, channels.id)
+             AND channel_participants.member_id = {member_id}
+         LEFT JOIN read_markers ON read_markers.channel_id = runs.channel_id AND read_markers.member_id = {member_id}
+         WHERE channels.workspace_id = {workspace_id}
+           AND (runs.status IN ('failed', 'interrupted') OR (runs.status = 'stopped' AND runs.cause = 'budget'))
+           AND runs.finished_at >= {since}
+           AND messages.sequence > coalesce(read_markers.last_read_sequence, 0)
+         ORDER BY runs.id DESC"
+    )
+    .select_as::<(i64,)>()
+    .await?;
+    let mut ends = Vec::new();
+    for (run_id,) in candidates {
+        let run = Run::find_or_fail(run_id).await?;
+        if let Some(user_id) = origin_user_id(&run).await?
+            && user_id == member.user_id
+        {
+            ends.push(run);
+        }
+    }
+
+    Ok(ends)
 }

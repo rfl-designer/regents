@@ -157,3 +157,30 @@ pub async fn mention_counts(member_id: i64, handle: &str) -> laravel::Result<Has
 
     Ok(counts)
 }
+
+/// The unread `Message`s that mention `handle`, oldest first, by conversation id: unlike [`mention_counts`] it also reads
+/// the `Thread`s, whose `Channel` takes its participants from the root. A conversation without a mention is missing.
+pub async fn unread_mentions(member_id: i64, handle: &str) -> laravel::Result<HashMap<i64, Vec<i64>>> {
+    let unread = db::query!(
+        "SELECT messages.channel_id, messages.id, messages.body FROM messages
+         JOIN channels ON channels.id = messages.channel_id
+         JOIN channel_participants ON channel_participants.channel_id = coalesce(channels.root_channel_id, channels.id)
+             AND channel_participants.member_id = {member_id}
+         LEFT JOIN read_markers ON read_markers.channel_id = messages.channel_id
+             AND read_markers.member_id = {member_id}
+         WHERE messages.member_id IS DISTINCT FROM {member_id}
+           AND messages.sequence > coalesce(read_markers.last_read_sequence, 0)
+           AND messages.body LIKE '%@%'
+         ORDER BY messages.id"
+    )
+    .select_as::<(i64, i64, String)>()
+    .await?;
+    let mut mentions: HashMap<i64, Vec<i64>> = HashMap::new();
+    for (channel_id, message_id, body) in unread {
+        if mentioned_names(&body).iter().any(|name| name == handle) {
+            mentions.entry(channel_id).or_default().push(message_id);
+        }
+    }
+
+    Ok(mentions)
+}

@@ -2,17 +2,18 @@ use laravel::db;
 use laravel::prelude::*;
 use serde::Serialize;
 
-use crate::actions::approvals::attention;
+use crate::actions::attention::{Attention, AttentionItem};
 use crate::actions::direct_messages::agent_directs;
 use crate::actions::mentions::handle_of;
 use crate::actions::notification_levels::plain_levels;
 use crate::actions::read_markers::{mention_counts, unread_counts};
 use crate::actions::runs::activities;
-use crate::actions::tasks::{WaitingTask, waiting_in};
+use crate::actions::tasks::WaitingTask;
 use crate::http::current_member::CurrentMember;
 use crate::models::{
     Agent, AgentActivity, AgentCli, ApprovalPayload, Channel, ChannelParticipant, ChannelVisibility, ConversationKind,
-    DeviceGrant, DeviceState, DirectInfo, Kit, Member, MemberRole, NotificationLevel, Workspace,
+    Device, DeviceGrant, DeviceState, DirectInfo, Kit, Member, MemberRole, NotificationLevel, PushSubscription,
+    Workspace,
 };
 
 #[derive(Serialize)]
@@ -25,10 +26,23 @@ pub struct Shell {
     agents: Vec<AgentItem>,
     attention: Vec<ApprovalPayload>,
     waiting_tasks: Vec<WaitingTask>,
+    /// The other entries of "Atenção imediata": mentions, `DirectMessage`s, `Run`s that ended badly and `Budget`s.
+    attention_items: Vec<AttentionItem>,
+    /// How many entries "Atenção imediata" has in every `Workspace` of the `User`: the number of the title and the badge.
+    attention_total: i64,
+    attention_by_workspace: Vec<WorkspaceAttention>,
+    /// The `User` owns a `Device` and no browser of theirs takes push: the fixed notice "Ativar notificações".
+    enable_notifications: bool,
     /// The active `Routine`s of the `Workspace` whose destination the `Member` sees.
     routine_count: i64,
     /// Whether the `DoNotDisturb` of the `User` holds now: the moon of the shell.
     do_not_disturb: bool,
+}
+
+#[derive(Serialize)]
+struct WorkspaceAttention {
+    workspace_id: i64,
+    count: i64,
 }
 
 #[derive(Serialize)]
@@ -172,20 +186,33 @@ pub async fn shell_props(current: &CurrentMember) -> laravel::Result<Shell> {
         .await?;
     agents.sort_by(|a, b| a.is_paused().cmp(&b.is_paused()).then_with(|| a.name.cmp(&b.name)));
     let activities = activities(current.workspace.id).await?;
-    let agent_ids: Vec<i64> = agents.iter().map(|agent| agent.id).collect();
-    let channel_ids: Vec<i64> = channels
-        .iter()
-        .chain(&participating_directs)
-        .map(|channel| channel.id)
-        .collect();
     let agent_directs = agent_directs(&current.member).await?;
-    let attention = attention(&agent_ids, &current.member, &channel_ids).await?;
-    let own: Vec<Channel> = channels
-        .iter()
-        .filter(|channel| channel.workspace_id == current.workspace.id)
-        .cloned()
-        .collect();
-    let waiting_tasks = waiting_in(&own).await?;
+    let mut here = Attention::default();
+    let mut attention_by_workspace = Vec::new();
+    let memberships = Member::query()
+        .filter(Member::user_id.eq(current.user.id) & Member::removed_at.is_null())
+        .order_by(Member::workspace_id)
+        .get()
+        .await?;
+    for member in &memberships {
+        let attention = Attention::of(member, &current.user).await?;
+        attention_by_workspace.push(WorkspaceAttention {
+            workspace_id: member.workspace_id,
+            count: attention.count(),
+        });
+        if member.id == current.member.id {
+            here = attention;
+        }
+    }
+    let attention_total = attention_by_workspace.iter().map(|entry| entry.count).sum();
+    let enable_notifications = Device::query()
+        .filter(Device::user_id.eq(current.user.id))
+        .exists()
+        .await?
+        && !PushSubscription::query()
+            .filter(PushSubscription::user_id.eq(current.user.id))
+            .exists()
+            .await?;
     let (workspace_id, member_id) = (current.workspace.id, current.member.id);
     let routine_count = db::query!(
         "SELECT count(*) FROM routines JOIN channels ON channels.id = routines.channel_id
@@ -229,8 +256,12 @@ pub async fn shell_props(current: &CurrentMember) -> laravel::Result<Shell> {
                 AgentItem::new(agent, activity, direct_message_id)
             })
             .collect(),
-        attention,
-        waiting_tasks,
+        attention: here.approvals,
+        waiting_tasks: here.waiting_tasks,
+        attention_items: here.items,
+        attention_total,
+        attention_by_workspace,
+        enable_notifications,
         routine_count,
         do_not_disturb,
     })

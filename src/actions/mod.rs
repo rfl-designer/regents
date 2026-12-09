@@ -2,6 +2,7 @@ pub mod agent_memory;
 pub mod agent_sessions;
 pub mod agents;
 pub mod approvals;
+pub mod attention;
 pub mod boards;
 pub mod budget_alerts;
 pub mod budgets;
