@@ -56,11 +56,24 @@ function keyBytes(key: string): Uint8Array<ArrayBuffer> {
     return Uint8Array.from(atob(padded), (char) => char.charCodeAt(0));
 }
 
+/** Registers the worker once at the root scope. It asks nothing: the permission stays with the click of "Ativar neste navegador". */
+export async function registerWorker(): Promise<ServiceWorkerRegistration | undefined> {
+    if (!('serviceWorker' in navigator)) {
+        return undefined;
+    }
+
+    return (
+        (await navigator.serviceWorker.getRegistration('/')) ??
+        (await navigator.serviceWorker.register('/sw.js', { scope: '/' }))
+    );
+}
+
 /** Asks the permission (the click calls this, nothing else does) and takes the subscription of this browser. */
 export async function subscribeHere(): Promise<{ endpoint: string; p256dh: string; auth: string; browser: string }> {
-    const registration =
-        (await navigator.serviceWorker.getRegistration('/')) ??
-        (await navigator.serviceWorker.register('/sw.js', { scope: '/' }));
+    const registration = await registerWorker();
+    if (!registration) {
+        throw new Error('unsupported');
+    }
     await navigator.serviceWorker.ready;
     if ((await Notification.requestPermission()) !== 'granted') {
         throw new Error('denied');

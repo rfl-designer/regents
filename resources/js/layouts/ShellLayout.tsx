@@ -21,6 +21,7 @@ import type { DeviceState } from '@/types/devices';
 import type { MessagePayload } from '@/types/messages';
 import { mentionsHandle } from '@/lib/mentions';
 import { dotCount } from '@/lib/badges';
+import { registerWorker } from '@/lib/push';
 import type { AttentionItem as Item, DirectItem, NotificationLevel, Shell } from '@/types/shell';
 import { AttentionEntry, EnableNotifications } from '@/components/AttentionEntries';
 import type { RunPayload } from '@/types/runs';
@@ -54,6 +55,9 @@ export default function ShellLayout({ children }: { children: ReactNode }) {
     const [listOpenAt, setListOpenAt] = useState<string | null>(null);
     const listVisible = !MAIN_PAGES.includes(page.component) || listOpenAt === page.url;
     const mobile = (visible: boolean) => (visible ? 'flex' : 'max-[820px]:hidden flex');
+    useEffect(() => {
+        registerWorker().catch(() => undefined);
+    }, []);
 
     return (
         <WorkspaceStreamProvider workspaceId={shell.workspace.id}>
