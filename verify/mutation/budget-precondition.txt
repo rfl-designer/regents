@@ -1,0 +1,7 @@
+comando: DATABASE_URL=postgres://postgres@127.0.0.1/regents_m9_test CARGO_INCREMENTAL=0 cargo test -q --test budget_block
+killed  src/actions/runs.rs  a entrada de Task ignora o Budget
+killed  src/actions/budgets.rs  gatilho bloqueado sem aviso
+killed  src/actions/budgets.rs  o bloqueio deixa os Runs Queued na fila
+killed  src/models/message.rs  aviso chega com autor
+
+4 de 4 defeitos válidos pegos (4 plantados)

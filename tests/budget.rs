@@ -97,4 +97,9 @@ fn a_window_that_crosses_daylight_saving_time_ends_at_local_midnight() {
         window_end(BudgetWindow::Daily, at("2026-10-31T12:00:00Z"), "America/New_York").expect("a valid timezone"),
         at("2026-11-01T04:00:00Z")
     );
+    // Nov 1 itself has 25 hours: it starts at 00:00 EDT and ends at 00:00 EST.
+    assert_eq!(
+        window_end(BudgetWindow::Daily, at("2026-11-01T12:00:00Z"), "America/New_York").expect("a valid timezone"),
+        at("2026-11-02T05:00:00Z")
+    );
 }

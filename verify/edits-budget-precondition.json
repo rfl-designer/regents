@@ -1,0 +1,26 @@
+[
+    {
+        "file": "src/actions/runs.rs",
+        "find": "    if budgets::blocks(tx, &agent, channel).await?.is_some() {",
+        "replace": "    if budgets::blocks(tx, &agent, channel).await?.is_some() && task.is_none() {",
+        "why": "a entrada de Task ignora o Budget"
+    },
+    {
+        "file": "src/actions/budgets.rs",
+        "find": "    messages::notice(channel, &text).await?;\n",
+        "replace": "",
+        "why": "gatilho bloqueado sem aviso"
+    },
+    {
+        "file": "src/actions/budgets.rs",
+        "find": "        if let Err(error) = stop_queued(agent_id, &exhaustion, Some(channel_id)).await {",
+        "replace": "        if let Err(error) = Ok::<(), laravel::Error>(()) {",
+        "why": "o bloqueio deixa os Runs Queued na fila"
+    },
+    {
+        "file": "src/models/message.rs",
+        "find": "(None, None, None) => Self::System,",
+        "replace": "(None, None, None) => Self::Routine { routine_id: 0, name: String::new(), creator_name: String::new() },",
+        "why": "aviso chega com autor"
+    }
+]

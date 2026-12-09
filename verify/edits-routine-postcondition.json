@@ -1,0 +1,26 @@
+[
+    {
+        "file": "src/actions/routines.rs",
+        "find": "    if grant.revoked_at.is_some() {",
+        "replace": "    if false {",
+        "why": "DeviceGrant revogado ainda cria Run"
+    },
+    {
+        "file": "src/actions/routines.rs",
+        "find": "FiringOutcome::Dropped, why)",
+        "replace": "FiringOutcome::Skipped, why)",
+        "why": "Budget esgotado vira Skipped"
+    },
+    {
+        "file": "src/models/routine.rs",
+        "find": "(None, Some((RunStatus::Stopped, Some(RunCause::Budget)))) => Self::StoppedByBudget,",
+        "replace": "(None, Some((RunStatus::Stopped, Some(RunCause::Budget)))) => Self::Stopped,",
+        "why": "corte pelo Budget aparece como parada comum"
+    },
+    {
+        "file": "src/actions/routines.rs",
+        "find": "    if let Some(notice) = budgets::blocks(tx, &agent, &mut root).await? {",
+        "replace": "    if let Some(notice) = None::<String> {",
+        "why": "Firing ignora o Budget"
+    }
+]

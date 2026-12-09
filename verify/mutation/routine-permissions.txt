@@ -1,0 +1,8 @@
+comando: DATABASE_URL=postgres://postgres@127.0.0.1/regents_m9_test CARGO_INCREMENTAL=0 cargo test -q --test routines_http
+killed  src/models/routine.rs  Admin não gerencia
+killed  src/models/routine.rs  Channel privado visível a todos
+killed  src/models/routine.rs  Agent fora do destino aceito
+killed  src/actions/channel_agents.rs  Agent sai do Channel e a Routine segue ativa
+killed  src/actions/routines.rs  criador sem acesso e a Routine segue ativa
+
+5 de 5 defeitos válidos pegos (5 plantados)

@@ -4,7 +4,7 @@ use app::actions::device_channel::Presence;
 use app::events::{AgentUpdated, RunUpdated};
 use app::models::{
     Agent, AgentActivity, BudgetScope, BudgetWindow, Device, DeviceGrant, Message, Run, RunCause, RunPayload,
-    RunStatus, WaitReason,
+    RunStatus, WaitReason, window_start,
 };
 use app::services::workspace_stream::{StreamConnection, WorkspaceStream};
 use laravel::event;
@@ -1016,6 +1016,20 @@ async fn a_device_grant_budget_cuts_the_run_the_same_way(app: Application) -> la
 }
 
 #[laravel::test]
+async fn a_usage_exactly_at_the_ceiling_cuts_the_run(app: Application) -> laravel::Result<()> {
+    let mut live = live(&app).await?;
+    set_agent_budget(&live.agent, 1_200).await?;
+
+    usage_updated(&live.daemon, &live.run, 1, usage(1_200, 0, 0)).await;
+    assert_eq!(
+        live.daemon.recv().await,
+        Some(ServerMessage::RunStop { run_id: live.run.id })
+    );
+
+    Ok(())
+}
+
+#[laravel::test]
 async fn a_member_stop_still_ends_as_member_without_a_budget(app: Application) -> laravel::Result<()> {
     let Live {
         world, mut daemon, run, ..
@@ -1050,13 +1064,23 @@ async fn cache_read_does_not_count_against_the_budget(app: Application) -> larav
 async fn a_run_before_the_window_does_not_count_and_one_inside_it_does(app: Application) -> laravel::Result<()> {
     let mut live = live(&app).await?;
     set_agent_budget(&live.agent, 1_000).await?;
-    past_run(&live, 5_000, 2.days()).await?;
+    // One second before today's midnight in the timezone of the `Workspace`: the edge of the window.
+    let today = window_start(BudgetWindow::Daily, laravel::now().timestamp(), "America/Sao_Paulo")?;
+    Run::factory()
+        .for_(Run::agent, &live.agent)
+        .state(move |run, _| {
+            run.status(RunStatus::Completed)
+                .input_tokens(5_000)
+                .triggered_at(today.checked_sub(1.seconds()).expect("a valid instant"))
+        })
+        .create()
+        .await?;
 
     usage_updated(&live.daemon, &live.run, 1, usage(600, 0, 0)).await;
     wait_for_tokens(&live.run, 600).await;
     assert!(
         !reload(&live.run).await?.stopping,
-        "the Run of two days ago is outside today's window"
+        "the Run of one second before midnight is outside today's window"
     );
 
     past_run(&live, 450, 1.seconds()).await?;

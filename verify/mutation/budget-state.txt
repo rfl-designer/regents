@@ -1,0 +1,7 @@
+comando: DATABASE_URL=postgres://postgres@127.0.0.1/regents_m9_test CARGO_INCREMENTAL=0 cargo test -q --test budget && DATABASE_URL=postgres://postgres@127.0.0.1/regents_m9_test CARGO_INCREMENTAL=0 cargo test -q --test run_events -- cache_read a_run_before_the_window && DATABASE_URL=postgres://postgres@127.0.0.1/regents_m9_test CARGO_INCREMENTAL=0 cargo test -q --test budget_block the_device_grant_counts
+killed  src/actions/budgets.rs  cache_read conta no Budget do Agent
+killed  src/models/budget.rs  a semana começa hoje, não na segunda
+killed  src/models/budget.rs  o dia dura 24 h mesmo no horário de verão
+killed  src/actions/budgets.rs  Run de antes da janela conta
+
+4 de 4 defeitos válidos pegos (4 plantados)

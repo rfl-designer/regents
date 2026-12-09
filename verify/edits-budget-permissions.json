@@ -1,0 +1,26 @@
+[
+    {
+        "file": "src/http/handlers/agent_budgets.rs",
+        "find": "    laravel::abort_unless(current.member.can_manage_agents(), 403)?;\n    let (budget_tokens",
+        "replace": "    let (budget_tokens",
+        "why": "qualquer Member muda o teto do Agent"
+    },
+    {
+        "file": "src/http/handlers/agent_budgets.rs",
+        "find": "between(1_000, 1_000_000_000)",
+        "replace": "between(1, 1_000_000_000)",
+        "why": "teto abaixo de 1.000 aceito"
+    },
+    {
+        "file": "src/http/handlers/device_grant_budgets.rs",
+        "find": "Device::id.eq(device_id) & Device::user_id.eq(current.user.id)",
+        "replace": "Device::id.eq(device_id)",
+        "why": "quem não é dono muda o teto do DeviceGrant"
+    },
+    {
+        "file": "src/http/handlers/agents.rs",
+        "find": "            grant_budget => match current.member.can_manage_agents() {",
+        "replace": "            grant_budget => match true {",
+        "why": "Member comum vê os números do DeviceGrant"
+    }
+]

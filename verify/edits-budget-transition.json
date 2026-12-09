@@ -1,0 +1,26 @@
+[
+    {
+        "file": "src/actions/budgets.rs",
+        "find": "if usage.used >= usage.limit {",
+        "replace": "if usage.used > usage.limit {",
+        "why": "corta só acima do teto, não no teto"
+    },
+    {
+        "file": "src/actions/budgets.rs",
+        "find": "if let Some(run) = saved.filter(|run| !run.stopping) {",
+        "replace": "if let Some(run) = saved {",
+        "why": "o mesmo total manda Parar de novo"
+    },
+    {
+        "file": "src/actions/budgets.rs",
+        "find": "        runs::stop_for_budget(&run, &exhaustion).await?;\n        stop_queued(run.agent_id, &exhaustion, None).await?;",
+        "replace": "        runs::stop_for_budget(&run, &exhaustion).await?;",
+        "why": "o corte deixa os Runs Queued na fila"
+    },
+    {
+        "file": "src/actions/budgets.rs",
+        "find": "            grant.budget_tokens,\n            grant.budget_window,\n        ),",
+        "replace": "            None,\n            grant.budget_window,\n        ),",
+        "why": "o teto do DeviceGrant não corta"
+    }
+]

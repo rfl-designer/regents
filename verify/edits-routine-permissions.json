@@ -1,0 +1,32 @@
+[
+    {
+        "file": "src/models/routine.rs",
+        "find": "self.creator_member_id == member.id || matches!(member.role, MemberRole::Owner | MemberRole::Admin)",
+        "replace": "self.creator_member_id == member.id || matches!(member.role, MemberRole::Owner)",
+        "why": "Admin não gerencia"
+    },
+    {
+        "file": "src/models/routine.rs",
+        "find": "if destination.kind == ConversationKind::Channel && destination.visibility == ChannelVisibility::Public {",
+        "replace": "if destination.kind == ConversationKind::Channel {",
+        "why": "Channel privado visível a todos"
+    },
+    {
+        "file": "src/models/routine.rs",
+        "find": "        Ok(if takes_part {",
+        "replace": "        Ok(if true {",
+        "why": "Agent fora do destino aceito"
+    },
+    {
+        "file": "src/actions/channel_agents.rs",
+        "find": "        routines::pause_orphans(tx, channel.workspace_id).await?;\n",
+        "replace": "",
+        "why": "Agent sai do Channel e a Routine segue ativa"
+    },
+    {
+        "file": "src/actions/routines.rs",
+        "find": "(state.removed OR state.agent_out OR state.blind)",
+        "replace": "(state.removed OR state.agent_out)",
+        "why": "criador sem acesso e a Routine segue ativa"
+    }
+]
