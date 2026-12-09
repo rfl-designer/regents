@@ -70,7 +70,7 @@ pub async fn is_unread(run: &Run, member_id: i64) -> laravel::Result<bool> {
         .first()
         .await?;
 
-    Ok(marker.and_then(|marker| marker.last_read_sequence) < Some(reply.sequence))
+    Ok(!marker.is_some_and(|marker| marker.has_read(reply.sequence, run.finished_at)))
 }
 
 /// The push of the end of a `Run`, decided again now: the origin must still be an active `Member` of the conversation
@@ -166,7 +166,8 @@ pub async fn unread_ends_between(member: &Member, since: Timestamp, until: Times
          WHERE channels.workspace_id = {workspace_id}
            AND (runs.status IN ('failed', 'interrupted') OR (runs.status = 'stopped' AND runs.cause = 'budget'))
            AND runs.finished_at >= {since} AND runs.finished_at <= {until}
-           AND messages.sequence > coalesce(read_markers.last_read_sequence, 0)
+           AND (messages.sequence > coalesce(read_markers.last_read_sequence, 0)
+                OR read_markers.updated_at < runs.finished_at)
          ORDER BY runs.id DESC"
     )
     .select_as::<(i64,)>()

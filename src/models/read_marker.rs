@@ -16,3 +16,11 @@ pub struct ReadMarker {
     #[belongs_to]
     pub channel: BelongsTo<Channel>,
 }
+
+impl ReadMarker {
+    /// Whether the `Member` read the `Message` at `sequence`. The `Message` of a `Run` exists, empty, before the `Run`
+    /// writes it, so for one the marker counts only when it moved after `finished_at`.
+    pub fn has_read(&self, sequence: i64, finished_at: Option<Timestamp>) -> bool {
+        self.last_read_sequence >= Some(sequence) && finished_at.is_none_or(|end| self.updated_at >= end)
+    }
+}

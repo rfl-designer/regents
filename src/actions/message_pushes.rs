@@ -5,7 +5,7 @@ use crate::actions::notification_levels::{effective_level, level_wants};
 use crate::actions::push_notifications::{Notice, Outgoing, message_preview, notify_user};
 use crate::jobs::PushMessage;
 use crate::models::{
-    Agent, Channel, ChannelParticipant, ConversationKind, DirectInfo, Member, Message, ReadMarker, Task, User,
+    Agent, Channel, ChannelParticipant, ConversationKind, DirectInfo, Member, Message, ReadMarker, Run, Task, User,
     Workspace, conversation_label,
 };
 
@@ -84,7 +84,12 @@ pub async fn push_message(message_id: i64, member_id: i64) -> laravel::Result<()
         .filter(ReadMarker::member_id.eq(member.id) & ReadMarker::channel_id.eq(conversation.id))
         .first()
         .await?;
-    if marker.and_then(|marker| marker.last_read_sequence) >= Some(message.sequence) {
+    let finished_at = Run::query()
+        .filter(Run::message_id.eq(message.id))
+        .first()
+        .await?
+        .and_then(|run| run.finished_at);
+    if marker.is_some_and(|marker| marker.has_read(message.sequence, finished_at)) {
         return Ok(());
     }
     if !wants_push(&member, &conversation, &message).await? {

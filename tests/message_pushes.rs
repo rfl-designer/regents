@@ -453,6 +453,80 @@ async fn the_final_text_of_an_agent_run_pushes_to_the_readers_who_want_it(app: A
 }
 
 #[laravel::test]
+async fn a_marker_that_passed_the_empty_reply_before_the_run_ended_still_gets_the_push(
+    app: Application,
+) -> laravel::Result<()> {
+    let _queue = queue::fake().only::<PushMessage>();
+    let http = client::fake().with("push.test/*", 201);
+    let world = world().await?;
+    let bia = reader(&world, "Bia").await?;
+    choose(&bia.member, &world.general, All).await?;
+    world.agent("revisor", "/r").await?;
+    let mut daemon = FakeDaemon::connect(&world.device, Presence::default());
+    daemon.send(FakeDaemon::default_hello()).await;
+    daemon.recv().await.expect("the server welcomes the daemon");
+    said(&world, &app, "@revisor oi").await?;
+    let Some(ServerMessage::RunStart { run_id, .. }) = daemon.recv().await else {
+        panic!("expected run.start");
+    };
+    let reply = Message::query()
+        .filter(Message::agent_id.is_not_null())
+        .first_or_fail()
+        .await?;
+    // The conversation is open when the Run starts: the browser moves the marker past the reply, still empty.
+    advance(&bia.member, &world.general, &reply).await?;
+
+    for (index, event) in [
+        RunEvent::PartClosed {
+            index: 0,
+            part: Part::Text {
+                text: "revisei tudo".to_owned(),
+            },
+        },
+        RunEvent::Finished {
+            result: FinishResult::Completed,
+            exit_code: Some(0),
+            error: None,
+            tokens: Tokens {
+                input: 1,
+                cache_write: 0,
+                cache_read: 0,
+                output: 1,
+            },
+        },
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        daemon
+            .send(DaemonMessage::Event {
+                run_id,
+                sequence: index as i64 + 1,
+                event,
+            })
+            .await;
+    }
+    while !matches!(daemon.recv().await, Some(ServerMessage::Ack { sequence: 2, .. })) {}
+
+    run(&app, &reply, &bia).await;
+    assert_eq!(
+        requests_to(&http.sent(), "Bia").len(),
+        1,
+        "the text came after the marker"
+    );
+
+    advance(&bia.member, &world.general, &reply).await?;
+    run(&app, &reply, &bia).await;
+    assert_eq!(
+        requests_to(&http.sent(), "Bia").len(),
+        1,
+        "read after the end, no second push"
+    );
+
+    Ok(())
+}
+
+#[laravel::test]
 async fn a_muted_reader_gets_no_push_until_the_mute_ends_and_the_others_still_do(
     app: Application,
 ) -> laravel::Result<()> {

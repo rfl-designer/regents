@@ -7,7 +7,7 @@ use app::actions::members::remove_member;
 use app::actions::notification_levels::choose;
 use app::actions::push_notifications::subscribe;
 use app::actions::read_markers::advance;
-use app::actions::run_alerts::notify_run_end;
+use app::actions::run_alerts::{notify_run_end, unread_ends};
 use app::actions::tasks::{create_task, move_task};
 use app::models::{
     Agent, Board, BoardColumn, Member, MemberRole, Message, NotificationLevel, Run, RunCause, RunStatus, RunTrigger,
@@ -208,6 +208,28 @@ async fn nobody_is_told_once_the_read_marker_passed_the_reply_or_the_member_left
         0,
         "a removed member gets nothing"
     );
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn a_marker_that_passed_the_empty_reply_before_the_run_failed_still_tells_the_author(
+    app: Application,
+) -> laravel::Result<()> {
+    let http = client::fake().with("push.test/*", 201);
+    let world = world().await?;
+    let talker = person(&world, "talker").await?;
+    let run = asked_by(&app, &world, &talker.user).await?;
+    let reply = Message::find_or_fail(run.message_id).await?;
+    // The conversation was open when the Run started: the browser moved the marker past the reply, still empty.
+    advance(&talker.member, &world.general, &reply).await?;
+
+    let run = ended(&run, RunStatus::Failed, None).await?;
+    notify_run_end(run.id).await?;
+
+    assert_eq!(requests_to(&http.sent(), "talker").len(), 1);
+    let listed = unread_ends(&talker.member).await?;
+    assert_eq!(listed.iter().map(|run| run.id).collect::<Vec<_>>(), vec![run.id]);
 
     Ok(())
 }
