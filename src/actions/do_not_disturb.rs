@@ -72,8 +72,14 @@ pub async fn save_settings(user: &User, timezone: &str, hide_preview: bool) -> l
     Ok(())
 }
 
+/// The next 08:00 in the zone of the `User`: before 08:00 that is this morning, so a period set at 01:00 ends at 08:00.
 fn tomorrow_morning(now: Timestamp, timezone: &str) -> laravel::Result<Timestamp> {
-    let tomorrow = now.in_tz(timezone)?.date().tomorrow()?;
+    let local = now.in_tz(timezone)?;
+    let day = if local.hour() < 8 {
+        local.date()
+    } else {
+        local.date().tomorrow()?
+    };
 
-    Ok(tomorrow.at(8, 0, 0, 0).in_tz(timezone)?.timestamp())
+    Ok(day.at(8, 0, 0, 0).in_tz(timezone)?.timestamp())
 }

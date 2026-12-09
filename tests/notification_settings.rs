@@ -102,6 +102,18 @@ async fn until_tomorrow_is_08_in_the_zone_of_the_user_and_forever_is_the_far_ins
 
     assert_eq!(fresh(&ana).await?.dnd_until, Some(forever()));
 
+    // At 01:00 in Tokyo "tomorrow 08:00" is this morning, not 31 hours away.
+    app.travel_to("2026-12-12T16:00:00Z".parse::<laravel::time::Timestamp>().unwrap());
+    app.put("/do-not-disturb")
+        .acting_as(&ana)
+        .json(json!({ "until": "tomorrow" }))
+        .await
+        .assert_redirect();
+    assert_eq!(
+        fresh(&ana).await?.dnd_until,
+        Some("2026-12-12T23:00:00Z".parse::<laravel::time::Timestamp>().unwrap())
+    );
+
     Ok(())
 }
 
