@@ -1,5 +1,5 @@
 import { useHttp, usePage } from '@inertiajs/react';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 
 import Preview from '@/components/Preview';
 import { approvalStore } from '@/hooks/useApprovals';
@@ -177,7 +177,7 @@ function outcome(approval: ApprovalPayload): string {
     }
 }
 
-const BUTTON = 'min-h-11 rounded-lg border border-line px-3 text-sm hover:bg-canvas disabled:opacity-60';
+const BUTTON = 'min-h-11 w-full rounded-lg border border-line px-3 py-1 text-sm hover:bg-canvas disabled:opacity-60';
 const FLASH_MS = 1300;
 
 /** Brings the card of an `ApprovalRequest` into view with a short ring, for a link that ends in `#approval-<id>`. */
@@ -205,6 +205,7 @@ export default function ApprovalCard({
     const http = useHttp<{ decision: string; reason: string | null }, { approval: ApprovalPayload }>();
     const [rejecting, setRejecting] = useState(false);
     const [reason, setReason] = useState('');
+    const reasonField = useRef<HTMLTextAreaElement>(null);
     const [failed, setFailed] = useState(false);
     const pending = approval.state === 'pending';
     const seconds = useSecondsLeft(approval.expires_at, pending);
@@ -224,6 +225,12 @@ export default function ApprovalCard({
             window.removeEventListener('hashchange', show);
         };
     }, [approval.id]);
+
+    useEffect(() => {
+        if (rejecting) {
+            reasonField.current?.focus();
+        }
+    }, [rejecting]);
 
     useEffect(() => {
         if (!failed) {
@@ -278,48 +285,15 @@ export default function ApprovalCard({
                 <>
                     {approval.can_decide ? (
                         <div className="mt-3 flex flex-col gap-2">
-                            <div className="flex flex-wrap gap-2">
-                                <button
-                                    type="button"
-                                    onClick={() => send('approve_once', null)}
-                                    disabled={http.processing}
-                                    className="min-h-11 w-full rounded-lg bg-accent px-4 text-sm font-medium text-on-accent disabled:opacity-60 sm:w-auto"
-                                >
-                                    Aprovar
-                                </button>
-                                {approval.session_rules.length > 0 && (
-                                    <button
-                                        type="button"
-                                        onClick={() => send('approve_run', null)}
-                                        disabled={http.processing}
-                                        className={BUTTON}
-                                    >
-                                        Aprovar até o fim do Run
-                                    </button>
-                                )}
-                                <button
-                                    type="button"
-                                    onClick={() => setRejecting((open) => !open)}
-                                    disabled={http.processing}
-                                    className={BUTTON}
-                                >
-                                    Rejeitar
-                                </button>
-                            </div>
-                            {approval.session_rules.length > 0 && (
-                                <p className="break-all text-xs text-muted">
-                                    Permite {approval.session_rules.map(toolName).join(', ')} até o fim deste Run
-                                </p>
-                            )}
-                            {rejecting && (
+                            {rejecting ? (
                                 <div className="flex flex-col gap-2">
                                     <textarea
+                                        ref={reasonField}
                                         value={reason}
                                         onChange={(event) => setReason(event.target.value)}
                                         maxLength={MAX_REASON}
                                         aria-label="Motivo da rejeição (opcional)"
-                                        placeholder="Motivo (opcional)"
-                                        autoFocus
+                                        placeholder="Motivo da rejeição (opcional)"
                                         className="field-sizing-content min-h-11 resize-none rounded-lg border border-line bg-panel px-3 py-2.5 text-sm outline-none focus:border-accent"
                                     />
                                     {cli && cli !== 'claude' && (
@@ -328,15 +302,66 @@ export default function ApprovalCard({
                                             no card.
                                         </p>
                                     )}
+                                    <div className="grid grid-cols-2 gap-2">
+                                        <button
+                                            type="button"
+                                            onClick={() => setRejecting(false)}
+                                            disabled={http.processing}
+                                            className={BUTTON}
+                                        >
+                                            Cancelar
+                                        </button>
+                                        <button
+                                            type="button"
+                                            onClick={() => send('reject', reason.trim() === '' ? null : reason.trim())}
+                                            disabled={http.processing}
+                                            className={BUTTON}
+                                        >
+                                            Confirmar rejeição
+                                        </button>
+                                    </div>
+                                </div>
+                            ) : (
+                                <>
                                     <button
                                         type="button"
-                                        onClick={() => send('reject', reason.trim() === '' ? null : reason.trim())}
+                                        onClick={() => send('approve_once', null)}
                                         disabled={http.processing}
-                                        className={`${BUTTON} self-start`}
+                                        className="min-h-11 w-full rounded-lg bg-accent px-4 text-sm font-medium text-on-accent disabled:opacity-60 sm:w-auto sm:self-start"
                                     >
-                                        Confirmar rejeição
+                                        Aprovar
                                     </button>
-                                </div>
+                                    <div className="grid grid-cols-2 items-start gap-2">
+                                        {approval.session_rules.length > 0 && (
+                                            <div className="flex flex-col gap-1">
+                                                <button
+                                                    type="button"
+                                                    onClick={() => send('approve_run', null)}
+                                                    disabled={http.processing}
+                                                    aria-describedby={`approval-${approval.id}-scope`}
+                                                    className={BUTTON}
+                                                >
+                                                    Aprovar até o fim do Run
+                                                </button>
+                                                <p
+                                                    id={`approval-${approval.id}-scope`}
+                                                    className="break-words text-xs text-muted"
+                                                >
+                                                    Permite {approval.session_rules.map(toolName).join(', ')} até o fim
+                                                    deste Run
+                                                </p>
+                                            </div>
+                                        )}
+                                        <button
+                                            type="button"
+                                            onClick={() => setRejecting(true)}
+                                            disabled={http.processing}
+                                            className={`${BUTTON} ${approval.session_rules.length > 0 ? '' : 'col-span-2'}`}
+                                        >
+                                            Rejeitar
+                                        </button>
+                                    </div>
+                                </>
                             )}
                         </div>
                     ) : (

@@ -815,8 +815,6 @@ export function LockIcon() {
     );
 }
 
-const SUMMARY = 80;
-
 /** The props' requests, kept current by `approval.updated` and drawer decisions: only `Pending` ones the `Member` may decide (and the opened one) stay. */
 function useAttention(shell: Shell, opened: number | null) {
     const index = (list: ApprovalPayload[]) => Object.fromEntries(list.map((approval) => [approval.id, approval]));
@@ -1092,8 +1090,8 @@ function AttentionItem({ approval, onClick }: { approval: ApprovalPayload; onCli
                 <span className="truncate text-sm text-ink">
                     {approval.agent.name} · {title(approval.action)}
                 </span>
-                <span className="truncate font-mono text-xs text-ink">
-                    {start.length > SUMMARY ? `${start.slice(0, SUMMARY)}…` : start}
+                <span className="line-clamp-2 break-words font-mono text-xs text-ink" title={start}>
+                    {start}
                 </span>
                 <span className="truncate text-xs text-muted" title={`${approval.device_name} · ${approval.root}`}>
                     <span className={urgent ? 'font-medium text-(--warn-fg)' : 'text-(--warn-fg)'}>
