@@ -42,8 +42,13 @@ pub async fn destroy(Authenticated(user): Authenticated<User>) -> laravel::Resul
 }
 
 fn minutes_of(text: &str) -> Option<i32> {
-    let (hour, minute) = text.split_once(':')?;
-    let (hour, minute) = (hour.parse::<i32>().ok()?, minute.parse::<i32>().ok()?);
+    let digits = |range: std::ops::Range<usize>| -> Option<i32> {
+        let part = text.get(range)?;
+        part.bytes()
+            .all(|byte| byte.is_ascii_digit())
+            .then(|| part.parse().ok())?
+    };
+    let (hour, minute) = (digits(0..2)?, digits(3..5)?);
 
-    ((0..24).contains(&hour) && (0..60).contains(&minute) && text.len() == 5).then_some(hour * 60 + minute)
+    (text.len() == 5 && text.as_bytes()[2] == b':' && hour < 24 && minute < 60).then_some(hour * 60 + minute)
 }

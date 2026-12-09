@@ -407,7 +407,7 @@ async fn a_mute_for_8_hours_and_a_mute_without_end(app: Application) -> laravel:
 }
 
 #[laravel::test]
-async fn muting_until_tomorrow_ends_at_08_in_the_zone_of_the_user_and_this_morning_before_08(
+async fn muting_until_tomorrow_always_ends_at_08_of_the_next_day_in_the_zone_of_the_user(
     app: Application,
 ) -> laravel::Result<()> {
     let world = world().await?;
@@ -430,8 +430,16 @@ async fn muting_until_tomorrow_ends_at_08_in_the_zone_of_the_user_and_this_morni
     mute_for(&app, &world, &bia_user, "tomorrow").await;
     assert_eq!(
         effective_level(&bia, &world.general).await?.until,
+        Some(instant("2026-12-13T23:00:00Z")),
+        "01:00 in Tokyo: the next day, 31 hours away"
+    );
+
+    app.travel_to(instant("2026-12-11T22:50:00Z"));
+    mute_for(&app, &world, &bia_user, "tomorrow").await;
+    assert_eq!(
+        effective_level(&bia, &world.general).await?.until,
         Some(instant("2026-12-12T23:00:00Z")),
-        "01:00 in Tokyo: this morning"
+        "07:50 in Tokyo: tomorrow 08:00, not 10 minutes"
     );
 
     Ok(())
@@ -456,6 +464,25 @@ async fn a_bad_duration_or_a_duration_with_another_level_is_refused_and_stores_n
     }
 
     assert_eq!(NotificationChoice::query().count().await?, 0);
+
+    for (body, field, message) in [
+        (
+            json!({ "level": "loud" }),
+            "level",
+            "Escolha o nível: Todas, Menções ou Nada.",
+        ),
+        (
+            json!({ "level": "nothing", "for": "2h" }),
+            "for",
+            "Escolha 1 hora, 8 horas ou até amanhã.",
+        ),
+    ] {
+        app.put(level_url(&world, &world.general))
+            .acting_as(&bia_user)
+            .json(body)
+            .await
+            .assert_invalid_messages(&[(field, message)]);
+    }
 
     Ok(())
 }

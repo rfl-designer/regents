@@ -17,6 +17,7 @@ pub enum Until {
 #[validate(authenticated)]
 pub struct UpdateDoNotDisturb {
     pub minutes: Option<i64>,
+    #[validate(invalid = "Escolha até amanhã ou até desligar.")]
     pub until: Option<Until>,
 }
 

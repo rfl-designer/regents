@@ -102,8 +102,8 @@ async fn until_tomorrow_is_08_in_the_zone_of_the_user_and_forever_is_the_far_ins
 
     assert_eq!(fresh(&ana).await?.dnd_until, Some(forever()));
 
-    // At 01:00 in Tokyo "tomorrow 08:00" is this morning, not 31 hours away.
-    app.travel_to("2026-12-12T16:00:00Z".parse::<laravel::time::Timestamp>().unwrap());
+    // At 07:50 in Tokyo "tomorrow 08:00" is still the next day, not 10 minutes away.
+    app.travel_to("2026-12-11T22:50:00Z".parse::<laravel::time::Timestamp>().unwrap());
     app.put("/do-not-disturb")
         .acting_as(&ana)
         .json(json!({ "until": "tomorrow" }))
@@ -165,6 +165,19 @@ async fn the_recurring_period_is_saved_in_minutes_and_marked_days(app: Applicati
 }
 
 #[laravel::test]
+async fn an_unknown_end_of_the_manual_period_is_refused_in_portuguese(app: Application) -> laravel::Result<()> {
+    let ana = User::factory().create().await?;
+
+    app.put("/do-not-disturb")
+        .acting_as(&ana)
+        .json(json!({ "until": "next_week" }))
+        .await
+        .assert_invalid_messages(&[("until", "Escolha até amanhã ou até desligar.")]);
+
+    Ok(())
+}
+
+#[laravel::test]
 async fn a_recurring_period_with_no_length_hour_or_day_is_refused(app: Application) -> laravel::Result<()> {
     let ana = User::factory().create().await?;
 
@@ -172,6 +185,9 @@ async fn a_recurring_period_with_no_length_hour_or_day_is_refused(app: Applicati
         json!({ "from": "22:00", "to": "22:00", "days": [1] }),
         json!({ "from": "25:00", "to": "07:00", "days": [1] }),
         json!({ "from": "22:00", "to": "7h", "days": [1] }),
+        json!({ "from": "+7:00", "to": "22:00", "days": [1] }),
+        json!({ "from": "22:00", "to": "-7:00", "days": [1] }),
+        json!({ "from": "22:00", "to": " 7:00", "days": [1] }),
         json!({ "from": "22:00", "to": "07:00", "days": [] }),
         json!({ "from": "22:00", "to": "07:00", "days": [8] }),
         json!({ "from": "22:00", "to": "07:00", "days": [0] }),

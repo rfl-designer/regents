@@ -8,9 +8,11 @@ use crate::models::NotificationLevel;
 #[laravel::input]
 #[validate(authenticated)]
 pub struct ChooseLevel {
+    #[validate(invalid = "Escolha o nível: Todas, Menções ou Nada.")]
     pub level: NotificationLevel,
     /// How long `Nothing` lasts; it only goes with `Nothing`, and without it `Nothing` is permanent.
     #[serde(rename = "for")]
+    #[validate(invalid = "Escolha 1 hora, 8 horas ou até amanhã.")]
     pub duration: Option<MuteFor>,
 }
 
