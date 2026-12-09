@@ -261,6 +261,10 @@ async fn stop_queued(agent_id: i64, exhaustion: &Exhaustion, trigger: Option<i64
     let text = notice_text(&agent.name, exhaustion, &workspace.timezone)?;
 
     for run in queued {
+        // Stopping one `Run` dispatches again, which can reach here and stop the next one with its notice first.
+        if Run::find_or_fail(run.id).await?.status != RunStatus::Queued {
+            continue;
+        }
         let stopped = runs::stop_for_budget(&run, exhaustion).await?;
         if stopped.status == RunStatus::Stopped && Some(stopped.channel_id) != trigger {
             db::transaction(async |_| {

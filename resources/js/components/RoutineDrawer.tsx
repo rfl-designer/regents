@@ -140,7 +140,9 @@ function RoutineForm(props: FormProps) {
                     : null;
     const dirty = form.isDirty && !form.processing;
     useUnsavedGuard(dirty);
-    useEffect(() => onDirty(dirty), [dirty, onDirty]);
+    useEffect(() => {
+        onDirty(dirty);
+    }, [dirty, onDirty]);
 
     const submit = (event: { preventDefault: () => void }) => {
         event.preventDefault();

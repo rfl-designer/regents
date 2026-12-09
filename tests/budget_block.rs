@@ -315,8 +315,11 @@ async fn a_task_entering_an_agent_column_with_the_budget_exhausted_creates_no_ru
 async fn a_ceiling_lowered_on_the_agent_screen_stops_the_queued_runs_at_once(app: Application) -> laravel::Result<()> {
     let world = world().await?;
     let agent = world.agent("nora", "/r").await?;
-    // The `Device` is offline: the `Run` waits in the queue.
+    let other = world.channel().await?;
+    world.enroll(&other, &agent).await?;
+    // The `Device` is offline: both `Run`s wait in the queue.
     world.say(&app, &world.general, "@nora um").await.assert_status(201);
+    world.say(&app, &other, "@nora dois").await.assert_status(201);
     spent(&agent, 1_200).await?;
 
     app.put(format!("/workspaces/{}/agents/{}/budget", world.workspace.id, agent.id))
@@ -327,6 +330,7 @@ async fn a_ceiling_lowered_on_the_agent_screen_stops_the_queued_runs_at_once(app
 
     assert_eq!(run_count(RunStatus::Queued).await?, 0, "nothing waits");
     assert_eq!(bodies(&notices(world.general.id).await?), [EXHAUSTED]);
+    assert_eq!(bodies(&notices(other.id).await?), [EXHAUSTED], "one notice per Run");
 
     Ok(())
 }
