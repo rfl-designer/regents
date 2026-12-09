@@ -1,0 +1,463 @@
+mod support;
+
+use app::actions::channels::join_channel;
+use app::actions::device_channel::Presence;
+use app::actions::members::remove_member;
+use app::actions::push_notifications::{notify_approval, remind_due, subscribe};
+use app::models::{
+    ApprovalRequest, ApprovalState, Channel, ChannelVisibility, DeviceGrant, Member, MemberRole, PushSubscription, Run,
+    User, VapidSecret,
+};
+use laravel::http::client::{self, Request};
+use laravel::model::update;
+use laravel::testing::prelude::*;
+use laravel::{db, str};
+use regents_protocol::channel::{DaemonMessage, ServerMessage};
+use regents_protocol::run::{ApprovalAction, ApprovalAsk, RunEvent};
+use serde_json::Value;
+use support::browser::Browser;
+use support::fake_daemon::FakeDaemon;
+use support::world::{World, world};
+
+/// A `Run` of `revisor` that the daemon started, in `channel`, where `talker` mentioned the `Agent`.
+struct Live {
+    world: World,
+    daemon: FakeDaemon,
+    run: Run,
+}
+
+async fn live(app: &Application, world: World, channel: &Channel, talker: &User) -> laravel::Result<Live> {
+    let agent = world.agent_outside("revisor", "/r").await?;
+    world.enroll(channel, &agent).await?;
+    let mut daemon = FakeDaemon::connect(&world.device, Presence::default());
+    daemon.send(FakeDaemon::default_hello()).await;
+    daemon.recv().await.expect("the server welcomes the daemon");
+    world
+        .say_as(app, talker, channel, "@revisor oi", str::uuid())
+        .await
+        .assert_status(201);
+    let Some(ServerMessage::RunStart { run_id, .. }) = daemon.recv().await else {
+        panic!("expected run.start");
+    };
+
+    Ok(Live {
+        world,
+        daemon,
+        run: Run::find_or_fail(run_id).await?,
+    })
+}
+
+impl Live {
+    async fn ask(&mut self, key: &str) -> laravel::Result<ApprovalRequest> {
+        self.daemon
+            .send(DaemonMessage::Event {
+                run_id: self.run.id,
+                sequence: 1,
+                event: RunEvent::ApprovalRequested(ApprovalAsk {
+                    key: key.to_owned(),
+                    part: Some(0),
+                    action: ApprovalAction::Command {
+                        command: "git push".to_owned(),
+                    },
+                    reason: None,
+                    session_rules: Vec::new(),
+                }),
+            })
+            .await;
+        self.daemon.recv().await.expect("the server acks the event");
+
+        ApprovalRequest::query()
+            .filter(ApprovalRequest::run_id.eq(self.run.id) & ApprovalRequest::key.eq(key))
+            .first_or_fail()
+            .await
+    }
+}
+
+async fn member_of(world: &World, channel: &Channel) -> laravel::Result<(Member, User)> {
+    let member = Member::factory()
+        .for_(Member::workspace, &world.workspace)
+        .state(|member, _| member.role(MemberRole::Member))
+        .create()
+        .await?;
+    db::transaction(async |tx| join_channel(tx, &member, channel).await).await?;
+    let user = User::find_or_fail(member.user_id).await?;
+
+    Ok((member, user))
+}
+
+async fn unlock(world: &World) -> laravel::Result<()> {
+    let mut grant = DeviceGrant::find_or_fail(world.grant.id).await?;
+    update!(grant {
+        approvals_locked: false
+    })
+    .await?;
+
+    Ok(())
+}
+
+fn endpoint(name: &str) -> String {
+    format!("https://push.test/send/{name}")
+}
+
+/// `user` takes a push subscription at `push.test/send/<name>`.
+async fn browser_of(user: &User, name: &str) -> laravel::Result<Browser> {
+    let browser = Browser::new();
+    subscribe(user, &endpoint(name), &browser.p256dh, &browser.auth, "Chrome no Mac").await?;
+
+    Ok(browser)
+}
+
+fn requests_to(sent: &[Request], name: &str) -> Vec<Request> {
+    let target = endpoint(name);
+    sent.iter().filter(|request| request.url() == target).cloned().collect()
+}
+
+#[laravel::test]
+async fn with_the_lock_on_only_the_device_owner_gets_the_push(app: Application) -> laravel::Result<()> {
+    let http = client::fake().with("push.test/*", 201);
+    let world = world().await?;
+    let general = world.general.clone();
+    let (_, talker) = member_of(&world, &general).await?;
+    let (_, bystander) = member_of(&world, &general).await?;
+    browser_of(&world.owner, "owner").await?;
+    browser_of(&talker, "talker").await?;
+    browser_of(&bystander, "bystander").await?;
+    let mut live = live(&app, world, &general, &talker).await?;
+
+    live.ask("call-1").await?;
+
+    assert_eq!(requests_to(&http.sent(), "owner").len(), 1);
+    assert_eq!(requests_to(&http.sent(), "talker").len(), 0);
+    assert_eq!(requests_to(&http.sent(), "bystander").len(), 0);
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn with_the_lock_off_the_device_owner_and_the_origin_get_the_push_and_nobody_else(
+    app: Application,
+) -> laravel::Result<()> {
+    let http = client::fake().with("push.test/*", 201);
+    let world = world().await?;
+    unlock(&world).await?;
+    let general = world.general.clone();
+    let (_, talker) = member_of(&world, &general).await?;
+    let (_, bystander) = member_of(&world, &general).await?;
+    browser_of(&world.owner, "owner").await?;
+    browser_of(&talker, "talker").await?;
+    browser_of(&bystander, "bystander").await?;
+    let mut live = live(&app, world, &general, &talker).await?;
+
+    live.ask("call-1").await?;
+
+    assert_eq!(requests_to(&http.sent(), "owner").len(), 1);
+    assert_eq!(requests_to(&http.sent(), "talker").len(), 1);
+    assert_eq!(requests_to(&http.sent(), "bystander").len(), 0);
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn the_owner_who_talks_gets_one_push_per_browser(app: Application) -> laravel::Result<()> {
+    let http = client::fake().with("push.test/*", 201);
+    let world = world().await?;
+    unlock(&world).await?;
+    let general = world.general.clone();
+    let owner = world.owner.clone();
+    browser_of(&owner, "mac").await?;
+    browser_of(&owner, "phone").await?;
+    let mut live = live(&app, world, &general, &owner).await?;
+
+    live.ask("call-1").await?;
+
+    assert_eq!(
+        (
+            requests_to(&http.sent(), "mac").len(),
+            requests_to(&http.sent(), "phone").len()
+        ),
+        (1, 1)
+    );
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn the_browser_reads_the_approval_with_the_title_body_tag_and_url(app: Application) -> laravel::Result<()> {
+    let http = client::fake().with("push.test/*", 201);
+    let world = world().await?;
+    let general = world.general.clone();
+    let owner = world.owner.clone();
+    let browser = browser_of(&owner, "owner").await?;
+    let mut live = live(&app, world, &general, &owner).await?;
+
+    let approval = live.ask("call-1").await?;
+
+    let [request] = requests_to(&http.sent(), "owner").try_into().expect("one push");
+    assert_eq!(request.header("urgency"), Some("high"));
+    assert_eq!(request.header("ttl"), Some("1800"));
+    assert_eq!(
+        request.header("topic"),
+        Some(format!("approval-{}", approval.id).as_str())
+    );
+    assert_eq!(request.header("content-encoding"), Some("aes128gcm"));
+    assert!(
+        request
+            .header("authorization")
+            .is_some_and(|value| value.starts_with("vapid t="))
+    );
+    let notice: Value = serde_json::from_str(&browser.read(request.body())).unwrap();
+    assert_eq!(notice["title"], "@revisor quer rodar git push");
+    assert_eq!(
+        notice["body"],
+        format!("Orquestra · #{} · expira em 30 min", live.world.general.name)
+    );
+    assert_eq!(notice["tag"], format!("approval-{}", approval.id));
+    assert_eq!(
+        notice["url"],
+        format!(
+            "/workspaces/{}/channels/{}#approval-{}",
+            live.world.workspace.id, live.world.general.id, approval.id
+        )
+    );
+    assert_eq!(notice["urgent"], true);
+    assert!(notice["at"].is_string());
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn an_owner_outside_the_channel_opens_the_drawer_of_the_workspace(app: Application) -> laravel::Result<()> {
+    let http = client::fake().with("push.test/*", 201);
+    let world = world().await?;
+    let elsewhere = {
+        let channel = Channel::factory()
+            .for_(Channel::workspace, &world.workspace)
+            .create()
+            .await?;
+        // The owner of the `Device` does not take part in it.
+        channel
+    };
+    let (_, talker) = member_of(&world, &elsewhere).await?;
+    let browser = browser_of(&world.owner, "owner").await?;
+    let mut live = live(&app, world, &elsewhere, &talker).await?;
+
+    let approval = live.ask("call-1").await?;
+
+    let [request] = requests_to(&http.sent(), "owner").try_into().expect("one push");
+    let notice: Value = serde_json::from_str(&browser.read(request.body())).unwrap();
+    assert_eq!(
+        notice["url"],
+        format!("/workspaces/{}#approval-{}", live.world.workspace.id, approval.id)
+    );
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn a_private_channel_shows_nothing_of_itself_to_an_owner_outside_it(app: Application) -> laravel::Result<()> {
+    let http = client::fake().with("push.test/*", 201);
+    let world = world().await?;
+    let mut secret = Channel::factory()
+        .for_(Channel::workspace, &world.workspace)
+        .create()
+        .await?;
+    update!(secret {
+        visibility: ChannelVisibility::Private
+    })
+    .await?;
+    let (_, talker) = member_of(&world, &secret).await?;
+    let browser = browser_of(&world.owner, "owner").await?;
+    let mut live = live(&app, world, &secret, &talker).await?;
+
+    live.ask("call-1").await?;
+
+    let [request] = requests_to(&http.sent(), "owner").try_into().expect("one push");
+    let text = browser.read(request.body());
+    assert!(
+        !text.contains(&secret.name),
+        "the private name stays out of the push: {text}"
+    );
+    assert!(text.contains("Channel privado"));
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn the_reminder_leaves_at_10_minutes_once_and_only_while_pending(app: Application) -> laravel::Result<()> {
+    let http = client::fake().with("push.test/*", 201);
+    let world = world().await?;
+    let general = world.general.clone();
+    let owner = world.owner.clone();
+    let browser = browser_of(&owner, "owner").await?;
+    let mut live = live(&app, world, &general, &owner).await?;
+    let approval = live.ask("call-1").await?;
+    assert_eq!(requests_to(&http.sent(), "owner").len(), 1);
+
+    remind_due().await?;
+    app.travel(19.minutes());
+    remind_due().await?;
+    assert_eq!(
+        requests_to(&http.sent(), "owner").len(),
+        1,
+        "20 minutes are left: too early"
+    );
+
+    app.travel(2.minutes());
+    remind_due().await?;
+    remind_due().await?;
+    assert_eq!(
+        requests_to(&http.sent(), "owner").len(),
+        2,
+        "one reminder, whatever the number of ticks"
+    );
+    assert!(
+        ApprovalRequest::find_or_fail(approval.id).await?.reminded_at.is_some(),
+        "the claim is on the row"
+    );
+    let reminder = requests_to(&http.sent(), "owner").pop().unwrap();
+    let notice: Value = serde_json::from_str(&browser.read(reminder.body())).unwrap();
+    assert_eq!(notice["tag"], format!("approval-{}", approval.id));
+    assert!(
+        notice["body"].as_str().unwrap().ends_with("expira em 9 min"),
+        "{notice}"
+    );
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn a_request_decided_before_the_reminder_gets_no_reminder(app: Application) -> laravel::Result<()> {
+    let http = client::fake().with("push.test/*", 201);
+    let world = world().await?;
+    let general = world.general.clone();
+    let owner = world.owner.clone();
+    browser_of(&owner, "owner").await?;
+    let mut live = live(&app, world, &general, &owner).await?;
+    let approval = live.ask("call-1").await?;
+
+    app.post(format!(
+        "/workspaces/{}/approvals/{}/decision",
+        live.world.workspace.id, approval.id
+    ))
+    .acting_as(&owner)
+    .json(serde_json::json!({ "decision": "approve_once" }))
+    .await
+    .assert_status(200);
+    app.travel(21.minutes());
+    remind_due().await?;
+
+    assert_eq!(
+        ApprovalRequest::find_or_fail(approval.id).await?.state,
+        ApprovalState::Approved
+    );
+    assert_eq!(
+        requests_to(&http.sent(), "owner").len(),
+        1,
+        "only the push of the opening"
+    );
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn a_subscription_the_push_service_calls_gone_leaves_and_a_server_error_does_not(
+    app: Application,
+) -> laravel::Result<()> {
+    let http = client::fake()
+        .with("push.test/send/gone", 410)
+        .with("push.test/send/missing", 404)
+        .with("push.test/send/down", 500)
+        .with("push.test/send/busy", 429)
+        .with("push.test/send/fine", 201);
+    let world = world().await?;
+    let general = world.general.clone();
+    let owner = world.owner.clone();
+    for name in ["gone", "missing", "down", "busy", "fine"] {
+        browser_of(&owner, name).await?;
+    }
+    let mut live = live(&app, world, &general, &owner).await?;
+
+    live.ask("call-1").await?;
+
+    let kept: Vec<String> = PushSubscription::query()
+        .order_by(PushSubscription::id)
+        .get()
+        .await?
+        .into_iter()
+        .map(|subscription| subscription.endpoint)
+        .collect();
+    assert_eq!(kept, ["down", "busy", "fine"].map(endpoint));
+    assert_eq!(requests_to(&http.sent(), "gone").len(), 1);
+    let fine = PushSubscription::query()
+        .filter(PushSubscription::endpoint.eq(endpoint("fine")))
+        .first_or_fail()
+        .await?;
+    assert!(fine.last_success_at.is_some(), "an accepted push marks the browser");
+    let down = PushSubscription::query()
+        .filter(PushSubscription::endpoint.eq(endpoint("down")))
+        .first_or_fail()
+        .await?;
+    assert!(down.last_success_at.is_none());
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn a_push_service_that_is_unreachable_only_leaves_the_subscription_as_it_was(
+    app: Application,
+) -> laravel::Result<()> {
+    let _http = client::fake().with("push.test/*", client::failed_connection());
+    let world = world().await?;
+    let general = world.general.clone();
+    let owner = world.owner.clone();
+    browser_of(&owner, "owner").await?;
+    let mut live = live(&app, world, &general, &owner).await?;
+
+    let approval = live.ask("call-1").await?;
+
+    assert_eq!(approval.state, ApprovalState::Pending);
+    assert_eq!(PushSubscription::query().count().await?, 1);
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn access_is_read_at_the_moment_of_sending(app: Application) -> laravel::Result<()> {
+    let http = client::fake().with("push.test/*", 201);
+    let world = world().await?;
+    unlock(&world).await?;
+    let general = world.general.clone();
+    let (talker_member, talker) = member_of(&world, &general).await?;
+    browser_of(&world.owner, "owner").await?;
+    browser_of(&talker, "talker").await?;
+    let mut live = live(&app, world, &general, &talker).await?;
+    let approval = live.ask("call-1").await?;
+    assert_eq!(requests_to(&http.sent(), "talker").len(), 1);
+
+    remove_member(&talker_member).await.expect("the member leaves");
+    notify_approval(approval.id).await?;
+
+    assert_eq!(
+        requests_to(&http.sent(), "talker").len(),
+        1,
+        "a removed member gets nothing more"
+    );
+    assert_eq!(requests_to(&http.sent(), "owner").len(), 2);
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn the_first_push_makes_one_key_and_the_next_ones_reuse_it(app: Application) -> laravel::Result<()> {
+    let world = world().await?;
+
+    let first = app.get("/push/key").acting_as(&world.owner).await;
+    first.assert_status(200);
+    let second = app.get("/push/key").acting_as(&world.owner).await;
+
+    assert_eq!(first.json()["key"], second.json()["key"]);
+    assert_eq!(VapidSecret::query().count().await?, 1);
+    assert!(first.json()["key"].as_str().is_some_and(|key| key.len() == 87));
+
+    Ok(())
+}

@@ -31,6 +31,8 @@ pub struct ApprovalRequest {
     pub decided_at: Option<Timestamp>,
     pub rejection_reason: Option<String>,
     pub expires_at: Timestamp,
+    /// When the push of the last 10 minutes was claimed.
+    pub reminded_at: Option<Timestamp>,
     pub device_name: String,
     pub root: String,
     pub created_at: Timestamp,
