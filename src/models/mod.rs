@@ -28,7 +28,7 @@ pub use approval_request::{
     ApprovalState,
 };
 pub use board::{Board, BoardColumn, ColumnKind, Facts, Held, Signal, Task, TaskMove, can_configure, handoff};
-pub use budget::{BudgetWindow, window_start};
+pub use budget::{BudgetScope, BudgetWindow, Exhaustion, window_end, window_start};
 pub use channel::{
     Channel, ChannelFactory, ChannelParticipant, ChannelVisibility, ConversationKind, ConversationRef, DirectAgent,
     DirectInfo, DirectMember, conversation_label, is_valid_name, normalize_name, queue_label,

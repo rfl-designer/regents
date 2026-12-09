@@ -13,6 +13,15 @@ export type RunCause =
     | 'column_changed'
     | 'budget';
 
+/** The `Budget` that cut a `Run`, with its numbers at the moment of the cut. */
+export type RunBudget = {
+    scope: 'agent' | 'device_grant';
+    window: 'daily' | 'weekly' | 'monthly';
+    used: number;
+    limit: number;
+    resets_at: string;
+};
+
 /** An `Agent` the final text of a `Run` mentioned, which the chain limit kept from running. */
 export type BlockedMention = { agent_id: number; name: string };
 
@@ -33,6 +42,8 @@ export type RunPayload = {
     error: string | null;
     /** Only in a terminal status. */
     tokens: RunTokens | null;
+    /** Only in a `Run` that a `Budget` cut. */
+    budget: RunBudget | null;
     triggered_at: string;
     started_at: string | null;
     pending_approvals: number;

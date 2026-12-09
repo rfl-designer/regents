@@ -196,7 +196,7 @@ fn entry(message: &Message) -> String {
     let (name, kind) = match (message.member.as_ref(), message.agent.as_ref()) {
         (Some(member), _) => (member.user.name.as_str(), "member"),
         (None, Some(agent)) => (agent.name.as_str(), "agent"),
-        (None, None) => unreachable!("messages_one_author gives every message an author"),
+        (None, None) => ("Regents", "system"),
     };
     let run = message.run.as_ref();
     let mark = if run.is_some_and(|run| !run.status.is_terminal()) {

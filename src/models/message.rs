@@ -68,12 +68,14 @@ pub struct ThreadSummary {
     pub unread_count: Option<i64>,
 }
 
-/// A `Message` has exactly one author: the database enforces it (`messages_one_author`).
+/// A `Message` has at most one author: the database enforces it (`messages_at_most_one_author`). One with none is a
+/// notice of the system.
 #[derive(Clone, Debug, Serialize)]
 #[serde(tag = "type", rename_all = "snake_case")]
 pub enum Author {
     Member { member_id: i64, name: String },
     Agent { agent_id: i64, name: String, kit: Kit },
+    System,
 }
 
 impl Author {
@@ -97,7 +99,7 @@ impl Author {
         match (message.member.as_ref(), message.agent.as_ref()) {
             (Some(member), _) => Self::member(member, &member.user.name),
             (None, Some(agent)) => Self::agent(agent),
-            (None, None) => unreachable!("messages_one_author gives every message an author"),
+            (None, None) => Self::System,
         }
     }
 }

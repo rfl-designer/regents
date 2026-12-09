@@ -250,7 +250,9 @@ function ParentMessage({ message }: { message: MessagePayload }) {
 
     return (
         <li className="rounded-lg px-2 py-1.5">
-            <p className="text-sm font-semibold">{message.author.name}</p>
+            <p className="text-sm font-semibold">
+                {message.author.type === 'system' ? 'Regents' : message.author.name}
+            </p>
             <MessageBody body={streamed === '' ? message.body : streamed} />
         </li>
     );

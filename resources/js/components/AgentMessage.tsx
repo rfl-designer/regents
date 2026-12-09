@@ -71,6 +71,19 @@ function statusLine(run: RunPayload): string | null {
     return null;
 }
 
+const BUDGET_WINDOW = { daily: 'diário', weekly: 'semanal', monthly: 'mensal' } as const;
+
+/** "Budget esgotado: teto diário do Agent (12.400 / 12.000)": which ceiling cut the `Run`, with the numbers of the cut. */
+function budgetLine(run: RunPayload, number: Intl.NumberFormat): string {
+    const { budget } = run;
+    if (budget === null) {
+        return 'Budget esgotado';
+    }
+    const scope = budget.scope === 'agent' ? 'do Agent' : 'do Device';
+
+    return `Budget esgotado: teto ${BUDGET_WINDOW[budget.window]} ${scope} (${number.format(budget.used)} / ${number.format(budget.limit)})`;
+}
+
 function footer(run: RunPayload): string | null {
     const number = new Intl.NumberFormat('pt-BR');
 
@@ -102,7 +115,7 @@ function footer(run: RunPayload): string | null {
                 return 'Parado: a Task foi pausada';
             }
             if (run.cause === 'budget') {
-                return 'Budget esgotado';
+                return budgetLine(run, number);
             }
 
             return run.started_at === null ? 'Parado na fila' : 'Parado por um Member';

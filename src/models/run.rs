@@ -4,7 +4,7 @@ use laravel::time::Timestamp;
 use regents_protocol::run::Part;
 use serde::{Deserialize, Serialize};
 
-use crate::models::{Agent, AgentCli, AutonomyLevel, Channel, Message, Signal};
+use crate::models::{Agent, AgentCli, AutonomyLevel, Channel, Exhaustion, Message, Signal};
 
 #[model]
 pub struct Run {
@@ -62,6 +62,8 @@ pub struct Run {
     pub cache_read_tokens: i64,
     #[default]
     pub output_tokens: i64,
+    /// The `Budget` that cut the `Run`, with its numbers when the cut was asked.
+    pub budget_cut: Option<Json<Box<Exhaustion>>>,
     pub exit_code: Option<i32>,
     pub created_at: Timestamp,
     pub updated_at: Timestamp,
@@ -172,6 +174,8 @@ pub struct RunPayload {
     pub error: Option<String>,
     /// Only in a terminal status.
     pub tokens: Option<RunTokens>,
+    /// The `Budget` that cut the `Run`, for the footer.
+    pub budget: Option<Box<Exhaustion>>,
     pub triggered_at: Timestamp,
     pub started_at: Option<Timestamp>,
     pub pending_approvals: i64,
@@ -200,6 +204,7 @@ impl RunPayload {
                 cache_read: run.cache_read_tokens,
                 output: run.output_tokens,
             }),
+            budget: run.budget_cut.as_ref().map(|cut| cut.0.clone()),
             triggered_at: run.triggered_at,
             started_at: run.started_at,
             pending_approvals,

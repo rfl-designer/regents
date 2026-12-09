@@ -1,4 +1,4 @@
-use app::models::{BudgetWindow, window_start};
+use app::models::{BudgetWindow, window_end, window_start};
 use laravel::time::Timestamp;
 
 fn at(instant: &str) -> Timestamp {
@@ -63,5 +63,38 @@ fn a_window_follows_the_daylight_saving_offset_of_its_own_start() {
     assert_eq!(
         start(BudgetWindow::Monthly, "2026-12-15T12:00:00Z", "America/New_York"),
         at("2026-12-01T05:00:00Z")
+    );
+}
+
+fn end(window: BudgetWindow, now: &str) -> Timestamp {
+    window_end(window, at(now), SAO_PAULO).expect("a valid timezone")
+}
+
+#[test]
+fn a_window_ends_where_the_next_one_starts() {
+    assert_eq!(
+        end(BudgetWindow::Daily, "2026-12-09T02:59:59Z"),
+        at("2026-12-09T03:00:00Z")
+    );
+    assert_eq!(
+        end(BudgetWindow::Weekly, "2026-12-09T12:00:00Z"),
+        at("2026-12-14T03:00:00Z")
+    );
+    assert_eq!(
+        end(BudgetWindow::Monthly, "2026-12-31T23:00:00Z"),
+        at("2027-01-01T03:00:00Z")
+    );
+}
+
+#[test]
+fn a_window_that_crosses_daylight_saving_time_ends_at_local_midnight() {
+    // New York left daylight saving time on Nov 1, 2026: the month of October is one hour longer.
+    assert_eq!(
+        window_end(BudgetWindow::Monthly, at("2026-10-20T12:00:00Z"), "America/New_York").expect("a valid timezone"),
+        at("2026-11-01T04:00:00Z")
+    );
+    assert_eq!(
+        window_end(BudgetWindow::Daily, at("2026-10-31T12:00:00Z"), "America/New_York").expect("a valid timezone"),
+        at("2026-11-01T04:00:00Z")
     );
 }

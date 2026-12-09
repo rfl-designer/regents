@@ -553,7 +553,7 @@ function useUnreadCounts(shell: Shell): Record<number, number> {
         // A reply in a `Thread` never counts as unread in its root.
         if (
             message.conversation.kind !== 'thread' &&
-            (message.author.type === 'agent' || message.author.member_id !== shell.member.id) &&
+            (message.author.type !== 'member' || message.author.member_id !== shell.member.id) &&
             !advancesNow(message.channel_id)
         ) {
             setCounts((current) => ({

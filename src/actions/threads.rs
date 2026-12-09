@@ -140,6 +140,7 @@ async fn summaries_of(parent_ids: &[i64], viewer: Option<&Member>) -> laravel::R
             let authors = recent[&thread.id]
                 .iter()
                 .filter_map(|id| messages.get(id).map(Author::of))
+                .filter(|author| !matches!(author, Author::System))
                 .collect();
 
             Some((

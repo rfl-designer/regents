@@ -19,8 +19,8 @@ use crate::actions::threads::summary;
 use crate::events::{AgentUpdated, MessageCreated, RunUpdated, ThreadUpdated};
 use crate::models::{
     Agent, AgentActivity, AgentCli, AgentSecret, AgentSession, Author, Channel, ConversationRef, Device, DeviceGrant,
-    DeviceState, Message, MessagePayload, ProjectedPart, Run, RunCause, RunPayload, RunStatus, SessionStart,
-    WaitReason,
+    DeviceState, Exhaustion, Message, MessagePayload, ProjectedPart, Run, RunCause, RunPayload, RunStatus,
+    SessionStart, WaitReason,
 };
 use crate::services::device_hub::DeviceHub;
 
@@ -48,6 +48,9 @@ pub async fn enqueue(
             .as_ref()
             .is_some_and(|(_, column)| column.agent_id == Some(agent.id))
     {
+        return Ok(None);
+    }
+    if budgets::blocks(tx, &agent, channel).await? {
         return Ok(None);
     }
 
@@ -153,6 +156,19 @@ async fn start(device_id: i64, release: bool) -> laravel::Result<()> {
 /// asks the daemon to stop it. Any other `Run` stays as it is.
 pub async fn stop(run: &Run) -> laravel::Result<Run> {
     stop_because(run, RunCause::Member).await
+}
+
+/// `stop_because` with the cause `budget`, which keeps the numbers of the `Budget` that cut the `Run` for its footer.
+pub(crate) async fn stop_for_budget(run: &Run, exhaustion: &Exhaustion) -> laravel::Result<Run> {
+    let mut current = Run::find_or_fail(run.id).await?;
+    if matches!(current.status, RunStatus::Queued | RunStatus::Running) && !current.stopping {
+        update!(current {
+            budget_cut: Some(Json(Box::new(exhaustion.clone()))),
+        })
+        .await?;
+    }
+
+    stop_because(&current, RunCause::Budget).await
 }
 
 /// `stop` with the cause the `Run` ends with. It is set when the stop is asked and stays until the daemon says `finished`.

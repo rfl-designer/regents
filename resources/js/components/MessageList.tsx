@@ -131,7 +131,9 @@ export default function MessageList({
                                 <span className="h-px flex-1 bg-danger" />
                             </li>
                         )}
-                        {message.author.type === 'agent' ? (
+                        {message.author.type === 'system' ? (
+                            <li className="px-2 py-1 text-center text-sm text-(--warn-fg)">{message.body}</li>
+                        ) : message.author.type === 'agent' ? (
                             <AgentMessage
                                 message={message}
                                 author={message.author}
