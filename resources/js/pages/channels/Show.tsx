@@ -18,7 +18,7 @@ import { closeNotificationsOf } from '@/lib/badges';
 import { approvalStore } from '@/hooks/useApprovals';
 import { runStore } from '@/hooks/useRunParts';
 import { useStreamEvent } from '@/hooks/useWorkspaceStream';
-import ShellLayout, { LockIcon, ringOf, useShowChannelList } from '@/layouts/ShellLayout';
+import ShellLayout, { BackToList, LockIcon, ringOf } from '@/layouts/ShellLayout';
 import type { AddableAgent, AgentUpdate, ChannelAgent } from '@/types/agents';
 import type { ApprovalPayload } from '@/types/approvals';
 import type { Board, OpenTask } from '@/types/board';
@@ -63,7 +63,6 @@ type ShowProps = {
 export default function Show({ conversation, board = null, task = null, can_create_board = false }: ShowProps) {
     const { shell } = usePage<{ shell: Shell }>().props;
     const page = usePage();
-    const showChannelList = useShowChannelList();
     const { channel } = conversation;
     const url = `/workspaces/${shell.workspace.id}/channels/${channel.id}`;
     const agents = useChannelAgents(conversation);
@@ -98,13 +97,7 @@ export default function Show({ conversation, board = null, task = null, can_crea
         <>
             <Head title={directAgent ? `@${directAgent.name}` : (other?.name ?? channel.name)} />
             <header className="flex min-h-14 flex-wrap items-center gap-2 border-b border-line px-2 min-[821px]:px-4 [@media(min-width:821px)_and_(max-height:500px)]:flex-nowrap">
-                <button
-                    type="button"
-                    onClick={showChannelList}
-                    className="flex min-h-11 items-center rounded-lg px-3 text-sm text-muted hover:text-ink min-[821px]:hidden"
-                >
-                    ← Voltar
-                </button>
+                <BackToList className="flex min-h-11 items-center rounded-lg px-3 text-sm text-muted hover:text-ink min-[821px]:hidden" />
                 {directAgent ? (
                     <DirectAgentHeader agent={directAgent} />
                 ) : other ? (

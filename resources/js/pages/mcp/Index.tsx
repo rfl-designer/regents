@@ -2,7 +2,7 @@ import { Form, Head, router, usePage } from '@inertiajs/react';
 import { type ReactNode, useState } from 'react';
 
 import RiskPicker, { type ToolRisk } from '@/components/RiskPicker';
-import ShellLayout, { useShowChannelList } from '@/layouts/ShellLayout';
+import ShellLayout, { BackToList } from '@/layouts/ShellLayout';
 import type { Shell } from '@/types/shell';
 
 type Tool = { name: string; description: string; read_only: boolean; risk: ToolRisk; overridden: boolean };
@@ -27,19 +27,12 @@ const button =
 export default function Index({ servers }: { servers: Server[] }) {
     const { shell } = usePage<{ shell: Shell }>().props;
     const base = `/workspaces/${shell.workspace.id}/mcp-servers`;
-    const showChannelList = useShowChannelList();
 
     return (
         <>
             <Head title="Ferramentas MCP" />
             <header className="flex min-h-14 items-center gap-2 border-b border-line px-2 min-[821px]:px-4">
-                <button
-                    type="button"
-                    onClick={showChannelList}
-                    className="flex min-h-11 items-center rounded-lg px-3 text-sm text-muted hover:text-ink min-[821px]:hidden"
-                >
-                    ← Voltar
-                </button>
+                <BackToList className="flex min-h-11 items-center rounded-lg px-3 text-sm text-muted hover:text-ink min-[821px]:hidden" />
                 <h1 className="truncate font-display text-lg font-semibold">Ferramentas MCP</h1>
             </header>
             <div className="flex flex-col gap-6 overflow-y-auto p-4">

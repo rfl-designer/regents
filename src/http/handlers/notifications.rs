@@ -11,11 +11,16 @@ use crate::models::{User, forever};
 pub async fn show(current: CurrentMember) -> laravel::Result<Page> {
     let user = &current.user;
     let subscriptions: Vec<_> = subscriptions_of(user.id).await?.iter().map(shown).collect();
+    let timezone = user.effective_timezone().await?;
+    let schedule_until = user
+        .do_not_disturb(timezone.clone())
+        .recurring_end(laravel::now().timestamp());
     let settings = json!({
-        "timezone": user.effective_timezone().await?,
+        "timezone": timezone,
         "hide_preview": user.hide_preview,
         "manual": manual_of(user),
         "schedule": schedule_of(user),
+        "schedule_until": schedule_until,
     });
 
     Ok(inertia::render(

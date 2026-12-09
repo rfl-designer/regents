@@ -28,18 +28,34 @@ const button =
 const field =
     'min-h-11 rounded-lg border border-line bg-canvas px-3 text-base text-ink outline-none focus:border-accent focus:ring-2 focus:ring-accent/30';
 
-function status(manual: Manual, schedule: Schedule, timezone: string, holds: boolean): string {
+/** "15:30", "amanhã, 08:00" or "12/12, 08:00" on the clock of `timezone`. */
+function endLabel(iso: string, timezone: string, now: Date = new Date()): string {
+    const day = new Intl.DateTimeFormat('pt-BR', { dateStyle: 'short', timeZone: timezone });
+    const clock = new Intl.DateTimeFormat('pt-BR', { timeStyle: 'short', timeZone: timezone });
+    const end = new Date(iso);
+    const tomorrow = new Date(now.getTime() + 24 * 60 * 60 * 1000);
+
+    if (day.format(end) === day.format(now)) {
+        return clock.format(end);
+    }
+    if (day.format(end) === day.format(tomorrow)) {
+        return `amanhã, ${clock.format(end)}`;
+    }
+
+    return `${new Intl.DateTimeFormat('pt-BR', { day: '2-digit', month: '2-digit', timeZone: timezone }).format(end)}, ${clock.format(end)}`;
+}
+
+function status(manual: Manual, schedule: Schedule, timezone: string, scheduleUntil: string | null): string {
     if (manual?.forever) {
         return 'Ligado até você desligar.';
     }
-    if (manual) {
-        const until = new Intl.DateTimeFormat('pt-BR', { dateStyle: 'short', timeStyle: 'short', timeZone: timezone });
+    const dailyLasts = scheduleUntil && (!manual || Date.parse(scheduleUntil) > Date.parse(manual.until));
 
-        return `Ligado até ${until.format(new Date(manual.until))}.`;
-    }
-
-    if (schedule && holds) {
+    if (schedule && dailyLasts) {
         return `Ligado agora pelo horário diário, até ${schedule.to}.`;
+    }
+    if (manual) {
+        return `Ligado até ${endLabel(manual.until, timezone)}.`;
     }
 
     return schedule ? 'Desligado agora. O horário diário abaixo liga e desliga sozinho.' : 'Desligado.';
@@ -49,13 +65,13 @@ export default function DoNotDisturbSettings({
     manual,
     schedule,
     timezone,
-    holds,
+    scheduleUntil,
 }: {
     manual: Manual;
     schedule: Schedule;
     timezone: string;
-    /** The shell says the period holds now (the manual one or the daily one). */
-    holds: boolean;
+    /** The end of the daily window that holds now, or null. */
+    scheduleUntil: string | null;
 }) {
     const form = useForm({
         from: schedule?.from ?? '22:00',
@@ -90,7 +106,7 @@ export default function DoNotDisturbSettings({
             </div>
             <div className="flex flex-col gap-2">
                 <p role="status" className="text-sm font-medium">
-                    {status(manual, schedule, timezone, holds)}
+                    {status(manual, schedule, timezone, scheduleUntil)}
                 </p>
                 <div className="flex flex-wrap gap-2">
                     {PRESETS.map((preset) => (

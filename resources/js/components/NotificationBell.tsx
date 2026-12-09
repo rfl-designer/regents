@@ -6,7 +6,7 @@ import { untilLabel } from '@/lib/mute';
 import type { EffectiveLevel, NotificationLevel } from '@/types/shell';
 
 const CHOICES: { level: NotificationLevel; label: string; hint: string }[] = [
-    { level: 'all', label: 'Todas', hint: 'Avisa de toda Message nova' },
+    { level: 'all', label: 'Todas', hint: 'Avisa de toda mensagem nova' },
     { level: 'mentions', label: 'Menções', hint: 'Avisa só quando mencionarem você' },
     { level: 'nothing', label: 'Nada', hint: 'Não avisa desta conversa' },
 ];
@@ -55,7 +55,7 @@ export default function NotificationBell({ url, initial }: { url: string; initia
             >
                 <BellIcon off={value.level === 'nothing'} />
                 <span aria-hidden="true" className="max-w-40 truncate">
-                    {status}
+                    {value.level === 'nothing' && value.until ? `até ${untilLabel(value.until)}` : status}
                 </span>
             </button>
             <div

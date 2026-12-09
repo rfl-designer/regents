@@ -272,6 +272,7 @@ async fn the_page_shows_own_settings_zone_browsers_and_the_moon_of_the_shell(app
         .has("settings.manual.until")
         .equals("settings.schedule", serde_json::Value::Null)
         .equals("shell.do_not_disturb", true)
+        .equals("shell.do_not_disturb_manual", true)
         .has_count("subscriptions", 0);
 
     Ok(())
@@ -286,7 +287,9 @@ async fn the_shell_shows_no_moon_outside_the_period(app: Application) -> laravel
         .await
         .assert_inertia()
         .equals("shell.do_not_disturb", false)
-        .equals("settings.manual", serde_json::Value::Null);
+        .equals("shell.do_not_disturb_manual", false)
+        .equals("settings.manual", serde_json::Value::Null)
+        .equals("settings.schedule_until", serde_json::Value::Null);
 
     Ok(())
 }

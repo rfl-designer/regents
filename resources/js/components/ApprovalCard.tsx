@@ -187,6 +187,8 @@ export function flashApproval(id: number) {
         return;
     }
     card.scrollIntoView({ block: 'center' });
+    // A keyboard or a screen reader goes on from the card, not from the top of the page.
+    card.focus({ preventScroll: true });
     card.classList.remove('approval-flash');
     void card.offsetWidth;
     card.classList.add('approval-flash');
@@ -256,8 +258,9 @@ export default function ApprovalCard({
     return (
         <section
             id={`approval-${approval.id}`}
+            tabIndex={-1}
             aria-label={title(approval.action)}
-            className={`my-1 scroll-mt-4 rounded-lg border p-3 text-sm ${pending ? 'border-(--warn-border) bg-(--warn-bg)' : 'border-line bg-panel'}`}
+            className={`my-1 scroll-mt-4 rounded-lg border p-3 outline-none text-sm ${pending ? 'border-(--warn-border) bg-(--warn-bg)' : 'border-line bg-panel'}`}
         >
             <div className="flex items-baseline justify-between gap-3">
                 <p className="font-medium">{title(approval.action)}</p>
@@ -333,24 +336,15 @@ export default function ApprovalCard({
                                     </button>
                                     <div className="grid grid-cols-2 items-start gap-2">
                                         {approval.session_rules.length > 0 && (
-                                            <div className="flex flex-col gap-1">
-                                                <button
-                                                    type="button"
-                                                    onClick={() => send('approve_run', null)}
-                                                    disabled={http.processing}
-                                                    aria-describedby={`approval-${approval.id}-scope`}
-                                                    className={BUTTON}
-                                                >
-                                                    Aprovar até o fim do Run
-                                                </button>
-                                                <p
-                                                    id={`approval-${approval.id}-scope`}
-                                                    className="break-words text-xs text-muted"
-                                                >
-                                                    Permite {approval.session_rules.map(toolName).join(', ')} até o fim
-                                                    deste Run
-                                                </p>
-                                            </div>
+                                            <button
+                                                type="button"
+                                                onClick={() => send('approve_run', null)}
+                                                disabled={http.processing}
+                                                aria-describedby={`approval-${approval.id}-scope`}
+                                                className={BUTTON}
+                                            >
+                                                Aprovar até o fim do Run
+                                            </button>
                                         )}
                                         <button
                                             type="button"
@@ -360,6 +354,15 @@ export default function ApprovalCard({
                                         >
                                             Rejeitar
                                         </button>
+                                        {approval.session_rules.length > 0 && (
+                                            <p
+                                                id={`approval-${approval.id}-scope`}
+                                                className="col-span-2 break-words text-xs text-muted"
+                                            >
+                                                Permite {approval.session_rules.map(toolName).join(', ')} até o fim
+                                                deste Run
+                                            </p>
+                                        )}
                                     </div>
                                 </>
                             )}

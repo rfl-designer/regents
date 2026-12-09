@@ -5,7 +5,7 @@ import AgentAvatar from '@/components/AgentAvatar';
 import { fieldClass, Problem } from '@/components/AgentFormParts';
 import RoutineDrawer from '@/components/RoutineDrawer';
 import { useStreamEvent } from '@/hooks/useWorkspaceStream';
-import ShellLayout, { useShowChannelList } from '@/layouts/ShellLayout';
+import ShellLayout, { BackToList } from '@/layouts/ShellLayout';
 import { relativeIn, STATUS_CLASS, STATUS_LABEL, whenIn } from '@/lib/routines';
 import type { RunPayload } from '@/types/runs';
 import type { RoutineAgentOption, RoutineDestinationOption, RoutineItem } from '@/types/routines';
@@ -101,7 +101,6 @@ export default function Index({ timezone, can_change_timezone, routines, agents,
     const page = usePage<{ shell: Shell }>();
     const { shell } = page.props;
     const base = `/workspaces/${shell.workspace.id}/routines`;
-    const showChannelList = useShowChannelList();
     const [creating, setCreating] = useState(false);
     const filter = Number(new URLSearchParams(page.url.split('?')[1] ?? '').get('channel')) || null;
     const chosen = destinations.find((destination) => destination.id === filter);
@@ -125,13 +124,7 @@ export default function Index({ timezone, can_change_timezone, routines, agents,
                         <span className="truncate">{chosen.label}</span>
                     </Link>
                 ) : (
-                    <button
-                        type="button"
-                        onClick={showChannelList}
-                        className="flex min-h-11 items-center rounded-lg px-2 text-sm text-muted hover:text-ink min-[821px]:hidden"
-                    >
-                        ← Voltar
-                    </button>
+                    <BackToList className="flex min-h-11 items-center rounded-lg px-2 text-sm text-muted hover:text-ink min-[821px]:hidden" />
                 )}
                 <h1 className="truncate font-display text-lg font-semibold">Routines</h1>
                 <button

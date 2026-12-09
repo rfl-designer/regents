@@ -40,6 +40,8 @@ pub struct Shell {
     routine_count: i64,
     /// Whether the `DoNotDisturb` of the `User` holds now: the moon of the shell.
     do_not_disturb: bool,
+    /// A manual `DoNotDisturb` period holds now: the avatar menu offers "Desligar".
+    do_not_disturb_manual: bool,
     /// The sidebar offers "Silenciar" for a time (`FEATURE_CHANNEL_MUTE`).
     channel_mute: bool,
     /// What arrived while the last `DoNotDisturb` period held; null when none ended in 24 h, when it holds now, or
@@ -242,10 +244,9 @@ pub async fn shell_props(current: &CurrentMember) -> laravel::Result<Shell> {
     .unwrap_or(0);
 
     let timezone = current.user.effective_timezone().await?;
-    let do_not_disturb = current
-        .user
-        .do_not_disturb(timezone.clone())
-        .holds(laravel::now().timestamp());
+    let now = laravel::now().timestamp();
+    let do_not_disturb = current.user.do_not_disturb(timezone.clone()).holds(now);
+    let do_not_disturb_manual = current.user.dnd_until.is_some_and(|until| until > now);
     let config = laravel::config();
     let features = config.section::<Features>();
     let dnd_summary = match features.dnd_summary {
@@ -291,6 +292,7 @@ pub async fn shell_props(current: &CurrentMember) -> laravel::Result<Shell> {
         enable_notifications,
         routine_count,
         do_not_disturb,
+        do_not_disturb_manual,
         channel_mute: features.channel_mute,
         dnd_summary,
     })

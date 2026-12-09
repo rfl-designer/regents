@@ -100,6 +100,8 @@ export type Shell = {
     routine_count: number;
     /** Whether the `DoNotDisturb` of the `User` holds now. */
     do_not_disturb: boolean;
+    /** A manual period holds now; "Desligar" ends it. */
+    do_not_disturb_manual: boolean;
     /** The sidebar offers "Silenciar" for a time. */
     channel_mute: boolean;
     /** What arrived while the last `DoNotDisturb` period held; null when no period ended in 24 h or nothing came. */

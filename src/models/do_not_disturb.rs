@@ -129,6 +129,30 @@ impl DoNotDisturb {
         latest
     }
 
+    /// When the recurring window that holds at `now` ends: the next `to` on the local clock. None when none holds.
+    pub fn recurring_end(&self, now: Timestamp) -> Option<Timestamp> {
+        let period = self.recurring.filter(|period| self.recurs(*period, now))?;
+        let zone = if now.in_tz(&self.timezone).is_ok() {
+            &self.timezone
+        } else {
+            "UTC"
+        };
+        let today = now.in_tz(zone).ok()?.date();
+        let end_on = |day: laravel::time::civil::Date| {
+            day.at((period.to / 60) as i8, (period.to % 60) as i8, 0, 0)
+                .in_tz(zone)
+                .ok()
+                .map(|end| end.timestamp())
+        };
+        let end = end_on(today)?;
+
+        if end > now {
+            Some(end)
+        } else {
+            end_on(today.tomorrow().ok()?)
+        }
+    }
+
     pub fn is_forever(&self) -> bool {
         self.manual_until.is_some_and(|until| until >= forever())
     }
@@ -161,6 +185,21 @@ mod tests {
             to: 7 * 60,
             days,
         })
+    }
+
+    #[test]
+    fn the_recurring_end_is_the_next_local_end_of_the_window_that_holds() {
+        let rule = rule(night(FRIDAY), None, NEW_YORK);
+
+        assert_eq!(
+            rule.recurring_end(at("2026-12-12T04:00:00Z")),
+            Some(at("2026-12-12T12:00:00Z"))
+        );
+        assert_eq!(
+            rule.recurring_end(at("2026-12-12T08:00:00Z")),
+            Some(at("2026-12-12T12:00:00Z"))
+        );
+        assert_eq!(rule.recurring_end(at("2026-12-12T13:00:00Z")), None);
     }
 
     #[test]

@@ -3,11 +3,16 @@ import type { ReactNode } from 'react';
 
 import DoNotDisturbSettings, { type Manual, type Schedule } from '@/components/DoNotDisturbSettings';
 import NotificationBrowsers, { type BrowserItem } from '@/components/NotificationBrowsers';
-import ShellLayout, { useShowChannelList } from '@/layouts/ShellLayout';
-import type { Shell } from '@/types/shell';
+import ShellLayout, { BackToList } from '@/layouts/ShellLayout';
 
 type Props = {
-    settings: { timezone: string; hide_preview: boolean; manual: Manual; schedule: Schedule };
+    settings: {
+        timezone: string;
+        hide_preview: boolean;
+        manual: Manual;
+        schedule: Schedule;
+        schedule_until: string | null;
+    };
     subscriptions: BrowserItem[];
 };
 
@@ -21,24 +26,17 @@ function zones(current: string): string[] {
 }
 
 export default function Show({ settings, subscriptions }: Props) {
-    const { errors, shell } = usePage<{ shell: Shell; errors: Record<string, string> }>().props;
-    const showChannelList = useShowChannelList();
+    const { errors } = usePage<{ errors: Record<string, string> }>().props;
     const form = useForm({ timezone: settings.timezone, hide_preview: settings.hide_preview });
 
     return (
         <>
             <Head title="Notificações" />
             <header className="flex min-h-14 items-center gap-2 border-b border-line px-2 min-[821px]:px-4">
-                <button
-                    type="button"
-                    onClick={showChannelList}
-                    className="flex min-h-11 items-center rounded-lg px-3 text-sm text-muted hover:text-ink min-[821px]:hidden"
-                >
-                    ← Voltar
-                </button>
+                <BackToList className="flex min-h-11 items-center rounded-lg px-3 text-sm text-muted hover:text-ink min-[821px]:hidden" />
                 <h1 className="truncate font-display text-lg font-semibold">Notificações</h1>
             </header>
-            <div className="overflow-y-auto p-4">
+            <div className="relative overflow-y-auto p-4">
                 <div className="mx-auto flex w-full max-w-2xl flex-col gap-4 compact:max-w-none">
                     <p className="text-sm text-muted">Estas escolhas são suas e valem para todos os seus Workspaces.</p>
                     <NotificationBrowsers browsers={subscriptions} />
@@ -46,7 +44,7 @@ export default function Show({ settings, subscriptions }: Props) {
                         manual={settings.manual}
                         schedule={settings.schedule}
                         timezone={settings.timezone}
-                        holds={shell.do_not_disturb}
+                        scheduleUntil={settings.schedule_until}
                     />
                     <form
                         onSubmit={(event) => {
@@ -88,18 +86,25 @@ export default function Show({ settings, subscriptions }: Props) {
                             <span>
                                 Ocultar prévia
                                 <span className="block text-muted">
-                                    A notificação diz só que há um pedido ou uma mensagem, sem comando, canal ou texto.
+                                    A notificação mostra só a conversa ou o Agent, sem o comando e sem o texto.
                                 </span>
                             </span>
                         </label>
-                        <button
-                            type="submit"
-                            disabled={form.processing || !form.isDirty}
-                            aria-busy={form.processing}
-                            className="flex min-h-11 items-center self-start rounded-lg bg-accent px-4 text-sm font-medium text-on-accent transition-colors duration-200 ease-ui hover:bg-accent/85 disabled:cursor-not-allowed disabled:opacity-60 aria-busy:animate-pulse"
-                        >
-                            Salvar
-                        </button>
+                        <div className="flex items-center gap-3">
+                            <button
+                                type="submit"
+                                disabled={form.processing || !form.isDirty}
+                                aria-busy={form.processing}
+                                className="flex min-h-11 items-center rounded-lg bg-accent px-4 text-sm font-medium text-on-accent transition-colors duration-200 ease-ui hover:bg-accent/85 disabled:cursor-not-allowed disabled:opacity-60 aria-busy:animate-pulse"
+                            >
+                                Salvar
+                            </button>
+                            {form.recentlySuccessful && (
+                                <p role="status" className="text-sm text-muted">
+                                    Salvo
+                                </p>
+                            )}
+                        </div>
                     </form>
                 </div>
             </div>

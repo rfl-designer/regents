@@ -1,7 +1,7 @@
 import { Form, Head, Link, usePage } from '@inertiajs/react';
 import { type ReactNode, useState } from 'react';
 
-import ShellLayout, { useShowChannelList } from '@/layouts/ShellLayout';
+import ShellLayout, { BackToList } from '@/layouts/ShellLayout';
 import type { Shell } from '@/types/shell';
 
 type InvitationRole = 'admin' | 'member';
@@ -27,7 +27,6 @@ export default function Index({ invitations, can_invite_admins }: Props) {
     const { props, flash } = usePage<{ shell: Shell; errors: Record<string, string> }>();
     const { shell, errors } = props;
     const link = flash.invitation_link as string | undefined;
-    const showChannelList = useShowChannelList();
     const [copied, setCopied] = useState(false);
     const base = `/workspaces/${shell.workspace.id}`;
 
@@ -35,13 +34,7 @@ export default function Index({ invitations, can_invite_admins }: Props) {
         <>
             <Head title="Convites" />
             <header className="flex min-h-14 items-center gap-2 border-b border-line px-2 min-[821px]:px-4">
-                <button
-                    type="button"
-                    onClick={showChannelList}
-                    className="flex min-h-11 items-center rounded-lg px-3 text-sm text-muted hover:text-ink min-[821px]:hidden"
-                >
-                    ← Voltar
-                </button>
+                <BackToList className="flex min-h-11 items-center rounded-lg px-3 text-sm text-muted hover:text-ink min-[821px]:hidden" />
                 <h1 className="truncate font-display text-lg font-semibold">{shell.workspace.name}</h1>
             </header>
             <nav aria-label="Seções do Workspace" className="flex gap-1 border-b border-line px-2 min-[821px]:px-4">

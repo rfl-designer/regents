@@ -18,6 +18,7 @@ import { advancesNow, type ReadMarkerState } from '@/hooks/useReadMarker';
 import { useAttentionBadge } from '@/hooks/useAttentionBadge';
 import { forgetDrafts } from '@/hooks/useUnsavedGuard';
 import { useStreamEvent, WorkspaceStreamGate, WorkspaceStreamProvider } from '@/hooks/useWorkspaceStream';
+import { LOGIN_HASH } from '@/pages/auth/Login';
 import { getTheme, setTheme, type Theme } from '@/theme';
 import type { AgentItem, AgentUpdate } from '@/types/agents';
 import type { ApprovalPayload } from '@/types/approvals';
@@ -53,12 +54,50 @@ export function useShowChannelList(): () => void {
     return useContext(ShowChannelList);
 }
 
+/** "← Voltar" of a page in `MAIN_PAGES`. On a phone the list is hidden, so the button carries its count and moon. */
+export function BackToList({ className }: { className: string }) {
+    const showChannelList = useShowChannelList();
+    const { shell } = usePage<{ shell: Shell }>().props;
+    const { total } = useLiveAttention();
+
+    return (
+        <button type="button" onClick={showChannelList} className={`${className} gap-1.5`}>
+            ← Voltar
+            {total > 0 && (
+                <span className="flex h-5 min-w-5 items-center justify-center rounded-full bg-(--warn-fg) px-1 text-xs font-semibold text-canvas">
+                    {dotCount(total)}
+                    <span className="sr-only"> em Atenção imediata</span>
+                </span>
+            )}
+            {shell.do_not_disturb && (
+                <span className="text-(--warn-fg)">
+                    <MoonIcon />
+                    <span className="sr-only">Não perturbe ligado</span>
+                </span>
+            )}
+        </button>
+    );
+}
+
 export default function ShellLayout({ children }: { children: ReactNode }) {
     const page = usePage<{ shell: Shell }>();
     const { shell } = page.props;
     const [listOpenAt, setListOpenAt] = useState<string | null>(null);
     const listVisible = !MAIN_PAGES.includes(page.component) || listOpenAt === page.url;
     const mobile = (visible: boolean) => (visible ? 'flex' : 'compact:hidden flex');
+    useEffect(() => {
+        let kept: string | null = null;
+        try {
+            kept = sessionStorage.getItem(LOGIN_HASH);
+            sessionStorage.removeItem(LOGIN_HASH);
+        } catch {
+            return;
+        }
+        if (kept && !window.location.hash) {
+            window.history.replaceState(window.history.state, '', kept);
+            window.dispatchEvent(new HashChangeEvent('hashchange'));
+        }
+    }, []);
     useEffect(() => {
         registerWorker()
             .then(syncSubscription)
@@ -199,22 +238,45 @@ function UserMenu({ shell }: { shell: Shell }) {
                         </label>
                     ))}
                 </fieldset>
-                <Link
-                    href={`/workspaces/${shell.workspace.id}/notifications`}
-                    className="mt-1 flex min-h-11 w-full items-center rounded-lg border-t border-line px-2 text-left text-sm hover:bg-canvas"
-                >
-                    Notificações
-                </Link>
-                <button
-                    type="button"
-                    onClick={() => {
-                        forgetDrafts();
-                        void logoutHere((url, done) => router.delete(url, { onFinish: done }));
-                    }}
-                    className="mt-1 flex min-h-11 w-full items-center rounded-lg border-t border-line px-2 text-left text-sm hover:bg-canvas"
-                >
-                    Sair
-                </button>
+                <div className="mt-1 flex flex-col border-t border-line pt-1">
+                    {shell.do_not_disturb_manual ? (
+                        <button
+                            type="button"
+                            onClick={() => router.delete('/do-not-disturb', { preserveScroll: true })}
+                            className="flex min-h-11 w-full items-center rounded-lg px-2 text-left text-sm hover:bg-canvas"
+                        >
+                            Desligar Não perturbe
+                        </button>
+                    ) : (
+                        <button
+                            type="button"
+                            onClick={() =>
+                                router.put('/do-not-disturb', { until: 'tomorrow' }, { preserveScroll: true })
+                            }
+                            className="flex min-h-11 w-full items-center rounded-lg px-2 text-left text-sm hover:bg-canvas"
+                        >
+                            Não perturbe até amanhã 08:00
+                        </button>
+                    )}
+                    <Link
+                        href={`/workspaces/${shell.workspace.id}/notifications`}
+                        className="flex min-h-11 w-full items-center rounded-lg px-2 text-left text-sm hover:bg-canvas"
+                    >
+                        Notificações
+                    </Link>
+                </div>
+                <div className="mt-1 border-t border-line pt-1">
+                    <button
+                        type="button"
+                        onClick={() => {
+                            forgetDrafts();
+                            void logoutHere((url, done) => router.delete(url, { onFinish: done }));
+                        }}
+                        className="flex min-h-11 w-full items-center rounded-lg px-2 text-left text-sm hover:bg-canvas"
+                    >
+                        Sair
+                    </button>
+                </div>
             </div>
         </>
     );
