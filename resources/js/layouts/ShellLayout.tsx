@@ -230,10 +230,10 @@ function Sidebar({ shell, url, className, onOpen }: SidebarProps) {
 
     return (
         <aside
-            className={`${className} min-w-0 flex-1 flex-col border-r border-line bg-panel min-[821px]:w-[284px] min-[821px]:flex-none`}
+            className={`${className} min-w-0 flex-1 flex-col border-r border-line bg-panel min-[821px]:w-[284px] min-[821px]:flex-none short:overflow-y-auto`}
         >
             <WorkspaceMenu shell={shell} onOpen={onOpen} />
-            <div className="relative flex min-h-0 flex-1 flex-col overflow-y-auto bg-panel">
+            <div className="relative flex min-h-0 flex-1 flex-col overflow-y-auto bg-panel short:flex-none short:overflow-visible">
                 <AttentionList shell={shell} onOpen={onOpen} />
                 <nav aria-label="Canais" className="flex flex-col gap-0.5 p-2">
                     {shell.channels.map((channel) => {

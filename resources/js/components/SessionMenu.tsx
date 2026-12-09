@@ -81,7 +81,7 @@ export default function SessionMenu({ url, agents, direct, onMissing, children }
                 id="session-menu"
                 popover="auto"
                 aria-label="Mais ações"
-                className="inset-auto top-14 right-2 m-0 max-h-[60dvh] w-[min(18rem,calc(100vw-1rem))] overflow-y-auto rounded-xl border border-line bg-panel p-2 text-ink shadow-lg"
+                className="inset-auto top-14 right-2 m-0 max-h-[calc(100dvh-4.5rem)] w-[min(18rem,calc(100vw-1rem))] overflow-y-auto rounded-xl border border-line bg-panel p-2 text-ink shadow-lg"
             >
                 {children && <div className="flex flex-col lg:hidden">{children}</div>}
                 {children && agents.length > 0 && <hr className="my-1 border-line lg:hidden" />}
