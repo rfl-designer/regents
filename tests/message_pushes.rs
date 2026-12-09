@@ -119,7 +119,7 @@ async fn a_member_without_latin_letters_in_the_name_is_mentioned_by_the_handle_t
         .assert_inertia()
         .equals("conversation.members.0.handle", "li-lei");
 
-    let message = said(&world, &app, &"oi @li-lei").await?;
+    let message = said(&world, &app, "oi @li-lei").await?;
 
     queue.assert_pushed_times::<PushMessage>(1);
     queue.assert_pushed_where::<PushMessage>(|job| job.message_id == message.id && job.member_id == member.id);
