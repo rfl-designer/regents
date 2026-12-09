@@ -6,7 +6,30 @@ pub fn create() -> Application {
     configure().create()
 }
 
+/// The tests wipe the database they run on (`refresh_database`), so one that does not end in `_test` stops them.
+fn refuse_a_database_that_is_not_for_tests() {
+    let from_files = || {
+        [".env.testing", ".env"].iter().find_map(|name| {
+            let text = std::fs::read_to_string(format!("{}/{name}", env!("CARGO_MANIFEST_DIR"))).ok()?;
+            text.lines()
+                .find_map(|line| line.strip_prefix("DATABASE_URL=").map(str::to_owned))
+        })
+    };
+    let url = std::env::var("DATABASE_URL")
+        .ok()
+        .or_else(from_files)
+        .unwrap_or_default();
+    let name = url.rsplit('/').next().unwrap_or("").split('?').next().unwrap_or("");
+
+    assert!(
+        name.ends_with("_test"),
+        "the tests refuse the database `{name}`: they wipe it. Run them with DATABASE_URL=postgres://postgres@127.0.0.1/<name>_test"
+    );
+}
+
 pub fn configure() -> ApplicationBuilder {
+    refuse_a_database_that_is_not_for_tests();
+
     crate::configure()
         .for_testing(env!("CARGO_MANIFEST_DIR"))
         .with_envs([

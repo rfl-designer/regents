@@ -31,6 +31,20 @@ Para a primeira conta, rode `laravel setup:link` (com `FEATURE_WORKSPACE=true`, 
 - O Budget conta tokens, não dinheiro: entrada, escrita de cache e saída (a leitura de cache fica de fora), numa janela diária, semanal ou mensal no fuso do Workspace. Um Run conta na janela em que começou.
 - O servidor corta o Run no primeiro aviso de uso que chega ao teto. O `claude` e o `codex` avisam durante o Run; o `agy` só avisa no fim, então ele termina o turno, o excesso conta e o próximo gatilho fica bloqueado.
 
+## Notificações
+
+O Regents envia Web Push (aprovações, menções, mensagens). O que o push exige:
+
+- O `queue:work` precisa estar de pé: todo push sai por um job. O `npm run dev` já o inicia; em produção, rode-o à parte.
+- O servidor precisa de saída HTTPS para `fcm.googleapis.com`, `*.push.services.mozilla.com` e `web.push.apple.com`. Sem ela, o push falha e só fica um log.
+- `APP_URL` em `https://`. O VAPID usa a URL como `sub`; com `http://` ele cai para `mailto:regents@localhost`. O celular só ativa o push numa página HTTPS, e no iPhone só pelo app na Tela de Início.
+- Três flags, todas ligadas por padrão. Cada uma, em `false`, tira só uma parte:
+  - `FEATURE_PUSH_ACTIONS`: os botões Aprovar e Rejeitar da notificação de pedido.
+  - `FEATURE_CHANNEL_MUTE`: o item "Silenciar" por um tempo nos canais e nas conversas.
+  - `FEATURE_DND_SUMMARY`: o aviso do que chegou durante o Não perturbe.
+
 ## Testes
 
 `cargo test` (precisa do PostgreSQL e do Redis do `.env`), `npm run types:check` e `npm run check`.
+
+Os testes apagam o banco em que rodam. Rode-os com `DATABASE_URL=postgres://postgres@127.0.0.1/regents_test cargo test`: o harness recusa um banco cujo nome não termina em `_test`.
