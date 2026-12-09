@@ -2,7 +2,7 @@ mod support;
 
 use app::actions::channels::join_channel;
 use app::actions::direct_messages::{DirectTarget, open_direct_message};
-use app::actions::notification_levels::{default_level, effective_level, level_wants};
+use app::actions::notification_levels::{choose, default_level, effective_level, level_wants};
 use app::models::{
     Channel, ConversationKind, Member, MemberRole, Message, NotificationChoice, NotificationLevel, User,
 };
@@ -224,6 +224,84 @@ async fn only_a_participant_chooses_and_only_for_themselves(app: Application) ->
     assert_eq!((mine.channel_id, mine.level), (world.general.id, Nothing));
     assert_eq!(NotificationChoice::query().count().await?, 1, "the owner got none");
     assert_eq!(effective_level(&stranger, &world.general).await?.level, Mentions);
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn the_shell_carries_the_level_and_counts_a_mention_apart_from_the_unread(
+    app: Application,
+) -> laravel::Result<()> {
+    let world = world().await?;
+    let (bia_user, bia) = person(&world, "Ana Demo").await?;
+    let second = world.channel().await?;
+    db::transaction(async |tx| join_channel(tx, &bia, &second).await).await?;
+    let direct = open_direct_message(&world.member, DirectTarget::Member(bia.clone())).await?;
+    world.say(&app, &world.general, "bom dia").await.assert_status(201);
+    world
+        .say(&app, &world.general, "olha @ana-demo")
+        .await
+        .assert_status(201);
+    world
+        .say(&app, &world.general, "de novo @ana-demo")
+        .await
+        .assert_status(201);
+    world.say(&app, &second, "sem ninguém").await.assert_status(201);
+    world.say(&app, &direct, "oi").await.assert_status(201);
+    choose(&bia, &second, Nothing).await?;
+
+    app.get(world.channel_url(&world.general))
+        .acting_as(&bia_user)
+        .await
+        .assert_inertia()
+        .contains(
+            "shell.channels",
+            json!({ "id": world.general.id, "name": world.general.name, "visibility": "public", "unread_count": 3, "mention_count": 2, "notification_level": "mentions" }),
+        )
+        .contains(
+            "shell.channels",
+            json!({ "id": second.id, "name": second.name, "visibility": "public", "unread_count": 1, "mention_count": 0, "notification_level": "nothing" }),
+        )
+        .equals("shell.direct_messages.0.unread_count", 1)
+        .equals("shell.direct_messages.0.mention_count", 0)
+        .equals("shell.direct_messages.0.notification_level", "all");
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn the_conversation_shows_the_level_and_the_members_a_mention_can_name(app: Application) -> laravel::Result<()> {
+    let world = world().await?;
+    let (bia_user, bia) = person(&world, "João Silva").await?;
+    let (_, outsider) = {
+        let user = User::factory().state(|user, _| user.name("Fora")).create().await?;
+        let member = Member::factory()
+            .for_(Member::workspace, &world.workspace)
+            .for_(Member::user, &user)
+            .state(|member, _| member.role(MemberRole::Member))
+            .create()
+            .await?;
+        (user, member)
+    };
+    let _ = outsider;
+
+    app.get(world.channel_url(&world.general))
+        .acting_as(&bia_user)
+        .await
+        .assert_inertia()
+        .equals("conversation.notification_level.level", "mentions")
+        .equals("conversation.notification_level.is_default", true)
+        .has_count("conversation.members", 1)
+        .equals("conversation.members.0.name", "Ana")
+        .equals("conversation.members.0.handle", "ana");
+
+    choose(&bia, &world.general, All).await?;
+    app.get(world.channel_url(&world.general))
+        .acting_as(&bia_user)
+        .await
+        .assert_inertia()
+        .equals("conversation.notification_level.level", "all")
+        .equals("conversation.notification_level.is_default", false);
 
     Ok(())
 }

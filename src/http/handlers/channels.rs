@@ -8,6 +8,8 @@ use laravel::validation::InvalidInput;
 use serde_json::json;
 
 use crate::actions::channels::{ChannelError, create_channel};
+use crate::actions::mentions::handle_of;
+use crate::actions::notification_levels::effective_level;
 use crate::actions::runs::{active_agent_ids, activities};
 use crate::actions::tasks::BoardPayload;
 use crate::actions::threads::thread_agent_ids;
@@ -100,6 +102,13 @@ pub async fn show(
         (ChannelVisibility::Private, true) => addable_members(current.workspace.id, channel.id).await?,
         _ => Vec::new(),
     };
+    let (notification_level, members) = match is_participant {
+        true => (
+            json!(effective_level(&current.member, &channel).await?),
+            mentionable_members(channel.id, current.member.id).await?,
+        ),
+        false => (serde_json::Value::Null, Vec::new()),
+    };
     let (agents, addable_agents) = match is_participant && !is_direct {
         true => channel_agents(current.workspace.id, channel.id).await?,
         false => Default::default(),
@@ -157,6 +166,8 @@ pub async fn show(
                 "read_marker": read_marker,
                 "thread": thread,
                 "addable_members": addable_members,
+                "notification_level": notification_level,
+                "members": members,
                 "agents": agents,
                 "addable_agents": addable_agents,
                 "session_agent_ids": session_agent_ids,
@@ -183,6 +194,7 @@ async fn open_task(member: &Member, board_id: i64, id: i64) -> laravel::Result<s
         "messages": page.messages,
         "has_older": page.has_older,
         "read_marker": read_marker(member.id, thread.id).await?,
+        "notification_level": effective_level(member, &thread).await?,
     }))
 }
 
@@ -205,15 +217,41 @@ async fn open_thread(member: &Member, conversation: &Channel, parent_id: i64) ->
     };
 
     let agent_ids = thread_agent_ids(conversation, &Message::find_or_fail(parent_id).await?, thread.as_ref()).await?;
+    let notification_level = match &thread {
+        Some(thread) => json!(effective_level(member, thread).await?),
+        None => serde_json::Value::Null,
+    };
 
     Ok(json!({
         "parent": parent,
         "id": thread.map(|thread| thread.id),
         "agent_ids": agent_ids,
+        "notification_level": notification_level,
         "messages": page.messages,
         "has_older": page.has_older,
         "read_marker": marker,
     }))
+}
+
+/// The other active `Member`s of the conversation, by name, with the `@handle` that mentions each.
+async fn mentionable_members(channel_id: i64, own_member_id: i64) -> laravel::Result<Vec<serde_json::Value>> {
+    let members = db::query!(
+        "SELECT members.id, users.name FROM channel_participants
+         JOIN members ON members.id = channel_participants.member_id
+         JOIN users ON users.id = members.user_id
+         WHERE channel_participants.channel_id = {channel_id}
+           AND members.removed_at IS NULL AND members.id <> {own_member_id}
+         ORDER BY users.name, members.id"
+    )
+    .select_as::<(i64, String)>()
+    .await?;
+
+    Ok(members
+        .into_iter()
+        .map(|(id, name)| (id, handle_of(&name), name))
+        .filter(|(_, handle, _)| !handle.is_empty())
+        .map(|(id, handle, name)| json!({ "id": id, "name": name, "handle": handle }))
+        .collect())
 }
 
 /// The active `Member`s of the `Workspace` outside the `Channel`, by name.

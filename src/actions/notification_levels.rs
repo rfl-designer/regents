@@ -1,3 +1,5 @@
+use std::collections::HashMap;
+
 use laravel::db;
 use serde::Serialize;
 
@@ -91,4 +93,34 @@ pub async fn clear(member: &Member, conversation: &Channel) -> laravel::Result<(
         .await?;
 
     Ok(())
+}
+
+/// [`effective_level`] of each `Channel` or `DirectMessage` in `conversations`, by id, in one query. A `Thread` has no
+/// place here: its default depends on what the `Member` wrote in it.
+pub async fn plain_levels(member: &Member, conversations: &[&Channel]) -> laravel::Result<HashMap<i64, Effective>> {
+    let chosen: HashMap<i64, NotificationLevel> = NotificationChoice::query()
+        .filter(NotificationChoice::member_id.eq(member.id))
+        .get()
+        .await?
+        .into_iter()
+        .map(|choice| (choice.channel_id, choice.level))
+        .collect();
+
+    Ok(conversations
+        .iter()
+        .map(|conversation| {
+            let effective = match chosen.get(&conversation.id) {
+                Some(level) => Effective {
+                    level: *level,
+                    is_default: false,
+                },
+                None => Effective {
+                    level: default_level(conversation.kind, false),
+                    is_default: true,
+                },
+            };
+
+            (conversation.id, effective)
+        })
+        .collect())
 }
