@@ -1,4 +1,4 @@
-use app::actions::routines::{CronError, next_after, upcoming, validate_cron};
+use app::actions::routines::{CronError, next_after, schedule_words, upcoming, validate_cron};
 use laravel::time::Timestamp;
 
 const SAO_PAULO: &str = "America/Sao_Paulo";
@@ -31,6 +31,21 @@ fn a_gap_of_fourteen_minutes_inside_the_next_48_hours_is_refused() {
     let error = validate_cron("0,14 9 * * *", SAO_PAULO, at("2026-12-08T12:00:00Z")).unwrap_err();
 
     assert_eq!(error, CronError::TooFrequent);
+}
+
+#[laravel::test]
+fn a_cron_that_starts_after_48_hours_is_checked_from_its_first_hour() {
+    for cron in ["*/5 * 20 * *", "0,5 9 25 * *"] {
+        let error = validate_cron(cron, SAO_PAULO, at("2026-12-09T12:00:00Z")).unwrap_err();
+
+        assert_eq!(error, CronError::TooFrequent, "{cron}");
+    }
+}
+
+#[laravel::test]
+fn every_45_minutes_is_not_put_in_words_because_the_hour_turns_15_minutes_after() {
+    assert_eq!(schedule_words("*/45 * * * *"), "*/45 * * * *");
+    assert_eq!(schedule_words("*/30 * * * *"), "A cada 30 min");
 }
 
 #[laravel::test]

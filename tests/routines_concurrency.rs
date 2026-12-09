@@ -73,14 +73,14 @@ async fn a_tick_and_run_now_at_once_leave_one_open_run(_app: Application) -> lar
     let agent = world.agent("nora", "/r").await?;
     let routine = world.routine(&agent, "Resuma.").await?;
 
-    let (routine_for_task, member) = (routine.clone(), world.member.clone());
+    let routine_for_task = routine.clone();
     let checked = task::spawn(async move {
         let (warm_a, warm_b) = tokio::join!(Run::query().count(), Run::query().count());
         warm_a?;
         warm_b?;
 
         let both = tokio::time::timeout(Duration::from_secs(10), async {
-            tokio::join!(fire_due(), fire_now(&routine_for_task, &member))
+            tokio::join!(fire_due(), fire_now(&routine_for_task))
         })
         .await
         .expect("a tick and Run now must not deadlock");

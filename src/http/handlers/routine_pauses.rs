@@ -20,7 +20,7 @@ pub async fn destroy(current: CurrentMember, Params((_, id)): Params<(i64, i64)>
     current.member.authorize(RoutinePolicy::resume, &routine).await?;
     let resumed = routines::resume(&routine).await.map_err(|error| match error {
         routines::RoutineError::Database(error) => error,
-        routines::RoutineError::Cron(error) => InvalidInput::new().with("cron", error.to_string()).into(),
+        refusal => InvalidInput::new().with("routine", refusal.to_string()).into(),
     })?;
 
     Ok(redirect_to(&resumed))

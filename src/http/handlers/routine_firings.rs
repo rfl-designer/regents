@@ -11,7 +11,7 @@ pub async fn store(current: CurrentMember, Params((_, id)): Params<(i64, i64)>) 
     let routine = routine_of(&current, id).await?;
     current.member.authorize(RoutinePolicy::run_now, &routine).await?;
 
-    match routines::fire_now(&routine, &current.member).await {
+    match routines::fire_now(&routine).await {
         Ok(_) => Ok(redirect_to(&routine)),
         Err(FireError::Database(error)) => Err(error),
         Err(refusal) => Err(InvalidInput::new().with("routine", refusal.to_string()).into()),

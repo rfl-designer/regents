@@ -294,6 +294,9 @@ async fn a_cron_under_15_minutes_a_bad_cron_a_long_name_and_a_long_instruction_a
         "cron",
         "A agenda precisa de 5 campos de cron válidos (minuto hora dia mês dia-da-semana).",
     )]);
+    post(json!({ "cron": format!("0 9 * * 1{}", ",1".repeat(50)) }))
+        .await
+        .assert_invalid_messages(&[("cron", "O cron vai até 100 caracteres.")]);
     post(json!({ "name": "n".repeat(81) })).await.assert_invalid(&["name"]);
     post(json!({ "name": "" })).await.assert_invalid(&["name"]);
     post(json!({ "instruction": "i".repeat(8 * 1024 + 1) }))
@@ -594,6 +597,48 @@ async fn taking_the_agent_out_of_the_channel_pauses_its_routines_with_the_reason
     assert!(paused.paused_at.is_some());
     assert_eq!(paused.pause_reason.as_deref(), Some("O Agent saiu do canal."));
     assert_eq!(reload(&kept).await?.paused_at, None);
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn a_routine_whose_agent_left_the_channel_does_not_resume_and_never_fires(
+    app: Application,
+) -> laravel::Result<()> {
+    let world = world().await?;
+    let routine = routine_by(&world, &world.member).await?;
+    let agent = Agent::find_or_fail(routine.agent_id).await?;
+    remove_agent(&world.general, &agent).await?;
+
+    app.delete(format!("{}/pause", url(&world, &routine)))
+        .acting_as(&world.owner)
+        .await
+        .assert_invalid_messages(&[("routine", "O Agent saiu do canal.")]);
+    assert!(reload(&routine).await?.paused_at.is_some());
+
+    // A Routine unpaused behind the actions' back is paused by the tick, and Run now refuses it.
+    let mut active = reload(&routine).await?;
+    update!(active {
+        paused_at: None::<laravel::time::Timestamp>,
+        next_at: laravel::now().timestamp() - 1.minutes(),
+    })
+    .await?;
+    fire_due().await?;
+    assert_eq!(
+        reload(&routine).await?.pause_reason.as_deref(),
+        Some("O Agent saiu do canal.")
+    );
+    let mut active = reload(&routine).await?;
+    update!(active {
+        paused_at: None::<laravel::time::Timestamp>
+    })
+    .await?;
+    app.post(format!("{}/firings", url(&world, &routine)))
+        .acting_as(&world.owner)
+        .await
+        .assert_invalid_messages(&[("routine", "O Agent saiu do canal.")]);
+    assert!(firings_of(&routine).await?.is_empty());
+    assert_eq!(Run::query().count().await?, 0);
 
     Ok(())
 }

@@ -16,6 +16,8 @@ use crate::models::{
 /// The shortest gap between two hours of one cron, and how far ahead the check looks.
 const MIN_INTERVAL_MINUTES: i64 = 15;
 const CHECKED_HOURS: i64 = 48;
+/// A tick runs every 15 seconds: an hour found later than this was lost while the server was down, and never fires.
+const LATE_MINUTES: i64 = 5;
 
 #[derive(Debug, PartialEq, Eq, thiserror::Error)]
 pub enum CronError {
@@ -25,15 +27,18 @@ pub enum CronError {
     TooFrequent,
 }
 
-/// `Ok` when `cron` has 5 valid fields and no two hours of the next 48 hours, in `timezone`, are closer than 15 minutes.
+/// `Ok` when `cron` has 5 valid fields and no two hours of the 48 hours from its first hour after `from`, in `timezone`,
+/// are closer than 15 minutes. Every day the cron fires repeats the same hours, so its first 48 hours show the shortest gap.
 pub fn validate_cron(cron: &str, timezone: &str, from: Timestamp) -> Result<(), CronError> {
     let crontab = parse(cron, timezone)?;
-    let end = from.checked_add(CHECKED_HOURS.hours()).map_err(|_| CronError::Syntax)?;
-    let mut hours = times(&crontab, from).take_while(|hour| hour.as_ref().map_or(true, |hour| *hour <= end));
+    let mut hours = times(&crontab, from);
     let Some(mut previous) = hours.next().transpose()? else {
         return Ok(());
     };
-    for hour in hours {
+    let end = previous
+        .checked_add(CHECKED_HOURS.hours())
+        .map_err(|_| CronError::Syntax)?;
+    for hour in hours.take_while(|hour| hour.as_ref().map_or(true, |hour| *hour <= end)) {
         let hour = hour?;
         if hour.duration_since(previous).as_secs() < MIN_INTERVAL_MINUTES * 60 {
             return Err(CronError::TooFrequent);
@@ -81,7 +86,7 @@ fn times(crontab: &Crontab, from: Timestamp) -> impl Iterator<Item = Result<Time
 /// The schedule in words for the five presets of the screen, and the cron itself for any other.
 pub fn schedule_words(cron: &str) -> String {
     let fields: Vec<&str> = cron.split_whitespace().collect();
-    if let ["*/15" | "*/20" | "*/30" | "*/45", "*", "*", "*", "*"] = fields[..] {
+    if let ["*/15" | "*/20" | "*/30", "*", "*", "*", "*"] = fields[..] {
         return format!("A cada {} min", &fields[0][2..]);
     }
     let [minute, hour, "*", "*", weekday] = fields[..] else {
@@ -119,6 +124,8 @@ pub struct Draft<'a> {
 pub enum RoutineError {
     #[error("{0}")]
     Cron(#[from] CronError),
+    #[error("{0}")]
+    Orphan(String),
     #[error("{0}")]
     Database(laravel::Error),
 }
@@ -202,9 +209,10 @@ pub async fn pause(routine: &Routine, reason: &str) -> laravel::Result<Routine> 
     .await
 }
 
-/// Resumes the `Routine` at the first hour of its cron after now: the hours lost while it was paused never fire.
+/// Resumes the `Routine` at the first hour of its cron after now: the hours lost while it was paused never fire. A `Routine`
+/// that still cannot run stays paused, with the reason.
 pub async fn resume(routine: &Routine) -> Result<Routine, RoutineError> {
-    db::transaction(async |_| {
+    db::transaction(async |tx| {
         let mut routine = lock_routine(routine.id).await?;
         if routine.is_paused() {
             let workspace = Workspace::find_or_fail(routine.workspace_id).await?;
@@ -218,6 +226,9 @@ pub async fn resume(routine: &Routine) -> Result<Routine, RoutineError> {
                 next_at: next_at,
             })
             .await?;
+            if let Some(reason) = pause_if_orphan(tx, &routine).await? {
+                return Ok(Err(RoutineError::Orphan(reason)));
+            }
         }
 
         Ok(Ok(Routine::find_or_fail(routine.id).await?))
@@ -265,7 +276,21 @@ async fn lock_routine(id: i64) -> laravel::Result<Routine> {
 /// `Channel`, or their creator left the `Workspace` or lost sight of the destination. Call it in the transaction that
 /// takes the `Agent` or the `Member` out, after the removal. The rows lock in the order the `Routine` comes first.
 pub async fn pause_orphans(tx: &mut AnyTransaction<'_>, workspace_id: i64) -> laravel::Result<()> {
+    pause_orphans_among(tx, workspace_id, None).await
+}
+
+/// The reason, when `routine`, active and locked by the caller, cannot run any more: it is then paused with it.
+async fn pause_if_orphan(tx: &mut AnyTransaction<'_>, routine: &Routine) -> laravel::Result<Option<String>> {
+    pause_orphans_among(tx, routine.workspace_id, Some(routine.id)).await?;
+
+    let routine = Routine::find_or_fail(routine.id).await?;
+
+    Ok(routine.paused_at.and(routine.pause_reason))
+}
+
+async fn pause_orphans_among(tx: &mut AnyTransaction<'_>, workspace_id: i64, only: Option<i64>) -> laravel::Result<()> {
     let now = laravel::now();
+    let only = only.unwrap_or(0);
     db::query!(
         tx,
         "WITH state AS (
@@ -279,7 +304,8 @@ pub async fn pause_orphans(tx: &mut AnyTransaction<'_>, workspace_id: i64) -> la
              FROM routines
              JOIN channels ON channels.id = routines.channel_id
              JOIN members ON members.id = routines.creator_member_id
-             WHERE routines.workspace_id = {workspace_id} AND routines.paused_at IS NULL)
+             WHERE routines.workspace_id = {workspace_id} AND routines.paused_at IS NULL
+               AND ({only} = 0 OR routines.id = {only}))
          UPDATE routines
          SET paused_at = {now}, updated_at = {now},
              pause_reason = CASE WHEN state.removed THEN 'O criador deixou o Workspace.'
@@ -301,6 +327,8 @@ pub enum FireError {
     #[error("Esta Routine já tem uma execução pendente ou em andamento.")]
     Open,
     #[error("{0}")]
+    Orphan(String),
+    #[error("{0}")]
     Database(laravel::Error),
 }
 
@@ -312,7 +340,7 @@ impl From<laravel::Error> for FireError {
 }
 
 /// The tick: every `Routine` that is not paused and whose hour came gets its `Firing`, and its next hour moves to the first
-/// one after now. The row lock of the `Routine` makes two ticks at once create one `Firing`.
+/// one after now. An hour more than 5 minutes late moves on with no `Firing`. The row lock of the `Routine` makes two ticks at once create one `Firing`.
 pub async fn fire_due() -> laravel::Result<()> {
     let now = laravel::now().timestamp();
     let due = Routine::query()
@@ -341,7 +369,7 @@ async fn fire_scheduled(routine_id: i64) -> laravel::Result<()> {
             return Ok(None);
         };
         let now = laravel::now().timestamp();
-        if routine.is_paused() || routine.next_at > now {
+        if routine.is_paused() || routine.next_at > now || pause_if_orphan(tx, &routine).await?.is_some() {
             return Ok(None);
         }
 
@@ -361,6 +389,10 @@ async fn fire_scheduled(routine_id: i64) -> laravel::Result<()> {
             }
         };
 
+        if now.duration_since(scheduled_at).as_secs() > LATE_MINUTES * 60 {
+            return Ok(None);
+        }
+
         fire(tx, &routine, scheduled_at, false).await
     })
     .await?;
@@ -374,7 +406,7 @@ async fn fire_scheduled(routine_id: i64) -> laravel::Result<()> {
 
 /// "Run now": a manual `Firing` at this moment, which leaves the schedule as it is. It is refused while the `Routine` has a
 /// `Firing` pending or running, or paused. A `Budget` exhausted or a `DeviceGrant` revoked still records the `Firing` as dropped.
-pub async fn fire_now(routine: &Routine, _member: &Member) -> Result<RoutineFiring, FireError> {
+pub async fn fire_now(routine: &Routine) -> Result<RoutineFiring, FireError> {
     let fired = db::transaction(async |tx| {
         let routine = Routine::query()
             .filter(Routine::id.eq(routine.id))
@@ -386,6 +418,9 @@ pub async fn fire_now(routine: &Routine, _member: &Member) -> Result<RoutineFiri
         }
         if has_open_run(routine.id).await? {
             return Ok(Err(FireError::Open));
+        }
+        if let Some(reason) = pause_if_orphan(tx, &routine).await? {
+            return Ok(Err(FireError::Orphan(reason)));
         }
 
         let now = laravel::now().timestamp();
@@ -454,7 +489,7 @@ async fn fire(
 
         return Ok(None);
     }
-    if let Some(notice) = budgets::blocks(tx, &agent, &mut root).await? {
+    if let Some(notice) = budgets::blocks_firing(tx, &agent, &mut root, routine).await? {
         let why = notice.split_once(": ").map_or(notice.as_str(), |(_, why)| why);
         record(routine, scheduled_at, manual, FiringOutcome::Dropped, why).await?;
 

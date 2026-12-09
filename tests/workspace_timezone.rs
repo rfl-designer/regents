@@ -91,6 +91,15 @@ async fn an_unknown_timezone_is_refused_and_changes_nothing(app: Application) ->
             "timezone",
             "Fuso desconhecido. Use um nome IANA, como America/Sao_Paulo.",
         )]);
+    // In the tz database, but no browser formats a date with it.
+    app.put(url(&world))
+        .acting_as(&world.owner)
+        .json(json!({ "timezone": "Etc/Unknown" }))
+        .await
+        .assert_invalid_messages(&[(
+            "timezone",
+            "Fuso desconhecido. Use um nome IANA, como America/Sao_Paulo.",
+        )]);
 
     assert_eq!(timezone_of(&world).await?, "America/Sao_Paulo");
 

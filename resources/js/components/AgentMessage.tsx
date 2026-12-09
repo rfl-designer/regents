@@ -10,11 +10,12 @@ import { PageTitle } from '@/components/WikiBody';
 import { ThreadLink, ThreadReply } from '@/components/ThreadLink';
 import { useApprovals } from '@/hooks/useApprovals';
 import { useRunParts } from '@/hooks/useRunParts';
+import { knownZone } from '@/lib/routines';
 import { toolName } from '@/lib/tools';
 import type { Shell } from '@/types/shell';
 import type { ApprovalPayload, ApprovalState } from '@/types/approvals';
 import type { AgentAuthor, MessagePayload, ThreadSummary } from '@/types/messages';
-import type { PlanItem, ProjectedPart, RunPayload, ToolState } from '@/types/runs';
+import type { PlanItem, ProjectedPart, RunBudget, RunPayload, ToolState } from '@/types/runs';
 
 type Props = {
     message: MessagePayload;
@@ -73,12 +74,15 @@ function statusLine(run: RunPayload): string | null {
 
 const BUDGET_WINDOW = { daily: 'diário', weekly: 'semanal', monthly: 'mensal' } as const;
 
-const RESETS = new Intl.DateTimeFormat('pt-BR', {
-    day: '2-digit',
-    month: '2-digit',
-    hour: '2-digit',
-    minute: '2-digit',
-});
+function resetsAt(budget: RunBudget): string {
+    return new Intl.DateTimeFormat('pt-BR', {
+        day: '2-digit',
+        month: '2-digit',
+        hour: '2-digit',
+        minute: '2-digit',
+        timeZone: knownZone(budget.timezone),
+    }).format(new Date(budget.resets_at));
+}
 
 /** "Budget esgotado: teto diário do Agent (12.400 / 12.000) · volta em 09/12, 00:00": which ceiling cut the `Run`, with the
  * numbers of the cut and the date, because the line stays in the conversation after the window turns. */
@@ -89,7 +93,7 @@ function budgetLine(run: RunPayload, number: Intl.NumberFormat): string {
     }
     const scope = budget.scope === 'agent' ? 'do Agent' : 'do Device';
 
-    return `Budget esgotado: teto ${BUDGET_WINDOW[budget.window]} ${scope} (${number.format(budget.used)} / ${number.format(budget.limit)}) · volta em ${RESETS.format(new Date(budget.resets_at))}`;
+    return `Budget esgotado: teto ${BUDGET_WINDOW[budget.window]} ${scope} (${number.format(budget.used)} / ${number.format(budget.limit)}) · volta em ${resetsAt(budget)}`;
 }
 
 /** What the `Run` spent, as the `Budget` counts it: the read of the cache is not in the total (ADR 0011). */

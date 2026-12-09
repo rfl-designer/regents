@@ -6,7 +6,7 @@ import MessageBody from '@/components/MessageBody';
 import RoutineDrawer from '@/components/RoutineDrawer';
 import ShellLayout from '@/layouts/ShellLayout';
 import { PauseBadge } from '@/pages/routines/Index';
-import { relativeIn, STATUS_CLASS, STATUS_LABEL, TOKENS } from '@/lib/routines';
+import { knownZone, relativeIn, STATUS_CLASS, STATUS_LABEL, TOKENS } from '@/lib/routines';
 import type {
     Paginated,
     RoutineAgentOption,
@@ -65,12 +65,12 @@ export default function Show({
     const when = new Intl.DateTimeFormat('pt-BR', {
         dateStyle: 'short',
         timeStyle: 'short',
-        timeZone: timezone,
+        timeZone: knownZone(timezone),
     });
     const firedAt = new Intl.DateTimeFormat('pt-BR', {
         dateStyle: 'short',
         timeStyle: 'medium',
-        timeZone: timezone,
+        timeZone: knownZone(timezone),
     });
     const destroy = () => {
         if (window.confirm(`Apagar a Routine “${routine.name}”? O histórico de disparos some junto.`)) {

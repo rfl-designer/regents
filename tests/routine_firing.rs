@@ -120,9 +120,11 @@ fn at(instant: &str) -> Timestamp {
     instant.parse().expect("a valid instant")
 }
 
-async fn due_at(routine: &Routine, instant: &str) -> laravel::Result<()> {
+/// The `Routine` is due at `instant`, and the clock of the app stops 15 seconds after it, as a tick would see it.
+async fn due_at(app: &Application, routine: &Routine, instant: &str) -> laravel::Result<()> {
     let mut routine = Routine::find_or_fail(routine.id).await?;
     update!(routine { next_at: at(instant) }).await?;
+    app.travel_to(at(instant) + 15.seconds());
 
     Ok(())
 }
@@ -192,12 +194,12 @@ async fn threads_of(world: &World) -> laravel::Result<u64> {
 
 #[laravel::test]
 async fn the_start_of_a_firing_has_a_fresh_session_the_header_and_the_instruction_once(
-    _app: Application,
+    app: Application,
 ) -> laravel::Result<()> {
     let world = world().await?;
     let agent = world.agent("nora", "/r").await?;
     let routine = world.routine(&agent, "Resuma o dia anterior.").await?;
-    due_at(&routine, EIGHT_AM).await?;
+    due_at(&app, &routine, EIGHT_AM).await?;
     let mut daemon = daemon_of(&world).await;
 
     fire_due().await?;
@@ -224,12 +226,12 @@ async fn the_start_of_a_firing_has_a_fresh_session_the_header_and_the_instructio
 
 #[laravel::test]
 async fn the_next_firing_starts_a_new_session_and_its_header_links_the_last_completed_thread(
-    _app: Application,
+    app: Application,
 ) -> laravel::Result<()> {
     let world = world().await?;
     let agent = world.agent("nora", "/r").await?;
     let routine = world.routine(&agent, "Resuma.").await?;
-    due_at(&routine, "2026-11-30T11:00:00Z").await?;
+    due_at(&app, &routine, "2026-11-30T11:00:00Z").await?;
     let mut daemon = daemon_of(&world).await;
     fire_due().await?;
     let first = run_until(&mut daemon, "native-1", FinishResult::Completed).await;
@@ -241,7 +243,7 @@ async fn the_next_firing_starts_a_new_session_and_its_header_links_the_last_comp
         .await?;
     assert_eq!(session.native_session_id.as_deref(), Some("native-1"));
 
-    due_at(&routine, EIGHT_AM).await?;
+    due_at(&app, &routine, EIGHT_AM).await?;
     fire_due().await?;
 
     let second = start(&mut daemon).await;
@@ -284,7 +286,7 @@ async fn run_now_says_it_is_manual_in_the_header(_app: Application) -> laravel::
     .await?;
     let mut daemon = daemon_of(&world).await;
 
-    fire_now(&routine, &world.member).await?;
+    fire_now(&routine).await?;
 
     let start = start(&mut daemon).await;
     assert!(start.input.contains("Manual run: yes"), "{}", start.input);
@@ -337,7 +339,7 @@ async fn a_firing_with_the_budget_exhausted_is_dropped_with_a_notice_and_no_run(
         .into_iter()
         .map(|notice| notice.body)
         .collect();
-    assert_eq!(bodies, [EXHAUSTED]);
+    assert_eq!(bodies, [format!("{EXHAUSTED} (Routine Resumo da manhã)")]);
     assert_eq!(
         firings[0].reason.as_deref(),
         EXHAUSTED.split_once(": ").map(|(_, why)| why),
@@ -348,6 +350,20 @@ async fn a_firing_with_the_budget_exhausted_is_dropped_with_a_notice_and_no_run(
         .count()
         .await?;
     assert_eq!(message_by_routine, 0, "a dropped Firing leaves no root message");
+
+    let mut again = Routine::find_or_fail(routine.id).await?;
+    update!(again {
+        next_at: laravel::now().timestamp() - 1.minutes()
+    })
+    .await?;
+    fire_due().await?;
+    let firings = firings_of(&routine).await?;
+    assert_eq!(firings[1].outcome, Some(FiringOutcome::Dropped));
+    assert_eq!(
+        notices(world.general.id).await?.len(),
+        1,
+        "one notice per window: the next drops are only in the history"
+    );
 
     Ok(())
 }
@@ -429,7 +445,7 @@ async fn an_offline_device_keeps_the_run_queued_with_its_wait_reason_and_the_fir
 }
 
 #[laravel::test]
-async fn the_firing_follows_its_run_to_the_end(_app: Application) -> laravel::Result<()> {
+async fn the_firing_follows_its_run_to_the_end(app: Application) -> laravel::Result<()> {
     let world = world().await?;
     let agent = world.agent("nora", "/r").await?;
     let routine = world.routine(&agent, "Resuma.").await?;
@@ -440,7 +456,7 @@ async fn the_firing_follows_its_run_to_the_end(_app: Application) -> laravel::Re
         .into_iter()
         .enumerate()
     {
-        due_at(&routine, EIGHT_AM).await?;
+        due_at(&app, &routine, EIGHT_AM).await?;
         fire_due().await?;
         let firing = firings_of(&routine).await?.pop().expect("a Firing");
         assert_eq!(
@@ -500,7 +516,7 @@ async fn a_firing_cut_by_the_budget_in_the_middle_ends_as_stopped(_app: Applicat
 
 #[laravel::test]
 async fn control_an_agent_without_budget_is_not_cut_and_a_due_firing_over_a_running_one_is_skipped(
-    _app: Application,
+    app: Application,
 ) -> laravel::Result<()> {
     let world = world().await?;
     let agent = world.agent("nora", "/r").await?;
@@ -526,7 +542,7 @@ async fn control_an_agent_without_budget_is_not_cut_and_a_due_firing_over_a_runn
     .await;
     assert!(!Run::find_or_fail(start.run_id).await?.stopping, "no Budget, no cut");
 
-    due_at(&routine, EIGHT_AM).await?;
+    due_at(&app, &routine, EIGHT_AM).await?;
     fire_due().await?;
 
     let firings = firings_of(&routine).await?;

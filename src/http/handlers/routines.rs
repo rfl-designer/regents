@@ -30,7 +30,7 @@ pub struct SaveRoutine {
     pub agent_id: i64,
     #[validate(required.message("Escolha o destino."), invalid = "Escolha o destino.")]
     pub channel_id: i64,
-    #[validate(required.message("Escolha a agenda."))]
+    #[validate(required.message("Escolha a agenda."), max_length(100).message("O cron vai até 100 caracteres."))]
     pub cron: String,
 }
 
@@ -272,6 +272,7 @@ fn refused_on_cron(outcome: Result<Routine, RoutineError>) -> laravel::Result<Ro
         Ok(routine) => Ok(routine),
         Err(RoutineError::Database(error)) => Err(error),
         Err(RoutineError::Cron(error)) => Err(InvalidInput::new().with("cron", error.to_string()).into()),
+        Err(RoutineError::Orphan(reason)) => Err(InvalidInput::new().with("routine", reason).into()),
     }
 }
 

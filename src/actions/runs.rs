@@ -156,6 +156,8 @@ pub async fn release_held_and_dispatch(device_id: i64) -> laravel::Result<()> {
 }
 
 async fn start(device_id: i64, release: bool) -> laravel::Result<()> {
+    // Boxed: stopping a `Queued` `Run` dispatches the `Device` again.
+    Box::pin(budgets::stop_queued_of_exhausted(device_id)).await?;
     let starts = db::transaction(async |_| start_runs(device_id, release).await).await?;
     if starts.is_empty() {
         return Ok(());

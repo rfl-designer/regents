@@ -1,6 +1,7 @@
 use laravel::model::update;
 use laravel::prelude::*;
 
+use crate::actions::runs;
 use crate::http::current_member::CurrentMember;
 use crate::http::handlers::agent_budgets::UpdateBudget;
 use crate::models::{Device, DeviceGrant};
@@ -32,6 +33,8 @@ pub async fn update(
         budget_window: budget_window,
     })
     .await?;
+    // A ceiling lowered under the consumption stops the `Queued` `Run`s now.
+    runs::dispatch(device.id).await?;
 
     Ok(Redirect::to(format!("/workspaces/{}/devices", current.workspace.id)))
 }

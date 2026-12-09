@@ -1,12 +1,14 @@
 mod support;
 
 use app::actions::direct_messages::{DirectTarget, open_direct_message};
+use app::actions::{budgets, runs};
 use app::models::{
     Agent, BoardColumn, BudgetScope, BudgetWindow, DeviceGrant, Message, Run, RunCause, RunStatus, Task,
 };
 use laravel::model::update;
 use laravel::testing::prelude::*;
-use laravel::time::ToSpan;
+use laravel::time::{Timestamp, ToSpan};
+use regents_protocol::run::Tokens;
 use serde_json::json;
 use support::world::{World, run_count, runs_of, world};
 
@@ -305,6 +307,92 @@ async fn a_task_entering_an_agent_column_with_the_budget_exhausted_creates_no_ru
     let task = Task::query().filter(Task::title.eq("Escrever")).first_or_fail().await?;
     assert_eq!(runs_of(&agent).await?.len(), 1, "only the finished Run of the window");
     assert_eq!(bodies(&notices(task.channel_id).await?), [EXHAUSTED]);
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn a_ceiling_lowered_on_the_agent_screen_stops_the_queued_runs_at_once(app: Application) -> laravel::Result<()> {
+    let world = world().await?;
+    let agent = world.agent("nora", "/r").await?;
+    // The `Device` is offline: the `Run` waits in the queue.
+    world.say(&app, &world.general, "@nora um").await.assert_status(201);
+    spent(&agent, 1_200).await?;
+
+    app.put(format!("/workspaces/{}/agents/{}/budget", world.workspace.id, agent.id))
+        .acting_as(&world.owner)
+        .json(json!({ "budget_tokens": 1_000, "budget_window": "daily" }))
+        .await
+        .assert_status(302);
+
+    assert_eq!(run_count(RunStatus::Queued).await?, 0, "nothing waits");
+    assert_eq!(bodies(&notices(world.general.id).await?), [EXHAUSTED]);
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn a_queued_run_never_starts_once_the_budget_ran_out_after_it_queued(app: Application) -> laravel::Result<()> {
+    let world = world().await?;
+    let agent = world.agent("nora", "/r").await?;
+    world.say(&app, &world.general, "@nora um").await.assert_status(201);
+    // The `Run` before it reported its usage only at the end, over the ceiling.
+    set_agent_budget(&agent, 1_000, BudgetWindow::Daily).await?;
+    spent(&agent, 1_200).await?;
+
+    runs::dispatch(world.device.id).await?;
+
+    let queued = runs_of(&agent)
+        .await?
+        .into_iter()
+        .find(|run| run.input_tokens == 0)
+        .expect("the queued Run");
+    assert_eq!(
+        (queued.status, queued.cause),
+        (RunStatus::Stopped, Some(RunCause::Budget))
+    );
+    assert_eq!(bodies(&notices(world.general.id).await?), [EXHAUSTED]);
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn a_run_that_crosses_midnight_is_cut_by_the_budget_of_the_day_it_started(
+    app: Application,
+) -> laravel::Result<()> {
+    let world = world().await?;
+    let agent = world.agent("nora", "/r").await?;
+    set_agent_budget(&agent, 1_000, BudgetWindow::Daily).await?;
+    // 23:58 in São Paulo, and the usage arrives at 00:05 of the next day.
+    let started: Timestamp = "2026-12-08T02:58:00Z".parse().expect("an instant");
+    let run = Run::factory()
+        .for_(Run::agent, &agent)
+        .state(move |run, _| run.status(RunStatus::Running).triggered_at(started).started_at(started))
+        .create()
+        .await?;
+    app.travel_to(started + 7.minutes());
+
+    budgets::record_usage(
+        run.id,
+        &Tokens {
+            input: 1_200,
+            cache_write: 0,
+            cache_read: 0,
+            output: 0,
+        },
+    )
+    .await?;
+
+    let cut = Run::find_or_fail(run.id)
+        .await?
+        .budget_cut
+        .expect("cut by the day it started")
+        .0;
+    assert_eq!((cut.used, cut.limit), (1_200, 1_000));
+    let today = budgets::of_agent(&Agent::find_or_fail(agent.id).await?, "America/Sao_Paulo")
+        .await?
+        .expect("a Budget");
+    assert_eq!(today.used, 0, "the Run counts in the day it started");
 
     Ok(())
 }

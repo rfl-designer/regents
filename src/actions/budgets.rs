@@ -5,8 +5,8 @@ use regents_protocol::run::Tokens;
 
 use crate::actions::{messages, runs};
 use crate::models::{
-    Agent, BudgetScope, BudgetUsage, BudgetWindow, Channel, DeviceGrant, Exhaustion, Run, RunStatus, Workspace,
-    window_end, window_start,
+    Agent, BudgetScope, BudgetUsage, BudgetWindow, Channel, DeviceGrant, Exhaustion, FiringOutcome, Routine,
+    RoutineFiring, Run, RunStatus, Workspace, window_end, window_start,
 };
 
 /// The usage total of the `Run` arrived: saves it and, when it takes the `Budget` of the `Agent` or of its
@@ -42,8 +42,10 @@ pub async fn record_usage(run_id: i64, tokens: &Tokens) -> laravel::Result<()> {
     Ok(())
 }
 
+/// A `Run` counts in the window it started in, so one that runs past midnight is still cut by the `Budget` of the day before.
 async fn cut_if_exhausted(run: Run) -> laravel::Result<()> {
-    if let Some(exhaustion) = exhaustion(run.agent_id).await? {
+    let started_at = run.started_at.unwrap_or(run.triggered_at);
+    if let Some(exhaustion) = exhaustion(run.agent_id, started_at).await? {
         runs::stop_for_budget(&run, &exhaustion).await?;
         stop_queued(run.agent_id, &exhaustion, None).await?;
     }
@@ -60,24 +62,60 @@ pub(crate) async fn blocks(
     agent: &Agent,
     channel: &mut Channel,
 ) -> laravel::Result<Option<String>> {
-    let Some(exhaustion) = Box::pin(exhaustion(agent.id)).await? else {
+    let Some((exhaustion, text)) = Box::pin(exhausted_notice(agent)).await? else {
         return Ok(None);
     };
+    messages::notice(channel, &text).await?;
+    Box::pin(stop_queued_after_commit(tx, agent.id, exhaustion, channel.id)).await?;
 
-    Box::pin(announce(tx, agent, channel, exhaustion)).await.map(Some)
+    Ok(Some(text))
 }
 
-async fn announce(
+/// [`blocks`] for a `Firing` of `routine`. Only the first `Firing` the `Budget` drops in its window leaves a notice, which
+/// names the `Routine`; the next ones are only in its history. Returns the notice without the name.
+pub(crate) async fn blocks_firing(
     tx: &mut AnyTransaction<'_>,
     agent: &Agent,
     channel: &mut Channel,
-    exhaustion: Exhaustion,
-) -> laravel::Result<String> {
+    routine: &Routine,
+) -> laravel::Result<Option<String>> {
+    let Some((exhaustion, text)) = Box::pin(exhausted_notice(agent)).await? else {
+        return Ok(None);
+    };
+    let workspace = Workspace::find_or_fail(agent.workspace_id).await?;
+    let since = window_start(exhaustion.window, laravel::now().timestamp(), &workspace.timezone)?;
+    let told = RoutineFiring::query()
+        .filter(
+            RoutineFiring::routine_id.eq(routine.id)
+                & RoutineFiring::outcome.eq(FiringOutcome::Dropped)
+                & RoutineFiring::created_at.ge(since),
+        )
+        .exists()
+        .await?;
+    if !told {
+        messages::notice(channel, &format!("{text} (Routine {})", routine.name)).await?;
+    }
+    Box::pin(stop_queued_after_commit(tx, agent.id, exhaustion, channel.id)).await?;
+
+    Ok(Some(text))
+}
+
+async fn exhausted_notice(agent: &Agent) -> laravel::Result<Option<(Exhaustion, String)>> {
+    let Some(exhaustion) = exhaustion(agent.id, laravel::now().timestamp()).await? else {
+        return Ok(None);
+    };
     let workspace = Workspace::find_or_fail(agent.workspace_id).await?;
     let text = notice_text(&agent.name, &exhaustion, &workspace.timezone)?;
-    messages::notice(channel, &text).await?;
 
-    let (agent_id, channel_id) = (agent.id, channel.id);
+    Ok(Some((exhaustion, text)))
+}
+
+async fn stop_queued_after_commit(
+    tx: &mut AnyTransaction<'_>,
+    agent_id: i64,
+    exhaustion: Exhaustion,
+    channel_id: i64,
+) -> laravel::Result<()> {
     tx.after_commit(move || async move {
         if let Err(error) = stop_queued(agent_id, &exhaustion, Some(channel_id)).await {
             tracing::error!(%error, agent_id, "couldn't stop the queued Runs of the exhausted Agent");
@@ -85,14 +123,42 @@ async fn announce(
 
         Ok(())
     })
-    .await?;
-
-    Ok(text)
+    .await
 }
 
-/// The `Budget` of the `Agent`, or of its `DeviceGrant`, whose consumption of the current window is at the ceiling or
-/// over it. The `Agent` goes first.
-pub(crate) async fn exhaustion(agent_id: i64) -> laravel::Result<Option<Exhaustion>> {
+/// Before the `Device` starts its `Queued` `Run`s: those of an `Agent` whose `Budget` ran out after they queued (a ceiling
+/// lowered, a `Run` that reported its usage only at the end, another `Agent` on the same `DeviceGrant`) stop with a notice.
+pub(crate) async fn stop_queued_of_exhausted(device_id: i64) -> laravel::Result<()> {
+    let owned: Vec<i64> = Agent::query()
+        .has_where(Agent::device_grant, DeviceGrant::device_id.eq(device_id))
+        .get()
+        .await?
+        .into_iter()
+        .map(|agent| agent.id)
+        .collect();
+    let mut waiting: Vec<i64> = Run::query()
+        .filter(Run::status.eq(RunStatus::Queued) & Run::agent_id.is_in(&owned))
+        .get()
+        .await?
+        .into_iter()
+        .map(|run| run.agent_id)
+        .collect();
+    waiting.sort_unstable();
+    waiting.dedup();
+
+    let now = laravel::now().timestamp();
+    for agent_id in waiting {
+        if let Some(exhaustion) = exhaustion(agent_id, now).await? {
+            stop_queued(agent_id, &exhaustion, None).await?;
+        }
+    }
+
+    Ok(())
+}
+
+/// The `Budget` of the `Agent`, or of its `DeviceGrant`, whose consumption in the window that holds `at` is at the ceiling
+/// or over it. The `Agent` goes first.
+pub(crate) async fn exhaustion(agent_id: i64, at: Timestamp) -> laravel::Result<Option<Exhaustion>> {
     let agent = Agent::query()
         .with(Agent::device_grant)
         .filter(Agent::id.eq(agent_id))
@@ -110,7 +176,7 @@ pub(crate) async fn exhaustion(agent_id: i64) -> laravel::Result<Option<Exhausti
             grant.budget_window,
         ),
     ] {
-        let Some(usage) = usage(scope, id, limit, window, &workspace.timezone).await? else {
+        let Some(usage) = usage(scope, id, limit, window, &workspace.timezone, at).await? else {
             continue;
         };
         if usage.used >= usage.limit {
@@ -120,6 +186,7 @@ pub(crate) async fn exhaustion(agent_id: i64) -> laravel::Result<Option<Exhausti
                 used: usage.used,
                 limit: usage.limit,
                 resets_at: usage.resets_at,
+                timezone: workspace.timezone.clone(),
             }));
         }
     }
@@ -135,6 +202,7 @@ pub async fn of_agent(agent: &Agent, timezone: &str) -> laravel::Result<Option<B
         agent.budget_tokens,
         agent.budget_window,
         timezone,
+        laravel::now().timestamp(),
     )
     .await
 }
@@ -147,6 +215,7 @@ pub async fn of_grant(grant: &DeviceGrant, timezone: &str) -> laravel::Result<Op
         grant.budget_tokens,
         grant.budget_window,
         timezone,
+        laravel::now().timestamp(),
     )
     .await
 }
@@ -157,17 +226,17 @@ async fn usage(
     limit: Option<i64>,
     window: Option<BudgetWindow>,
     timezone: &str,
+    at: Timestamp,
 ) -> laravel::Result<Option<BudgetUsage>> {
     let (Some(limit), Some(window)) = (limit, window) else {
         return Ok(None);
     };
-    let now = laravel::now().timestamp();
-    let since = window_start(window, now, timezone)?;
+    let since = window_start(window, at, timezone)?;
+    let resets_at = window_end(window, at, timezone)?;
     let used = match scope {
-        BudgetScope::Agent => used_by_agent(id, since).await?,
-        BudgetScope::DeviceGrant => used_by_grant(id, since).await?,
+        BudgetScope::Agent => used_by_agent(id, since, resets_at).await?,
+        BudgetScope::DeviceGrant => used_by_grant(id, since, resets_at).await?,
     };
-    let resets_at = window_end(window, now, timezone)?;
 
     Ok(Some(BudgetUsage {
         used,
@@ -250,11 +319,13 @@ fn thousands(count: i64) -> String {
     grouped
 }
 
-/// What a `Budget` counts: `cache_read` stays out, because it dominates the count and hides the real consumption.
-async fn used_by_agent(agent_id: i64, since: Timestamp) -> laravel::Result<i64> {
+/// What a `Budget` counts: `cache_read` stays out, because it dominates the count and hides the real consumption. A `Run`
+/// counts in the window it started in; one that never started has no tokens.
+async fn used_by_agent(agent_id: i64, since: Timestamp, until: Timestamp) -> laravel::Result<i64> {
     let used = db::query!(
         "SELECT COALESCE(SUM(input_tokens + cache_write_tokens + output_tokens), 0)::bigint
-         FROM runs WHERE agent_id = {agent_id} AND triggered_at >= {since}"
+         FROM runs WHERE agent_id = {agent_id}
+           AND COALESCE(started_at, triggered_at) >= {since} AND COALESCE(started_at, triggered_at) < {until}"
     )
     .scalar::<i64>()
     .await?;
@@ -262,11 +333,12 @@ async fn used_by_agent(agent_id: i64, since: Timestamp) -> laravel::Result<i64> 
     Ok(used.unwrap_or(0))
 }
 
-async fn used_by_grant(grant_id: i64, since: Timestamp) -> laravel::Result<i64> {
+async fn used_by_grant(grant_id: i64, since: Timestamp, until: Timestamp) -> laravel::Result<i64> {
     let used = db::query!(
         "SELECT COALESCE(SUM(r.input_tokens + r.cache_write_tokens + r.output_tokens), 0)::bigint
          FROM runs r JOIN agents a ON a.id = r.agent_id
-         WHERE a.device_grant_id = {grant_id} AND r.triggered_at >= {since}"
+         WHERE a.device_grant_id = {grant_id}
+           AND COALESCE(r.started_at, r.triggered_at) >= {since} AND COALESCE(r.started_at, r.triggered_at) < {until}"
     )
     .scalar::<i64>()
     .await?;

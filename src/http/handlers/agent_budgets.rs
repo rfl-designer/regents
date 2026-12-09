@@ -1,8 +1,9 @@
 use laravel::model::update;
 use laravel::prelude::*;
 
+use crate::actions::runs;
 use crate::http::current_member::CurrentMember;
-use crate::models::BudgetWindow;
+use crate::models::{BudgetWindow, DeviceGrant};
 
 /// The ceiling and window of a `Budget`; no ceiling clears it.
 #[laravel::input]
@@ -38,6 +39,8 @@ pub async fn update(
         budget_window: budget_window,
     })
     .await?;
+    // A ceiling lowered under the consumption stops the `Queued` `Run`s now.
+    runs::dispatch(DeviceGrant::find_or_fail(agent.device_grant_id).await?.device_id).await?;
 
     Ok(Redirect::to(format!(
         "/workspaces/{}/agents/{}",

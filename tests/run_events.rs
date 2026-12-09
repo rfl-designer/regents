@@ -993,6 +993,7 @@ async fn cut_at_the_second_update(live: &mut Live, scope: BudgetScope) -> larave
         (&json!(scope), &json!("daily"), &json!(1_200), &json!(1_000))
     );
     assert!(payload["budget"]["resets_at"].is_string());
+    assert_eq!(payload["budget"]["timezone"], json!("America/Sao_Paulo"));
 
     Ok(())
 }

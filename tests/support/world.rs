@@ -77,7 +77,7 @@ impl World {
         Ok(())
     }
 
-    /// A `Routine` of `agent` in `general` that every day at 09:00 (São Paulo) says `instruction`. It is due since an hour.
+    /// A `Routine` of `agent` in `general` that every day at 09:00 (São Paulo) says `instruction`. It is due since a minute.
     pub async fn routine(&self, agent: &Agent, instruction: &str) -> laravel::Result<Routine> {
         create!(Routine {
             workspace_id: self.workspace.id,
@@ -87,7 +87,7 @@ impl World {
             channel_id: self.general.id,
             cron: "0 9 * * *",
             creator_member_id: self.member.id,
-            next_at: laravel::now().timestamp() - 1.hours(),
+            next_at: laravel::now().timestamp() - 1.minutes(),
         })
         .await
     }

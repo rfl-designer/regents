@@ -27,6 +27,9 @@ pub struct Exhaustion {
     pub limit: i64,
     /// When the window turns and the count starts again.
     pub resets_at: Timestamp,
+    /// The `Workspace` zone the window turns in, so `resets_at` reads the same for every viewer.
+    #[serde(default)]
+    pub timezone: String,
 }
 
 /// What a `Budget` shows: the consumption of the current window against the ceiling.

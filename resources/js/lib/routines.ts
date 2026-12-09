@@ -90,9 +90,20 @@ export function whenIn(iso: string, timezone: string): string {
         weekday: 'short',
         hour: '2-digit',
         minute: '2-digit',
-        timeZone: timezone,
+        timeZone: knownZone(timezone),
     })
         .format(new Date(iso))
         .replace('.', '')
         .replace(',', '');
+}
+
+/** `timezone` when this browser can format with it; otherwise `undefined`, the browser's own zone. */
+export function knownZone(timezone: string): string | undefined {
+    try {
+        return timezone
+            ? new Intl.DateTimeFormat('pt-BR', { timeZone: timezone }).resolvedOptions().timeZone
+            : undefined;
+    } catch {
+        return undefined;
+    }
 }

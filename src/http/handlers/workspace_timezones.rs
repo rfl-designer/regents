@@ -16,7 +16,8 @@ pub struct UpdateTimezone {
 pub async fn update(current: CurrentMember, Valid(form): Valid<UpdateTimezone>) -> laravel::Result<Redirect> {
     laravel::abort_unless(current.member.can_change_timezone(), 403)?;
     let timezone = form.timezone.trim();
-    if laravel::now().timestamp().in_tz(timezone).is_err() {
+    // `Etc/Unknown` is in the tz database, but no browser can format a date with it.
+    if timezone == "Etc/Unknown" || laravel::now().timestamp().in_tz(timezone).is_err() {
         return Err(InvalidInput::new()
             .with(
                 "timezone",

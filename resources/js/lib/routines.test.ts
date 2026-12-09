@@ -1,6 +1,6 @@
 import { expect, test } from 'vite-plus/test';
 
-import { cronOf, presetOf, relativeIn } from '@/lib/routines';
+import { cronOf, knownZone, presetOf, relativeIn } from '@/lib/routines';
 
 test('presets build the cron of the server', () => {
     expect(cronOf('hourly', '09:00', '')).toBe('0 * * * *');
@@ -26,4 +26,10 @@ test('the next hour is relative in pt-BR', () => {
     expect(relativeIn('2026-12-08T10:00:20Z', now)).toBe('em menos de 1 min');
     expect(relativeIn('2026-12-08T09:59:00Z', now)).toBe('agora');
     expect(relativeIn('2026-12-11T10:00:00Z', now)).toBe('em 3 d');
+});
+
+test('a zone the browser does not know falls back to the browser zone', () => {
+    expect(knownZone('America/Sao_Paulo')).toBe('America/Sao_Paulo');
+    expect(knownZone('Etc/Unknown')).toBeUndefined();
+    expect(knownZone('')).toBeUndefined();
 });

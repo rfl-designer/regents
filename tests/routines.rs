@@ -114,7 +114,7 @@ async fn a_routine_that_is_not_due_or_is_paused_fires_nothing(_app: Application)
 }
 
 #[laravel::test]
-async fn after_three_stopped_hours_the_tick_fires_once_and_the_next_hour_is_in_the_future(
+async fn after_three_stopped_hours_the_tick_fires_nothing_and_the_next_hour_is_in_the_future(
     _app: Application,
 ) -> laravel::Result<()> {
     let world = world().await?;
@@ -128,10 +128,9 @@ async fn after_three_stopped_hours_the_tick_fires_once_and_the_next_hour_is_in_t
     fire_due().await?;
     fire_due().await?;
 
-    assert_eq!(
-        firings_of(&routine).await?.len(),
-        1,
-        "the lost hours are not caught up, and a 2nd tick adds none"
+    assert!(
+        firings_of(&routine).await?.is_empty(),
+        "the lost hours are not caught up, the last one neither"
     );
     let moved = reload(&routine).await?;
     let now = laravel::now().timestamp();
@@ -140,7 +139,7 @@ async fn after_three_stopped_hours_the_tick_fires_once_and_the_next_hour_is_in_t
         "{}",
         moved.next_at
     );
-    assert_eq!(Run::query().count().await?, 1);
+    assert_eq!(Run::query().count().await?, 0);
 
     Ok(())
 }
@@ -228,7 +227,7 @@ async fn fire_now_makes_a_manual_firing_and_is_refused_while_one_is_open(_app: A
     })
     .await?;
 
-    let firing = fire_now(&routine, &world.member).await?;
+    let firing = fire_now(&routine).await?;
 
     assert!(firing.manual);
     assert_eq!(status_of(&firing).await?, FiringStatus::Pending);
@@ -237,7 +236,7 @@ async fn fire_now_makes_a_manual_firing_and_is_refused_while_one_is_open(_app: A
         routine.next_at,
         "Run now does not move the schedule"
     );
-    let refused = fire_now(&routine, &world.member).await.unwrap_err();
+    let refused = fire_now(&routine).await.unwrap_err();
     assert!(matches!(refused, FireError::Open));
     assert_eq!(
         refused.to_string(),

@@ -20,6 +20,8 @@ export type RunBudget = {
     used: number;
     limit: number;
     resets_at: string;
+    /** The `Workspace` zone; empty on a cut recorded before it was kept. */
+    timezone: string;
 };
 
 /** An `Agent` the final text of a `Run` mentioned, which the chain limit kept from running. */
