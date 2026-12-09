@@ -1,4 +1,4 @@
-mod support;
+use crate::support;
 
 use app::actions::channels::join_channel;
 use app::actions::device_channel::Presence;

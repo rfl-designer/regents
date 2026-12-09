@@ -1,4 +1,4 @@
-mod support;
+use crate::support;
 
 use app::actions::device_channel::Presence;
 use app::actions::messages::{PublishTarget, publish_message};
@@ -67,6 +67,7 @@ async fn two_dispatches_at_once_start_the_run_once(_app: Application) -> laravel
     .await?;
 
     let device_id = world.device.id;
+    let agent_id = agent.id;
     let checked = laravel::task::spawn(async move {
         // Two parked connections, so neither call waits to open one while the other commits.
         let (warm_a, warm_b) = tokio::join!(Run::query().count(), Run::query().count());
@@ -78,7 +79,11 @@ async fn two_dispatches_at_once_start_the_run_once(_app: Application) -> laravel
 
         assert!(matches!(daemon.recv().await, Some(ServerMessage::RunStart { .. })));
         assert!(daemon.recv().await.is_none(), "the run must start once");
-        let running = Run::query().filter(Run::status.eq(RunStatus::Running)).count().await?;
+        let running = Run::query()
+            .filter(Run::agent_id.eq(agent_id))
+            .filter(Run::status.eq(RunStatus::Running))
+            .count()
+            .await?;
         assert_eq!(running, 1);
 
         laravel::Result::Ok(())

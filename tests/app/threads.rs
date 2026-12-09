@@ -1,4 +1,4 @@
-mod support;
+use crate::support;
 
 use app::actions::channel_agents::remove_agent;
 use app::actions::channels::join_channel;

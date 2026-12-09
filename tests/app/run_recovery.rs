@@ -1,4 +1,4 @@
-mod support;
+use crate::support;
 
 use app::actions::device_channel::Presence;
 use app::actions::device_grants::revoke_grant;

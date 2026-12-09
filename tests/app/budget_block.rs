@@ -1,4 +1,4 @@
-mod support;
+use crate::support;
 
 use app::actions::direct_messages::{DirectTarget, open_direct_message};
 use app::actions::{budgets, runs};
