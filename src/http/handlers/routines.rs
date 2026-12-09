@@ -151,6 +151,7 @@ pub async fn show(current: CurrentMember, Params((_, id)): Params<(i64, i64)>) -
         .first_or_fail()
         .await?;
     let item = items(&current, vec![routine.clone()]).await?.remove(0);
+    let (agents, destinations) = options(&current, &visible_destinations(&current.member).await?).await?;
 
     Ok(inertia::render(
         "routines/Show",
@@ -165,6 +166,8 @@ pub async fn show(current: CurrentMember, Params((_, id)): Params<(i64, i64)>) -
                 target: agent_option(&current, agent).await?,
             },
             firings => history.map(|firing| firings.remove(&firing.id)),
+            agents => agents,
+            destinations => destinations,
             can_edit => can_edit,
             can_run_now => can_edit && run_now_reason.is_none(),
             run_now_reason => run_now_reason,
