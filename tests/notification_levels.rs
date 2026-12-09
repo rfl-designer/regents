@@ -346,6 +346,26 @@ async fn a_mute_for_an_hour_counts_until_its_instant_and_then_the_default_return
 }
 
 #[laravel::test]
+async fn turning_a_timed_mute_back_on_keeps_the_level_the_member_had_chosen(app: Application) -> laravel::Result<()> {
+    let world = world().await?;
+    let (bia_user, bia) = person(&world, "Bia").await?;
+    app.travel_to(instant("2026-12-09T12:00:00Z"));
+    choose(&bia, &world.general, All).await?;
+    mute_for(&app, &world, &bia_user, "1h").await;
+
+    app.delete(level_url(&world, &world.general))
+        .acting_as(&bia_user)
+        .await
+        .assert_status(200);
+
+    let back = effective_level(&bia, &world.general).await?;
+    assert_eq!((back.level, back.is_default, back.until), (All, false, None));
+    assert_eq!(NotificationChoice::query().count().await?, 1);
+
+    Ok(())
+}
+
+#[laravel::test]
 async fn a_timed_mute_ends_in_the_level_the_member_had_chosen(app: Application) -> laravel::Result<()> {
     let world = world().await?;
     let (bia_user, bia) = person(&world, "Bia").await?;

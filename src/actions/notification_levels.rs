@@ -143,12 +143,21 @@ pub async fn mute(member: &Member, conversation: &Channel, duration: Option<Mute
     Ok(())
 }
 
-/// The `Member` goes back to the default of the conversation.
+/// The `Member` goes back to the default of the conversation. A silence with an end only loses the end: the level the
+/// `Member` chose before it comes back.
 pub async fn clear(member: &Member, conversation: &Channel) -> laravel::Result<()> {
     let (member_id, channel_id) = (member.id, conversation.id);
-    db::query!("DELETE FROM notification_choices WHERE member_id = {member_id} AND channel_id = {channel_id}")
-        .statement()
-        .await?;
+    db::query!(
+        "DELETE FROM notification_choices
+         WHERE member_id = {member_id} AND channel_id = {channel_id} AND (level IS NULL OR until IS NULL)"
+    )
+    .statement()
+    .await?;
+    db::query!(
+        "UPDATE notification_choices SET until = NULL WHERE member_id = {member_id} AND channel_id = {channel_id}"
+    )
+    .statement()
+    .await?;
 
     Ok(())
 }
