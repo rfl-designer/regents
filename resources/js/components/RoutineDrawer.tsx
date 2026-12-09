@@ -264,7 +264,7 @@ function RoutineForm({ workspaceId, timezone, agents, destinations, routine, cop
             </label>
 
             <Problem text={errors.routine} />
-            <div className="sticky bottom-0 -mx-5 -mb-5 flex justify-end gap-2 border-t border-line bg-panel px-5 py-3">
+            <div className="sticky -bottom-5 -mx-5 -mb-5 flex justify-end gap-2 border-t border-line bg-panel px-5 py-3">
                 <button
                     type="button"
                     onClick={onClose}
