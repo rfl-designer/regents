@@ -23,12 +23,13 @@ async fn the_owner_moves_the_workspace_and_its_active_routines_to_another_timezo
     let agent = world.agent("nora", "/r").await?;
     let active = world.routine(&agent, "Resuma o dia anterior.").await?;
     let mut paused = world.routine(&agent, "Resuma a semana.").await?;
-    let parked = laravel::now().timestamp() + (30 * 24).hours();
     update!(paused {
         paused_at: laravel::now().timestamp(),
-        next_at: parked,
+        next_at: laravel::now().timestamp() + (30 * 24).hours(),
     })
     .await?;
+    // PostgreSQL keeps microseconds; the Linux clock gives nanoseconds.
+    let parked = Routine::find_or_fail(paused.id).await?.next_at;
 
     app.put(url(&world))
         .acting_as(&world.owner)
