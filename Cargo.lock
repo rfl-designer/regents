@@ -2306,11 +2306,13 @@ name = "laravel-rust-app"
 version = "0.1.0"
 dependencies = [
  "axum",
+ "base64 0.22.1",
  "cronexpr",
  "hex",
  "laravel-rust",
  "mimalloc",
  "regents-protocol",
+ "ring",
  "serde",
  "serde_json",
  "sha2",
