@@ -102,14 +102,22 @@ export default function Show({ conversation, board = null, task = null, can_crea
                         {channel.name}
                     </h1>
                 )}
-                {channel.is_participant && channel.kind === 'direct' && directAgent && sessionAgents.length > 0 && (
+                {channel.is_participant && channel.kind === 'direct' && directAgent && (
                     <div className="ml-auto flex items-center">
-                        <SessionMenu
-                            url={`${url}/agents`}
-                            agents={sessionAgents}
-                            direct
-                            onMissing={reloadConversation}
-                        />
+                        <Link
+                            href={`/workspaces/${shell.workspace.id}/routines?channel=${channel.id}`}
+                            className="flex min-h-11 items-center rounded-lg px-3 text-sm text-muted hover:text-ink"
+                        >
+                            Routines
+                        </Link>
+                        {sessionAgents.length > 0 && (
+                            <SessionMenu
+                                url={`${url}/agents`}
+                                agents={sessionAgents}
+                                direct
+                                onMissing={reloadConversation}
+                            />
+                        )}
                     </div>
                 )}
                 {board && (
@@ -142,6 +150,12 @@ export default function Show({ conversation, board = null, task = null, can_crea
                             className="flex min-h-11 items-center rounded-lg px-3 text-sm text-muted hover:text-ink"
                         >
                             Wiki
+                        </Link>
+                        <Link
+                            href={`/workspaces/${shell.workspace.id}/routines?channel=${channel.id}`}
+                            className="flex min-h-11 items-center rounded-lg px-3 text-sm text-muted hover:text-ink"
+                        >
+                            Routines
                         </Link>
                         {!board && can_create_board && (
                             <Link

@@ -11,6 +11,9 @@ export type AgentAuthor = {
     kit: Kit;
 };
 
+/** The root `Message` of a `Firing`: `body` is the instruction. */
+export type RoutineAuthor = { type: 'routine'; routine_id: number; name: string; creator_name: string };
+
 /** A notice of the system: a `Message` that no one wrote. */
 export type SystemAuthor = { type: 'system' };
 
@@ -37,7 +40,7 @@ export type MessagePayload = {
     id: number;
     channel_id: number;
     sequence: number;
-    author: MemberAuthor | AgentAuthor | SystemAuthor;
+    author: MemberAuthor | AgentAuthor | SystemAuthor | RoutineAuthor;
     body: string;
     client_id: string | null;
     created_at: string;

@@ -1,7 +1,20 @@
-import type { ReactNode } from 'react';
+import { Head, Link, router, usePage } from '@inertiajs/react';
+import { type ReactNode, useState } from 'react';
 
+import AgentAvatar from '@/components/AgentAvatar';
+import MessageBody from '@/components/MessageBody';
+import RoutineDrawer from '@/components/RoutineDrawer';
 import ShellLayout from '@/layouts/ShellLayout';
-import type { Paginated, RoutineDetail, RoutineFiring } from '@/types/routines';
+import { PauseBadge } from '@/pages/routines/Index';
+import { relativeIn, STATUS_CLASS, STATUS_LABEL, TOKENS } from '@/lib/routines';
+import type {
+    Paginated,
+    RoutineAgentOption,
+    RoutineDestinationOption,
+    RoutineDetail,
+    RoutineFiring,
+} from '@/types/routines';
+import type { Shell } from '@/types/shell';
 
 type Props = {
     timezone: string;
@@ -11,10 +24,197 @@ type Props = {
     can_run_now: boolean;
     /** Why "Run now" is off, for whoever can edit. */
     run_now_reason: string | null;
+    agents: RoutineAgentOption[];
+    destinations: RoutineDestinationOption[];
 };
 
-export default function Show({ routine }: Props) {
-    return <h1>{routine.name}</h1>;
+const button =
+    'flex min-h-11 shrink-0 items-center rounded-lg border border-line px-4 text-sm font-medium hover:bg-canvas disabled:opacity-60';
+
+export default function Show({
+    timezone,
+    routine,
+    firings,
+    agents,
+    destinations,
+    can_edit,
+    can_run_now,
+    run_now_reason,
+}: Props) {
+    const { shell, errors } = usePage<{ shell: Shell; errors: Record<string, string> }>().props;
+    const base = `/workspaces/${shell.workspace.id}/routines`;
+    const url = `${base}/${routine.id}`;
+    const [editing, setEditing] = useState(false);
+    // The form must hold the current target, even when the lists no longer offer it.
+    const editAgents = agents.some((agent) => agent.id === routine.target.id) ? agents : [...agents, routine.target];
+    const editDestinations = destinations.some((destination) => destination.id === routine.destination.id)
+        ? destinations
+        : [...destinations, { ...routine.destination, agent_ids: [routine.agent.id] }];
+    const [busy, setBusy] = useState(false);
+    const act = { preserveScroll: true, onStart: () => setBusy(true), onFinish: () => setBusy(false) };
+    const when = new Intl.DateTimeFormat('pt-BR', { dateStyle: 'short', timeStyle: 'short', timeZone: timezone });
+    const destroy = () => {
+        if (window.confirm(`Apagar a Routine “${routine.name}”? O histórico de disparos some junto.`)) {
+            router.delete(url, act);
+        }
+    };
+
+    return (
+        <>
+            <Head title={routine.name} />
+            <header className="flex min-h-14 items-center border-b border-line px-2 min-[821px]:px-4">
+                <Link
+                    href={base}
+                    className="flex min-h-11 min-w-0 items-center gap-1 rounded-lg px-2 text-sm text-muted hover:text-ink"
+                >
+                    <span aria-hidden="true">←</span>
+                    <span className="truncate">Routines</span>
+                </Link>
+            </header>
+            <div className="flex max-w-3xl flex-col gap-6 overflow-y-auto p-4">
+                <section className="flex flex-col gap-3">
+                    <div className="flex items-start gap-3">
+                        <AgentAvatar kit={routine.agent.kit} size={40} ring="idle" agentId={routine.agent.id} />
+                        <div className="flex min-w-0 flex-col gap-1">
+                            <h1 className="break-words font-display text-xl font-semibold">{routine.name}</h1>
+                            <p className="text-sm text-muted">
+                                {routine.schedule}
+                                {routine.next_at && ` · próximo ${relativeIn(routine.next_at)}`}
+                            </p>
+                            <p className="break-words text-sm text-muted">
+                                @{routine.agent.name} · {routine.destination.label}
+                            </p>
+                            <p className="text-xs text-muted">
+                                criada por {routine.creator.name} em {when.format(new Date(routine.created_at))}
+                            </p>
+                            <div className="flex flex-wrap gap-1.5">
+                                <PauseBadge routine={routine} />
+                            </div>
+                        </div>
+                    </div>
+                    {can_edit && (
+                        <div className="flex flex-wrap items-center gap-2">
+                            <button
+                                type="button"
+                                disabled={!can_run_now || busy}
+                                onClick={() => router.post(`${url}/firings`, {}, act)}
+                                className={button}
+                            >
+                                Run now
+                            </button>
+                            <button
+                                type="button"
+                                disabled={busy}
+                                onClick={() =>
+                                    routine.paused
+                                        ? router.delete(`${url}/pause`, act)
+                                        : router.post(`${url}/pause`, {}, act)
+                                }
+                                className={button}
+                            >
+                                {routine.paused ? 'Retomar' : 'Pausar'}
+                            </button>
+                            <button type="button" onClick={() => setEditing(true)} className={button}>
+                                Editar
+                            </button>
+                            <button type="button" disabled={busy} onClick={destroy} className={`${button} text-danger`}>
+                                Apagar
+                            </button>
+                        </div>
+                    )}
+                    {can_edit && run_now_reason && <p className="text-sm text-muted">Run now: {run_now_reason}</p>}
+                    {errors.routine && (
+                        <p role="alert" className="text-sm text-danger">
+                            {errors.routine}
+                        </p>
+                    )}
+                </section>
+
+                <section className="flex flex-col gap-2" aria-labelledby="routine-instruction">
+                    <h2 id="routine-instruction" className="font-display text-base font-semibold">
+                        Instrução
+                    </h2>
+                    <div className="rounded-xl border border-line bg-panel p-3 text-sm">
+                        <MessageBody body={routine.instruction} />
+                    </div>
+                </section>
+
+                <section className="flex flex-col gap-2" aria-labelledby="routine-history">
+                    <h2 id="routine-history" className="font-display text-base font-semibold">
+                        Histórico de disparos
+                    </h2>
+                    {firings.data.length === 0 ? (
+                        <p className="text-sm text-muted">Nenhum disparo ainda.</p>
+                    ) : (
+                        <ul className="flex flex-col divide-y divide-line rounded-xl border border-line bg-panel">
+                            {firings.data.map((firing) => (
+                                <li key={firing.id} className="flex flex-col gap-1 px-3 py-2 text-sm">
+                                    <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+                                        <span className="font-medium">
+                                            {when.format(new Date(firing.scheduled_at))}
+                                        </span>
+                                        {firing.manual && <span className="text-xs text-muted">manual</span>}
+                                        <span
+                                            className={`rounded-full border px-2 py-0.5 text-xs ${STATUS_CLASS[firing.status]}`}
+                                        >
+                                            {STATUS_LABEL[firing.status]}
+                                        </span>
+                                        {firing.tokens !== null && (
+                                            <span className="font-mono text-xs text-muted">
+                                                {TOKENS.format(firing.tokens)} tokens
+                                            </span>
+                                        )}
+                                        {firing.thread_url && (
+                                            <Link
+                                                href={firing.thread_url}
+                                                className="ml-auto flex min-h-11 items-center text-accent underline"
+                                            >
+                                                Abrir Thread
+                                            </Link>
+                                        )}
+                                    </div>
+                                    {firing.reason && <p className="break-words text-xs text-muted">{firing.reason}</p>}
+                                </li>
+                            ))}
+                        </ul>
+                    )}
+                    {firings.last_page > 1 && (
+                        <nav
+                            aria-label="Páginas do histórico"
+                            className="flex items-center justify-between gap-2 text-sm"
+                        >
+                            {firings.prev_page_url ? (
+                                <Link href={firings.prev_page_url} preserveScroll className={button}>
+                                    ← Mais recentes
+                                </Link>
+                            ) : (
+                                <span />
+                            )}
+                            <span className="text-muted">
+                                Página {firings.current_page} de {firings.last_page}
+                            </span>
+                            {firings.next_page_url ? (
+                                <Link href={firings.next_page_url} preserveScroll className={button}>
+                                    Mais antigos →
+                                </Link>
+                            ) : (
+                                <span />
+                            )}
+                        </nav>
+                    )}
+                </section>
+            </div>
+            <RoutineDrawer
+                workspaceId={shell.workspace.id}
+                timezone={timezone}
+                agents={editAgents}
+                destinations={editDestinations}
+                routine={routine}
+                open={editing}
+                onClose={() => setEditing(false)}
+            />
+        </>
+    );
 }
 
 Show.layout = (page: ReactNode) => <ShellLayout>{page}</ShellLayout>;

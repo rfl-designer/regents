@@ -33,6 +33,8 @@ const MAIN_PAGES = [
     'wiki/Index',
     'wiki/Show',
     'wiki/Edit',
+    'routines/Index',
+    'routines/Show',
 ];
 
 /** On mobile, the "Voltar" button of a page in `MAIN_PAGES` shows the channel list without changing the URL. */
@@ -176,6 +178,7 @@ function Sidebar({ shell, url, className, onOpen }: SidebarProps) {
     const devices = `/workspaces/${shell.workspace.id}/devices`;
     const catalog = `/workspaces/${shell.workspace.id}/mcp-servers`;
     const wiki = `/workspaces/${shell.workspace.id}/wiki`;
+    const routines = `/workspaces/${shell.workspace.id}/routines`;
     const unread = useUnreadCounts(shell);
     const agents = useAgents(shell);
     const directMessages = useDirectMessages(shell);
@@ -359,6 +362,17 @@ function Sidebar({ shell, url, className, onOpen }: SidebarProps) {
                     className="flex min-h-11 items-center rounded-lg px-3 text-sm text-muted hover:bg-canvas hover:text-ink aria-[current=page]:bg-canvas aria-[current=page]:font-medium aria-[current=page]:text-ink"
                 >
                     Wiki
+                </Link>
+                <Link
+                    href={routines}
+                    onClick={onOpen}
+                    aria-current={url.split('?')[0].startsWith(routines) ? 'page' : undefined}
+                    className="flex min-h-11 items-center rounded-lg px-3 text-sm text-muted hover:bg-canvas hover:text-ink aria-[current=page]:bg-canvas aria-[current=page]:font-medium aria-[current=page]:text-ink"
+                >
+                    Routines
+                    {shell.routine_count > 0 && (
+                        <span className="ml-auto text-xs text-muted">{shell.routine_count}</span>
+                    )}
                 </Link>
                 <Link
                     href={base}

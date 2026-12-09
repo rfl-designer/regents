@@ -4,6 +4,7 @@ import { Fragment, memo, type RefObject, useLayoutEffect, useRef, useState } fro
 import AgentMessage from '@/components/AgentMessage';
 import MemberAvatar from '@/components/MemberAvatar';
 import MessageBody from '@/components/MessageBody';
+import RoutineRoot from '@/components/RoutineRoot';
 import { currentThread, ThreadLink, type ThreadUpdate, ThreadReply } from '@/components/ThreadLink';
 import { approvalStore } from '@/hooks/useApprovals';
 import type { MessagePayload, PendingMessage, ThreadSummary } from '@/types/messages';
@@ -133,6 +134,13 @@ export default function MessageList({
                         )}
                         {message.author.type === 'system' ? (
                             <li className="px-2 py-1 text-center text-sm text-(--warn-fg)">{message.body}</li>
+                        ) : message.author.type === 'routine' ? (
+                            <RoutineRoot
+                                message={message}
+                                author={message.author}
+                                thread={currentThread(message, threads)}
+                                onOpenThread={onOpenThread}
+                            />
                         ) : message.author.type === 'agent' ? (
                             <AgentMessage
                                 message={message}
