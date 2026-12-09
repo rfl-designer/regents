@@ -4,4 +4,7 @@ use laravel::config::Section;
 pub struct Features {
     #[env("FEATURE_WORKSPACE", default = true)]
     pub workspace: bool,
+    /// The approval push carries the Aprovar and Rejeitar buttons where the system shows actions.
+    #[env("FEATURE_PUSH_ACTIONS", default = true)]
+    pub push_actions: bool,
 }

@@ -632,3 +632,137 @@ async fn hiding_the_preview_leaves_only_who_asked_and_how_long_it_waits(app: App
 
     Ok(())
 }
+
+/// The approval push of the owner in `general`, read by the browser, and the request it asks about.
+async fn approval_notice(app: &Application) -> laravel::Result<(Value, ApprovalRequest, World)> {
+    let http = client::fake().with("push.test/*", 201);
+    let world = world().await?;
+    let general = world.general.clone();
+    let owner = world.owner.clone();
+    let browser = browser_of(&owner, "owner").await?;
+    let mut live = live(app, world, &general, &owner).await?;
+
+    let approval = live.ask("call-1").await?;
+
+    let [request] = requests_to(&http.sent(), "owner").try_into().expect("one push");
+    let notice = serde_json::from_str(&browser.read(request.body())).unwrap();
+
+    Ok((notice, approval, live.world))
+}
+
+#[laravel::test]
+async fn the_approval_push_offers_approve_and_reject_with_the_decision_url(app: Application) -> laravel::Result<()> {
+    let (notice, approval, world) = approval_notice(&app).await?;
+
+    assert_eq!(
+        notice["actions"],
+        serde_json::json!([
+            { "action": "approve", "title": "Aprovar" },
+            { "action": "reject", "title": "Rejeitar" },
+        ])
+    );
+    assert_eq!(
+        notice["decision_url"],
+        format!("/workspaces/{}/approvals/{}/decision", world.workspace.id, approval.id)
+    );
+
+    Ok(())
+}
+
+#[laravel::test(app = app::testing::without_push_actions)]
+async fn with_the_actions_flag_off_the_approval_push_has_no_actions_and_no_decision_url(
+    app: Application,
+) -> laravel::Result<()> {
+    let (notice, _, _) = approval_notice(&app).await?;
+
+    assert!(notice.get("actions").is_none());
+    assert!(notice.get("decision_url").is_none());
+    assert_eq!(notice["urgent"], true);
+
+    Ok(())
+}
+
+/// What `public/sw.js` sends: the page of the same origin, JSON, the session cookie, no form token.
+fn as_the_service_worker(request: laravel::testing::TestRequest) -> laravel::testing::TestRequest {
+    request
+        .header("sec-fetch-site", "same-origin")
+        .header("accept", "application/json")
+}
+
+#[laravel::test]
+async fn the_decision_url_of_the_push_takes_the_decision_as_the_service_worker_sends_it(
+    app: Application,
+) -> laravel::Result<()> {
+    let (notice, approval, world) = approval_notice(&app).await?;
+    let url = notice["decision_url"].as_str().unwrap().to_owned();
+
+    as_the_service_worker(app.post(&url).acting_as(&world.owner))
+        .json(serde_json::json!({ "decision": "approve_once" }))
+        .await
+        .assert_ok();
+
+    let decided = ApprovalRequest::find_or_fail(approval.id).await?;
+    assert_eq!(decided.state, app::models::ApprovalState::Approved);
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn the_decision_url_refuses_a_request_without_a_session_and_changes_nothing(
+    app: Application,
+) -> laravel::Result<()> {
+    let (notice, approval, _) = approval_notice(&app).await?;
+    let url = notice["decision_url"].as_str().unwrap().to_owned();
+
+    as_the_service_worker(app.post(&url))
+        .json(serde_json::json!({ "decision": "approve_once" }))
+        .await
+        .assert_unauthorized();
+
+    let still = ApprovalRequest::find_or_fail(approval.id).await?;
+    assert_eq!(still.state, app::models::ApprovalState::Pending);
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn the_origin_who_gets_the_actions_decides_through_the_same_url(app: Application) -> laravel::Result<()> {
+    let http = client::fake().with("push.test/*", 201);
+    let world = world().await?;
+    unlock(&world).await?;
+    let general = world.general.clone();
+    let (_, talker) = member_of(&world, &general).await?;
+    let browser = browser_of(&talker, "talker").await?;
+    let mut live = live(&app, world, &general, &talker).await?;
+
+    let approval = live.ask("call-1").await?;
+
+    let [request] = requests_to(&http.sent(), "talker").try_into().expect("one push");
+    let notice: Value = serde_json::from_str(&browser.read(request.body())).unwrap();
+    assert!(notice["actions"].is_array());
+    as_the_service_worker(app.post(notice["decision_url"].as_str().unwrap()).acting_as(&talker))
+        .json(serde_json::json!({ "decision": "reject" }))
+        .await
+        .assert_ok();
+    let decided = ApprovalRequest::find_or_fail(approval.id).await?;
+    assert_eq!(decided.state, app::models::ApprovalState::Rejected);
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn a_cross_site_post_without_the_token_does_not_decide(app: Application) -> laravel::Result<()> {
+    let (notice, approval, world) = approval_notice(&app).await?;
+
+    app.post(notice["decision_url"].as_str().unwrap())
+        .acting_as(&world.owner)
+        .header("sec-fetch-site", "cross-site")
+        .json(serde_json::json!({ "decision": "approve_once" }))
+        .await
+        .assert_status(419);
+
+    let still = ApprovalRequest::find_or_fail(approval.id).await?;
+    assert_eq!(still.state, app::models::ApprovalState::Pending);
+
+    Ok(())
+}

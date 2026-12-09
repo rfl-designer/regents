@@ -193,6 +193,8 @@ pub async fn notify_exhausted(agent_id: i64, exhaustion: &Exhaustion) -> laravel
                 url: url.clone(),
                 urgent: true,
                 at: laravel::now().timestamp(),
+                actions: Vec::new(),
+                decision_url: None,
             },
             ttl: TTL,
             topic: Some(format!("budget-{}", agent.id)),

@@ -8,6 +8,7 @@ use serde::Serialize;
 
 use crate::actions::messages::recipient_user_ids;
 use crate::actions::run_alerts::origin_user_id;
+use crate::features::Features;
 use crate::models::{
     ApprovalContext, ApprovalPayload, ApprovalRequest, ApprovalState, Member, PushSubscription, Run, User, VapidSecret,
     Workspace,
@@ -30,6 +31,18 @@ pub struct Notice {
     pub url: String,
     pub urgent: bool,
     pub at: Timestamp,
+    /// The buttons of the notification, only where the system shows them.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub actions: Vec<NoticeAction>,
+    /// Where the service worker posts the decision of a button. The session cookie authorizes it; no token travels here.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub decision_url: Option<String>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+pub struct NoticeAction {
+    pub action: &'static str,
+    pub title: &'static str,
 }
 
 /// A `Notice` and how the push service keeps it while the browser is away.
@@ -297,6 +310,23 @@ fn approval_outgoing(
         ),
     };
 
+    let (actions, decision_url) = match laravel::config().section::<Features>().push_actions {
+        true => (
+            vec![
+                NoticeAction {
+                    action: "approve",
+                    title: "Aprovar",
+                },
+                NoticeAction {
+                    action: "reject",
+                    title: "Rejeitar",
+                },
+            ],
+            Some(format!("{base}/approvals/{}/decision", payload.id)),
+        ),
+        false => (Vec::new(), None),
+    };
+
     Outgoing {
         notice: Notice {
             title,
@@ -305,6 +335,8 @@ fn approval_outgoing(
             url,
             urgent: true,
             at: laravel::now().timestamp(),
+            actions,
+            decision_url,
         },
         ttl: APPROVAL_TTL,
         topic: Some(format!("approval-{}", payload.id)),

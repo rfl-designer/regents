@@ -113,6 +113,8 @@ pub async fn push_message(message_id: i64, member_id: i64) -> laravel::Result<()
             url: message_url(&workspace, &root, &conversation, &message).await?,
             urgent: false,
             at: laravel::now().timestamp(),
+            actions: Vec::new(),
+            decision_url: None,
         },
         ttl: TTL,
         topic: Some(format!("channel-{}", conversation.id)),

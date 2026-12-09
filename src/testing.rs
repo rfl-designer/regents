@@ -16,6 +16,7 @@ pub fn configure() -> ApplicationBuilder {
             ("BROADCAST_CONNECTION", "discard"),
             ("CACHE_STORE", "memory"),
             ("FEATURE_STORE", "memory"),
+            ("FEATURE_PUSH_ACTIONS", "true"),
             ("FEATURE_WORKSPACE", "true"),
             ("INERTIA_SSR", "false"),
             ("MAIL_MAILER", "log"),
@@ -31,4 +32,8 @@ pub fn configure() -> ApplicationBuilder {
 
 pub fn without_workspace() -> Application {
     configure().with_envs([("FEATURE_WORKSPACE", "false")]).create()
+}
+
+pub fn without_push_actions() -> Application {
+    configure().with_envs([("FEATURE_PUSH_ACTIONS", "false")]).create()
 }

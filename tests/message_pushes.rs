@@ -270,6 +270,7 @@ async fn a_message_of_an_agent_counts_as_one_of_a_person_and_its_mention_does_no
     let [request] = requests_to(&http.sent(), "Bia").try_into().expect("one push");
     let notice: Value = serde_json::from_str(&bia.browser.read(request.body())).unwrap();
     assert_eq!(notice["title"], format!("@revisor em #{}", world.general.name));
+    assert!(notice.get("actions").is_none() && notice.get("decision_url").is_none());
     assert!(requests_to(&http.sent(), "Caio").is_empty());
 
     Ok(())

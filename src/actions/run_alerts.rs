@@ -124,6 +124,8 @@ pub async fn notify_run_end(run_id: i64) -> laravel::Result<()> {
             url: crate::actions::message_pushes::message_url(&workspace, &root, &conversation, &reply).await?,
             urgent: true,
             at: laravel::now().timestamp(),
+            actions: Vec::new(),
+            decision_url: None,
         },
         ttl: TTL,
         topic: Some(format!("run-{}", run.id)),
