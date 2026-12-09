@@ -101,6 +101,9 @@ function footer(run: RunPayload): string | null {
             if (run.cause === 'task_paused') {
                 return 'Parado: a Task foi pausada';
             }
+            if (run.cause === 'budget') {
+                return 'Budget esgotado';
+            }
 
             return run.started_at === null ? 'Parado na fila' : 'Parado por um Member';
         default:

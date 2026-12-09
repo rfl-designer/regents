@@ -145,6 +145,7 @@ pub enum RunCause {
     TaskMoved,
     TaskPaused,
     ColumnChanged,
+    Budget,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]

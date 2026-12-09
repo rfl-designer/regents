@@ -6,7 +6,7 @@ use laravel::time::Timestamp;
 use regents_protocol::channel::Autonomy;
 use serde::{Deserialize, Serialize};
 
-use crate::models::{Channel, DeviceGrant, Workspace};
+use crate::models::{BudgetWindow, Channel, DeviceGrant, Workspace};
 
 #[model]
 pub struct Agent {
@@ -23,6 +23,8 @@ pub struct Agent {
     pub kit_color: AgentColor,
     pub kit_eyes: AgentEyes,
     pub paused_at: Option<Timestamp>,
+    pub budget_tokens: Option<i64>,
+    pub budget_window: Option<BudgetWindow>,
     /// The `DeviceMcpServer`s the `Agent` enables, by name.
     #[default]
     pub device_mcp: laravel::db::Json<Vec<String>>,

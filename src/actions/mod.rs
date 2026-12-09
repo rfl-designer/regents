@@ -3,6 +3,7 @@ pub mod agent_sessions;
 pub mod agents;
 pub mod approvals;
 pub mod boards;
+pub mod budgets;
 pub mod channel_agents;
 pub mod channels;
 pub mod device_channel;

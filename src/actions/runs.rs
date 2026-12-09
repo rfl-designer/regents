@@ -11,6 +11,7 @@ use serde_json::json;
 
 use crate::actions::agents::active_user_ids;
 use crate::actions::approvals::{self, pending_count, pending_counts};
+use crate::actions::budgets;
 use crate::actions::messages::{lock, lock_chain, recipient_user_ids, trigger_from_agent};
 use crate::actions::run_input;
 use crate::actions::tasks;
@@ -151,6 +152,11 @@ async fn start(device_id: i64, release: bool) -> laravel::Result<()> {
 /// A `Queued` `Run` stops now, caused by a `Member`. A `Running` one stops now when the daemon is gone, and otherwise
 /// asks the daemon to stop it. Any other `Run` stays as it is.
 pub async fn stop(run: &Run) -> laravel::Result<Run> {
+    stop_because(run, RunCause::Member).await
+}
+
+/// `stop` with the cause the `Run` ends with. It is set when the stop is asked and stays until the daemon says `finished`.
+pub(crate) async fn stop_because(run: &Run, cause: RunCause) -> laravel::Result<Run> {
     let hub = laravel::resolve::<DeviceHub>().await?;
     let (run, device_id) = db::transaction(async |_| {
         let mut run = Run::query()
@@ -170,7 +176,11 @@ pub async fn stop(run: &Run) -> laravel::Result<Run> {
         let device_id = agent.device_grant.device_id;
         let before = activity(agent.id).await?;
         if run.status == RunStatus::Running && hub.send(device_id, ServerMessage::RunStop { run_id: run.id }) {
-            update!(run { stopping: true }).await?;
+            update!(run {
+                stopping: true,
+                cause: cause,
+            })
+            .await?;
             approvals::cancel(run.id).await?;
             publish_run(&agent, &run).await?;
             publish_activity(&agent, before).await?;
@@ -178,7 +188,7 @@ pub async fn stop(run: &Run) -> laravel::Result<Run> {
             return Ok((run, None));
         }
 
-        stop_now(&mut run).await?;
+        stop_now(&mut run, cause).await?;
         approvals::cancel(run.id).await?;
         publish_run(&agent, &run).await?;
         publish_activity(&agent, before).await?;
@@ -194,10 +204,10 @@ pub async fn stop(run: &Run) -> laravel::Result<Run> {
     Ok(run)
 }
 
-async fn stop_now(run: &mut Run) -> laravel::Result<()> {
+async fn stop_now(run: &mut Run, cause: RunCause) -> laravel::Result<()> {
     update!(run {
         status: RunStatus::Stopped,
-        cause: RunCause::Member,
+        cause: cause,
         finished_at: laravel::now(),
         wait_reason: None::<WaitReason>,
         stopping: false,
@@ -282,6 +292,9 @@ pub async fn apply(
     if let RunEvent::Started { native_session_id } = &event {
         record_session(entry.run.id, native_session_id).await?;
     }
+    if let RunEvent::UsageUpdated { tokens } = &event {
+        budgets::record_usage(entry.run.id, tokens).await?;
+    }
     if let RunEvent::ApprovalRequested(ask) = &event {
         approvals::open(entry.run.id, ask.clone()).await?;
     }
@@ -360,7 +373,8 @@ pub async fn reject(device: &Device, run_id: i64, reason: RejectReason) -> larav
 
         let before = activity(agent.id).await?;
         if run.stopping {
-            stop_now(&mut run).await?;
+            let cause = run.cause.unwrap_or(RunCause::Member);
+            stop_now(&mut run, cause).await?;
         } else if reason == RejectReason::RootBusy {
             update!(run {
                 status: RunStatus::Queued,
@@ -556,7 +570,7 @@ async fn save(entry: &mut Live, finish: Option<&RunEvent>) -> laravel::Result<bo
             let before = activity(agent.id).await?;
             let (status, cause, error) = match result {
                 FinishResult::Completed => (RunStatus::Completed, None, None),
-                FinishResult::Stopped => (RunStatus::Stopped, Some(RunCause::Member), None),
+                FinishResult::Stopped => (RunStatus::Stopped, run.cause.or(Some(RunCause::Member)), None),
                 FinishResult::Failed => (RunStatus::Failed, None, error.as_ref().map(|error| truncated(error))),
                 FinishResult::Unknown => (
                     RunStatus::Failed,
@@ -718,7 +732,10 @@ fn project(parts: &mut Vec<ProjectedPart>, event: &RunEvent) {
                 }
             }
         }
-        RunEvent::Started { .. } | RunEvent::ApprovalRequested(_) | RunEvent::Unknown => {}
+        RunEvent::Started { .. }
+        | RunEvent::ApprovalRequested(_)
+        | RunEvent::UsageUpdated { .. }
+        | RunEvent::Unknown => {}
     }
 }
 
