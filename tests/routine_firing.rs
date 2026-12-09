@@ -338,6 +338,11 @@ async fn a_firing_with_the_budget_exhausted_is_dropped_with_a_notice_and_no_run(
         .map(|notice| notice.body)
         .collect();
     assert_eq!(bodies, [EXHAUSTED]);
+    assert_eq!(
+        firings[0].reason.as_deref(),
+        EXHAUSTED.split_once(": ").map(|(_, why)| why),
+        "the history says which ceiling and when it comes back, like the notice"
+    );
     let message_by_routine = Message::query()
         .filter(Message::routine_id.eq(routine.id))
         .count()

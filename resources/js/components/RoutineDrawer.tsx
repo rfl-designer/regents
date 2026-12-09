@@ -178,8 +178,8 @@ function RoutineForm({ workspaceId, timezone, agents, destinations, routine, cop
                     role="note"
                     className="rounded-lg border border-(--warn-border) bg-(--warn-bg) p-3 text-sm text-(--warn-fg)"
                 >
-                    @{target.name} é Supervised: toda ação pede aprovação. Aprovações sem resposta expiram em 30 min
-                    como rejeição.
+                    @{target.name} roda em modo Supervisionado: toda ação pede aprovação. Aprovações sem resposta
+                    expiram em 30 min como rejeição.
                 </p>
             )}
             {target?.budget && <BudgetBar budget={target.budget} label={`Budget de @${target.name}`} />}
@@ -264,7 +264,7 @@ function RoutineForm({ workspaceId, timezone, agents, destinations, routine, cop
             </label>
 
             <Problem text={errors.routine} />
-            <div className="flex justify-end gap-2">
+            <div className="sticky bottom-0 -mx-5 -mb-5 flex justify-end gap-2 border-t border-line bg-panel px-5 py-3">
                 <button
                     type="button"
                     onClick={onClose}

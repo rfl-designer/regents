@@ -67,6 +67,11 @@ export default function Show({
         timeStyle: 'short',
         timeZone: timezone,
     });
+    const firedAt = new Intl.DateTimeFormat('pt-BR', {
+        dateStyle: 'short',
+        timeStyle: 'medium',
+        timeZone: timezone,
+    });
     const destroy = () => {
         if (window.confirm(`Apagar a Routine “${routine.name}”? O histórico de disparos some junto.`)) {
             router.delete(url, act);
@@ -119,9 +124,6 @@ export default function Show({
                                         >
                                             Retomar
                                         </button>
-                                        <button type="button" disabled className={button}>
-                                            Run now
-                                        </button>
                                     </>
                                 ) : (
                                     <>
@@ -154,7 +156,9 @@ export default function Show({
                             </button>
                         )}
                     </div>
-                    {can_edit && run_now_reason && <p className="text-sm text-muted">Run now: {run_now_reason}</p>}
+                    {can_edit && !routine.paused && run_now_reason && (
+                        <p className="text-sm text-muted">Run now: {run_now_reason}</p>
+                    )}
                     {errors.routine && (
                         <p role="alert" className="text-sm text-danger">
                             {errors.routine}
@@ -180,37 +184,36 @@ export default function Show({
                     ) : (
                         <ul className="flex flex-col divide-y divide-line rounded-xl border border-line bg-panel">
                             {firings.data.map((firing) => (
-                                <li key={firing.id} className="flex items-center gap-3 px-3 py-2 text-sm">
-                                    <div className="flex min-w-0 flex-1 flex-col gap-1">
-                                        <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-                                            <span className="font-medium">
-                                                {when.format(new Date(firing.scheduled_at))}
-                                            </span>
-                                            <span className="text-xs text-muted">
-                                                {firing.manual ? 'manual' : 'agendado'}
-                                            </span>
-                                            <span
-                                                className={`rounded-full border px-2 py-0.5 text-xs ${STATUS_CLASS[firing.status]}`}
-                                            >
-                                                {STATUS_LABEL[firing.status]}
-                                            </span>
-                                        </div>
-                                        {firing.tokens !== null && (
-                                            <span className="text-xs text-muted tabular-nums">
-                                                {TOKENS.format(firing.tokens)} tokens
-                                            </span>
-                                        )}
-                                        {firing.reason && (
-                                            <p className="break-words text-xs text-muted">{firing.reason}</p>
-                                        )}
-                                    </div>
-                                    {firing.thread_url && (
-                                        <Link
-                                            href={firing.thread_url}
-                                            className="flex min-h-11 shrink-0 items-center text-accent underline"
+                                <li key={firing.id} className="flex flex-col gap-1 px-3 py-2 text-sm">
+                                    <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                                        <span className="font-medium">
+                                            {firedAt.format(new Date(firing.scheduled_at))}
+                                        </span>
+                                        <span className="text-xs text-muted">
+                                            {firing.manual ? 'manual' : 'agendado'}
+                                        </span>
+                                        <span
+                                            className={`rounded-full border px-2 py-0.5 text-xs ${STATUS_CLASS[firing.status]}`}
                                         >
-                                            Abrir Thread
-                                        </Link>
+                                            {STATUS_LABEL[firing.status]}
+                                        </span>
+                                    </div>
+                                    {(firing.tokens !== null || firing.reason || firing.thread_url) && (
+                                        <div className="flex flex-wrap items-center justify-between gap-x-3 text-xs text-muted">
+                                            <span className="min-w-0 break-words tabular-nums">
+                                                {firing.tokens !== null && `${TOKENS.format(firing.tokens)} tokens`}
+                                                {firing.tokens !== null && firing.reason && ' · '}
+                                                {firing.reason}
+                                            </span>
+                                            {firing.thread_url && (
+                                                <Link
+                                                    href={firing.thread_url}
+                                                    className="flex min-h-11 shrink-0 items-center text-sm text-accent underline"
+                                                >
+                                                    Abrir Thread
+                                                </Link>
+                                            )}
+                                        </div>
                                     )}
                                 </li>
                             ))}

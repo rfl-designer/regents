@@ -191,7 +191,7 @@ function Sidebar({ shell, url, className, onOpen }: SidebarProps) {
             className={`${className} min-w-0 flex-1 flex-col border-r border-line bg-panel min-[821px]:w-[284px] min-[821px]:flex-none`}
         >
             <WorkspaceMenu shell={shell} onOpen={onOpen} />
-            <div className="flex min-h-0 flex-1 flex-col overflow-y-auto">
+            <div className="relative flex min-h-0 flex-1 flex-col overflow-y-auto">
                 <AttentionList shell={shell} onOpen={onOpen} />
                 <nav aria-label="Canais" className="flex flex-col gap-0.5 p-2">
                     {shell.channels.map((channel) => {

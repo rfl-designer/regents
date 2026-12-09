@@ -50,7 +50,7 @@ pub async fn enqueue(
     {
         return Ok(None);
     }
-    if budgets::blocks(tx, &agent, channel).await? {
+    if budgets::blocks(tx, &agent, channel).await?.is_some() {
         return Ok(None);
     }
 

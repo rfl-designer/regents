@@ -333,7 +333,11 @@ function GrantRow({ grant, base }: { grant: GrantCard; base: string }) {
                         Teto: {AUTONOMY_LABEL[grant.autonomy_cap]}
                         {grant.approvals_locked && ' · Só eu aprovo ações neste Device'}
                     </p>
-                    {grant.budget && <BudgetBar budget={grant.budget} label="Budget do DeviceGrant" />}
+                    {grant.budget ? (
+                        <BudgetBar budget={grant.budget} label="Budget do DeviceGrant" />
+                    ) : (
+                        <p className="text-muted">Budget: sem teto</p>
+                    )}
                 </div>
                 <div className="flex shrink-0 flex-wrap justify-end">
                     <button
@@ -401,7 +405,7 @@ function EditGrant({ grant, base, onDone }: { grant: GrantCard; base: string; on
                     disabled={form.processing}
                     className="min-h-11 rounded-lg border border-line px-4 font-medium hover:bg-canvas disabled:opacity-60"
                 >
-                    Salvar
+                    Salvar autonomia
                 </button>
             </div>
         </form>

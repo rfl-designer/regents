@@ -51,17 +51,20 @@ async fn cut_if_exhausted(run: Run) -> laravel::Result<()> {
     Ok(())
 }
 
-/// `true` when the `Budget` of `agent` is exhausted: the trigger creates no `Run`, and `channel`, which the caller holds
+/// The notice, when the `Budget` of `agent` is exhausted: the trigger creates no `Run`, and `channel`, which the caller holds
 /// locked, gets the notice. The `Queued` `Run`s of the `Agent` stop after the commit.
 // Each step is boxed: this check runs inside every trigger, and a debug build overflows the stack of a test thread when
 // its future is big.
-pub(crate) async fn blocks(tx: &mut AnyTransaction<'_>, agent: &Agent, channel: &mut Channel) -> laravel::Result<bool> {
+pub(crate) async fn blocks(
+    tx: &mut AnyTransaction<'_>,
+    agent: &Agent,
+    channel: &mut Channel,
+) -> laravel::Result<Option<String>> {
     let Some(exhaustion) = Box::pin(exhaustion(agent.id)).await? else {
-        return Ok(false);
+        return Ok(None);
     };
-    Box::pin(announce(tx, agent, channel, exhaustion)).await?;
 
-    Ok(true)
+    Box::pin(announce(tx, agent, channel, exhaustion)).await.map(Some)
 }
 
 async fn announce(
@@ -69,9 +72,10 @@ async fn announce(
     agent: &Agent,
     channel: &mut Channel,
     exhaustion: Exhaustion,
-) -> laravel::Result<()> {
+) -> laravel::Result<String> {
     let workspace = Workspace::find_or_fail(agent.workspace_id).await?;
-    messages::notice(channel, &notice_text(&agent.name, &exhaustion, &workspace.timezone)?).await?;
+    let text = notice_text(&agent.name, &exhaustion, &workspace.timezone)?;
+    messages::notice(channel, &text).await?;
 
     let (agent_id, channel_id) = (agent.id, channel.id);
     tx.after_commit(move || async move {
@@ -81,7 +85,9 @@ async fn announce(
 
         Ok(())
     })
-    .await
+    .await?;
+
+    Ok(text)
 }
 
 /// The `Budget` of the `Agent`, or of its `DeviceGrant`, whose consumption of the current window is at the ceiling or

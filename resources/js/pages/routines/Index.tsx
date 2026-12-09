@@ -57,7 +57,9 @@ function TimezoneForm({
         <form
             onSubmit={(event) => {
                 event.preventDefault();
-                form.put(`/workspaces/${workspaceId}/timezone`, { preserveScroll: true });
+                form.put(`/workspaces/${workspaceId}/timezone`, {
+                    preserveScroll: true,
+                });
             }}
             className="flex flex-col gap-1.5 text-sm"
         >
@@ -188,8 +190,11 @@ export default function Index({ timezone, can_change_timezone, routines, agents,
                                         <span className="flex flex-wrap gap-1.5">
                                             <PauseBadge routine={routine} />
                                             {routine.last_status && (
-                                                <span className={`${badge} ${STATUS_CLASS[routine.last_status]}`}>
-                                                    {STATUS_LABEL[routine.last_status]}
+                                                <span className="flex items-center gap-1 text-xs text-muted">
+                                                    Último disparo:
+                                                    <span className={`${badge} ${STATUS_CLASS[routine.last_status]}`}>
+                                                        {STATUS_LABEL[routine.last_status]}
+                                                    </span>
                                                 </span>
                                             )}
                                         </span>

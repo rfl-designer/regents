@@ -454,15 +454,9 @@ async fn fire(
 
         return Ok(None);
     }
-    if budgets::blocks(tx, &agent, &mut root).await? {
-        record(
-            routine,
-            scheduled_at,
-            manual,
-            FiringOutcome::Dropped,
-            "O Budget do Agent ou do Device está esgotado.",
-        )
-        .await?;
+    if let Some(notice) = budgets::blocks(tx, &agent, &mut root).await? {
+        let why = notice.split_once(": ").map_or(notice.as_str(), |(_, why)| why);
+        record(routine, scheduled_at, manual, FiringOutcome::Dropped, why).await?;
 
         return Ok(None);
     }
