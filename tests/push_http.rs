@@ -216,3 +216,39 @@ async fn a_guest_reaches_none_of_the_routes(app: Application) -> laravel::Result
 
     Ok(())
 }
+
+#[laravel::test]
+async fn logging_out_drops_the_browser_it_names_and_only_when_it_is_the_own(app: Application) -> laravel::Result<()> {
+    let ana = User::factory().create().await?;
+    let bia = User::factory().create().await?;
+    let mine = "https://fcm.googleapis.com/fcm/send/ana-here";
+    let other = "https://fcm.googleapis.com/fcm/send/ana-other";
+    let bias = "https://fcm.googleapis.com/fcm/send/bia";
+    for (user, endpoint) in [(&ana, mine), (&ana, other), (&bia, bias)] {
+        subscribe_as(&app, user, endpoint).await.assert_status(201);
+    }
+
+    let logout = |endpoint: &'static str| {
+        let url = format!("/logout?endpoint={}", endpoint.replace(':', "%3A").replace('/', "%2F"));
+        let app = &app;
+        let ana = &ana;
+        async move { app.delete(&url).acting_as(ana).await }
+    };
+    logout(bias).await.assert_redirect_to("/login");
+    assert_eq!(
+        PushSubscription::query().count().await?,
+        3,
+        "another User's browser stays"
+    );
+
+    logout(mine).await.assert_redirect_to("/login");
+    let left: Vec<String> = PushSubscription::query()
+        .get()
+        .await?
+        .into_iter()
+        .map(|row| row.endpoint)
+        .collect();
+    assert!(!left.contains(&mine.to_owned()) && left.contains(&other.to_owned()) && left.contains(&bias.to_owned()));
+
+    Ok(())
+}
