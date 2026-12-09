@@ -17,7 +17,7 @@ use laravel::http::client::{self, Request};
 use laravel::model::{create, update};
 use laravel::testing::prelude::*;
 use laravel::time::ToSpan;
-use laravel::{db, queue, str};
+use laravel::{db, queue, str, task};
 use regents_protocol::channel::{DaemonMessage, ServerMessage};
 use regents_protocol::run::{FinishResult, RunEvent, Tokens};
 use serde_json::Value;
@@ -400,6 +400,14 @@ async fn the_daemon_that_reports_a_failure_makes_the_push_without_a_second_call(
         })
         .await;
     daemon.recv().await.expect("the server acks the end");
+    // The ack leaves when the end is saved; the push job runs after the commit, so it may land a moment later.
+    task::timeout(2.seconds(), async {
+        while requests_to(&http.sent(), "talker").is_empty() {
+            task::sleep(20.milliseconds()).await;
+        }
+    })
+    .await
+    .expect("the push should leave within 2 s of the end");
 
     assert_eq!(requests_to(&http.sent(), "talker").len(), 1);
     assert_eq!(Run::find_or_fail(run_id).await?.status, RunStatus::Failed);
