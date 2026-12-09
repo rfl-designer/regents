@@ -55,6 +55,27 @@ async fn a_new_browser_gets_one_push_that_says_the_notifications_are_on(app: App
 }
 
 #[laravel::test]
+async fn sending_the_same_browser_again_gets_no_second_confirmation(app: Application) -> laravel::Result<()> {
+    let http = client::fake().with("fcm.googleapis.com/*", 201);
+    let ana = User::factory().create().await?;
+    let bia = User::factory().create().await?;
+    let mine = "https://fcm.googleapis.com/fcm/send/mine";
+
+    subscribe_as(&app, &ana, mine).await.assert_status(201);
+    subscribe_as(&app, &ana, mine).await.assert_status(201);
+    assert_eq!(requests_to(&http.sent(), mine).len(), 1, "a page load sends nothing");
+
+    subscribe_as(&app, &bia, mine).await.assert_status(201);
+    assert_eq!(
+        requests_to(&http.sent(), mine).len(),
+        2,
+        "another User on the browser gets their own"
+    );
+
+    Ok(())
+}
+
+#[laravel::test]
 async fn inside_the_do_not_disturb_the_new_browser_gets_no_confirmation(app: Application) -> laravel::Result<()> {
     let http = client::fake().with("fcm.googleapis.com/*", 201);
     let mut ana = User::factory().create().await?;

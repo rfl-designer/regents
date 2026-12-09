@@ -63,12 +63,19 @@ pub async fn store(
     laravel::abort_unless(keys_fit && is_push_service(&form.endpoint), 422)?;
 
     let browser = form.browser.as_deref().unwrap_or("Navegador");
+    // The shell sends the subscription again on every load: only a browser new to this `User` gets the confirmation.
+    let known = PushSubscription::query()
+        .filter(PushSubscription::endpoint.eq(form.endpoint.as_str()) & PushSubscription::user_id.eq(user.id))
+        .exists()
+        .await?;
     let subscription = subscribe(&user, &form.endpoint, &form.p256dh, &form.auth, browser).await?;
-    PushConfirmation {
-        subscription_id: subscription.id,
+    if !known {
+        PushConfirmation {
+            subscription_id: subscription.id,
+        }
+        .dispatch()
+        .await?;
     }
-    .dispatch()
-    .await?;
 
     Ok((
         StatusCode::CREATED,
