@@ -66,7 +66,8 @@ pub async fn enqueue(
     }
 
     let entry = task.as_ref().map(|(task, _)| task.entry);
-    let (_, device_id) = create_run(tx, trigger, &agent, channel, cascade_id, entry, None).await?;
+    // Boxed: the future of `create_run` would grow every trigger until a debug build overflows the stack of a test thread.
+    let (_, device_id) = Box::pin(create_run(tx, trigger, &agent, channel, cascade_id, entry, None)).await?;
 
     Ok(Some(device_id))
 }
