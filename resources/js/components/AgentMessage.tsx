@@ -84,20 +84,41 @@ function budgetLine(run: RunPayload, number: Intl.NumberFormat): string {
     return `Budget esgotado: teto ${BUDGET_WINDOW[budget.window]} ${scope} (${number.format(budget.used)} / ${number.format(budget.limit)})`;
 }
 
+/** What the `Run` spent, as the `Budget` counts it: the read of the cache is not in the total (ADR 0011). */
+function spent(run: RunPayload): number {
+    const { input, cache_write, output } = run.tokens ?? { input: 0, cache_write: 0, output: 0 };
+
+    return input + cache_write + output;
+}
+
+/** The four counts of the `Run`, for the hover of the footer. */
+function tokensDetail(run: RunPayload): string | undefined {
+    if (run.tokens === null) {
+        return undefined;
+    }
+    const number = new Intl.NumberFormat('pt-BR');
+    const { input, cache_write, cache_read, output } = run.tokens;
+
+    return `input ${number.format(input)} · cache_write ${number.format(cache_write)} · output ${number.format(output)} · cache_read ${number.format(cache_read)} (fora do Budget)`;
+}
+
+/** The end of the `Run` in words, with the tokens it spent before it stopped, failed or was interrupted. */
 function footer(run: RunPayload): string | null {
+    const end = ending(run);
+    const total = spent(run);
+    if (end === null || run.status === 'completed' || total === 0) {
+        return end;
+    }
+
+    return `${end} · ${new Intl.NumberFormat('pt-BR').format(total)} tokens`;
+}
+
+function ending(run: RunPayload): string | null {
     const number = new Intl.NumberFormat('pt-BR');
 
     switch (run.status) {
-        case 'completed': {
-            // The read of the cache is not in the total (ADR 0011).
-            const { input, cache_write, output } = run.tokens ?? {
-                input: 0,
-                cache_write: 0,
-                output: 0,
-            };
-
-            return `${number.format(input + cache_write + output)} tokens`;
-        }
+        case 'completed':
+            return `${number.format(spent(run))} tokens`;
         case 'failed':
             return run.error ? `Falhou: ${run.error}` : 'Falhou';
         case 'interrupted':
@@ -338,7 +359,9 @@ function AgentMessage({ message, author, runsUrl, onRun, onMarkUnread, thread = 
                             )}
                         </p>
                     ) : (
-                        <p className="text-xs text-muted">{end}</p>
+                        <p className="text-xs text-muted" title={run ? tokensDetail(run) : undefined}>
+                            {end}
+                        </p>
                     ))}
                 {run?.warnings.map((server) => (
                     <p key={server} className="text-xs text-(--warn-fg)">
