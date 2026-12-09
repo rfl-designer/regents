@@ -28,8 +28,21 @@ pub enum MuteFor {
     Tomorrow,
 }
 
-fn lasts(choice: &NotificationChoice, now: Timestamp) -> bool {
-    choice.until.is_none_or(|until| until > now)
+/// What the `Member` chose, if it counts now: a silence that has not ended wins over the level; without it, the level.
+fn chosen(choice: &NotificationChoice, now: Timestamp) -> Option<Effective> {
+    match (choice.until, choice.level) {
+        (Some(until), _) if until > now => Some(Effective {
+            level: NotificationLevel::Nothing,
+            is_default: false,
+            until: Some(until),
+        }),
+        (_, Some(level)) => Some(Effective {
+            level,
+            is_default: false,
+            until: None,
+        }),
+        (_, None) => None,
+    }
 }
 
 /// What a conversation alerts when the `Member` chose nothing. `involved` is the `Member` having written in a `Thread`
@@ -55,12 +68,8 @@ pub async fn effective_level(member: &Member, conversation: &Channel) -> laravel
         .filter(NotificationChoice::member_id.eq(member.id) & NotificationChoice::channel_id.eq(conversation.id))
         .first()
         .await?;
-    if let Some(choice) = choice.filter(|choice| lasts(choice, laravel::now().timestamp())) {
-        return Ok(Effective {
-            level: choice.level,
-            is_default: false,
-            until: choice.until,
-        });
+    if let Some(effective) = choice.and_then(|choice| chosen(&choice, laravel::now().timestamp())) {
+        return Ok(effective);
     }
     let involved = match conversation.kind {
         ConversationKind::Thread => involved_in_thread(member, conversation).await?,
@@ -93,39 +102,40 @@ async fn involved_in_thread(member: &Member, thread: &Channel) -> laravel::Resul
     Ok(bodies.iter().any(|(body,)| mentioned_names(body).contains(&handle)))
 }
 
-/// The `Member` picks `level` for the conversation, for good; picking again replaces the choice and its `until`.
+/// The `Member` picks `level` for the conversation, for good; picking again replaces the choice and ends a silence.
 pub async fn choose(member: &Member, conversation: &Channel, level: NotificationLevel) -> laravel::Result<()> {
-    store(member, conversation, level, None).await
-}
-
-/// The `Member` silences the conversation (`Nothing`) for `duration`, or until they turn it back on.
-pub async fn mute(member: &Member, conversation: &Channel, duration: Option<MuteFor>) -> laravel::Result<()> {
-    let now = laravel::now().timestamp();
-    let until = match duration {
-        None => None,
-        Some(MuteFor::OneHour) => Some(now + 1.hour()),
-        Some(MuteFor::EightHours) => Some(now + 8.hours()),
-        Some(MuteFor::Tomorrow) => {
-            let timezone = User::find_or_fail(member.user_id).await?.effective_timezone().await?;
-            Some(tomorrow_morning(now, &timezone)?)
-        }
-    };
-
-    store(member, conversation, NotificationLevel::Nothing, until).await
-}
-
-async fn store(
-    member: &Member,
-    conversation: &Channel,
-    level: NotificationLevel,
-    until: Option<Timestamp>,
-) -> laravel::Result<()> {
     let (member_id, channel_id, now) = (member.id, conversation.id, laravel::now());
     db::query!(
         "INSERT INTO notification_choices (member_id, channel_id, level, until, created_at, updated_at)
-         VALUES ({member_id}, {channel_id}, {level}, {until}, {now}, {now})
+         VALUES ({member_id}, {channel_id}, {level}, NULL, {now}, {now})
          ON CONFLICT (member_id, channel_id)
-         DO UPDATE SET level = excluded.level, until = excluded.until, updated_at = excluded.updated_at"
+         DO UPDATE SET level = excluded.level, until = NULL, updated_at = excluded.updated_at"
+    )
+    .insert()
+    .await?;
+
+    Ok(())
+}
+
+/// The `Member` silences the conversation (`Nothing`) for `duration`, or until they turn it back on. A silence with an
+/// end keeps the level the `Member` chose: it comes back when the silence ends.
+pub async fn mute(member: &Member, conversation: &Channel, duration: Option<MuteFor>) -> laravel::Result<()> {
+    let now = laravel::now().timestamp();
+    let until = match duration {
+        None => return choose(member, conversation, NotificationLevel::Nothing).await,
+        Some(MuteFor::OneHour) => now + 1.hour(),
+        Some(MuteFor::EightHours) => now + 8.hours(),
+        Some(MuteFor::Tomorrow) => {
+            let timezone = User::find_or_fail(member.user_id).await?.effective_timezone().await?;
+            tomorrow_morning(now, &timezone)?
+        }
+    };
+    let (member_id, channel_id, now) = (member.id, conversation.id, laravel::now());
+    db::query!(
+        "INSERT INTO notification_choices (member_id, channel_id, level, until, created_at, updated_at)
+         VALUES ({member_id}, {channel_id}, NULL, {until}, {now}, {now})
+         ON CONFLICT (member_id, channel_id)
+         DO UPDATE SET until = excluded.until, updated_at = excluded.updated_at"
     )
     .insert()
     .await?;
@@ -147,24 +157,19 @@ pub async fn clear(member: &Member, conversation: &Channel) -> laravel::Result<(
 /// place here: its default depends on what the `Member` wrote in it.
 pub async fn plain_levels(member: &Member, conversations: &[&Channel]) -> laravel::Result<HashMap<i64, Effective>> {
     let now = laravel::now().timestamp();
-    let chosen: HashMap<i64, NotificationChoice> = NotificationChoice::query()
+    let chosen_levels: HashMap<i64, Effective> = NotificationChoice::query()
         .filter(NotificationChoice::member_id.eq(member.id))
         .get()
         .await?
         .into_iter()
-        .filter(|choice| lasts(choice, now))
-        .map(|choice| (choice.channel_id, choice))
+        .filter_map(|choice| Some((choice.channel_id, chosen(&choice, now)?)))
         .collect();
 
     Ok(conversations
         .iter()
         .map(|conversation| {
-            let effective = match chosen.get(&conversation.id) {
-                Some(choice) => Effective {
-                    level: choice.level,
-                    is_default: false,
-                    until: choice.until,
-                },
+            let effective = match chosen_levels.get(&conversation.id) {
+                Some(effective) => *effective,
                 None => Effective {
                     level: default_level(conversation.kind, false),
                     is_default: true,

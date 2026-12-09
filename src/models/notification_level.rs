@@ -19,8 +19,9 @@ pub struct NotificationChoice {
     pub id: i64,
     pub member_id: i64,
     pub channel_id: i64,
-    pub level: NotificationLevel,
-    /// The choice stops counting at this instant; no `until` is permanent.
+    /// What the `Member` chose; none means the default of the conversation.
+    pub level: Option<NotificationLevel>,
+    /// The `Member` silences the conversation until this instant, whatever the level. It never replaces the level.
     pub until: Option<Timestamp>,
     pub created_at: Timestamp,
     pub updated_at: Timestamp,

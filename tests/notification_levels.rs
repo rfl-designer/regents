@@ -223,7 +223,7 @@ async fn only_a_participant_chooses_and_only_for_themselves(app: Application) ->
         .filter(NotificationChoice::member_id.eq(bia.id))
         .first_or_fail()
         .await?;
-    assert_eq!((mine.channel_id, mine.level), (world.general.id, Nothing));
+    assert_eq!((mine.channel_id, mine.level), (world.general.id, Some(Nothing)));
     assert_eq!(NotificationChoice::query().count().await?, 1, "the owner got none");
     assert_eq!(effective_level(&stranger, &world.general).await?.level, Mentions);
 
@@ -341,6 +341,43 @@ async fn a_mute_for_an_hour_counts_until_its_instant_and_then_the_default_return
     let back = effective_level(&bia, &world.general).await?;
     assert_eq!((back.level, back.is_default, back.until), (Mentions, true, None));
     assert_eq!(NotificationChoice::query().count().await?, 1, "read, never swept");
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn a_timed_mute_ends_in_the_level_the_member_had_chosen(app: Application) -> laravel::Result<()> {
+    let world = world().await?;
+    let (bia_user, bia) = person(&world, "Bia").await?;
+    app.travel_to(instant("2026-12-09T12:00:00Z"));
+    choose(&bia, &world.general, All).await?;
+
+    mute_for(&app, &world, &bia_user, "1h").await;
+
+    let muted = effective_level(&bia, &world.general).await?;
+    assert_eq!(
+        (muted.level, muted.until),
+        (Nothing, Some(instant("2026-12-09T13:00:00Z")))
+    );
+    app.travel(61.minutes());
+    let back = effective_level(&bia, &world.general).await?;
+    assert_eq!((back.level, back.is_default, back.until), (All, false, None));
+    assert_eq!(NotificationChoice::query().count().await?, 1);
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn choosing_a_level_during_a_timed_mute_ends_the_mute(app: Application) -> laravel::Result<()> {
+    let world = world().await?;
+    let (bia_user, bia) = person(&world, "Bia").await?;
+    app.travel_to(instant("2026-12-09T12:00:00Z"));
+    mute_for(&app, &world, &bia_user, "8h").await;
+
+    choose(&bia, &world.general, Mentions).await?;
+
+    let now = effective_level(&bia, &world.general).await?;
+    assert_eq!((now.level, now.is_default, now.until), (Mentions, false, None));
 
     Ok(())
 }
