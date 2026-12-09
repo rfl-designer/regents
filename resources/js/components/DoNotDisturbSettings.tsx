@@ -1,4 +1,5 @@
 import { router, useForm } from '@inertiajs/react';
+import { useState } from 'react';
 
 export type Manual = { until: string; forever: boolean } | null;
 export type Schedule = { from: string; to: string; days: number[] } | null;
@@ -22,7 +23,7 @@ const PRESETS: { label: string; body: { minutes: number } | { until: 'tomorrow' 
 ];
 
 const button =
-    'flex min-h-11 items-center justify-center rounded-lg border border-line px-4 text-sm font-medium hover:bg-canvas disabled:opacity-60';
+    'flex min-h-11 items-center justify-center rounded-lg border border-line px-4 text-sm font-medium transition-colors duration-200 ease-ui hover:bg-canvas disabled:cursor-not-allowed disabled:opacity-60 aria-busy:animate-pulse';
 
 const field =
     'min-h-11 rounded-lg border border-line bg-canvas px-3 text-base text-ink outline-none focus:border-accent focus:ring-2 focus:ring-accent/30';
@@ -54,7 +55,15 @@ export default function DoNotDisturbSettings({
         to: schedule?.to ?? '07:00',
         days: schedule?.days ?? [1, 2, 3, 4, 5],
     });
-    const keep = { preserveScroll: true };
+    const [busy, setBusy] = useState<string | null>(null);
+    const keep = {
+        preserveScroll: true,
+        onFinish: () => setBusy(null),
+    };
+    const send = (label: string, run: () => void) => {
+        setBusy(label);
+        run();
+    };
     const toggle = (day: number) =>
         form.setData(
             'days',
@@ -81,7 +90,9 @@ export default function DoNotDisturbSettings({
                         <button
                             key={preset.label}
                             type="button"
-                            onClick={() => router.put('/do-not-disturb', preset.body, keep)}
+                            onClick={() => send(preset.label, () => router.put('/do-not-disturb', preset.body, keep))}
+                            disabled={busy !== null}
+                            aria-busy={busy === preset.label}
                             className={button}
                         >
                             {preset.label}
@@ -90,7 +101,9 @@ export default function DoNotDisturbSettings({
                     {manual && (
                         <button
                             type="button"
-                            onClick={() => router.delete('/do-not-disturb', keep)}
+                            onClick={() => send('off', () => router.delete('/do-not-disturb', keep))}
+                            disabled={busy !== null}
+                            aria-busy={busy === 'off'}
                             className={`${button} text-danger`}
                         >
                             Desligar
@@ -155,14 +168,17 @@ export default function DoNotDisturbSettings({
                     <button
                         type="submit"
                         disabled={form.processing}
-                        className="flex min-h-11 items-center rounded-lg bg-accent px-4 text-sm font-medium text-on-accent disabled:opacity-60"
+                        aria-busy={form.processing}
+                        className="flex min-h-11 items-center rounded-lg bg-accent px-4 text-sm font-medium text-on-accent transition-colors duration-200 ease-ui hover:bg-accent/85 disabled:cursor-not-allowed disabled:opacity-60 aria-busy:animate-pulse"
                     >
                         {schedule ? 'Salvar horário' : 'Ligar horário'}
                     </button>
                     {schedule && (
                         <button
                             type="button"
-                            onClick={() => router.delete('/do-not-disturb/schedule', keep)}
+                            onClick={() => send('schedule', () => router.delete('/do-not-disturb/schedule', keep))}
+                            disabled={busy !== null}
+                            aria-busy={busy === 'schedule'}
                             className={`${button} text-danger`}
                         >
                             Desligar horário

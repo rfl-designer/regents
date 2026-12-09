@@ -3,6 +3,7 @@ import { type DragEvent, type ReactNode, useRef, useState } from 'react';
 
 import AgentAvatar from '@/components/AgentAvatar';
 import { ColumnDialog, LineDialog, NewTaskDialog } from '@/components/BoardForms';
+import { MoreIcon } from '@/components/Icons';
 import { ringOf } from '@/layouts/ShellLayout';
 import type { ChannelAgent } from '@/types/agents';
 import { type Board, type BoardColumn, type BoardTask, TASK_STATES, waitsForAPerson } from '@/types/board';
@@ -68,7 +69,7 @@ export function BoardStrip({
     const waiting = board.tasks.filter((task) => waitsForAPerson(task.state)).length;
 
     return (
-        <nav aria-label="Colunas do Board" className="border-b border-line">
+        <nav aria-label="Colunas do Board" className="border-b border-line short:sm:hidden">
             <button
                 type="button"
                 onClick={onOpenBoard}
@@ -245,7 +246,7 @@ export function BoardLens({
                                         aria-label={`Editar a coluna ${column.name}`}
                                         className="flex size-11 shrink-0 items-center justify-center rounded-lg text-muted hover:text-ink min-[821px]:absolute min-[821px]:top-1 min-[821px]:right-1 [@media(max-height:500px)]:hidden"
                                     >
-                                        ⋯
+                                        <MoreIcon />
                                     </button>
                                 )}
                             </header>

@@ -1,6 +1,7 @@
 import { useHttp } from '@inertiajs/react';
 import { type ReactNode, useEffect, useRef, useState } from 'react';
 
+import { MoreIcon } from '@/components/Icons';
 import { useAgentCli } from '@/lib/clis';
 
 export type SessionAgent = { id: number; name: string };
@@ -9,12 +10,12 @@ type Props = {
     /** The `/agents` URL of the conversation; "Reiniciar" deletes `<url>/<agent id>/session`. */
     url: string;
     agents: SessionAgent[];
-    /** Whether the menu goes straight to the confirmation, as in a `DirectMessage` with an `Agent`. */
-    direct: boolean;
     /** The server says the `Session` is gone, so the list of `Agent`s is stale. */
     onMissing: () => void;
     /** Header actions that do not fit below `lg`: they show first in the menu, and only there. */
     children?: ReactNode;
+    /** The action that takes the `Member` out, last in the menu and apart from the rest. */
+    leave?: ReactNode;
 };
 
 const FAILED = 'Não foi possível reiniciar a Session.';
@@ -29,13 +30,14 @@ function reasonOf(error: unknown): string {
 }
 
 /** The "⋯" menu of the header: resets the `Session` of an `Agent`, after the confirmation. */
-export default function SessionMenu({ url, agents, direct, onMissing, children }: Props) {
+export default function SessionMenu({ url, agents, onMissing, children, leave }: Props) {
     const dialog = useRef<HTMLDialogElement>(null);
     const [target, setTarget] = useState<SessionAgent | null>(null);
     const cli = useAgentCli(target?.id ?? 0);
     const [error, setError] = useState<string | null>(null);
     const http = useHttp<object, unknown>();
-    const style = 'flex min-h-11 w-full items-center rounded-lg px-2 text-left text-sm hover:bg-canvas';
+    const style =
+        'flex min-h-11 w-full items-center rounded-lg px-2 text-left text-sm transition-colors duration-200 ease-ui hover:bg-canvas';
 
     useEffect(() => {
         if (target && !dialog.current?.open) {
@@ -73,33 +75,30 @@ export default function SessionMenu({ url, agents, direct, onMissing, children }
                 type="button"
                 popoverTarget="session-menu"
                 aria-label="Mais ações"
-                className={`flex min-h-11 min-w-11 items-center justify-center rounded-lg text-muted hover:text-ink ${agents.length === 0 ? 'lg:hidden' : ''}`}
+                className={`flex min-h-11 min-w-11 items-center justify-center rounded-lg text-muted transition-colors duration-200 ease-ui hover:bg-canvas hover:text-ink ${agents.length === 0 ? 'lg:hidden' : ''}`}
             >
-                <span aria-hidden="true">⋯</span>
+                <MoreIcon />
             </button>
             <div
                 id="session-menu"
                 popover="auto"
                 aria-label="Mais ações"
-                className="inset-auto top-14 right-2 m-0 max-h-[calc(100dvh-4.5rem)] w-[min(18rem,calc(100vw-1rem))] overflow-y-auto rounded-xl border border-line bg-panel p-2 text-ink shadow-lg"
+                className="inset-auto top-14 right-2 m-0 max-h-[calc(100dvh-4.5rem)] w-[min(18rem,calc(100vw-1rem))] overflow-y-auto rounded-xl border border-line bg-panel p-2 text-ink shadow-lg max-sm:inset-x-2 max-sm:w-auto"
             >
                 {children && <div className="flex flex-col lg:hidden">{children}</div>}
                 {children && agents.length > 0 && <hr className="my-1 border-line lg:hidden" />}
                 {agents.length > 0 &&
-                    (direct && agents[0] ? (
-                        <button type="button" onClick={() => choose(agents[0])} className={style}>
-                            Reiniciar Session…
+                    agents.map((agent) => (
+                        <button key={agent.id} type="button" onClick={() => choose(agent)} className={style}>
+                            Reiniciar Session de @{agent.name}
                         </button>
-                    ) : (
-                        <>
-                            <p className="px-2 py-1 text-xs text-muted">Reiniciar Session…</p>
-                            {agents.map((agent) => (
-                                <button key={agent.id} type="button" onClick={() => choose(agent)} className={style}>
-                                    @{agent.name}
-                                </button>
-                            ))}
-                        </>
                     ))}
+                {leave && (
+                    <div className="flex flex-col lg:hidden">
+                        <hr className="my-1 border-line" />
+                        {leave}
+                    </div>
+                )}
             </div>
             <dialog
                 ref={dialog}
@@ -123,7 +122,7 @@ export default function SessionMenu({ url, agents, direct, onMissing, children }
                     <button
                         type="button"
                         onClick={close}
-                        className="min-h-11 rounded-lg px-4 text-sm text-muted hover:text-ink"
+                        className="min-h-11 rounded-lg px-4 text-sm text-muted transition-colors duration-200 ease-ui hover:text-ink"
                     >
                         Cancelar
                     </button>
@@ -131,7 +130,7 @@ export default function SessionMenu({ url, agents, direct, onMissing, children }
                         type="button"
                         onClick={reset}
                         disabled={http.processing}
-                        className="min-h-11 rounded-lg border border-danger px-4 text-sm font-medium text-danger disabled:opacity-60"
+                        className="min-h-11 rounded-lg border border-danger px-4 text-sm font-medium text-danger transition-colors duration-200 ease-ui hover:bg-danger/10 disabled:cursor-progress disabled:opacity-60"
                     >
                         Reiniciar Session
                     </button>

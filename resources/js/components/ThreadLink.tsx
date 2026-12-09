@@ -92,7 +92,7 @@ export function ThreadReply({ messageId, onOpen }: { messageId: number; onOpen: 
         <button
             type="button"
             onClick={() => onOpen(messageId)}
-            className="min-h-11 shrink-0 rounded-lg px-2 text-xs text-muted hover:text-ink pointer-fine:opacity-0 group-hover:opacity-100 focus-visible:opacity-100"
+            className="min-h-11 shrink-0 rounded-lg px-2 text-xs text-muted transition-colors duration-200 ease-ui hover:text-ink max-lg:hidden pointer-fine:opacity-0 group-hover:opacity-100 focus-visible:opacity-100"
         >
             Responder em Thread
         </button>

@@ -4,12 +4,12 @@ import { Form, Link, router, usePage } from '@inertiajs/react';
 import { createContext, type ReactNode, useContext, useEffect, useRef, useState } from 'react';
 
 import AgentAvatar, { type AvatarRing } from '@/components/AgentAvatar';
+import { BellIcon, MoonIcon } from '@/components/Icons';
 import { clock, summary, title, useSecondsLeft } from '@/components/ApprovalCard';
 import ApprovalDrawer from '@/components/ApprovalDrawer';
 import DndSummaryNotice from '@/components/DndSummaryNotice';
 import MemberAvatar from '@/components/MemberAvatar';
 import MuteMenu from '@/components/MuteMenu';
-import { BellIcon } from '@/components/NotificationBell';
 import NewAgentDrawer from '@/components/NewAgentDrawer';
 import Notice from '@/components/Notice';
 import NewDirectMessageDrawer from '@/components/NewDirectMessageDrawer';
@@ -124,11 +124,9 @@ function Rail({ shell, className }: { shell: Shell; className: string }) {
                         href={`/workspaces/${shell.workspace.id}/notifications`}
                         aria-label="Não perturbe ligado"
                         title="Não perturbe ligado"
-                        className="flex size-11 items-center justify-center rounded-full text-(--warn-fg)"
+                        className="flex size-11 items-center justify-center rounded-full text-(--warn-fg) transition-colors duration-200 ease-ui hover:bg-(--warn-bg) aria-[current=page]:bg-(--warn-badge-bg)"
                     >
-                        <svg viewBox="0 0 24 24" className="size-5" fill="currentColor" aria-hidden="true">
-                            <path d="M20.5 14.5A8.5 8.5 0 0 1 9.5 3.5a8.5 8.5 0 1 0 11 11Z" />
-                        </svg>
+                        <MoonIcon />
                     </Link>
                 )}
                 <UserMenu shell={shell} />
@@ -224,13 +222,14 @@ function Sidebar({ shell, url, className, onOpen }: SidebarProps) {
     const agents = useAgents(shell);
     const directMessages = useDirectMessages(shell);
     const [messagedAgent, setMessagedAgent] = useState<number | null>(null);
-    const row = 'group flex items-center rounded-lg hover:bg-canvas has-[[aria-current=page]]:bg-canvas';
+    const row =
+        'group flex items-center rounded-lg hover:bg-canvas has-[[aria-current=page]]:bg-canvas has-[:popover-open]:bg-canvas';
     const link =
         'flex min-h-11 items-center rounded-lg px-3 text-sm text-muted hover:bg-canvas hover:text-ink aria-[current=page]:bg-canvas aria-[current=page]:font-medium aria-[current=page]:text-ink';
 
     return (
         <aside
-            className={`${className} min-w-0 flex-1 flex-col border-r border-line bg-panel min-[821px]:w-[284px] min-[821px]:flex-none short:overflow-y-auto`}
+            className={`${className} min-w-0 flex-1 flex-col border-r border-line bg-panel compact:px-[max(0px,calc((100vw-3.5rem-30rem)/2))] min-[821px]:w-[284px] min-[821px]:flex-none short:overflow-y-auto`}
         >
             <WorkspaceMenu shell={shell} onOpen={onOpen} />
             <div className="relative flex min-h-0 flex-1 flex-col overflow-y-auto bg-panel short:flex-none short:overflow-visible">
@@ -1030,7 +1029,15 @@ function AttentionList({ shell, onOpen }: { shell: Shell; onOpen: () => void }) 
             </Link>
         )),
     ];
-    const shown = showAll ? rows : rows.slice(0, ATTENTION_SHOWN);
+    const shown = rows.map((row, index) =>
+        index < ATTENTION_SHOWN ? (
+            row
+        ) : showAll ? (
+            <div key={row.key} className="reveal flex flex-col gap-0.5">
+                {row}
+            </div>
+        ) : null,
+    );
 
     return (
         <section aria-labelledby="attention-title" className="flex flex-col gap-0.5 border-b border-line p-2">
@@ -1052,7 +1059,7 @@ function AttentionList({ shell, onOpen }: { shell: Shell; onOpen: () => void }) 
                     type="button"
                     aria-expanded={showAll}
                     onClick={() => setShowAll(!showAll)}
-                    className="flex min-h-11 items-center rounded-lg px-3 text-left text-sm text-muted hover:bg-canvas hover:text-ink"
+                    className="flex min-h-11 items-center rounded-lg px-3 text-left text-sm text-muted transition-colors duration-200 ease-ui hover:bg-canvas hover:text-ink"
                 >
                     {showAll ? 'Ver menos' : `Ver todos (${rows.length})`}
                 </button>

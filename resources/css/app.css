@@ -24,6 +24,8 @@
     --color-accent: #0284c7;
     --color-on-accent: #ffffff;
     --color-danger: #b91c1c;
+
+    --ease-ui: cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 @layer base {
@@ -111,6 +113,34 @@
         }
     }
 
+    :where(button, a, summary):focus-visible {
+        outline: 2px solid var(--color-accent);
+        outline-offset: 2px;
+    }
+
+    /* Menus and popovers: one curve, 180ms. The display/overlay steps keep the exit visible. */
+    [popover] {
+        opacity: 0;
+        transform: translateY(-4px);
+        transition:
+            opacity 180ms var(--ease-ui),
+            transform 180ms var(--ease-ui),
+            overlay 180ms allow-discrete,
+            display 180ms allow-discrete;
+    }
+
+    [popover]:popover-open {
+        opacity: 1;
+        transform: none;
+    }
+
+    @starting-style {
+        [popover]:popover-open {
+            opacity: 0;
+            transform: translateY(-4px);
+        }
+    }
+
     body {
         background-color: var(--color-canvas);
         color: var(--color-ink);
@@ -131,6 +161,18 @@
     ::view-transition-old(*),
     ::view-transition-new(*) {
         animation: none !important;
+    }
+}
+
+/* Rows that "Ver todos" reveals. */
+.reveal {
+    animation: reveal 200ms var(--ease-ui);
+}
+
+@keyframes reveal {
+    from {
+        opacity: 0;
+        transform: translateY(-4px);
     }
 }
 

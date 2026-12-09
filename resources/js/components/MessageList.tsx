@@ -4,6 +4,7 @@ import { Fragment, memo, type RefObject, useLayoutEffect, useRef, useState } fro
 import AgentMessage from '@/components/AgentMessage';
 import MemberAvatar from '@/components/MemberAvatar';
 import MessageBody from '@/components/MessageBody';
+import MessageMenu from '@/components/MessageMenu';
 import RoutineRoot from '@/components/RoutineRoot';
 import { currentThread, ThreadLink, type ThreadUpdate, ThreadReply } from '@/components/ThreadLink';
 import { approvalStore } from '@/hooks/useApprovals';
@@ -234,7 +235,16 @@ const MessageItem = memo(function MessageItem({
         >
             <MemberAvatar memberId={author.member_id} name={author.name} size={36} />
             <div className="min-w-0 flex-1">
-                <p className="text-sm font-semibold">{author.name}</p>
+                <div className="flex items-center">
+                    <p className="text-sm font-semibold">{author.name}</p>
+                    {messageId !== undefined && (
+                        <MessageMenu
+                            messageId={messageId}
+                            onReply={!thread && onOpenThread ? () => onOpenThread(messageId) : undefined}
+                            onMarkUnread={onMarkUnread ? () => onMarkUnread(messageId) : undefined}
+                        />
+                    )}
+                </div>
                 <div className={clientId && !failed ? 'text-muted' : undefined}>
                     <MessageBody body={body} />
                 </div>
@@ -263,7 +273,7 @@ const MessageItem = memo(function MessageItem({
                     <button
                         type="button"
                         onClick={() => onMarkUnread(messageId)}
-                        className="min-h-11 rounded-lg px-2 text-xs text-muted hover:text-ink pointer-fine:opacity-0 group-hover:opacity-100 focus-visible:opacity-100"
+                        className="min-h-11 rounded-lg px-2 text-xs text-muted transition-colors duration-200 ease-ui hover:text-ink max-lg:hidden pointer-fine:opacity-0 group-hover:opacity-100 focus-visible:opacity-100"
                     >
                         Marcar como não lida
                     </button>

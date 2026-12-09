@@ -7,12 +7,14 @@ export type BrowserItem = { id: number; browser: string; created_at: string; las
 
 const day = new Intl.DateTimeFormat('pt-BR', { dateStyle: 'medium' });
 
-const button = 'flex min-h-11 shrink-0 items-center justify-center rounded-lg px-4 text-sm font-medium';
+const button =
+    'flex min-h-11 shrink-0 items-center justify-center rounded-lg px-4 text-sm font-medium transition-colors duration-200 ease-ui disabled:cursor-not-allowed disabled:opacity-60 aria-busy:animate-pulse';
 
 export default function NotificationBrowsers({ browsers }: { browsers: BrowserItem[] }) {
     const http = useHttp<object, { subscription: BrowserItem }>();
     const [state, setState] = useState(pushState);
     const [failed, setFailed] = useState(false);
+    const [revoking, setRevoking] = useState<number | null>(null);
     const here = savedId();
 
     const activate = async () => {
@@ -30,12 +32,17 @@ export default function NotificationBrowsers({ browsers }: { browsers: BrowserIt
     };
 
     const revoke = async (browser: BrowserItem) => {
-        await http.delete(`/push/subscriptions/${browser.id}`);
-        if (browser.id === here) {
-            saveId(null);
-            await leaveHere();
+        setRevoking(browser.id);
+        try {
+            await http.delete(`/push/subscriptions/${browser.id}`);
+            if (browser.id === here) {
+                saveId(null);
+                await leaveHere();
+            }
+            router.reload({ only: ['subscriptions'] });
+        } finally {
+            setRevoking(null);
         }
-        router.reload({ only: ['subscriptions'] });
     };
 
     return (
@@ -68,10 +75,11 @@ export default function NotificationBrowsers({ browsers }: { browsers: BrowserIt
                                 type="button"
                                 onClick={() => void revoke(browser)}
                                 disabled={http.processing}
+                                aria-busy={revoking === browser.id}
                                 aria-label={`Revogar ${browser.browser}`}
-                                className={`${button} text-danger hover:bg-canvas disabled:opacity-60`}
+                                className={`${button} text-danger hover:bg-canvas`}
                             >
-                                Revogar
+                                {revoking === browser.id ? 'Revogando…' : 'Revogar'}
                             </button>
                         </li>
                     ))}
@@ -105,9 +113,10 @@ export default function NotificationBrowsers({ browsers }: { browsers: BrowserIt
                 type="button"
                 onClick={() => void activate()}
                 disabled={state !== 'ready' || http.processing}
-                className={`${button} self-start bg-accent text-on-accent disabled:opacity-60`}
+                aria-busy={http.processing}
+                className={`${button} self-start bg-accent text-on-accent hover:bg-accent/85`}
             >
-                Ativar neste navegador
+                {http.processing && revoking === null ? 'Ativando…' : 'Ativar neste navegador'}
             </button>
         </section>
     );

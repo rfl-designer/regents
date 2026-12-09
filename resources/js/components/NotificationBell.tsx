@@ -1,6 +1,7 @@
 import { router, useHttp } from '@inertiajs/react';
 import { useId, useState } from 'react';
 
+import { BellIcon } from '@/components/Icons';
 import { untilLabel } from '@/lib/mute';
 import type { EffectiveLevel, NotificationLevel } from '@/types/shell';
 
@@ -11,26 +12,6 @@ const CHOICES: { level: NotificationLevel; label: string; hint: string }[] = [
 ];
 
 const LABEL: Record<NotificationLevel, string> = { all: 'Todas', mentions: 'Menções', nothing: 'Nada' };
-
-export function BellIcon({ off }: { off: boolean }) {
-    return (
-        <svg
-            width="16"
-            height="16"
-            viewBox="0 0 16 16"
-            fill="none"
-            aria-hidden="true"
-            className="shrink-0 stroke-current"
-            strokeWidth="1.5"
-            strokeLinecap="round"
-            strokeLinejoin="round"
-        >
-            <path d="M4 11V7a4 4 0 0 1 8 0v4l1 1.5H3L4 11Z" />
-            <path d="M6.5 14a1.5 1.5 0 0 0 3 0" />
-            {off && <path d="M2 2l12 12" />}
-        </svg>
-    );
-}
 
 /** The bell in the header of a conversation: the level that counts for the `Member`, and where to change it. */
 export default function NotificationBell({ url, initial }: { url: string; initial: EffectiveLevel }) {
@@ -69,7 +50,8 @@ export default function NotificationBell({ url, initial }: { url: string; initia
                 type="button"
                 popoverTarget={id}
                 aria-label={`Avisos desta conversa: ${status}${value.is_default ? ', padrão' : ''}`}
-                className="flex min-h-11 min-w-11 items-center justify-center gap-1.5 rounded-lg px-3 text-sm text-muted hover:text-ink"
+                aria-busy={http.processing}
+                className="flex min-h-11 min-w-11 items-center justify-center gap-1.5 rounded-lg px-3 text-sm text-muted transition-colors duration-200 ease-ui hover:bg-canvas hover:text-ink aria-busy:animate-pulse"
             >
                 <BellIcon off={value.level === 'nothing'} />
                 <span aria-hidden="true" className="max-w-40 truncate">
@@ -80,7 +62,7 @@ export default function NotificationBell({ url, initial }: { url: string; initia
                 id={id}
                 popover="auto"
                 aria-label="Avisos desta conversa"
-                className="inset-auto top-14 right-2 m-0 w-[min(20rem,calc(100vw-1rem))] rounded-xl border border-line bg-panel p-2 text-ink shadow-lg"
+                className="inset-auto top-14 right-2 m-0 w-[min(20rem,calc(100vw-1rem))] rounded-xl max-sm:inset-x-2 max-sm:w-auto border border-line bg-panel p-2 text-ink shadow-lg"
             >
                 <p className="px-2 pt-1 pb-1 text-xs font-medium uppercase tracking-wide text-muted">
                     Avisar nesta conversa
@@ -89,7 +71,7 @@ export default function NotificationBell({ url, initial }: { url: string; initia
                     {CHOICES.map((choice) => (
                         <label
                             key={choice.level}
-                            className="flex min-h-11 cursor-pointer items-center gap-3 rounded-lg px-2 text-sm hover:bg-canvas"
+                            className="flex min-h-11 cursor-pointer items-center gap-3 rounded-lg px-2 text-sm transition-colors duration-200 ease-ui hover:bg-canvas has-[:disabled]:cursor-progress has-[:disabled]:opacity-60"
                         >
                             <input
                                 type="radio"
@@ -116,7 +98,7 @@ export default function NotificationBell({ url, initial }: { url: string; initia
                         type="button"
                         onClick={reset}
                         disabled={http.processing}
-                        className="mt-1 flex min-h-11 w-full items-center rounded-lg px-2 text-left text-sm text-muted hover:bg-canvas hover:text-ink disabled:opacity-60"
+                        className="mt-1 flex min-h-11 w-full items-center rounded-lg px-2 text-left text-sm text-muted transition-colors duration-200 ease-ui hover:bg-canvas hover:text-ink disabled:cursor-progress disabled:opacity-60"
                     >
                         Voltar ao padrão
                     </button>

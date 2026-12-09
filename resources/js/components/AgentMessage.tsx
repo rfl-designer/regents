@@ -2,6 +2,7 @@ import { Link, useHttp, usePage } from '@inertiajs/react';
 import { Fragment, memo } from 'react';
 
 import CliChip from '@/components/CliChip';
+import MessageMenu from '@/components/MessageMenu';
 import AgentAvatar, { type AvatarRing } from '@/components/AgentAvatar';
 import ApprovalCard from '@/components/ApprovalCard';
 import MessageBody, { useWikiHref } from '@/components/MessageBody';
@@ -315,14 +316,21 @@ function AgentMessage({ message, author, runsUrl, onRun, onMarkUnread, thread = 
         <li id={`message-${message.id}`} className="group flex scroll-mt-4 gap-3 rounded-lg px-2 py-1.5">
             <AgentAvatar kit={author.kit} size={32} ring={run ? ringOf(run) : 'idle'} agentId={author.agent_id} />
             <div className="min-w-0 max-w-[80ch] flex-1">
-                <p className="flex flex-wrap items-baseline gap-x-2 gap-y-1 text-sm font-semibold">
-                    {author.name} {cli && <CliChip cli={cli} />}
-                    {seal && (
-                        <span className="rounded-full border border-line px-2 py-0.5 text-xs font-normal text-muted">
-                            {seal}
-                        </span>
-                    )}
-                </p>
+                <div className="flex items-center">
+                    <p className="flex min-w-0 flex-wrap items-baseline gap-x-2 gap-y-1 text-sm font-semibold">
+                        {author.name} {cli && <CliChip cli={cli} />}
+                        {seal && (
+                            <span className="rounded-full border border-line px-2 py-0.5 text-xs font-normal text-muted">
+                                {seal}
+                            </span>
+                        )}
+                    </p>
+                    <MessageMenu
+                        messageId={message.id}
+                        onReply={!thread && onOpenThread ? () => onOpenThread(message.id) : undefined}
+                        onMarkUnread={() => onMarkUnread(message.id)}
+                    />
+                </div>
                 {parts.length > 0
                     ? parts.map((part, index) => (
                           <Fragment key={index}>
@@ -403,7 +411,7 @@ function AgentMessage({ message, author, runsUrl, onRun, onMarkUnread, thread = 
                             onClick={stop}
                             disabled={http.processing || run.stopping}
                             aria-label={`Parar o Run de ${author.name}`}
-                            className="min-h-11 rounded-lg px-2 text-sm text-muted hover:text-ink disabled:opacity-60"
+                            className="min-h-11 rounded-lg px-2 text-sm text-muted transition-colors duration-200 ease-ui hover:text-ink disabled:cursor-progress disabled:opacity-60"
                         >
                             Parar
                         </button>
@@ -413,7 +421,7 @@ function AgentMessage({ message, author, runsUrl, onRun, onMarkUnread, thread = 
                         type="button"
                         onClick={() => onMarkUnread(message.id)}
                         aria-label="Marcar como não lida"
-                        className="min-h-11 rounded-lg px-2 text-xs text-muted hover:text-ink pointer-fine:opacity-0 group-hover:opacity-100 focus-visible:opacity-100"
+                        className="min-h-11 rounded-lg px-2 text-xs text-muted transition-colors duration-200 ease-ui hover:text-ink max-lg:hidden pointer-fine:opacity-0 group-hover:opacity-100 focus-visible:opacity-100"
                     >
                         {/* Short on a phone, so Parar and Responder em Thread stay on one line. */}
                         <span className="sm:hidden">Não lida</span>

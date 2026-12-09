@@ -1,6 +1,8 @@
 import { router, useHttp } from '@inertiajs/react';
 import { useId, useRef, useState } from 'react';
 
+import { MoreIcon } from '@/components/Icons';
+
 import type { EffectiveLevel } from '@/types/shell';
 
 const MUTES: { label: string; duration?: '1h' | '8h' | 'tomorrow' }[] = [
@@ -11,7 +13,7 @@ const MUTES: { label: string; duration?: '1h' | '8h' | 'tomorrow' }[] = [
 ];
 
 const MENU_WIDTH = 240;
-const MENU_HEIGHT = 5 * 44 + 8;
+const MENU_HEIGHT = 5 * 44 + 8 + 28;
 
 /**
  * The "⋯" of a sidebar item: silences the conversation for a time, or turns it back on. `current` is the conversation
@@ -55,7 +57,7 @@ export default function MuteMenu({
     };
     const unmute = () => http.delete(`${url}/notification-level`).then(done, () => setFailed(true));
     const item =
-        'flex min-h-11 w-full items-center rounded-lg px-2 text-left text-sm text-ink hover:bg-canvas disabled:opacity-60';
+        'flex min-h-11 w-full items-center rounded-lg px-2 text-left text-sm text-ink transition-colors duration-200 ease-ui hover:bg-canvas disabled:cursor-progress disabled:opacity-60';
 
     return (
         <>
@@ -64,9 +66,9 @@ export default function MuteMenu({
                 popoverTarget={id}
                 onClick={(event) => open(event.currentTarget)}
                 aria-label={`Avisos de ${name}`}
-                className={`flex size-11 shrink-0 items-center justify-center rounded-lg hover:bg-canvas hover:text-ink focus-visible:text-ink ${current ? 'text-muted' : 'text-muted/60 pointer-fine:text-muted pointer-fine:opacity-0 pointer-fine:group-focus-within:opacity-100 pointer-fine:group-hover:opacity-100'}`}
+                className={`flex size-11 shrink-0 items-center justify-center rounded-lg text-muted transition-colors duration-200 ease-ui hover:bg-canvas hover:text-ink group-has-[:popover-open]:text-ink ${current ? '' : 'pointer-fine:opacity-0 pointer-fine:group-focus-within:opacity-100 pointer-fine:group-hover:opacity-100 pointer-fine:group-has-[:popover-open]:opacity-100'}`}
             >
-                <span aria-hidden="true">⋯</span>
+                <MoreIcon />
             </button>
             <div
                 id={id}
@@ -76,6 +78,9 @@ export default function MuteMenu({
                 style={{ top: place.top, left: place.left, width: MENU_WIDTH }}
                 className="fixed inset-auto m-0 rounded-xl border border-line bg-panel p-1 text-ink shadow-lg"
             >
+                <p className="px-2 pt-1 pb-1 text-xs font-medium uppercase tracking-wide text-muted">
+                    Avisos de {name}
+                </p>
                 {MUTES.map((choice) => (
                     <button
                         key={choice.label}

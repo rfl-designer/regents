@@ -38,11 +38,9 @@ export default function Show({ settings, subscriptions }: Props) {
                 </button>
                 <h1 className="truncate font-display text-lg font-semibold">Notificações</h1>
             </header>
-            <div className="flex flex-col gap-4 overflow-y-auto p-4">
-                <p className="max-w-2xl text-sm text-muted">
-                    Estas escolhas são suas e valem para todos os seus Workspaces.
-                </p>
-                <div className="flex max-w-2xl flex-col gap-4">
+            <div className="overflow-y-auto p-4">
+                <div className="mx-auto flex w-full max-w-2xl flex-col gap-4 compact:max-w-none">
+                    <p className="text-sm text-muted">Estas escolhas são suas e valem para todos os seus Workspaces.</p>
                     <NotificationBrowsers browsers={subscriptions} />
                     <DoNotDisturbSettings
                         manual={settings.manual}
@@ -96,7 +94,8 @@ export default function Show({ settings, subscriptions }: Props) {
                         <button
                             type="submit"
                             disabled={form.processing || !form.isDirty}
-                            className="flex min-h-11 items-center self-start rounded-lg bg-accent px-4 text-sm font-medium text-on-accent disabled:opacity-60"
+                            aria-busy={form.processing}
+                            className="flex min-h-11 items-center self-start rounded-lg bg-accent px-4 text-sm font-medium text-on-accent transition-colors duration-200 ease-ui hover:bg-accent/85 disabled:cursor-not-allowed disabled:opacity-60 aria-busy:animate-pulse"
                         >
                             Salvar
                         </button>

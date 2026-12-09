@@ -78,7 +78,8 @@ export default function Show({ conversation, board = null, task = null, can_crea
     const sessionAgents = useSessionAgents(conversation);
     const [addAgent, setAddAgent] = useState(0);
     const wide = 'flex min-h-11 items-center rounded-lg px-3 text-sm text-muted hover:text-ink max-lg:hidden';
-    const entry = 'flex min-h-11 w-full items-center rounded-lg px-2 text-left text-sm hover:bg-canvas';
+    const entry =
+        'flex min-h-11 w-full items-center rounded-lg px-2 text-left text-sm transition-colors duration-200 ease-ui hover:bg-canvas';
     useEffect(() => {
         if (task) {
             runStore.rebase(task.messages);
@@ -131,12 +132,7 @@ export default function Show({ conversation, board = null, task = null, can_crea
                             Routines
                         </Link>
                         {sessionAgents.length > 0 && (
-                            <SessionMenu
-                                url={`${url}/agents`}
-                                agents={sessionAgents}
-                                direct
-                                onMissing={reloadConversation}
-                            />
+                            <SessionMenu url={`${url}/agents`} agents={sessionAgents} onMissing={reloadConversation} />
                         )}
                     </div>
                 )}
@@ -200,8 +196,17 @@ export default function Show({ conversation, board = null, task = null, can_crea
                         <SessionMenu
                             url={`${url}/agents`}
                             agents={sessionAgents}
-                            direct={false}
                             onMissing={reloadConversation}
+                            leave={
+                                <Link
+                                    href={`${url}/participation`}
+                                    method="delete"
+                                    as="button"
+                                    className={`${entry} text-danger`}
+                                >
+                                    Sair do canal
+                                </Link>
+                            }
                         >
                             <Link
                                 href={`/workspaces/${shell.workspace.id}/wiki?channel=${channel.id}`}
@@ -240,9 +245,6 @@ export default function Show({ conversation, board = null, task = null, can_crea
                             >
                                 Adicionar Agent
                             </button>
-                            <Link href={`${url}/participation`} method="delete" as="button" className={entry}>
-                                Sair do canal
-                            </Link>
                         </SessionMenu>
                     </div>
                 )}
