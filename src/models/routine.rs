@@ -5,7 +5,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::models::{
     Agent, AgentChannelParticipant, Channel, ChannelParticipant, ChannelVisibility, ConversationKind, Member,
-    MemberRole, Run, RunStatus,
+    MemberRole, Run, RunCause, RunStatus,
 };
 
 /// A scheduled instruction for one `Agent`, run in a new `Thread` of a `Channel` or `DirectMessage` at each hour of `cron`.
@@ -174,20 +174,23 @@ pub enum FiringStatus {
     Completed,
     Failed,
     Stopped,
+    /// Its `Run` was cut by the `Budget` of the `Agent` or of its `DeviceGrant`.
+    StoppedByBudget,
     Skipped,
     Dropped,
 }
 
 impl FiringStatus {
     pub fn of(firing: &RoutineFiring, run: Option<&Run>) -> Self {
-        match (firing.outcome, run.map(|run| run.status)) {
+        match (firing.outcome, run.map(|run| (run.status, run.cause))) {
             (Some(FiringOutcome::Skipped), _) => Self::Skipped,
             (Some(FiringOutcome::Dropped), _) => Self::Dropped,
-            (None, Some(RunStatus::Queued) | None) => Self::Pending,
-            (None, Some(RunStatus::Running)) => Self::Running,
-            (None, Some(RunStatus::Completed)) => Self::Completed,
-            (None, Some(RunStatus::Failed | RunStatus::Interrupted)) => Self::Failed,
-            (None, Some(RunStatus::Stopped)) => Self::Stopped,
+            (None, Some((RunStatus::Queued, _)) | None) => Self::Pending,
+            (None, Some((RunStatus::Running, _))) => Self::Running,
+            (None, Some((RunStatus::Completed, _))) => Self::Completed,
+            (None, Some((RunStatus::Failed | RunStatus::Interrupted, _))) => Self::Failed,
+            (None, Some((RunStatus::Stopped, Some(RunCause::Budget)))) => Self::StoppedByBudget,
+            (None, Some((RunStatus::Stopped, _))) => Self::Stopped,
         }
     }
 

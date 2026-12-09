@@ -67,6 +67,7 @@ export const STATUS_LABEL: Record<FiringStatus, string> = {
     completed: 'Concluído',
     failed: 'Falhou',
     stopped: 'Parado',
+    stopped_by_budget: 'Parado por Budget',
     skipped: 'Skipped',
     dropped: 'Dropped',
 };
@@ -78,6 +79,7 @@ export const STATUS_CLASS: Record<FiringStatus, string> = {
     completed: 'border-line text-ink',
     failed: 'border-danger text-danger',
     stopped: 'border-(--warn-border) bg-(--warn-badge-bg) text-(--warn-fg)',
+    stopped_by_budget: 'border-danger text-danger',
     skipped: 'border-line text-muted',
     dropped: 'border-(--warn-border) bg-(--warn-badge-bg) text-(--warn-fg)',
 };

@@ -2,7 +2,15 @@ import type { Kit } from '@/types/agents';
 import type { BudgetUsage } from '@/types/budgets';
 import type { ChannelVisibility, ConversationKind } from '@/types/shell';
 
-export type FiringStatus = 'pending' | 'running' | 'completed' | 'failed' | 'stopped' | 'skipped' | 'dropped';
+export type FiringStatus =
+    | 'pending'
+    | 'running'
+    | 'completed'
+    | 'failed'
+    | 'stopped'
+    | 'stopped_by_budget'
+    | 'skipped'
+    | 'dropped';
 
 export type RoutineDestination = {
     id: number;

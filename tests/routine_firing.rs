@@ -484,7 +484,7 @@ async fn a_firing_cut_by_the_budget_in_the_middle_ends_as_stopped(_app: Applicat
     until(async || {
         status_of(&firing)
             .await
-            .is_ok_and(|status| status == FiringStatus::Stopped)
+            .is_ok_and(|status| status == FiringStatus::StoppedByBudget)
     })
     .await;
     let run = Run::find_or_fail(start.run_id).await?;
