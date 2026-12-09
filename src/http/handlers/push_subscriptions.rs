@@ -28,6 +28,23 @@ pub fn shown(subscription: &PushSubscription) -> serde_json::Value {
     })
 }
 
+/// The server posts to the endpoint, so only the push services of the browsers count: any other host would let a
+/// `User` aim the server at its own network.
+fn is_push_service(endpoint: &str) -> bool {
+    let Ok(url) = url::Url::parse(endpoint) else {
+        return false;
+    };
+    let Some(host) = url.host_str() else {
+        return false;
+    };
+    let known = host == "fcm.googleapis.com"
+        || [".push.services.mozilla.com", ".push.apple.com", ".notify.windows.com"]
+            .iter()
+            .any(|suffix| host.ends_with(suffix));
+
+    url.scheme() == "https" && url.port().is_none() && url.username().is_empty() && known
+}
+
 pub async fn index(Authenticated(user): Authenticated<User>) -> laravel::Result<Response> {
     let subscriptions: Vec<_> = subscriptions_of(user.id).await?.iter().map(shown).collect();
 
@@ -41,8 +58,8 @@ pub async fn store(
     let keys_fit = URL_SAFE_NO_PAD
         .decode(&form.p256dh)
         .is_ok_and(|key| key.len() == 65 && key[0] == 4)
-        && URL_SAFE_NO_PAD.decode(&form.auth).is_ok_and(|auth| auth.len() >= 16);
-    laravel::abort_unless(keys_fit && form.endpoint.starts_with("https://"), 422)?;
+        && URL_SAFE_NO_PAD.decode(&form.auth).is_ok_and(|auth| auth.len() == 16);
+    laravel::abort_unless(keys_fit && is_push_service(&form.endpoint), 422)?;
 
     let browser = form.browser.as_deref().unwrap_or("Navegador");
     let subscription = subscribe(&user, &form.endpoint, &form.p256dh, &form.auth, browser).await?;

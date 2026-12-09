@@ -1,6 +1,8 @@
 mod support;
 
 use app::models::{PushSubscription, User};
+use base64::Engine;
+use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use laravel::testing::TestResponse;
 use laravel::testing::prelude::*;
 use serde_json::{Value, json};
@@ -21,10 +23,10 @@ async fn subscribe_as(app: &Application, user: &User, endpoint: &str) -> TestRes
 async fn each_user_lists_only_their_own_browsers(app: Application) -> laravel::Result<()> {
     let ana = User::factory().create().await?;
     let bia = User::factory().create().await?;
-    subscribe_as(&app, &ana, "https://push.test/ana")
+    subscribe_as(&app, &ana, "https://fcm.googleapis.com/fcm/send/ana")
         .await
         .assert_status(201);
-    subscribe_as(&app, &bia, "https://push.test/bia")
+    subscribe_as(&app, &bia, "https://fcm.googleapis.com/fcm/send/bia")
         .await
         .assert_status(201);
 
@@ -50,7 +52,7 @@ async fn each_user_lists_only_their_own_browsers(app: Application) -> laravel::R
 async fn a_user_revokes_their_own_browser_and_not_the_one_of_another(app: Application) -> laravel::Result<()> {
     let ana = User::factory().create().await?;
     let bia = User::factory().create().await?;
-    subscribe_as(&app, &ana, "https://push.test/ana")
+    subscribe_as(&app, &ana, "https://fcm.googleapis.com/fcm/send/ana")
         .await
         .assert_status(201);
     let mine = PushSubscription::query().first_or_fail().await?;
@@ -79,15 +81,15 @@ async fn the_same_endpoint_twice_leaves_one_row_that_belongs_to_the_last_user(ap
     let ana = User::factory().create().await?;
     let bia = User::factory().create().await?;
 
-    subscribe_as(&app, &ana, "https://push.test/shared")
+    subscribe_as(&app, &ana, "https://fcm.googleapis.com/fcm/send/shared")
         .await
         .assert_status(201);
-    subscribe_as(&app, &ana, "https://push.test/shared")
+    subscribe_as(&app, &ana, "https://fcm.googleapis.com/fcm/send/shared")
         .await
         .assert_status(201);
     assert_eq!(PushSubscription::query().count().await?, 1);
 
-    subscribe_as(&app, &bia, "https://push.test/shared")
+    subscribe_as(&app, &bia, "https://fcm.googleapis.com/fcm/send/shared")
         .await
         .assert_status(201);
     let row = PushSubscription::query().first_or_fail().await?;
@@ -102,7 +104,7 @@ async fn the_same_endpoint_twice_leaves_one_row_that_belongs_to_the_last_user(ap
 async fn the_twenty_first_browser_pushes_the_oldest_out(app: Application) -> laravel::Result<()> {
     let ana = User::factory().create().await?;
     for index in 0..21 {
-        subscribe_as(&app, &ana, &format!("https://push.test/n{index}"))
+        subscribe_as(&app, &ana, &format!("https://fcm.googleapis.com/fcm/send/n{index}"))
             .await
             .assert_status(201);
         app.travel(1.seconds());
@@ -117,8 +119,8 @@ async fn the_twenty_first_browser_pushes_the_oldest_out(app: Application) -> lar
         .collect();
 
     assert_eq!(endpoints.len(), 20);
-    assert!(!endpoints.contains(&"https://push.test/n0".to_owned()));
-    assert!(endpoints.contains(&"https://push.test/n20".to_owned()));
+    assert!(!endpoints.contains(&"https://fcm.googleapis.com/fcm/send/n0".to_owned()));
+    assert!(endpoints.contains(&"https://fcm.googleapis.com/fcm/send/n20".to_owned()));
 
     Ok(())
 }
@@ -130,20 +132,68 @@ async fn a_subscription_with_a_bad_key_or_a_plain_http_endpoint_is_refused(app: 
 
     app.post("/push/subscriptions")
         .acting_as(&ana)
-        .json(json!({ "endpoint": "https://push.test/a", "p256dh": "AAAA", "auth": browser.auth }))
+        .json(json!({ "endpoint": "https://fcm.googleapis.com/fcm/send/a", "p256dh": "AAAA", "auth": browser.auth }))
         .await
         .assert_status(422);
     app.post("/push/subscriptions")
         .acting_as(&ana)
-        .json(body("http://push.test/a", &browser))
+        .json(body("http://fcm.googleapis.com/fcm/send/a", &browser))
         .await
         .assert_status(422);
     app.post("/push/subscriptions")
         .acting_as(&ana)
-        .json(json!({ "endpoint": "https://push.test/a" }))
+        .json(json!({ "endpoint": "https://fcm.googleapis.com/fcm/send/a" }))
         .await
         .assert_status(422);
 
+    assert_eq!(PushSubscription::query().count().await?, 0);
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn only_the_push_services_of_the_browsers_take_a_subscription(app: Application) -> laravel::Result<()> {
+    let ana = User::factory().create().await?;
+
+    for endpoint in [
+        "https://169.254.169.254/latest/meta-data/",
+        "https://127.0.0.1:51907/login",
+        "https://push.test/send/a",
+        "https://fcm.googleapis.com.evil.test/fcm/send/a",
+        "https://fcm.googleapis.com:8443/fcm/send/a",
+        "https://fcm.googleapis.com@127.0.0.1/fcm/send/a",
+    ] {
+        subscribe_as(&app, &ana, endpoint).await.assert_status(422);
+    }
+    assert_eq!(PushSubscription::query().count().await?, 0);
+
+    for endpoint in [
+        "https://fcm.googleapis.com/fcm/send/a",
+        "https://updates.push.services.mozilla.com/wpush/v2/a",
+        "https://web.push.apple.com/a",
+        "https://wns2-par02p.notify.windows.com/w/a",
+    ] {
+        subscribe_as(&app, &ana, endpoint).await.assert_status(201);
+    }
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn an_auth_secret_of_any_size_but_16_bytes_is_refused(app: Application) -> laravel::Result<()> {
+    let ana = User::factory().create().await?;
+    let browser = Browser::new();
+
+    for size in [15, 17, 32] {
+        let auth = URL_SAFE_NO_PAD.encode(vec![7u8; size]);
+        app.post("/push/subscriptions")
+            .acting_as(&ana)
+            .json(
+                json!({ "endpoint": "https://fcm.googleapis.com/fcm/send/a", "p256dh": browser.p256dh, "auth": auth }),
+            )
+            .await
+            .assert_status(422);
+    }
     assert_eq!(PushSubscription::query().count().await?, 0);
 
     Ok(())
