@@ -275,7 +275,8 @@ pub async fn notify_approval(approval_id: i64) -> laravel::Result<()> {
 
 /// The push of one `ApprovalRequest` for one viewer. A viewer outside the `Channel` opens the request in the drawer
 /// of the `Workspace`; a viewer inside opens the conversation at the card. With `hide_preview` the text names only the
-/// `Agent`: no command, `Workspace` or conversation.
+/// `Agent`: no command, `Workspace` or conversation. The buttons come only when the text shows the whole action: a
+/// command of one line, not cut, with the preview on; a tap must never approve what the `User` did not read.
 fn approval_outgoing(
     payload: &ApprovalPayload,
     workspace: &Workspace,
@@ -318,7 +319,11 @@ fn approval_outgoing(
         ),
     };
 
-    let (actions, decision_url) = match laravel::config().section::<Features>().push_actions {
+    let shows_whole_action = !hide_preview
+        && matches!(&payload.action, ApprovalAction::Command { command }
+            if command.lines().filter(|line| !line.trim().is_empty()).count() == 1
+                && doing.chars().count() <= PREVIEW_LETTERS);
+    let (actions, decision_url) = match laravel::config().section::<Features>().push_actions && shows_whole_action {
         true => (
             vec![
                 NoticeAction {

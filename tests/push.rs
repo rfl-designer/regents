@@ -49,6 +49,16 @@ async fn live(app: &Application, world: World, channel: &Channel, talker: &User)
 
 impl Live {
     async fn ask(&mut self, key: &str) -> laravel::Result<ApprovalRequest> {
+        self.ask_to(
+            key,
+            ApprovalAction::Command {
+                command: "git push".to_owned(),
+            },
+        )
+        .await
+    }
+
+    async fn ask_to(&mut self, key: &str, action: ApprovalAction) -> laravel::Result<ApprovalRequest> {
         self.daemon
             .send(DaemonMessage::Event {
                 run_id: self.run.id,
@@ -56,9 +66,7 @@ impl Live {
                 event: RunEvent::ApprovalRequested(ApprovalAsk {
                     key: key.to_owned(),
                     part: Some(0),
-                    action: ApprovalAction::Command {
-                        command: "git push".to_owned(),
-                    },
+                    action,
                     reason: None,
                     session_rules: Vec::new(),
                 }),
@@ -665,6 +673,56 @@ async fn the_approval_push_offers_approve_and_reject_with_the_decision_url(app: 
         notice["decision_url"],
         format!("/workspaces/{}/approvals/{}/decision", world.workspace.id, approval.id)
     );
+
+    Ok(())
+}
+
+/// The approval push of the owner for `action`, read by the browser; `hide_preview` is the setting of the owner.
+async fn notice_of(app: &Application, action: ApprovalAction, hide_preview: bool) -> laravel::Result<Value> {
+    let http = client::fake().with("push.test/*", 201);
+    let world = world().await?;
+    let general = world.general.clone();
+    let mut owner = world.owner.clone();
+    let browser = browser_of(&owner, "owner").await?;
+    update!(owner { hide_preview }).await?;
+    let mut live = live(app, world, &general, &owner).await?;
+
+    live.ask_to("call-1", action).await?;
+
+    let [request] = requests_to(&http.sent(), "owner").try_into().expect("one push");
+
+    Ok(serde_json::from_str(&browser.read(request.body())).unwrap())
+}
+
+fn command(text: &str) -> ApprovalAction {
+    ApprovalAction::Command {
+        command: text.to_owned(),
+    }
+}
+
+#[laravel::test]
+async fn the_buttons_only_come_when_the_text_shows_the_whole_action(app: Application) -> laravel::Result<()> {
+    let hidden = notice_of(&app, command("git push"), true).await?;
+    let two_lines = notice_of(&app, command("git status\nrm -rf /"), false).await?;
+    let cut = notice_of(&app, command(&"a".repeat(100)), false).await?;
+    let edit = notice_of(
+        &app,
+        ApprovalAction::Edit {
+            path: "src/app.rs".to_owned(),
+            diff: None,
+            input: None,
+        },
+        false,
+    )
+    .await?;
+    let fits = notice_of(&app, command(&"a".repeat(94)), false).await?;
+
+    for notice in [&hidden, &two_lines, &cut, &edit] {
+        assert!(notice.get("actions").is_none(), "no buttons: {notice}");
+        assert!(notice.get("decision_url").is_none(), "no decision url: {notice}");
+    }
+    assert!(fits["actions"].is_array(), "one line, not cut: {fits}");
+    assert!(fits["decision_url"].is_string());
 
     Ok(())
 }
