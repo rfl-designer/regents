@@ -8,7 +8,13 @@ import type { RoutineAgentOption, RoutineDestinationOption, RoutineDetail, Sched
 
 const MAX_BYTES = 8192;
 
-type Fields = { name: string; instruction: string; agent_id: number; channel_id: number; cron: string };
+type Fields = {
+    name: string;
+    instruction: string;
+    agent_id: number;
+    channel_id: number;
+    cron: string;
+};
 
 type Props = {
     workspaceId: number;
@@ -17,6 +23,8 @@ type Props = {
     destinations: RoutineDestinationOption[];
     /** The `Routine` being edited; absent when creating. */
     routine?: RoutineDetail;
+    /** The `Routine` a new one starts from ("Duplicar"); the destination and the `Agent` stay only if the viewer has them. */
+    copy?: RoutineDetail;
     /** The conversation the list is filtered by: the form opens with it as the destination. */
     channelId?: number | null;
     open: boolean;
@@ -26,8 +34,8 @@ type Props = {
 /** The drawer of "Nova Routine" and "Editar", on the right, and a bottom sheet up to 430 px. */
 export default function RoutineDrawer(props: Props) {
     const dialog = useRef<HTMLDialogElement>(null);
-    const { open, onClose, routine } = props;
-    const title = routine ? 'Editar Routine' : 'Nova Routine';
+    const { open, onClose, routine, copy } = props;
+    const title = routine ? 'Editar Routine' : copy ? 'Duplicar Routine' : 'Nova Routine';
 
     useEffect(() => {
         const element = dialog.current;
@@ -57,14 +65,16 @@ export default function RoutineDrawer(props: Props) {
     );
 }
 
-function RoutineForm({ workspaceId, timezone, agents, destinations, routine, channelId, onClose }: Props) {
-    const first = destinations.find((destination) => destination.id === channelId) ?? destinations[0];
+function RoutineForm({ workspaceId, timezone, agents, destinations, routine, copy, channelId, onClose }: Props) {
+    const first =
+        destinations.find((destination) => destination.id === (copy?.destination.id ?? channelId)) ?? destinations[0];
+    const copiedAgent = copy && first?.agent_ids.includes(copy.agent.id) ? copy.agent.id : undefined;
     const form = useForm<Fields>({
-        name: routine?.name ?? '',
-        instruction: routine?.instruction ?? '',
-        agent_id: routine?.agent.id ?? first?.agent_ids[0] ?? 0,
+        name: routine?.name ?? (copy ? `${copy.name} (cópia)`.slice(0, 80) : ''),
+        instruction: (routine ?? copy)?.instruction ?? '',
+        agent_id: routine?.agent.id ?? copiedAgent ?? first?.agent_ids[0] ?? 0,
         channel_id: routine?.destination.id ?? first?.id ?? 0,
-        cron: routine?.cron ?? '0 9 * * 1-5',
+        cron: (routine ?? copy)?.cron ?? '0 9 * * 1-5',
     });
     const start = presetOf(form.data.cron);
     const [preset, setPreset] = useState<Preset>(start.preset);

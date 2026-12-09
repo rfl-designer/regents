@@ -41,18 +41,30 @@ export default function Show({
     can_run_now,
     run_now_reason,
 }: Props) {
-    const { shell, errors } = usePage<{ shell: Shell; errors: Record<string, string> }>().props;
+    const { shell, errors } = usePage<{
+        shell: Shell;
+        errors: Record<string, string>;
+    }>().props;
     const base = `/workspaces/${shell.workspace.id}/routines`;
     const url = `${base}/${routine.id}`;
     const [editing, setEditing] = useState(false);
+    const [copying, setCopying] = useState(false);
     // The form must hold the current target, even when the lists no longer offer it.
     const editAgents = agents.some((agent) => agent.id === routine.target.id) ? agents : [...agents, routine.target];
     const editDestinations = destinations.some((destination) => destination.id === routine.destination.id)
         ? destinations
         : [...destinations, { ...routine.destination, agent_ids: [routine.agent.id] }];
     const [busy, setBusy] = useState(false);
-    const act = { preserveScroll: true, onStart: () => setBusy(true), onFinish: () => setBusy(false) };
-    const when = new Intl.DateTimeFormat('pt-BR', { dateStyle: 'short', timeStyle: 'short', timeZone: timezone });
+    const act = {
+        preserveScroll: true,
+        onStart: () => setBusy(true),
+        onFinish: () => setBusy(false),
+    };
+    const when = new Intl.DateTimeFormat('pt-BR', {
+        dateStyle: 'short',
+        timeStyle: 'short',
+        timeZone: timezone,
+    });
     const destroy = () => {
         if (window.confirm(`Apagar a Routine “${routine.name}”? O histórico de disparos some junto.`)) {
             router.delete(url, act);
@@ -92,36 +104,48 @@ export default function Show({
                             </div>
                         </div>
                     </div>
-                    {can_edit && (
-                        <div className="flex flex-wrap items-center gap-2">
-                            <button
-                                type="button"
-                                disabled={!can_run_now || busy}
-                                onClick={() => router.post(`${url}/firings`, {}, act)}
-                                className={button}
-                            >
-                                Run now
+                    <div className="flex flex-wrap items-center gap-2">
+                        {can_edit && (
+                            <>
+                                <button
+                                    type="button"
+                                    disabled={!can_run_now || busy}
+                                    onClick={() => router.post(`${url}/firings`, {}, act)}
+                                    className={button}
+                                >
+                                    Run now
+                                </button>
+                                <button
+                                    type="button"
+                                    disabled={busy}
+                                    onClick={() =>
+                                        routine.paused
+                                            ? router.delete(`${url}/pause`, act)
+                                            : router.post(`${url}/pause`, {}, act)
+                                    }
+                                    className={button}
+                                >
+                                    {routine.paused ? 'Retomar' : 'Pausar'}
+                                </button>
+                                <button type="button" onClick={() => setEditing(true)} className={button}>
+                                    Editar
+                                </button>
+                                <button
+                                    type="button"
+                                    disabled={busy}
+                                    onClick={destroy}
+                                    className={`${button} text-danger`}
+                                >
+                                    Apagar
+                                </button>
+                            </>
+                        )}
+                        {destinations.length > 0 && (
+                            <button type="button" onClick={() => setCopying(true)} className={button}>
+                                Duplicar
                             </button>
-                            <button
-                                type="button"
-                                disabled={busy}
-                                onClick={() =>
-                                    routine.paused
-                                        ? router.delete(`${url}/pause`, act)
-                                        : router.post(`${url}/pause`, {}, act)
-                                }
-                                className={button}
-                            >
-                                {routine.paused ? 'Retomar' : 'Pausar'}
-                            </button>
-                            <button type="button" onClick={() => setEditing(true)} className={button}>
-                                Editar
-                            </button>
-                            <button type="button" disabled={busy} onClick={destroy} className={`${button} text-danger`}>
-                                Apagar
-                            </button>
-                        </div>
-                    )}
+                        )}
+                    </div>
                     {can_edit && run_now_reason && <p className="text-sm text-muted">Run now: {run_now_reason}</p>}
                     {errors.routine && (
                         <p role="alert" className="text-sm text-danger">
@@ -212,6 +236,15 @@ export default function Show({
                 routine={routine}
                 open={editing}
                 onClose={() => setEditing(false)}
+            />
+            <RoutineDrawer
+                workspaceId={shell.workspace.id}
+                timezone={timezone}
+                agents={agents}
+                destinations={destinations}
+                copy={routine}
+                open={copying}
+                onClose={() => setCopying(false)}
             />
         </>
     );
