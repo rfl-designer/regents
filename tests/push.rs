@@ -3,7 +3,8 @@ mod support;
 use app::actions::channels::join_channel;
 use app::actions::device_channel::Presence;
 use app::actions::members::remove_member;
-use app::actions::push_notifications::{notify_approval, remind_due, subscribe};
+use app::actions::push_notifications::{Notice, Outgoing, notify_approval, notify_user, remind_due, subscribe};
+use app::jobs::PushApproval;
 use app::models::{
     ApprovalRequest, ApprovalState, Channel, ChannelVisibility, DeviceGrant, Member, MemberRole, PushSubscription, Run,
     User, VapidSecret,
@@ -11,7 +12,7 @@ use app::models::{
 use laravel::http::client::{self, Request};
 use laravel::model::update;
 use laravel::testing::prelude::*;
-use laravel::{db, str};
+use laravel::{db, queue, str};
 use regents_protocol::channel::{DaemonMessage, ServerMessage};
 use regents_protocol::run::{ApprovalAction, ApprovalAsk, RunEvent};
 use serde_json::Value;
@@ -24,6 +25,7 @@ struct Live {
     world: World,
     daemon: FakeDaemon,
     run: Run,
+    sequence: i64,
 }
 
 async fn live(app: &Application, world: World, channel: &Channel, talker: &User) -> laravel::Result<Live> {
@@ -44,6 +46,7 @@ async fn live(app: &Application, world: World, channel: &Channel, talker: &User)
         world,
         daemon,
         run: Run::find_or_fail(run_id).await?,
+        sequence: 0,
     })
 }
 
@@ -59,10 +62,11 @@ impl Live {
     }
 
     async fn ask_to(&mut self, key: &str, action: ApprovalAction) -> laravel::Result<ApprovalRequest> {
+        self.sequence += 1;
         self.daemon
             .send(DaemonMessage::Event {
                 run_id: self.run.id,
-                sequence: 1,
+                sequence: self.sequence,
                 event: RunEvent::ApprovalRequested(ApprovalAsk {
                     key: key.to_owned(),
                     part: Some(0),
@@ -329,6 +333,129 @@ async fn the_reminder_leaves_at_10_minutes_once_and_only_while_pending(app: Appl
         notice["body"].as_str().unwrap().ends_with("expira em 9 min"),
         "{notice}"
     );
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn every_request_due_for_a_reminder_becomes_a_job_and_the_tick_sends_nothing(
+    app: Application,
+) -> laravel::Result<()> {
+    let queue = queue::fake().only::<PushApproval>();
+    let http = client::fake().with("push.test/*", 201);
+    let world = world().await?;
+    let general = world.general.clone();
+    let owner = world.owner.clone();
+    browser_of(&owner, "owner").await?;
+    let mut live = live(&app, world, &general, &owner).await?;
+    let first = live.ask("call-1").await?;
+    let second = live.ask("call-2").await?;
+    queue.assert_pushed_times::<PushApproval>(2);
+
+    app.travel(21.minutes());
+    remind_due().await?;
+
+    queue.assert_pushed_times::<PushApproval>(4);
+    for approval in [&first, &second] {
+        queue.assert_pushed_where::<PushApproval>(|job| job.approval_id == approval.id);
+        assert!(ApprovalRequest::find_or_fail(approval.id).await?.reminded_at.is_some());
+    }
+    assert!(
+        http.sent().is_empty(),
+        "the tick only claims and queues: {:?}",
+        http.sent()
+    );
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn two_requests_due_at_once_both_get_their_reminder(app: Application) -> laravel::Result<()> {
+    let http = client::fake().with("push.test/*", 201);
+    let world = world().await?;
+    let general = world.general.clone();
+    let owner = world.owner.clone();
+    browser_of(&owner, "owner").await?;
+    let mut live = live(&app, world, &general, &owner).await?;
+    live.ask("call-1").await?;
+    live.ask("call-2").await?;
+    assert_eq!(requests_to(&http.sent(), "owner").len(), 2);
+
+    app.travel(21.minutes());
+    remind_due().await?;
+
+    assert_eq!(requests_to(&http.sent(), "owner").len(), 4, "one reminder each");
+
+    Ok(())
+}
+
+/// A push service that takes `delay` to answer: plain HTTP on a local port, because the fake cannot wait.
+async fn slow_push_service(delay: std::time::Duration) -> u16 {
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let port = listener.local_addr().unwrap().port();
+    tokio::spawn(async move {
+        loop {
+            let Ok((mut socket, _)) = listener.accept().await else {
+                return;
+            };
+            tokio::spawn(async move {
+                use tokio::io::{AsyncReadExt, AsyncWriteExt};
+                let mut buffer = [0u8; 8192];
+                let _ = socket.read(&mut buffer).await;
+                tokio::time::sleep(delay).await;
+                let _ = socket
+                    .write_all(b"HTTP/1.1 201 Created\r\ncontent-length: 0\r\nconnection: close\r\n\r\n")
+                    .await;
+            });
+        }
+    });
+
+    port
+}
+
+#[laravel::test]
+async fn the_browsers_of_one_push_are_sent_at_the_same_time(_app: Application) -> laravel::Result<()> {
+    let port = slow_push_service(std::time::Duration::from_millis(1000)).await;
+    let user = User::factory().create().await?;
+    for index in 0..4 {
+        let browser = Browser::new();
+        subscribe(
+            &user,
+            &format!("http://127.0.0.1:{port}/n{index}"),
+            &browser.p256dh,
+            &browser.auth,
+            "Chrome",
+        )
+        .await?;
+    }
+    let outgoing = Outgoing {
+        notice: Notice {
+            title: "t".to_owned(),
+            body: "b".to_owned(),
+            tag: "t".to_owned(),
+            url: "/".to_owned(),
+            urgent: false,
+            at: laravel::now().timestamp(),
+            actions: Vec::new(),
+            decision_url: None,
+        },
+        ttl: 60,
+        topic: None,
+    };
+
+    let started = std::time::Instant::now();
+    notify_user(user.id, &outgoing).await?;
+
+    assert!(
+        started.elapsed() < std::time::Duration::from_millis(2500),
+        "four answers of 1 s wait together, not one after the other: {:?}",
+        started.elapsed()
+    );
+    let ok = PushSubscription::query()
+        .filter(PushSubscription::last_success_at.is_not_null())
+        .count()
+        .await?;
+    assert_eq!(ok, 4);
 
     Ok(())
 }

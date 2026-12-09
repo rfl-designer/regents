@@ -1,5 +1,6 @@
 use base64::Engine;
 use base64::engine::general_purpose::{STANDARD, URL_SAFE_NO_PAD};
+use futures_util::future::join_all;
 use laravel::db;
 use laravel::model::update;
 use laravel::time::{Timestamp, ToSpan};
@@ -9,6 +10,7 @@ use serde::Serialize;
 use crate::actions::messages::recipient_user_ids;
 use crate::actions::run_alerts::origin_user_id;
 use crate::features::Features;
+use crate::jobs::PushApproval;
 use crate::models::{
     ApprovalContext, ApprovalPayload, ApprovalRequest, ApprovalState, Member, PushSubscription, Run, User, VapidSecret,
     Workspace,
@@ -152,7 +154,7 @@ pub async fn subscriptions_of(user_id: i64) -> laravel::Result<Vec<PushSubscript
         .await
 }
 
-/// Sends `outgoing` to each browser of `user_id`. A subscription that is gone leaves the list; a push service that
+/// Sends `outgoing` to the browsers of `user_id` at the same time, so a dead one costs 10 s once, not 10 s each. A subscription that is gone leaves the list; a push service that
 /// fails, or does not answer in 10 s, only leaves a log: the attention inside the app stays.
 pub async fn notify_user(user_id: i64, outgoing: &Outgoing) -> laravel::Result<()> {
     let Some(user) = User::find(user_id).await? else {
@@ -169,29 +171,27 @@ pub async fn notify_user(user_id: i64, outgoing: &Outgoing) -> laravel::Result<(
     let subject = subject();
     let payload = serde_json::to_vec(&outgoing.notice).map_err(failure)?;
 
-    for subscription in subscriptions {
-        let delivery = match deliver(&subscription, &payload, outgoing, &key, &subject).await {
-            Ok(delivery) => delivery,
-            Err(error) => {
-                tracing::warn!(subscription = subscription.id, %error, "a push could not be sent");
-                continue;
-            }
-        };
+    let sends = subscriptions.into_iter().map(async |subscription| {
+        let delivery = deliver(&subscription, &payload, outgoing, &key, &subject).await;
+        (subscription, delivery)
+    });
+    for (subscription, delivery) in join_all(sends).await {
         match delivery {
-            Delivery::Accepted => {
+            Err(error) => tracing::warn!(subscription = subscription.id, %error, "a push could not be sent"),
+            Ok(Delivery::Accepted) => {
                 let mut subscription = subscription;
                 update!(subscription {
                     last_success_at: laravel::now()
                 })
                 .await?;
             }
-            Delivery::Gone => {
+            Ok(Delivery::Gone) => {
                 PushSubscription::query()
                     .filter(PushSubscription::id.eq(subscription.id))
                     .delete()
                     .await?;
             }
-            Delivery::Failed(_) => {}
+            Ok(Delivery::Failed(_)) => {}
         }
     }
 
@@ -386,7 +386,8 @@ fn ellipsize(text: &str, letters: usize) -> String {
 }
 
 /// Pushes, once each, the `Pending` requests that have 10 minutes or less to expire. The claim writes `reminded_at`
-/// before it sends, so a second run, or a second server, finds nothing.
+/// before it queues one `PushApproval` per request, so a second run, or a second server, finds nothing, and a push that
+/// fails does not take the others with it.
 pub async fn remind_due() -> laravel::Result<()> {
     let now: Timestamp = laravel::now().into();
     let soon = now + REMINDER_MINUTES.minutes();
@@ -401,8 +402,8 @@ pub async fn remind_due() -> laravel::Result<()> {
     .map(|(id,)| id)
     .collect();
 
-    for id in claimed {
-        notify_approval(id).await?;
+    for approval_id in claimed {
+        PushApproval { approval_id }.dispatch().await?;
     }
 
     Ok(())

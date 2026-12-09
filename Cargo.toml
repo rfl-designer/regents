@@ -16,6 +16,7 @@ name = "app"
 axum = { version = "0.8", features = ["ws"] }
 base64 = "0.22"
 cronexpr = "1"
+futures-util = { version = "0.3", default-features = false, features = ["alloc"] }
 hex = "0.4"
 laravel-rust = { version = "0.2", features = ["database-postgres", "redis", "sqs"] }
 mimalloc = "0.1"
