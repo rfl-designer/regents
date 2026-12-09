@@ -211,7 +211,7 @@ function UserMenu({ shell }: { shell: Shell }) {
             <div
                 id="user-menu"
                 popover="auto"
-                className="inset-auto bottom-3 left-16 m-0 w-56 rounded-xl border border-line bg-panel p-2 text-ink shadow-lg"
+                className="inset-auto bottom-3 left-16 m-0 w-64 rounded-xl border border-line bg-panel p-2 text-ink shadow-lg"
             >
                 <p className="truncate px-2 py-1.5 text-sm font-medium">{shell.member.name}</p>
                 <fieldset className="flex flex-col">
