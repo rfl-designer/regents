@@ -47,6 +47,7 @@ pub mod routine_firings;
 pub mod routine_pauses;
 pub mod routine_schedules;
 pub mod routines;
+pub mod service_workers;
 pub mod sessions;
 pub mod setup;
 pub mod streams;

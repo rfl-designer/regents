@@ -7,7 +7,7 @@ use crate::http::handlers::{
     agent_budgets, agent_runs, agent_secrets, agent_sessions, agent_tools, agents, approval_decisions, channel_agents,
     channel_notification_levels, channel_participants, channel_participations, channel_runs, channels,
     device_approvals, device_grant_budgets, device_grants, devices, direct_messages, home, inventory_checks, members,
-    memberships, sessions, streams, thread_replies, workspace_timezones, workspaces,
+    memberships, service_workers, sessions, streams, thread_replies, workspace_timezones, workspaces,
 };
 use crate::http::handlers::{
     agent_memories, agent_memory_restorations, agent_memory_revisions, wiki_links, wiki_page_restorations, wiki_pages,
@@ -21,6 +21,7 @@ use crate::http::handlers::{push_keys, push_subscriptions, read_markers, unread_
 use crate::http::handlers::{routine_firings, routine_pauses, routine_schedules, routines};
 
 pub fn routes(route: &mut Router) {
+    route.get("/sw.js", service_workers::show);
     route.get("/login", sessions::create);
     route.post("/login", sessions::store);
     route.get("/setup/{token}", setup::show);
