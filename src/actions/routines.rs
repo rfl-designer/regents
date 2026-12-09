@@ -1,7 +1,7 @@
 use cronexpr::{Crontab, MakeTimestamp};
 use laravel::db::{self, AnyTransaction};
 use laravel::model::{Relation as _, create, update};
-use laravel::time::{Timestamp, ToSpan};
+use laravel::time::{Dates, Timestamp, ToSpan};
 
 use crate::actions::budgets;
 use crate::actions::messages::{lock, notice, recipient_user_ids};
@@ -9,7 +9,7 @@ use crate::actions::runs::{create_run, dispatch};
 use crate::actions::threads::find_or_create;
 use crate::events::MessageCreated;
 use crate::models::{
-    Agent, Author, ConversationRef, DeviceGrant, FiringOutcome, Member, Message, MessagePayload, Routine,
+    Agent, Author, Channel, ConversationRef, DeviceGrant, FiringOutcome, Member, Message, MessagePayload, Routine,
     RoutineFiring, Run, RunStatus, Workspace,
 };
 
@@ -308,4 +308,77 @@ async fn record(
     .await?;
 
     Ok(())
+}
+
+/// The opening of the input of a `Run` that a `Firing` started: the name of the `Routine`, the scheduled hour, whether a
+/// person asked for it, and the hour and `Thread` of the last `Firing` that completed. `None` for any other `Run`.
+/// `direct_member` is the person of a `DirectMessage`, and `root` the conversation that holds the `Thread`.
+pub(crate) async fn run_header(
+    run: &Run,
+    root: &Channel,
+    direct_member: Option<&str>,
+) -> laravel::Result<Option<String>> {
+    let Some(firing) = RoutineFiring::query()
+        .filter(RoutineFiring::run_id.eq(run.id))
+        .first()
+        .await?
+    else {
+        return Ok(None);
+    };
+    let routine = Routine::find_or_fail(firing.routine_id).await?;
+    let workspace = Workspace::find_or_fail(routine.workspace_id).await?;
+    let timezone = workspace.timezone.as_str();
+
+    let place = match direct_member {
+        Some(member) => format!("the direct conversation with {member}"),
+        None => format!("#{}", root.name),
+    };
+    let (routine_id, firing_id) = (routine.id, firing.id);
+    let last = db::query!(
+        "SELECT run_id FROM routine_firings
+         JOIN runs ON runs.id = routine_firings.run_id
+         WHERE routine_firings.routine_id = {routine_id} AND runs.status = 'completed' AND routine_firings.id <> {firing_id}
+         ORDER BY routine_firings.scheduled_at DESC, routine_firings.id DESC LIMIT 1"
+    )
+    .scalar::<i64>()
+    .await?;
+    let last = match last {
+        Some(run_id) => last_completed(run_id, &workspace, root).await?,
+        None => "none yet".to_owned(),
+    };
+
+    Ok(Some(format!(
+        "You are @{agent}, running the routine \"{name}\" in {place}.\n\
+         A schedule started this run, so no person waits for the answer. Your final text is posted in a new thread as your reply.\n\n\
+         ## Routine run\n\n\
+         Routine: {name}\n\
+         Scheduled for: {scheduled}\n\
+         Manual run: {manual}\n\
+         Last completed run: {last}\n\n",
+        agent = run.agent_name,
+        name = routine.name,
+        scheduled = local(firing.scheduled_at, timezone)?,
+        manual = if firing.manual { "yes" } else { "no" },
+    )))
+}
+
+async fn last_completed(run_id: i64, workspace: &Workspace, root: &Channel) -> laravel::Result<String> {
+    let firing = RoutineFiring::query()
+        .filter(RoutineFiring::run_id.eq(run_id))
+        .first_or_fail()
+        .await?;
+    let thread = Channel::find_or_fail(Run::find_or_fail(run_id).await?.channel_id).await?;
+    let link = format!(
+        "/workspaces/{}/channels/{}?thread={}",
+        workspace.id,
+        root.id,
+        thread.parent_message_id.unwrap_or_default()
+    );
+
+    Ok(format!("{} · {link}", local(firing.scheduled_at, &workspace.timezone)?))
+}
+
+/// "2026-12-08 08:00 (America/Sao_Paulo)".
+fn local(at: Timestamp, timezone: &str) -> laravel::Result<String> {
+    Ok(format!("{} ({timezone})", at.in_tz(timezone)?.format("%Y-%m-%d %H:%M")))
 }

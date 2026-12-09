@@ -251,3 +251,33 @@ async fn fire_now_makes_a_manual_firing_and_is_refused_while_one_is_open(_app: A
 
     Ok(())
 }
+
+#[laravel::test]
+async fn the_root_message_reaches_the_client_with_the_routine_as_author_and_the_creator(
+    app: Application,
+) -> laravel::Result<()> {
+    let world = world().await?;
+    let (_, routine) = nora_with_a_due_routine(&world).await?;
+    fire_due().await?;
+
+    app.get(world.channel_url(&world.general))
+        .acting_as(&world.owner)
+        .await
+        .assert_inertia()
+        .equals(
+            "conversation.messages.0.author",
+            serde_json::json!({
+                "type": "routine",
+                "routine_id": routine.id,
+                "name": "Resumo da manhã",
+                "creator_name": "Ana",
+            }),
+        )
+        .equals(
+            "conversation.messages.0.body",
+            serde_json::json!("Resuma o dia anterior."),
+        )
+        .equals("conversation.messages.0.thread.reply_count", serde_json::json!(1));
+
+    Ok(())
+}

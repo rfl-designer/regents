@@ -1,5 +1,6 @@
 use laravel::model::Relation as _;
 
+use crate::actions::routines;
 use crate::actions::runs::joined_text;
 use crate::actions::wiki::{self, Reach};
 use crate::actions::{agent_memory, tasks};
@@ -85,7 +86,16 @@ pub async fn build(run: &Run, session: &AgentSession) -> laravel::Result<(String
     };
     let agent = &run.agent_name;
     let task = tasks::of_thread(&channel).await?;
+    let routine = match run.routine_id {
+        Some(_) => routines::run_header(run, &root, direct_member.as_deref()).await?,
+        None => None,
+    };
     let (mut text, earlier, triggers_title) = match (channel.kind, &direct_member) {
+        (ConversationKind::Thread, _) if routine.is_some() => (
+            routine.clone().unwrap_or_default(),
+            "## Earlier messages".to_owned(),
+            "## Instruction",
+        ),
         (ConversationKind::Thread, _) if task.is_some() => {
             let (task, column) = task.as_ref().expect("checked by the guard");
             let mut header = format!(
@@ -168,7 +178,7 @@ pub async fn build(run: &Run, session: &AgentSession) -> laravel::Result<(String
     }
     if let Some(parent_id) = channel
         .parent_message_id
-        .filter(|_| session.reseed || session.last_sequence == 0)
+        .filter(|_| routine.is_none() && (session.reseed || session.last_sequence == 0))
     {
         let parent = Message::query()
             .with((
