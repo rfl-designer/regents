@@ -27,7 +27,8 @@ export type WorkspaceItem = { id: number; name: string; timezone: string };
 export type NotificationLevel = 'all' | 'mentions' | 'nothing';
 
 /** The level that counts for the `Member` in a conversation, and whether it is the default or their choice. */
-export type EffectiveLevel = { level: NotificationLevel; is_default: boolean };
+/** `until`: when a silence ends; null for the default and for a silence that lasts until the `Member` turns it off. */
+export type EffectiveLevel = { level: NotificationLevel; is_default: boolean; until: string | null };
 
 /** `mention_count`: the unread `Message`s that mention the `Member`. */
 export type ChannelItem = {
@@ -37,6 +38,7 @@ export type ChannelItem = {
     unread_count: number;
     mention_count: number;
     notification_level: NotificationLevel;
+    muted_until: string | null;
 };
 
 export type DirectItem = {
@@ -45,6 +47,7 @@ export type DirectItem = {
     unread_count: number;
     mention_count: number;
     notification_level: NotificationLevel;
+    muted_until: string | null;
 };
 
 /** An entry of "Atenção imediata" that is not an `ApprovalRequest` or a waiting `Task`. */
@@ -97,4 +100,6 @@ export type Shell = {
     routine_count: number;
     /** Whether the `DoNotDisturb` of the `User` holds now. */
     do_not_disturb: boolean;
+    /** The sidebar offers "Silenciar" for a time. */
+    channel_mute: boolean;
 };

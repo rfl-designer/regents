@@ -7,6 +7,8 @@ import AgentAvatar, { type AvatarRing } from '@/components/AgentAvatar';
 import { clock, summary, title, useSecondsLeft } from '@/components/ApprovalCard';
 import ApprovalDrawer from '@/components/ApprovalDrawer';
 import MemberAvatar from '@/components/MemberAvatar';
+import MuteMenu from '@/components/MuteMenu';
+import { BellIcon } from '@/components/NotificationBell';
 import NewAgentDrawer from '@/components/NewAgentDrawer';
 import Notice from '@/components/Notice';
 import NewDirectMessageDrawer from '@/components/NewDirectMessageDrawer';
@@ -236,32 +238,44 @@ function Sidebar({ shell, url, className, onOpen }: SidebarProps) {
                         const href = `${base}/${channel.id}`;
 
                         return (
-                            <Link
-                                key={channel.id}
-                                href={href}
-                                onClick={onOpen}
-                                aria-current={url === href ? 'page' : undefined}
-                                className="flex min-h-11 items-center gap-2 rounded-lg px-3 text-muted hover:bg-canvas hover:text-ink aria-[current=page]:bg-canvas aria-[current=page]:font-medium aria-[current=page]:text-ink"
-                            >
-                                <span aria-hidden="true" className="w-4 text-center font-mono">
-                                    {channel.visibility === 'private' ? <LockIcon /> : '#'}
-                                </span>
-                                <span
-                                    className={`truncate ${alerts(channel.notification_level) && unread[channel.id] > 0 ? 'font-semibold text-ink' : ''}`}
+                            <div key={channel.id} className="group relative">
+                                <Link
+                                    href={href}
+                                    onClick={onOpen}
+                                    aria-current={url === href ? 'page' : undefined}
+                                    className={`flex min-h-11 items-center gap-2 rounded-lg px-3 text-muted hover:bg-canvas hover:text-ink aria-[current=page]:bg-canvas aria-[current=page]:font-medium aria-[current=page]:text-ink ${shell.channel_mute ? 'pr-11' : ''}`}
                                 >
-                                    {channel.name}
-                                </span>
-                                {channel.visibility === 'private' && <span className="sr-only">(privado)</span>}
-                                {channel.notification_level === 'nothing' && (
-                                    <span className="sr-only">(sem avisos)</span>
-                                )}
-                                {alerts(channel.notification_level) && mentions[channel.id] > 0 && (
-                                    <span className="ml-auto rounded-full bg-accent px-2 text-xs font-semibold text-on-accent">
-                                        {mentions[channel.id]}
-                                        <span className="sr-only"> menções não lidas</span>
+                                    <span aria-hidden="true" className="w-4 text-center font-mono">
+                                        {channel.visibility === 'private' ? <LockIcon /> : '#'}
                                     </span>
+                                    <span
+                                        className={`truncate ${alerts(channel.notification_level) && unread[channel.id] > 0 ? 'font-semibold text-ink' : ''}`}
+                                    >
+                                        {channel.name}
+                                    </span>
+                                    {channel.visibility === 'private' && <span className="sr-only">(privado)</span>}
+                                    {channel.notification_level === 'nothing' && (
+                                        <>
+                                            <span className="sr-only">(sem avisos)</span>
+                                            {shell.channel_mute && <MutedMark />}
+                                        </>
+                                    )}
+                                    {alerts(channel.notification_level) && mentions[channel.id] > 0 && (
+                                        <span className="ml-auto rounded-full bg-accent px-2 text-xs font-semibold text-on-accent">
+                                            {mentions[channel.id]}
+                                            <span className="sr-only"> menções não lidas</span>
+                                        </span>
+                                    )}
+                                </Link>
+                                {shell.channel_mute && (
+                                    <MuteMenu
+                                        url={href}
+                                        name={`#${channel.name}`}
+                                        muted={channel.notification_level === 'nothing'}
+                                        current={url === href}
+                                    />
                                 )}
-                            </Link>
+                            </div>
                         );
                     })}
                 </nav>
@@ -293,36 +307,50 @@ function Sidebar({ shell, url, className, onOpen }: SidebarProps) {
                         const name = directAgent ? `@${directAgent.name}` : (other?.name ?? '');
 
                         return (
-                            <Link
-                                key={item.id}
-                                href={href}
-                                onClick={onOpen}
-                                aria-current={url === href ? 'page' : undefined}
-                                className="flex min-h-11 items-center gap-2.5 rounded-lg px-3 text-muted hover:bg-canvas hover:text-ink aria-[current=page]:bg-canvas aria-[current=page]:font-medium aria-[current=page]:text-ink"
-                            >
-                                {directAgent ? (
-                                    <AgentAvatar
-                                        kit={directAgent.kit}
-                                        size={20}
-                                        ring={ringOf(directAgent)}
-                                        agentId={directAgent.id}
-                                    />
-                                ) : (
-                                    other && <MemberAvatar memberId={other.id} name={other.name} size={24} />
-                                )}
-                                <span
-                                    className={`truncate ${alerts(item.notification_level) && unread[item.id] > 0 ? 'font-semibold text-ink' : ''}`}
+                            <div key={item.id} className="group relative">
+                                <Link
+                                    href={href}
+                                    onClick={onOpen}
+                                    aria-current={url === href ? 'page' : undefined}
+                                    className={`flex min-h-11 items-center gap-2.5 rounded-lg px-3 text-muted hover:bg-canvas hover:text-ink aria-[current=page]:bg-canvas aria-[current=page]:font-medium aria-[current=page]:text-ink ${shell.channel_mute ? 'pr-11' : ''}`}
                                 >
-                                    {name}
-                                </span>
-                                {item.notification_level === 'nothing' && <span className="sr-only">(sem avisos)</span>}
-                                {alerts(item.notification_level) && unread[item.id] > 0 && (
-                                    <span className="ml-auto rounded-full bg-accent px-2 text-xs font-semibold text-on-accent">
-                                        {unread[item.id]}
-                                        <span className="sr-only"> não lidas</span>
+                                    {directAgent ? (
+                                        <AgentAvatar
+                                            kit={directAgent.kit}
+                                            size={20}
+                                            ring={ringOf(directAgent)}
+                                            agentId={directAgent.id}
+                                        />
+                                    ) : (
+                                        other && <MemberAvatar memberId={other.id} name={other.name} size={24} />
+                                    )}
+                                    <span
+                                        className={`truncate ${alerts(item.notification_level) && unread[item.id] > 0 ? 'font-semibold text-ink' : ''}`}
+                                    >
+                                        {name}
                                     </span>
+                                    {item.notification_level === 'nothing' && (
+                                        <>
+                                            <span className="sr-only">(sem avisos)</span>
+                                            {shell.channel_mute && <MutedMark />}
+                                        </>
+                                    )}
+                                    {alerts(item.notification_level) && unread[item.id] > 0 && (
+                                        <span className="ml-auto rounded-full bg-accent px-2 text-xs font-semibold text-on-accent">
+                                            {unread[item.id]}
+                                            <span className="sr-only"> não lidas</span>
+                                        </span>
+                                    )}
+                                </Link>
+                                {shell.channel_mute && (
+                                    <MuteMenu
+                                        url={href}
+                                        name={name}
+                                        muted={item.notification_level === 'nothing'}
+                                        current={url === href}
+                                    />
                                 )}
-                            </Link>
+                            </div>
                         );
                     })}
                 </section>
@@ -590,6 +618,15 @@ function useAgents(shell: Shell): AgentItem[] {
     return agents;
 }
 
+/** The crossed bell of a silenced conversation in the sidebar. */
+function MutedMark() {
+    return (
+        <span aria-hidden="true" className="ml-auto text-muted opacity-70">
+            <BellIcon off />
+        </span>
+    );
+}
+
 /** A conversation at `Nothing` neither bolds nor counts. */
 function alerts(level: NotificationLevel): boolean {
     return level !== 'nothing';
@@ -672,6 +709,7 @@ function useDirectMessages(shell: Shell): DirectItem[] {
                 unread_count: 0,
                 mention_count: 0,
                 notification_level: 'all',
+                muted_until: null,
             },
             ...current.filter((item) => item.id !== id),
         ]);

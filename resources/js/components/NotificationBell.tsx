@@ -1,6 +1,7 @@
 import { router, useHttp } from '@inertiajs/react';
 import { useId, useState } from 'react';
 
+import { untilLabel } from '@/lib/mute';
 import type { EffectiveLevel, NotificationLevel } from '@/types/shell';
 
 const CHOICES: { level: NotificationLevel; label: string; hint: string }[] = [
@@ -11,7 +12,7 @@ const CHOICES: { level: NotificationLevel; label: string; hint: string }[] = [
 
 const LABEL: Record<NotificationLevel, string> = { all: 'Todas', mentions: 'Menções', nothing: 'Nada' };
 
-function BellIcon({ off }: { off: boolean }) {
+export function BellIcon({ off }: { off: boolean }) {
     return (
         <svg
             width="16"
@@ -59,16 +60,21 @@ export default function NotificationBell({ url, initial }: { url: string; initia
         http.delete(`${url}/notification-level`).then(done, () => setFailed(true));
     };
 
+    const status =
+        value.level === 'nothing' && value.until ? `Silenciada até ${untilLabel(value.until)}` : LABEL[value.level];
+
     return (
         <>
             <button
                 type="button"
                 popoverTarget={id}
-                aria-label={`Avisos desta conversa: ${LABEL[value.level]}${value.is_default ? ', padrão' : ''}`}
+                aria-label={`Avisos desta conversa: ${status}${value.is_default ? ', padrão' : ''}`}
                 className="flex min-h-11 min-w-11 items-center justify-center gap-1.5 rounded-lg px-3 text-sm text-muted hover:text-ink"
             >
                 <BellIcon off={value.level === 'nothing'} />
-                <span aria-hidden="true">{LABEL[value.level]}</span>
+                <span aria-hidden="true" className="max-w-40 truncate">
+                    {status}
+                </span>
             </button>
             <div
                 id={id}

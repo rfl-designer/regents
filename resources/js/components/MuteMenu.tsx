@@ -1,0 +1,103 @@
+import { router, useHttp } from '@inertiajs/react';
+import { useId, useRef, useState } from 'react';
+
+import type { EffectiveLevel } from '@/types/shell';
+
+const MUTES: { label: string; duration?: '1h' | '8h' | 'tomorrow' }[] = [
+    { label: 'Silenciar por 1 h', duration: '1h' },
+    { label: 'Silenciar por 8 h', duration: '8h' },
+    { label: 'Silenciar até amanhã 08:00', duration: 'tomorrow' },
+    { label: 'Silenciar até eu reativar' },
+];
+
+const MENU_WIDTH = 240;
+const MENU_HEIGHT = 5 * 44 + 8;
+
+/**
+ * The "⋯" of a sidebar item: silences the conversation for a time, or turns it back on. `current` is the conversation
+ * the page shows, whose bell must read the change too.
+ */
+export default function MuteMenu({
+    url,
+    name,
+    muted,
+    current,
+}: {
+    url: string;
+    name: string;
+    muted: boolean;
+    current: boolean;
+}) {
+    const id = useId();
+    const menu = useRef<HTMLDivElement>(null);
+    const http = useHttp<{ level: 'nothing'; for?: string }, EffectiveLevel>();
+    const [place, setPlace] = useState({ top: 0, left: 0 });
+    const [failed, setFailed] = useState(false);
+
+    const open = (button: HTMLElement) => {
+        const box = button.getBoundingClientRect();
+        const below = box.bottom + 4 + MENU_HEIGHT <= window.innerHeight;
+        setPlace({
+            top: below ? box.bottom + 4 : Math.max(8, box.top - 4 - MENU_HEIGHT),
+            left: Math.max(8, Math.min(box.right - MENU_WIDTH, window.innerWidth - MENU_WIDTH - 8)),
+        });
+        setFailed(false);
+    };
+    const done = (next: EffectiveLevel | undefined) => {
+        if (next) {
+            menu.current?.hidePopover();
+            router.reload({ only: current ? ['shell', 'conversation'] : ['shell'] });
+        }
+    };
+    const mute = (duration?: string) => {
+        http.transform(() => (duration ? { level: 'nothing', for: duration } : { level: 'nothing' }));
+        http.put(`${url}/notification-level`).then(done, () => setFailed(true));
+    };
+    const unmute = () => http.delete(`${url}/notification-level`).then(done, () => setFailed(true));
+    const item =
+        'flex min-h-11 w-full items-center rounded-lg px-2 text-left text-sm text-ink hover:bg-canvas disabled:opacity-60';
+
+    return (
+        <>
+            <button
+                type="button"
+                popoverTarget={id}
+                onClick={(event) => open(event.currentTarget)}
+                aria-label={`Avisos de ${name}`}
+                className="absolute top-0.5 right-1 flex size-10 items-center justify-center rounded-lg text-muted opacity-100 hover:bg-canvas hover:text-ink focus-visible:opacity-100 min-[821px]:opacity-0 min-[821px]:group-focus-within:opacity-100 min-[821px]:group-hover:opacity-100"
+            >
+                <span aria-hidden="true">⋯</span>
+            </button>
+            <div
+                id={id}
+                ref={menu}
+                popover="auto"
+                aria-label={`Avisos de ${name}`}
+                style={{ top: place.top, left: place.left, width: MENU_WIDTH }}
+                className="fixed inset-auto m-0 rounded-xl border border-line bg-panel p-1 text-ink shadow-lg"
+            >
+                {MUTES.map((choice) => (
+                    <button
+                        key={choice.label}
+                        type="button"
+                        disabled={http.processing}
+                        onClick={() => mute(choice.duration)}
+                        className={item}
+                    >
+                        {choice.label}
+                    </button>
+                ))}
+                {muted && (
+                    <button type="button" disabled={http.processing} onClick={unmute} className={`${item} font-medium`}>
+                        Reativar
+                    </button>
+                )}
+                {failed && (
+                    <p role="alert" className="px-2 py-1 text-sm text-danger">
+                        Não deu para salvar. Tente de novo.
+                    </p>
+                )}
+            </div>
+        </>
+    );
+}
