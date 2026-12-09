@@ -34,6 +34,10 @@ impl Member {
         self.role == MemberRole::Owner
     }
 
+    pub fn can_change_timezone(&self) -> bool {
+        self.role == MemberRole::Owner
+    }
+
     pub fn can_manage_invitations(&self) -> bool {
         matches!(self.role, MemberRole::Owner | MemberRole::Admin)
     }

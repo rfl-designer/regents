@@ -7,7 +7,7 @@ use crate::http::handlers::{
     agent_budgets, agent_runs, agent_secrets, agent_sessions, agent_tools, agents, approval_decisions, channel_agents,
     channel_participants, channel_participations, channel_runs, channels, device_approvals, device_grant_budgets,
     device_grants, devices, direct_messages, home, inventory_checks, members, memberships, sessions, streams,
-    thread_replies, workspaces,
+    thread_replies, workspace_timezones, workspaces,
 };
 use crate::http::handlers::{
     agent_memories, agent_memory_restorations, agent_memory_revisions, wiki_links, wiki_page_restorations, wiki_pages,
@@ -39,6 +39,7 @@ pub fn routes(route: &mut Router) {
         route.post("/workspaces", workspaces::store);
         route.get("/workspaces/{workspace}", workspaces::show);
         route.get("/workspaces/{workspace}/stream", streams::show);
+        route.put("/workspaces/{workspace}/timezone", workspace_timezones::update);
         route.get("/workspaces/{workspace}/membership", memberships::show);
         route.get("/workspaces/{workspace}/members", members::index);
         route.put("/workspaces/{workspace}/members/{member}", members::update);

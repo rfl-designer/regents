@@ -1,7 +1,8 @@
-import { Head, Link, usePage } from '@inertiajs/react';
+import { Head, Link, useForm, usePage } from '@inertiajs/react';
 import { type ReactNode, useState } from 'react';
 
 import AgentAvatar from '@/components/AgentAvatar';
+import { fieldClass, Problem } from '@/components/AgentFormParts';
 import RoutineDrawer from '@/components/RoutineDrawer';
 import ShellLayout, { useShowChannelList } from '@/layouts/ShellLayout';
 import { relativeIn, STATUS_CLASS, STATUS_LABEL } from '@/lib/routines';
@@ -10,6 +11,8 @@ import type { Shell } from '@/types/shell';
 
 type Props = {
     timezone: string;
+    /** Only the `Owner` moves the `Workspace` to another timezone. */
+    can_change_timezone: boolean;
     routines: RoutineItem[];
     agents: RoutineAgentOption[];
     destinations: RoutineDestinationOption[];
@@ -27,7 +30,63 @@ export function PauseBadge({ routine }: { routine: RoutineItem }) {
     );
 }
 
-export default function Index({ timezone, routines, agents, destinations }: Props) {
+/** The timezone the schedules and the `Budget` windows turn in; a picker for the `Owner`. */
+function TimezoneForm({
+    workspaceId,
+    timezone,
+    canChange,
+}: {
+    workspaceId: number;
+    timezone: string;
+    canChange: boolean;
+}) {
+    const form = useForm({ timezone });
+    if (!canChange) {
+        return <p className="text-xs text-muted">Horários no fuso {timezone}.</p>;
+    }
+    const zones = Intl.supportedValuesOf('timeZone');
+
+    return (
+        <form
+            onSubmit={(event) => {
+                event.preventDefault();
+                form.put(`/workspaces/${workspaceId}/timezone`, { preserveScroll: true });
+            }}
+            className="flex flex-col gap-1.5 text-sm"
+        >
+            <label htmlFor="workspace-timezone" className="font-medium">
+                Fuso do Workspace
+            </label>
+            <div className="flex flex-wrap items-center gap-2">
+                <select
+                    id="workspace-timezone"
+                    name="timezone"
+                    value={form.data.timezone}
+                    onChange={(event) => form.setData('timezone', event.target.value)}
+                    className={`${fieldClass} min-w-0 max-w-full flex-1`}
+                >
+                    {!zones.includes(timezone) && <option value={timezone}>{timezone}</option>}
+                    {zones.map((zone) => (
+                        <option key={zone} value={zone}>
+                            {zone}
+                        </option>
+                    ))}
+                </select>
+                <button
+                    type="submit"
+                    disabled={form.processing || form.data.timezone === timezone}
+                    className="flex min-h-11 shrink-0 items-center rounded-lg border border-line px-4 font-medium hover:bg-canvas disabled:opacity-60"
+                >
+                    Salvar fuso
+                </button>
+            </div>
+            <Problem text={form.errors.timezone} />
+            <p className="text-xs text-muted">Vale para as agendas das Routines e para a virada dos Budgets.</p>
+        </form>
+    );
+}
+
+export default function Index({ timezone, can_change_timezone, routines, agents, destinations }: Props) {
     const page = usePage<{ shell: Shell }>();
     const { shell } = page.props;
     const base = `/workspaces/${shell.workspace.id}/routines`;
@@ -71,6 +130,7 @@ export default function Index({ timezone, routines, agents, destinations }: Prop
                 <p className="max-w-prose text-sm text-muted">
                     Uma Routine manda uma instrução a um Agent num horário fixo. Cada disparo abre uma Thread nova.
                 </p>
+                <TimezoneForm workspaceId={shell.workspace.id} timezone={timezone} canChange={can_change_timezone} />
                 {chosen && (
                     <p className="flex flex-wrap items-center gap-2 text-sm">
                         <span>

@@ -103,6 +103,7 @@ pub async fn index(current: CurrentMember) -> laravel::Result<Page> {
         props! {
             shell => shell_props(&current).await?,
             timezone => current.workspace.timezone.clone(),
+            can_change_timezone => current.member.can_change_timezone(),
             routines => items(&current, routines).await?,
             agents => agents,
             destinations => destinations,
