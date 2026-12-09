@@ -1,8 +1,10 @@
 use laravel::queue::{Queueable, job};
 
+use crate::actions::budget_alerts::notify_exhausted;
 use crate::actions::message_pushes::push_message;
 use crate::actions::push_notifications::notify_approval;
 use crate::actions::run_alerts::notify_run_end;
+use crate::models::Exhaustion;
 
 /// A new `ApprovalRequest` goes to the browsers of the people who decide it.
 #[derive(Queueable)]
@@ -41,5 +43,19 @@ pub struct PushRunEnd {
 impl PushRunEnd {
     async fn handle(self) -> laravel::Result<()> {
         notify_run_end(self.run_id).await
+    }
+}
+
+/// A `Budget` reached its ceiling: who sets it gets the push of the window.
+#[derive(Queueable)]
+pub struct PushBudget {
+    pub agent_id: i64,
+    pub exhaustion: Exhaustion,
+}
+
+#[job]
+impl PushBudget {
+    async fn handle(self) -> laravel::Result<()> {
+        notify_exhausted(self.agent_id, &self.exhaustion).await
     }
 }
