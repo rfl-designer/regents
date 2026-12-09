@@ -1,11 +1,11 @@
 import { router, useHttp } from '@inertiajs/react';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 
 import { leaveHere, pushState, saveId, savedId, subscribeHere } from '@/lib/push';
 
 export type BrowserItem = { id: number; browser: string; created_at: string; last_success_at: string | null };
 
-const day = new Intl.DateTimeFormat('pt-BR', { dateStyle: 'medium' });
+const day = new Intl.DateTimeFormat('pt-BR', { dateStyle: 'short' });
 const moment = new Intl.DateTimeFormat('pt-BR', { dateStyle: 'short', timeStyle: 'short' });
 
 const button =
@@ -17,6 +17,13 @@ export default function NotificationBrowsers({ browsers }: { browsers: BrowserIt
     const [failed, setFailed] = useState(false);
     const [revoking, setRevoking] = useState<number | null>(null);
     const here = savedId();
+    const listed = browsers.some((browser) => browser.id === here);
+
+    useEffect(() => {
+        const recheck = () => document.visibilityState === 'visible' && setState(pushState());
+        document.addEventListener('visibilitychange', recheck);
+        return () => document.removeEventListener('visibilitychange', recheck);
+    }, []);
 
     const activate = async () => {
         setFailed(false);
@@ -25,7 +32,7 @@ export default function NotificationBrowsers({ browsers }: { browsers: BrowserIt
             http.transform(() => body);
             const saved = await http.post('/push/subscriptions');
             saveId(saved.subscription.id);
-            router.reload({ only: ['subscriptions'] });
+            router.reload({ only: ['subscriptions', 'shell'] });
         } catch {
             setState(pushState());
             setFailed(true);
@@ -40,7 +47,7 @@ export default function NotificationBrowsers({ browsers }: { browsers: BrowserIt
                 saveId(null);
                 await leaveHere();
             }
-            router.reload({ only: ['subscriptions'] });
+            router.reload({ only: ['subscriptions', 'shell'] });
         } finally {
             setRevoking(null);
         }
@@ -113,15 +120,17 @@ export default function NotificationBrowsers({ browsers }: { browsers: BrowserIt
                     Não foi possível ativar. Tente de novo.
                 </p>
             )}
-            <button
-                type="button"
-                onClick={() => void activate()}
-                disabled={state !== 'ready' || http.processing}
-                aria-busy={http.processing}
-                className={`${button} self-start bg-accent text-on-accent hover:bg-accent/85`}
-            >
-                {http.processing && revoking === null ? 'Ativando…' : 'Ativar neste navegador'}
-            </button>
+            {!listed && (
+                <button
+                    type="button"
+                    onClick={() => void activate()}
+                    disabled={state !== 'ready' || http.processing}
+                    aria-busy={http.processing}
+                    className={`${button} self-start bg-accent text-on-accent hover:bg-accent/85`}
+                >
+                    {http.processing && revoking === null ? 'Ativando…' : 'Ativar neste navegador'}
+                </button>
+            )}
         </section>
     );
 }
