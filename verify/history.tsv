@@ -418,3 +418,33 @@ ts	id	event	commit	hash	note	result
 2026-12-09T05:11:14Z	waived-resources-js-types-messages-ts	waive	7289353		layout, texto e atalhos de tela; o servidor valida o cron, o teto e as permissões (budget-permissions, routine-permissions, routine-liveness)	waived
 2026-12-09T05:11:14Z	waived-resources-js-types-routines-ts	waive	7289353		layout, texto e atalhos de tela; o servidor valida o cron, o teto e as permissões (budget-permissions, routine-permissions, routine-liveness)	waived
 2026-12-09T05:11:14Z	waived-src-actions-threads-rs	waive	7289353		só carrega o autor Routine no resumo da Thread e esconde o aviso de sistema da lista de autores; é exibição, sem regra	waived
+2026-12-09T05:56:24Z	handoff-flow	run	54713c5	eb706f23d44e6bb6	exit 0, 12.9 s	holds
+2026-12-09T05:56:37Z	memory-liveness	run	54713c5	94a951520cd8588b	exit 0, 5 s	holds
+2026-12-09T05:56:43Z	budget-state	run	54713c5	8a30457aca0bd809	exit 0, 14.4 s	holds
+2026-12-09T05:56:57Z	budget-transition	run	54713c5	4dd6eef452e1e13a	exit 0, 0.4 s	holds
+2026-12-09T05:56:58Z	budget-precondition	run	54713c5	aaeb5654af13a6e9	exit 0, 0.4 s	holds
+2026-12-09T05:56:58Z	budget-permissions	run	54713c5	e4e6d2ca8eb30da2	exit 0, 4.2 s	holds
+2026-12-09T05:57:03Z	routine-invariant	run	54713c5	8f2230427d5724ff	exit 0, 15.5 s	holds
+2026-12-09T05:57:18Z	routine-postcondition	run	54713c5	8f2230427d5724ff	exit 0, 0.5 s	holds
+2026-12-09T05:57:19Z	routine-liveness	run	54713c5	67c90a43c6a17943	exit 0, 8.8 s	holds
+2026-12-09T05:57:28Z	routine-permissions	run	54713c5	f84a47d7353b4a5f	exit 0, 5.8 s	holds
+2026-12-09T05:57:43Z	handoff-flow	sync	54713c5	eb706f23d44e6bb6	li o diff de 54713c5 (achados da rodada 1 do juiz): runs::start agora para os Queued de Agent esgotado antes do dispatch; a regra do Handoff não mudou	holds
+2026-12-09T05:57:43Z	memory-liveness	sync	54713c5	94a951520cd8588b	li o diff de 54713c5 (achados da rodada 1 do juiz): runs::start ganhou a parada dos Queued de Budget esgotado; o seed da Wiki na sessão nova não mudou	holds
+2026-12-09T05:57:43Z	budget-state	sync	54713c5	8a30457aca0bd809	li o diff de 54713c5 (achados da rodada 1 do juiz): o consumo conta os Runs que começaram na janela (COALESCE(started_at, triggered_at)), com since e until	holds
+2026-12-09T05:57:43Z	budget-transition	sync	54713c5	4dd6eef452e1e13a	li o diff de 54713c5 (achados da rodada 1 do juiz): cut_if_exhausted mede pela janela do início do Run; Exhaustion leva o fuso do Workspace	holds
+2026-12-09T05:57:43Z	budget-precondition	sync	54713c5	aaeb5654af13a6e9	li o diff de 54713c5 (achados da rodada 1 do juiz): Queued de Agent esgotado param no start e no PUT do teto; o Firing descartado avisa uma vez por janela	holds
+2026-12-09T05:57:44Z	budget-permissions	sync	54713c5	e4e6d2ca8eb30da2	li o diff de 54713c5 (achados da rodada 1 do juiz): os PUT do teto chamam runs::dispatch depois de gravar; as permissões não mudaram	holds
+2026-12-09T05:57:44Z	routine-invariant	sync	54713c5	8f2230427d5724ff	li o diff de 54713c5 (achados da rodada 1 do juiz): fire_now sem _member; resume, tick e Run now pausam a Routine órfã	holds
+2026-12-09T05:57:44Z	routine-postcondition	sync	54713c5	8f2230427d5724ff	li o diff de 54713c5 (achados da rodada 1 do juiz): blocks_firing posta um aviso por janela por Routine; due_at viaja no relógio	holds
+2026-12-09T05:57:44Z	routine-liveness	sync	54713c5	67c90a43c6a17943	li o diff de 54713c5 (achados da rodada 1 do juiz): hora atrasada mais de 5 min só avança next_at; cron de 48 h conferido da 1ª hora; Etc/Unknown recusado	holds
+2026-12-09T05:57:44Z	routine-permissions	sync	54713c5	f84a47d7353b4a5f	li o diff de 54713c5 (achados da rodada 1 do juiz): cron até 100 caracteres; resume de órfã dá 422 com o motivo	holds
+2026-12-09T05:57:44Z	handoff-flow	run	54713c5	eb706f23d44e6bb6	exit 0, 5.2 s	holds
+2026-12-09T05:57:50Z	memory-liveness	run	54713c5	94a951520cd8588b	exit 0, 1 s	holds
+2026-12-09T05:57:51Z	budget-state	run	54713c5	8a30457aca0bd809	exit 0, 1.5 s	holds
+2026-12-09T05:57:53Z	budget-transition	run	54713c5	4dd6eef452e1e13a	exit 0, 0.4 s	holds
+2026-12-09T05:57:53Z	budget-precondition	run	54713c5	aaeb5654af13a6e9	exit 0, 0.4 s	holds
+2026-12-09T05:57:54Z	budget-permissions	run	54713c5	e4e6d2ca8eb30da2	exit 0, 0.6 s	holds
+2026-12-09T05:57:55Z	routine-invariant	run	54713c5	8f2230427d5724ff	exit 0, 2.5 s	holds
+2026-12-09T05:57:57Z	routine-postcondition	run	54713c5	8f2230427d5724ff	exit 0, 0.5 s	holds
+2026-12-09T05:57:58Z	routine-liveness	run	54713c5	67c90a43c6a17943	exit 0, 0.8 s	holds
+2026-12-09T05:57:59Z	routine-permissions	run	54713c5	f84a47d7353b4a5f	exit 0, 0.6 s	holds
