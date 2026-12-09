@@ -1,6 +1,6 @@
 mod support;
 
-use app::actions::mentions::mentioned_names;
+use app::actions::mentions::{handle_of, mentioned_names};
 use app::actions::runs::enqueue;
 use app::events::MessageCreated;
 use app::models::{Agent, Channel, Message, Run, RunStatus, RunTrigger};
@@ -21,6 +21,15 @@ fn a_mention_is_the_lowercase_name_after_the_at_sign() {
     assert_eq!(names("oi, @revisor."), ["revisor"]);
     assert_eq!(names("(@revisor)"), ["revisor"]);
     assert_eq!(names("@code-reviewer2 ok"), ["code-reviewer2"]);
+}
+
+#[test]
+fn the_handle_of_a_member_is_the_name_in_ascii_lowercase_with_hyphens() {
+    assert_eq!(handle_of("Ana Demo"), "ana-demo");
+    assert_eq!(handle_of("João Silva"), "joao-silva");
+    assert_eq!(handle_of("  D'Ávila  -  Souza Jr. "), "d-avila-souza-jr");
+    assert_eq!(handle_of("中文"), "");
+    assert_eq!(names("oi @joao-silva, vem"), [handle_of("João Silva")]);
 }
 
 #[test]

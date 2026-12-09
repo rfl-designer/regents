@@ -1,4 +1,23 @@
-/// The lowercase `Agent` names that `body` mentions with `@name`, in the order of the first mention, once each.
+use unicode_normalization::UnicodeNormalization;
+use unicode_normalization::char::is_combining_mark;
+
+/// What a person writes after `@` to mention a `Member`: the name of the `User` in ASCII lowercase, without accents,
+/// where every run of spaces and symbols becomes one `-`. "João Silva" → `joao-silva`.
+pub fn handle_of(name: &str) -> String {
+    let plain: String = name
+        .to_lowercase()
+        .nfd()
+        .filter(|character| !is_combining_mark(*character))
+        .collect();
+
+    plain
+        .split(|character: char| !character.is_ascii_alphanumeric())
+        .filter(|part| !part.is_empty())
+        .collect::<Vec<_>>()
+        .join("-")
+}
+
+/// The lowercase names (of `Agent`s and handles of `Member`s) that `body` mentions with `@name`, in the order of the first mention, once each.
 /// Fenced blocks (a line that starts with three backticks or three tildes) and inline code do not mention.
 pub fn mentioned_names(body: &str) -> Vec<String> {
     let mut names: Vec<String> = Vec::new();

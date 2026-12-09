@@ -5,9 +5,9 @@ use crate::http::handlers::messages;
 use crate::http::handlers::setup;
 use crate::http::handlers::{
     agent_budgets, agent_runs, agent_secrets, agent_sessions, agent_tools, agents, approval_decisions, channel_agents,
-    channel_participants, channel_participations, channel_runs, channels, device_approvals, device_grant_budgets,
-    device_grants, devices, direct_messages, home, inventory_checks, members, memberships, sessions, streams,
-    thread_replies, workspace_timezones, workspaces,
+    channel_notification_levels, channel_participants, channel_participations, channel_runs, channels,
+    device_approvals, device_grant_budgets, device_grants, devices, direct_messages, home, inventory_checks, members,
+    memberships, sessions, streams, thread_replies, workspace_timezones, workspaces,
 };
 use crate::http::handlers::{
     agent_memories, agent_memory_restorations, agent_memory_revisions, wiki_links, wiki_page_restorations, wiki_pages,
@@ -195,6 +195,14 @@ pub fn routes(route: &mut Router) {
             read_markers::update,
         );
         route.post("/workspaces/{workspace}/channels/{channel}/unread", unread_marks::store);
+        route.put(
+            "/workspaces/{workspace}/channels/{channel}/notification-level",
+            channel_notification_levels::update,
+        );
+        route.delete(
+            "/workspaces/{workspace}/channels/{channel}/notification-level",
+            channel_notification_levels::destroy,
+        );
         route.get("/workspaces/{workspace}/routines", routines::index);
         route.post("/workspaces/{workspace}/routines", routines::store);
         route.get("/workspaces/{workspace}/routines/schedule", routine_schedules::show);

@@ -11,6 +11,7 @@ pub mod approval_decisions;
 pub mod board_lines;
 pub mod boards;
 pub mod channel_agents;
+pub mod channel_notification_levels;
 pub mod channel_participants;
 pub mod channel_participations;
 pub mod channel_runs;

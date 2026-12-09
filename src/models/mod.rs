@@ -11,6 +11,7 @@ mod invitation;
 mod mcp_server;
 mod member;
 mod message;
+mod notification_level;
 mod pairing_request;
 mod push_subscription;
 mod read_marker;
@@ -43,6 +44,7 @@ pub use invitation::{Invitation, InvitationFactory, InvitationRole, InvitationSt
 pub use mcp_server::{AgentMcpServer, AgentSecret, McpServer, McpTool, ToolRisk};
 pub use member::{Member, MemberFactory, MemberRole};
 pub use message::{Author, Message, MessageFactory, MessagePage, MessagePayload, ThreadSummary};
+pub use notification_level::{NotificationChoice, NotificationLevel};
 pub use pairing_request::{PairingRequest, PairingState};
 pub use push_subscription::{PushSubscription, VapidSecret};
 pub use read_marker::ReadMarker;
