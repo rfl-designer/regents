@@ -11,6 +11,7 @@ import NewAgentDrawer from '@/components/NewAgentDrawer';
 import Notice from '@/components/Notice';
 import NewDirectMessageDrawer from '@/components/NewDirectMessageDrawer';
 import { advancesNow, type ReadMarkerState } from '@/hooks/useReadMarker';
+import { useAttentionBadge } from '@/hooks/useAttentionBadge';
 import { forgetDrafts } from '@/hooks/useUnsavedGuard';
 import { useStreamEvent, WorkspaceStreamGate, WorkspaceStreamProvider } from '@/hooks/useWorkspaceStream';
 import { getTheme, setTheme, type Theme } from '@/theme';
@@ -19,7 +20,10 @@ import type { ApprovalPayload } from '@/types/approvals';
 import type { DeviceState } from '@/types/devices';
 import type { MessagePayload } from '@/types/messages';
 import { mentionsHandle } from '@/lib/mentions';
-import type { DirectItem, NotificationLevel, Shell } from '@/types/shell';
+import { dotCount } from '@/lib/badges';
+import type { AttentionItem as Item, DirectItem, NotificationLevel, Shell } from '@/types/shell';
+import { AttentionEntry, EnableNotifications } from '@/components/AttentionEntries';
+import type { RunPayload } from '@/types/runs';
 
 const ShowChannelList = createContext<() => void>(() => {});
 
@@ -53,26 +57,30 @@ export default function ShellLayout({ children }: { children: ReactNode }) {
 
     return (
         <WorkspaceStreamProvider workspaceId={shell.workspace.id}>
-            <ShowChannelList.Provider value={() => setListOpenAt(page.url)}>
-                <div className="flex h-dvh overflow-hidden">
-                    <Rail shell={shell} className={mobile(listVisible)} />
-                    <Sidebar
-                        shell={shell}
-                        url={page.url}
-                        className={mobile(listVisible)}
-                        onOpen={() => setListOpenAt(null)}
-                    />
-                    <main className={`${mobile(!listVisible)} min-w-0 flex-1 flex-col bg-canvas`}>
-                        <WorkspaceStreamGate>{children}</WorkspaceStreamGate>
-                    </main>
-                </div>
-                <Notice />
-            </ShowChannelList.Provider>
+            <AttentionProvider shell={shell}>
+                <ShowChannelList.Provider value={() => setListOpenAt(page.url)}>
+                    <div className="flex h-dvh overflow-hidden">
+                        <Rail shell={shell} className={mobile(listVisible)} />
+                        <Sidebar
+                            shell={shell}
+                            url={page.url}
+                            className={mobile(listVisible)}
+                            onOpen={() => setListOpenAt(null)}
+                        />
+                        <main className={`${mobile(!listVisible)} min-w-0 flex-1 flex-col bg-canvas`}>
+                            <WorkspaceStreamGate>{children}</WorkspaceStreamGate>
+                        </main>
+                    </div>
+                    <Notice />
+                </ShowChannelList.Provider>
+            </AttentionProvider>
         </WorkspaceStreamProvider>
     );
 }
 
 function Rail({ shell, className }: { shell: Shell; className: string }) {
+    const live = useLiveAttention();
+
     return (
         <nav
             aria-label="Workspaces"
@@ -84,9 +92,15 @@ function Rail({ shell, className }: { shell: Shell; className: string }) {
                     href={`/workspaces/${workspace.id}`}
                     aria-label={workspace.name}
                     aria-current={workspace.id === shell.workspace.id ? 'page' : undefined}
-                    className="flex size-11 items-center justify-center rounded-xl border border-line font-display text-lg font-semibold aria-[current=page]:border-accent aria-[current=page]:text-accent"
+                    className="relative flex size-11 items-center justify-center rounded-xl border border-line font-display text-lg font-semibold aria-[current=page]:border-accent aria-[current=page]:text-accent"
                 >
                     {workspace.name.trim().charAt(0).toUpperCase()}
+                    {live.countOf(workspace.id) > 0 && (
+                        <span className="absolute -top-1 -right-1 flex h-5 min-w-5 items-center justify-center rounded-full bg-(--warn-fg) px-1 font-sans text-xs font-semibold text-canvas">
+                            {dotCount(live.countOf(workspace.id))}
+                            <span className="sr-only"> em Atenção imediata</span>
+                        </span>
+                    )}
                 </Link>
             ))}
             <Link
@@ -805,12 +819,118 @@ function useAttention(shell: Shell, opened: number | null) {
     return { known, apply, drop };
 }
 
-function AttentionList({ shell, onOpen }: { shell: Shell; onOpen: () => void }) {
+type LiveAttention = {
+    known: Record<number, ApprovalPayload>;
+    apply: (approval: ApprovalPayload) => void;
+    drop: (id: number) => void;
+    opened: number | null;
+    setOpened: (id: number | null) => void;
+    approvals: ApprovalPayload[];
+    items: Item[];
+    /** How many entries the list shows now. */
+    count: number;
+    /** The same count over every `Workspace`: the title, the badge and the dots add up to it. */
+    total: number;
+    countOf: (workspaceId: number) => number;
+};
+
+const LiveAttentionContext = createContext<LiveAttention | null>(null);
+
+function useLiveAttention(): LiveAttention {
+    const live = useContext(LiveAttentionContext);
+    if (live === null) {
+        throw new Error('The attention lives inside the shell.');
+    }
+
+    return live;
+}
+
+const RELOAD_AFTER = 400;
+const ENDED = ['failed', 'interrupted', 'stopped', 'completed'];
+
+/**
+ * The one count of "Atenção imediata". The approvals stay current by the stream; the other entries come with the
+ * props, leave when their conversation is read, and the shell reloads when a mention, a `DirectMessage` or the end of
+ * a `Run` arrives.
+ */
+function AttentionProvider({ shell, children }: { shell: Shell; children: ReactNode }) {
     const [opened, setOpened] = useState<number | null>(null);
     const { known, apply, drop } = useAttention(shell, opened);
-    const items = Object.values(known)
+    const [read, setRead] = useState<number[]>([]);
+    const [source, setSource] = useState(shell.attention_items);
+    if (source !== shell.attention_items) {
+        setSource(shell.attention_items);
+        setRead([]);
+    }
+    const timer = useRef<number | null>(null);
+    const reload = () => {
+        if (timer.current === null) {
+            timer.current = window.setTimeout(() => {
+                timer.current = null;
+                router.reload({ only: ['shell'] });
+            }, RELOAD_AFTER);
+        }
+    };
+    useEffect(
+        () => () => {
+            if (timer.current !== null) {
+                window.clearTimeout(timer.current);
+            }
+        },
+        [],
+    );
+
+    useStreamEvent<ReadMarkerState>('read_marker.updated', (marker) => {
+        if (marker.unread_count === 0) {
+            setRead((current) => [...current, marker.channel_id]);
+        }
+    });
+    useStreamEvent<MessagePayload>('message.created', (message) => {
+        const mine = message.author.type === 'member' && message.author.member_id === shell.member.id;
+        if (
+            !mine &&
+            !advancesNow(message.channel_id) &&
+            (message.conversation.kind === 'direct' || mentionsHandle(message.body, shell.member.handle))
+        ) {
+            reload();
+        }
+    });
+    useStreamEvent<RunPayload>('run.updated', (run) => {
+        if (ENDED.includes(run.status)) {
+            reload();
+        }
+    });
+
+    const approvals = Object.values(known)
         .filter((approval) => approval.state === 'pending' && approval.can_decide)
         .sort((a, b) => a.expires_at.localeCompare(b.expires_at) || a.id - b.id);
+    const items = shell.attention_items.filter((item) => !('channel_id' in item) || !read.includes(item.channel_id));
+    const count = approvals.length + shell.waiting_tasks.length + items.length;
+    const served = shell.attention_by_workspace.find((entry) => entry.workspace_id === shell.workspace.id)?.count ?? 0;
+    const total = shell.attention_total - served + count;
+    const countOf = (workspaceId: number) =>
+        workspaceId === shell.workspace.id
+            ? count
+            : (shell.attention_by_workspace.find((entry) => entry.workspace_id === workspaceId)?.count ?? 0);
+
+    return (
+        <LiveAttentionContext.Provider
+            value={{ known, apply, drop, opened, setOpened, approvals, items, count, total, countOf }}
+        >
+            <TabBadge />
+            {children}
+        </LiveAttentionContext.Provider>
+    );
+}
+
+function TabBadge() {
+    useAttentionBadge(useLiveAttention().total);
+
+    return null;
+}
+
+function AttentionList({ shell, onOpen }: { shell: Shell; onOpen: () => void }) {
+    const { known, apply, drop, opened, setOpened, approvals: items, items: entries, count } = useLiveAttention();
 
     const open = (approval: ApprovalPayload) => {
         const participates =
@@ -847,12 +967,17 @@ function AttentionList({ shell, onOpen }: { shell: Shell; onOpen: () => void }) 
                 className="px-3 pt-1 pb-0.5 text-xs font-medium uppercase tracking-wide text-(--warn-fg)"
             >
                 Atenção imediata
+                {count > 0 && <span className="ml-1.5 tabular-nums">{count}</span>}
             </h2>
-            {items.length === 0 && shell.waiting_tasks.length === 0 && (
-                <p className="px-3 py-2 text-sm text-muted">Nada pendente</p>
+            {shell.enable_notifications && (
+                <EnableNotifications href={`/workspaces/${shell.workspace.id}/notifications`} onOpen={onOpen} />
             )}
+            {count === 0 && <p className="px-3 py-2 text-sm text-muted">Nada pendente</p>}
             {items.map((approval) => (
                 <AttentionItem key={approval.id} approval={approval} onClick={() => open(approval)} />
+            ))}
+            {entries.map((entry, index) => (
+                <AttentionEntry key={`${entry.kind}-${index}`} entry={entry} onOpen={onOpen} />
             ))}
             {shell.waiting_tasks.map((task) => (
                 <Link

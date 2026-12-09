@@ -39,6 +39,7 @@ pub enum AttentionItem {
     /// A `Run` that failed, lost its process or was cut by the `Budget`, and the `Member` started.
     RunEnd {
         run_id: i64,
+        channel_id: i64,
         agent: String,
         status: RunStatus,
         cause: Option<RunCause>,
@@ -101,6 +102,7 @@ async fn run_ends(member: &Member, workspace: &Workspace) -> laravel::Result<Vec
         let reply = Message::find_or_fail(run.message_id).await?;
         items.push(AttentionItem::RunEnd {
             run_id: run.id,
+            channel_id: conversation.id,
             agent: run.agent_name.clone(),
             status: run.status,
             cause: run.cause,

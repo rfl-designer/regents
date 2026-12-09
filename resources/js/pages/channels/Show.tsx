@@ -14,6 +14,7 @@ import SessionMenu, { type SessionAgent } from '@/components/SessionMenu';
 import ThreadDrawer, { type ThreadData } from '@/components/ThreadDrawer';
 import type { ThreadUpdate } from '@/components/ThreadLink';
 import { type ReadMarkerState, useReadMarker } from '@/hooks/useReadMarker';
+import { closeNotificationsOf } from '@/lib/badges';
 import { approvalStore } from '@/hooks/useApprovals';
 import { runStore } from '@/hooks/useRunParts';
 import { useStreamEvent } from '@/hooks/useWorkspaceStream';
@@ -66,6 +67,13 @@ export default function Show({ conversation, board = null, task = null, can_crea
     const { channel } = conversation;
     const url = `/workspaces/${shell.workspace.id}/channels/${channel.id}`;
     const agents = useChannelAgents(conversation);
+    const openThreadId = conversation.thread?.id ?? null;
+    useEffect(() => {
+        void closeNotificationsOf(channel.id);
+        if (openThreadId !== null) {
+            void closeNotificationsOf(openThreadId);
+        }
+    }, [channel.id, openThreadId]);
     useStreamEvent<ApprovalPayload>('approval.updated', (approval) => approvalStore.apply(approval));
     const sessionAgents = useSessionAgents(conversation);
     useEffect(() => {

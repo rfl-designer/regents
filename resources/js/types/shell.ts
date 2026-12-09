@@ -1,6 +1,7 @@
 import type { WaitingTask } from '@/types/board';
 import type { AgentItem, Kit } from '@/types/agents';
 import type { ApprovalPayload } from '@/types/approvals';
+import type { RunCause, RunStatus } from '@/types/runs';
 
 export type MemberRole = 'owner' | 'admin' | 'member';
 
@@ -46,6 +47,33 @@ export type DirectItem = {
     notification_level: NotificationLevel;
 };
 
+/** An entry of "Atenção imediata" that is not an `ApprovalRequest` or a waiting `Task`. */
+export type AttentionItem =
+    | { kind: 'mention' | 'direct'; channel_id: number; label: string; count: number; url: string }
+    | {
+          kind: 'run_end';
+          run_id: number;
+          channel_id: number;
+          agent: string;
+          status: RunStatus;
+          cause: RunCause | null;
+          label: string;
+          url: string;
+      }
+    | {
+          kind: 'budget';
+          scope: 'agent' | 'device_grant';
+          /** The `Agent` (with `@`) or the `Device`. */
+          name: string;
+          used: number;
+          limit: number;
+          percent: number;
+          exhausted: boolean;
+          window: 'daily' | 'weekly' | 'monthly';
+          resets_when: string;
+          url: string;
+      };
+
 export type Shell = {
     workspace: WorkspaceItem;
     workspaces: WorkspaceItem[];
@@ -58,6 +86,13 @@ export type Shell = {
     attention: ApprovalPayload[];
     /** The `Task`s of the `Channel`s of the `Member` that wait for a person. */
     waiting_tasks: WaitingTask[];
+    /** Mentions, `DirectMessage`s, `Run`s that ended badly and `Budget`s that wait for this `Member`. */
+    attention_items: AttentionItem[];
+    /** The entries of "Atenção imediata" in every `Workspace` of the `User`, as the server counted them. */
+    attention_total: number;
+    attention_by_workspace: { workspace_id: number; count: number }[];
+    /** The `User` owns a `Device` and no browser of theirs takes push. */
+    enable_notifications: boolean;
     /** The active `Routine`s whose destination this `Member` sees. */
     routine_count: number;
     /** Whether the `DoNotDisturb` of the `User` holds now. */
