@@ -20,11 +20,18 @@ type Props = {
 
 const badge = 'rounded-full border px-2 py-0.5 text-xs';
 
+/** "Pausada por Ana" already says it is paused; an automatic reason gets the word in front. */
+function pauseText(reason: string | null): string {
+    const text = reason?.replace(/\.$/, '');
+
+    return !text ? 'Pausada' : text.startsWith('Pausada') ? text : `Pausada · ${text}`;
+}
+
 export function PauseBadge({ routine }: { routine: RoutineItem }) {
     return (
         routine.paused && (
             <span className={`${badge} border-(--warn-border) bg-(--warn-badge-bg) text-(--warn-fg)`}>
-                Pausada{routine.pause_reason ? ` · ${routine.pause_reason}` : ''}
+                {pauseText(routine.pause_reason)}
             </span>
         )
     );
@@ -130,7 +137,6 @@ export default function Index({ timezone, can_change_timezone, routines, agents,
                 <p className="max-w-prose text-sm text-muted">
                     Uma Routine manda uma instrução a um Agent num horário fixo. Cada disparo abre uma Thread nova.
                 </p>
-                <TimezoneForm workspaceId={shell.workspace.id} timezone={timezone} canChange={can_change_timezone} />
                 {chosen && (
                     <p className="flex flex-wrap items-center gap-2 text-sm">
                         <span>
@@ -193,6 +199,13 @@ export default function Index({ timezone, can_change_timezone, routines, agents,
                         ))}
                     </ul>
                 )}
+                <div className="mt-4 border-t border-line pt-4">
+                    <TimezoneForm
+                        workspaceId={shell.workspace.id}
+                        timezone={timezone}
+                        canChange={can_change_timezone}
+                    />
+                </div>
             </div>
             <RoutineDrawer
                 workspaceId={shell.workspace.id}

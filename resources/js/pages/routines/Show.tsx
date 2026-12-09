@@ -30,6 +30,8 @@ type Props = {
 
 const button =
     'flex min-h-11 shrink-0 items-center rounded-lg border border-line px-4 text-sm font-medium hover:bg-canvas disabled:opacity-60';
+const primary =
+    'flex min-h-11 shrink-0 items-center rounded-lg bg-accent px-4 text-sm font-medium text-on-accent hover:opacity-90 disabled:opacity-60';
 
 export default function Show({
     timezone,
@@ -107,36 +109,42 @@ export default function Show({
                     <div className="flex flex-wrap items-center gap-2">
                         {can_edit && (
                             <>
-                                <button
-                                    type="button"
-                                    disabled={!can_run_now || busy}
-                                    onClick={() => router.post(`${url}/firings`, {}, act)}
-                                    className={button}
-                                >
-                                    Run now
-                                </button>
-                                <button
-                                    type="button"
-                                    disabled={busy}
-                                    onClick={() =>
-                                        routine.paused
-                                            ? router.delete(`${url}/pause`, act)
-                                            : router.post(`${url}/pause`, {}, act)
-                                    }
-                                    className={button}
-                                >
-                                    {routine.paused ? 'Retomar' : 'Pausar'}
-                                </button>
+                                {routine.paused ? (
+                                    <>
+                                        <button
+                                            type="button"
+                                            disabled={busy}
+                                            onClick={() => router.delete(`${url}/pause`, act)}
+                                            className={primary}
+                                        >
+                                            Retomar
+                                        </button>
+                                        <button type="button" disabled className={button}>
+                                            Run now
+                                        </button>
+                                    </>
+                                ) : (
+                                    <>
+                                        <button
+                                            type="button"
+                                            disabled={!can_run_now || busy}
+                                            onClick={() => router.post(`${url}/firings`, {}, act)}
+                                            className={primary}
+                                        >
+                                            Run now
+                                        </button>
+                                        <button
+                                            type="button"
+                                            disabled={busy}
+                                            onClick={() => router.post(`${url}/pause`, {}, act)}
+                                            className={button}
+                                        >
+                                            Pausar
+                                        </button>
+                                    </>
+                                )}
                                 <button type="button" onClick={() => setEditing(true)} className={button}>
                                     Editar
-                                </button>
-                                <button
-                                    type="button"
-                                    disabled={busy}
-                                    onClick={destroy}
-                                    className={`${button} text-danger`}
-                                >
-                                    Apagar
                                 </button>
                             </>
                         )}
@@ -172,32 +180,38 @@ export default function Show({
                     ) : (
                         <ul className="flex flex-col divide-y divide-line rounded-xl border border-line bg-panel">
                             {firings.data.map((firing) => (
-                                <li key={firing.id} className="flex flex-col gap-1 px-3 py-2 text-sm">
-                                    <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-                                        <span className="font-medium">
-                                            {when.format(new Date(firing.scheduled_at))}
-                                        </span>
-                                        {firing.manual && <span className="text-xs text-muted">manual</span>}
-                                        <span
-                                            className={`rounded-full border px-2 py-0.5 text-xs ${STATUS_CLASS[firing.status]}`}
-                                        >
-                                            {STATUS_LABEL[firing.status]}
-                                        </span>
+                                <li key={firing.id} className="flex items-center gap-3 px-3 py-2 text-sm">
+                                    <div className="flex min-w-0 flex-1 flex-col gap-1">
+                                        <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                                            <span className="font-medium">
+                                                {when.format(new Date(firing.scheduled_at))}
+                                            </span>
+                                            <span className="text-xs text-muted">
+                                                {firing.manual ? 'manual' : 'agendado'}
+                                            </span>
+                                            <span
+                                                className={`rounded-full border px-2 py-0.5 text-xs ${STATUS_CLASS[firing.status]}`}
+                                            >
+                                                {STATUS_LABEL[firing.status]}
+                                            </span>
+                                        </div>
                                         {firing.tokens !== null && (
-                                            <span className="font-mono text-xs text-muted">
+                                            <span className="text-xs text-muted tabular-nums">
                                                 {TOKENS.format(firing.tokens)} tokens
                                             </span>
                                         )}
-                                        {firing.thread_url && (
-                                            <Link
-                                                href={firing.thread_url}
-                                                className="ml-auto flex min-h-11 items-center text-accent underline"
-                                            >
-                                                Abrir Thread
-                                            </Link>
+                                        {firing.reason && (
+                                            <p className="break-words text-xs text-muted">{firing.reason}</p>
                                         )}
                                     </div>
-                                    {firing.reason && <p className="break-words text-xs text-muted">{firing.reason}</p>}
+                                    {firing.thread_url && (
+                                        <Link
+                                            href={firing.thread_url}
+                                            className="flex min-h-11 shrink-0 items-center text-accent underline"
+                                        >
+                                            Abrir Thread
+                                        </Link>
+                                    )}
                                 </li>
                             ))}
                         </ul>
@@ -227,6 +241,13 @@ export default function Show({
                         </nav>
                     )}
                 </section>
+                {can_edit && (
+                    <div className="border-t border-line pt-4">
+                        <button type="button" disabled={busy} onClick={destroy} className={`${button} text-danger`}>
+                            Apagar Routine
+                        </button>
+                    </div>
+                )}
             </div>
             <RoutineDrawer
                 workspaceId={shell.workspace.id}

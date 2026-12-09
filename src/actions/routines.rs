@@ -81,6 +81,9 @@ fn times(crontab: &Crontab, from: Timestamp) -> impl Iterator<Item = Result<Time
 /// The schedule in words for the five presets of the screen, and the cron itself for any other.
 pub fn schedule_words(cron: &str) -> String {
     let fields: Vec<&str> = cron.split_whitespace().collect();
+    if let ["*/15" | "*/20" | "*/30" | "*/45", "*", "*", "*", "*"] = fields[..] {
+        return format!("A cada {} min", &fields[0][2..]);
+    }
     let [minute, hour, "*", "*", weekday] = fields[..] else {
         return cron.to_owned();
     };

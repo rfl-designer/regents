@@ -845,6 +845,9 @@ async fn the_schedule_preview_gives_the_next_hours_the_words_or_the_refusal(app:
     assert_eq!(hours.len(), 3);
     assert!(hours.iter().all(|hour| hour.is_string()));
 
+    let quarter: serde_json::Value = app.get(preview("*/15 * * * *")).acting_as(&world.owner).await.json();
+    assert_eq!(quarter["schedule"], "A cada 15 min");
+
     let frequent: serde_json::Value = app.get(preview("*/5 * * * *")).acting_as(&world.owner).await.json();
     assert_eq!(frequent["error"], TOO_FREQUENT);
     assert_eq!(frequent["upcoming"], json!([]));

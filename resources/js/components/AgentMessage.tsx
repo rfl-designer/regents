@@ -359,7 +359,10 @@ function AgentMessage({ message, author, runsUrl, onRun, onMarkUnread, thread = 
                             )}
                         </p>
                     ) : (
-                        <p className="text-xs text-muted" title={run ? tokensDetail(run) : undefined}>
+                        <p
+                            className={`text-xs ${run?.cause === 'budget' ? 'font-medium text-danger' : 'text-muted'}`}
+                            title={run ? tokensDetail(run) : undefined}
+                        >
                             {end}
                         </p>
                     ))}
