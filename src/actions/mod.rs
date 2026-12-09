@@ -19,6 +19,7 @@ mod mcp_tools;
 mod mcp_wiki_tools;
 pub mod members;
 pub mod mentions;
+pub mod message_pushes;
 pub mod messages;
 pub mod notification_levels;
 pub mod push_notifications;

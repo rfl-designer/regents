@@ -7,6 +7,7 @@ use serde::Serialize;
 
 use crate::actions::approvals::pending_count;
 use crate::actions::boards::columns_of;
+use crate::actions::message_pushes::schedule_pushes;
 use crate::actions::messages::{lock, recipient_user_ids};
 use crate::actions::runs::{dispatch, enqueue, stop_for_task, stop_in_daemons};
 use crate::events::{BoardUpdated, MessageCreated};
@@ -433,6 +434,7 @@ async fn post(
             (message, Author::agent(agent))
         }
     };
+    schedule_pushes(&message).await?;
     let approvals = message.agent_id.map(|_| Vec::new());
     let created = MessageCreated {
         workspace_id: thread.workspace_id,
