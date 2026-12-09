@@ -226,6 +226,8 @@ async fn fire_now_makes_a_manual_firing_and_is_refused_while_one_is_open(_app: A
         next_at: laravel::now().timestamp() + 5.hours(),
     })
     .await?;
+    // PostgreSQL keeps microseconds; the Linux clock gives nanoseconds.
+    let routine = reload(&routine).await?;
 
     let firing = fire_now(&routine).await?;
 

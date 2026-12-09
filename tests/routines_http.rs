@@ -80,7 +80,8 @@ async fn routine_by(world: &World, member: &Member) -> laravel::Result<Routine> 
     })
     .await?;
 
-    Ok(routine)
+    // PostgreSQL keeps microseconds; the Linux clock gives nanoseconds.
+    reload(&routine).await
 }
 
 async fn private_channel(world: &World, members: &[&Member]) -> laravel::Result<Channel> {
