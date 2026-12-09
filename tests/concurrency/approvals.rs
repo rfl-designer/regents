@@ -1,4 +1,4 @@
-mod support;
+use crate::support;
 
 use app::actions::approvals::{DecideError, Decision, decide};
 use app::actions::device_channel::Presence;

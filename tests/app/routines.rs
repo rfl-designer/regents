@@ -1,4 +1,4 @@
-mod support;
+use crate::support;
 
 use app::actions::routines::{FireError, fire_due, fire_now};
 use app::models::{
