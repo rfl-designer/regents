@@ -5,7 +5,7 @@ use laravel::time::{Dates, Timestamp, ToSpan};
 
 use crate::actions::budgets;
 use crate::actions::messages::{lock, notice, recipient_user_ids};
-use crate::actions::runs::{create_run, dispatch};
+use crate::actions::runs::{create_run, dispatch, stop};
 use crate::actions::threads::find_or_create;
 use crate::events::MessageCreated;
 use crate::models::{
@@ -78,8 +78,223 @@ fn times(crontab: &Crontab, from: Timestamp) -> impl Iterator<Item = Result<Time
         })
 }
 
+/// The schedule in words for the five presets of the screen, and the cron itself for any other.
+pub fn schedule_words(cron: &str) -> String {
+    let fields: Vec<&str> = cron.split_whitespace().collect();
+    let [minute, hour, "*", "*", weekday] = fields[..] else {
+        return cron.to_owned();
+    };
+    if (minute, hour, weekday) == ("0", "*", "*") {
+        return "A cada hora".to_owned();
+    }
+    let (Ok(hour), Ok(minute)) = (hour.parse::<u8>(), minute.parse::<u8>()) else {
+        return cron.to_owned();
+    };
+    if hour > 23 || minute > 59 {
+        return cron.to_owned();
+    }
+    let prefix = match weekday {
+        "*" => "Todo dia",
+        "1-5" => "Dias úteis",
+        "1" => "Toda segunda",
+        _ => return cron.to_owned(),
+    };
+
+    format!("{prefix} às {hour:02}:{minute:02}")
+}
+
+/// What a person writes in the form of a `Routine`.
+pub struct Draft<'a> {
+    pub name: &'a str,
+    pub instruction: &'a str,
+    pub agent_id: i64,
+    pub channel_id: i64,
+    pub cron: &'a str,
+}
+
+#[derive(Debug, thiserror::Error)]
+pub enum RoutineError {
+    #[error("{0}")]
+    Cron(#[from] CronError),
+    #[error("{0}")]
+    Database(laravel::Error),
+}
+
+// `laravel::Error` isn't a `std::error::Error`, so `#[from]` can't derive this.
+impl From<laravel::Error> for RoutineError {
+    fn from(error: laravel::Error) -> Self {
+        Self::Database(error)
+    }
+}
+
+/// `cron` checked in the timezone of the `Workspace`, and its first hour after `now`.
+fn first_hour(cron: &str, timezone: &str, now: Timestamp) -> Result<Timestamp, CronError> {
+    validate_cron(cron, timezone, now)?;
+
+    next_after(cron, timezone, now)
+}
+
+/// A `Routine` of `creator`, active, whose first `Firing` is the first hour of the cron after now.
+pub async fn create_routine(creator: &Member, draft: &Draft<'_>) -> Result<Routine, RoutineError> {
+    let workspace = Workspace::find_or_fail(creator.workspace_id).await?;
+    let next_at = first_hour(draft.cron, &workspace.timezone, laravel::now().timestamp())?;
+
+    Ok(create!(Routine {
+        workspace_id: creator.workspace_id,
+        name: draft.name,
+        instruction: draft.instruction,
+        agent_id: draft.agent_id,
+        channel_id: draft.channel_id,
+        cron: draft.cron,
+        creator_member_id: creator.id,
+        next_at: next_at,
+    })
+    .await?)
+}
+
+/// Writes the form over the `Routine`. A new cron moves the next hour to its first one after now. Then a `Routine` that no
+/// longer fits its creator, `Agent` or destination pauses.
+pub async fn update_routine(routine: &Routine, draft: &Draft<'_>) -> Result<Routine, RoutineError> {
+    db::transaction(async |tx| {
+        let mut routine = lock_routine(routine.id).await?;
+        let next_at = if routine.cron == draft.cron {
+            routine.next_at
+        } else {
+            let workspace = Workspace::find_or_fail(routine.workspace_id).await?;
+            match first_hour(draft.cron, &workspace.timezone, laravel::now().timestamp()) {
+                Ok(next_at) => next_at,
+                Err(error) => return Ok(Err(error.into())),
+            }
+        };
+        update!(routine {
+            name: draft.name.to_owned(),
+            instruction: draft.instruction.to_owned(),
+            agent_id: draft.agent_id,
+            channel_id: draft.channel_id,
+            cron: draft.cron.to_owned(),
+            next_at: next_at,
+        })
+        .await?;
+        pause_orphans(tx, routine.workspace_id).await?;
+
+        Ok(Ok(Routine::find_or_fail(routine.id).await?))
+    })
+    .await?
+}
+
+/// Pauses the `Routine` with `reason`. A `Routine` that is paused keeps its first pause.
+pub async fn pause(routine: &Routine, reason: &str) -> laravel::Result<Routine> {
+    db::transaction(async |_| {
+        let mut routine = lock_routine(routine.id).await?;
+        if !routine.is_paused() {
+            update!(routine {
+                paused_at: laravel::now().timestamp(),
+                pause_reason: reason.to_owned(),
+            })
+            .await?;
+        }
+
+        Routine::find_or_fail(routine.id).await
+    })
+    .await
+}
+
+/// Resumes the `Routine` at the first hour of its cron after now: the hours lost while it was paused never fire.
+pub async fn resume(routine: &Routine) -> Result<Routine, RoutineError> {
+    db::transaction(async |_| {
+        let mut routine = lock_routine(routine.id).await?;
+        if routine.is_paused() {
+            let workspace = Workspace::find_or_fail(routine.workspace_id).await?;
+            let next_at = match next_after(&routine.cron, &workspace.timezone, laravel::now().timestamp()) {
+                Ok(next_at) => next_at,
+                Err(error) => return Ok(Err(error.into())),
+            };
+            update!(routine {
+                paused_at: None::<Timestamp>,
+                pause_reason: None::<String>,
+                next_at: next_at,
+            })
+            .await?;
+        }
+
+        Ok(Ok(Routine::find_or_fail(routine.id).await?))
+    })
+    .await?
+}
+
+/// Deletes the `Routine` with its `Firing`s and stops the `Run` it has open. The other `Run`s stay, outside the `Routine`:
+/// their tokens count in the `Budget`. The instruction of the root `Message` stays, with no author.
+pub async fn destroy_routine(routine: &Routine) -> laravel::Result<()> {
+    let open = db::transaction(async |_| {
+        let Some(routine) = Routine::query()
+            .filter(Routine::id.eq(routine.id))
+            .lock_for_update()
+            .first()
+            .await?
+        else {
+            return Ok(Vec::new());
+        };
+        let open = Run::query()
+            .filter(Run::routine_id.eq(routine.id) & Run::status.is_in([RunStatus::Queued, RunStatus::Running]))
+            .get()
+            .await?;
+        Routine::query().filter(Routine::id.eq(routine.id)).delete().await?;
+
+        Ok(open)
+    })
+    .await?;
+    for run in open {
+        stop(&run).await?;
+    }
+
+    Ok(())
+}
+
+async fn lock_routine(id: i64) -> laravel::Result<Routine> {
+    Routine::query()
+        .filter(Routine::id.eq(id))
+        .lock_for_update()
+        .first_or_fail()
+        .await
+}
+
+/// Pauses, with the reason, the active `Routine`s of the `Workspace` that cannot run any more: their `Agent` left the
+/// `Channel`, or their creator left the `Workspace` or lost sight of the destination. Call it in the transaction that
+/// takes the `Agent` or the `Member` out, after the removal. The rows lock in the order the `Routine` comes first.
+pub async fn pause_orphans(tx: &mut AnyTransaction<'_>, workspace_id: i64) -> laravel::Result<()> {
+    let now = laravel::now();
+    db::query!(
+        tx,
+        "WITH state AS (
+             SELECT routines.id,
+                    members.removed_at IS NOT NULL AS removed,
+                    NOT EXISTS (SELECT 1 FROM agent_channel_participants
+                                WHERE channel_id = routines.channel_id AND agent_id = routines.agent_id) AS agent_out,
+                    NOT ((channels.kind = 'channel' AND channels.visibility = 'public')
+                         OR EXISTS (SELECT 1 FROM channel_participants
+                                    WHERE channel_id = routines.channel_id AND member_id = routines.creator_member_id)) AS blind
+             FROM routines
+             JOIN channels ON channels.id = routines.channel_id
+             JOIN members ON members.id = routines.creator_member_id
+             WHERE routines.workspace_id = {workspace_id} AND routines.paused_at IS NULL)
+         UPDATE routines
+         SET paused_at = {now}, updated_at = {now},
+             pause_reason = CASE WHEN state.removed THEN 'O criador deixou o Workspace.'
+                                 WHEN state.agent_out THEN 'O Agent saiu do canal.'
+                                 ELSE 'O criador perdeu o acesso ao destino.' END
+         FROM state
+         WHERE routines.id = state.id AND (state.removed OR state.agent_out OR state.blind)"
+    )
+    .update()
+    .await?;
+
+    Ok(())
+}
+
 #[derive(Debug, thiserror::Error)]
 pub enum FireError {
+    #[error("Retome a Routine antes de executá-la agora.")]
+    Paused,
     #[error("Esta Routine já tem uma execução pendente ou em andamento.")]
     Open,
     #[error("{0}")]
@@ -155,7 +370,7 @@ async fn fire_scheduled(routine_id: i64) -> laravel::Result<()> {
 }
 
 /// "Run now": a manual `Firing` at this moment, which leaves the schedule as it is. It is refused while the `Routine` has a
-/// `Firing` pending or running. A `Budget` exhausted or a `DeviceGrant` revoked still records the `Firing` as dropped.
+/// `Firing` pending or running, or paused. A `Budget` exhausted or a `DeviceGrant` revoked still records the `Firing` as dropped.
 pub async fn fire_now(routine: &Routine, _member: &Member) -> Result<RoutineFiring, FireError> {
     let fired = db::transaction(async |tx| {
         let routine = Routine::query()
@@ -163,6 +378,9 @@ pub async fn fire_now(routine: &Routine, _member: &Member) -> Result<RoutineFiri
             .lock_for_update()
             .first_or_fail()
             .await?;
+        if routine.is_paused() {
+            return Ok(Err(FireError::Paused));
+        }
         if has_open_run(routine.id).await? {
             return Ok(Err(FireError::Open));
         }
@@ -186,7 +404,7 @@ pub async fn fire_now(routine: &Routine, _member: &Member) -> Result<RoutineFiri
     Ok(fired.0)
 }
 
-async fn has_open_run(routine_id: i64) -> laravel::Result<bool> {
+pub async fn has_open_run(routine_id: i64) -> laravel::Result<bool> {
     Run::query()
         .filter(Run::routine_id.eq(routine_id) & Run::status.is_in([RunStatus::Queued, RunStatus::Running]))
         .exists()

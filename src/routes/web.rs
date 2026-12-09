@@ -17,6 +17,7 @@ use crate::http::handlers::{board_lines, boards, columns, task_moves, task_pause
 use crate::http::handlers::{invitation_acceptances, invitations};
 use crate::http::handlers::{mcp_server_checks, mcp_server_tools, mcp_servers};
 use crate::http::handlers::{read_markers, unread_marks};
+use crate::http::handlers::{routine_firings, routine_pauses, routine_schedules, routines};
 
 pub fn routes(route: &mut Router) {
     route.get("/login", sessions::create);
@@ -181,6 +182,24 @@ pub fn routes(route: &mut Router) {
             read_markers::update,
         );
         route.post("/workspaces/{workspace}/channels/{channel}/unread", unread_marks::store);
+        route.get("/workspaces/{workspace}/routines", routines::index);
+        route.post("/workspaces/{workspace}/routines", routines::store);
+        route.get("/workspaces/{workspace}/routines/schedule", routine_schedules::show);
+        route.get("/workspaces/{workspace}/routines/{routine}", routines::show);
+        route.put("/workspaces/{workspace}/routines/{routine}", routines::update);
+        route.delete("/workspaces/{workspace}/routines/{routine}", routines::destroy);
+        route.post(
+            "/workspaces/{workspace}/routines/{routine}/pause",
+            routine_pauses::store,
+        );
+        route.delete(
+            "/workspaces/{workspace}/routines/{routine}/pause",
+            routine_pauses::destroy,
+        );
+        route.post(
+            "/workspaces/{workspace}/routines/{routine}/firings",
+            routine_firings::store,
+        );
         route.get("/workspaces/{workspace}/wiki", wiki_pages::index);
         route.get("/workspaces/{workspace}/wiki/create", wiki_pages::create);
         route.get("/workspaces/{workspace}/wiki/links", wiki_links::show);

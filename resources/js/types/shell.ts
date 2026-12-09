@@ -38,4 +38,6 @@ export type Shell = {
     attention: ApprovalPayload[];
     /** The `Task`s of the `Channel`s of the `Member` that wait for a person. */
     waiting_tasks: WaitingTask[];
+    /** The active `Routine`s whose destination this `Member` sees. */
+    routine_count: number;
 };

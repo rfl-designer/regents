@@ -1,7 +1,8 @@
 use laravel::db;
 
+use crate::actions::routines;
 use crate::actions::runs::stop;
-use crate::models::{Agent, AgentChannelParticipant, Channel, Run, RunStatus};
+use crate::models::{Agent, AgentChannelParticipant, Channel, Routine, Run, RunStatus};
 
 #[derive(Debug, thiserror::Error)]
 pub enum ChannelAgentError {
@@ -54,7 +55,14 @@ pub async fn add_agent(channel: &Channel, agent: &Agent) -> Result<(), ChannelAg
 /// Takes the `Agent` out of the `Channel` and stops its `Run`s there, in its `Thread`s too. The `Channel` lock makes a concurrent
 /// `Message` either queue its `Run` first, and this function stops it, or not mention the `Agent` at all.
 pub async fn remove_agent(channel: &Channel, agent: &Agent) -> laravel::Result<()> {
-    db::transaction(async |_| {
+    db::transaction(async |tx| {
+        // The `Routine`s come before the `Channel` in the order of the locks.
+        Routine::query()
+            .filter(Routine::channel_id.eq(channel.id))
+            .order_by(Routine::id)
+            .lock_for_update()
+            .get()
+            .await?;
         Channel::query()
             .filter(Channel::id.eq(channel.id))
             .lock_for_update()
@@ -65,6 +73,7 @@ pub async fn remove_agent(channel: &Channel, agent: &Agent) -> laravel::Result<(
             .filter(AgentChannelParticipant::channel_id.eq(channel.id) & AgentChannelParticipant::agent_id.eq(agent.id))
             .delete()
             .await?;
+        routines::pause_orphans(tx, channel.workspace_id).await?;
 
         Ok(())
     })

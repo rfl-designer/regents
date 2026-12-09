@@ -1,8 +1,12 @@
+use laravel::auth::{Access, Authorizable, policy};
 use laravel::model::{BelongsTo, model};
 use laravel::time::Timestamp;
 use serde::{Deserialize, Serialize};
 
-use crate::models::{Agent, Channel, Member, Run, RunStatus};
+use crate::models::{
+    Agent, AgentChannelParticipant, Channel, ChannelParticipant, ChannelVisibility, ConversationKind, Member,
+    MemberRole, Run, RunStatus,
+};
 
 /// A scheduled instruction for one `Agent`, run in a new `Thread` of a `Channel` or `DirectMessage` at each hour of `cron`.
 #[model]
@@ -36,6 +40,104 @@ pub struct Routine {
 impl Routine {
     pub fn is_paused(&self) -> bool {
         self.paused_at.is_some()
+    }
+
+    /// Whether `member` edits, pauses, resumes, runs and deletes it: its creator, an `Owner` or an `Admin`.
+    pub fn is_managed_by(&self, member: &Member) -> bool {
+        self.creator_member_id == member.id || matches!(member.role, MemberRole::Owner | MemberRole::Admin)
+    }
+}
+
+impl Authorizable for Member {}
+
+pub struct RoutinePolicy;
+
+/// Who does what with a `Routine`. A `Member` sees it when they see its destination, and the `DirectMessage` of a
+/// `Routine` is private to the people in it. What the `Member` may not see answers 404, like the sibling routes.
+#[policy]
+impl RoutinePolicy {
+    pub async fn view(member: &Member, routine: &Routine) -> laravel::Result<Access> {
+        Self::sees_routine(member, routine).await
+    }
+
+    /// Anyone who sees the destination, when the `Agent` takes part in it: in the `Channel`, or the one of the `DirectMessage`.
+    pub async fn create(member: &Member, destination: &Channel, agent: &Agent) -> laravel::Result<Access> {
+        if !Self::sees(member, destination).await? {
+            return Ok(Access::deny_as_not_found());
+        }
+        let takes_part = AgentChannelParticipant::query()
+            .filter(
+                AgentChannelParticipant::channel_id.eq(destination.id) & AgentChannelParticipant::agent_id.eq(agent.id),
+            )
+            .exists()
+            .await?;
+
+        Ok(if takes_part {
+            Access::allow()
+        } else {
+            Access::deny("Este Agent não participa do destino escolhido.")
+        })
+    }
+
+    pub async fn update(member: &Member, routine: &Routine) -> laravel::Result<Access> {
+        Self::manages(member, routine).await
+    }
+
+    pub async fn delete(member: &Member, routine: &Routine) -> laravel::Result<Access> {
+        Self::manages(member, routine).await
+    }
+
+    pub async fn pause(member: &Member, routine: &Routine) -> laravel::Result<Access> {
+        Self::manages(member, routine).await
+    }
+
+    pub async fn resume(member: &Member, routine: &Routine) -> laravel::Result<Access> {
+        Self::manages(member, routine).await
+    }
+
+    pub async fn run_now(member: &Member, routine: &Routine) -> laravel::Result<Access> {
+        Self::manages(member, routine).await
+    }
+}
+
+impl RoutinePolicy {
+    async fn sees_routine(member: &Member, routine: &Routine) -> laravel::Result<Access> {
+        let destination = Channel::find_or_fail(routine.channel_id).await?;
+
+        Ok(if Self::sees(member, &destination).await? {
+            Access::allow()
+        } else {
+            Access::deny_as_not_found()
+        })
+    }
+
+    /// The creator, an `Owner` or an `Admin`, among those who see the `Routine`.
+    async fn manages(member: &Member, routine: &Routine) -> laravel::Result<Access> {
+        let seen = Self::sees_routine(member, routine).await?;
+        if !seen.allowed() {
+            return Ok(seen);
+        }
+
+        Ok(if routine.is_managed_by(member) {
+            Access::allow()
+        } else {
+            Access::deny("Só quem criou a Routine, um Owner ou um Admin pode alterá-la.")
+        })
+    }
+
+    /// A public `Channel` of the `Workspace`, or a conversation the `Member` participates in. A `Thread` is no destination.
+    async fn sees(member: &Member, destination: &Channel) -> laravel::Result<bool> {
+        if destination.workspace_id != member.workspace_id || destination.kind == ConversationKind::Thread {
+            return Ok(false);
+        }
+        if destination.kind == ConversationKind::Channel && destination.visibility == ChannelVisibility::Public {
+            return Ok(true);
+        }
+
+        ChannelParticipant::query()
+            .filter(ChannelParticipant::channel_id.eq(destination.id) & ChannelParticipant::member_id.eq(member.id))
+            .exists()
+            .await
     }
 }
 

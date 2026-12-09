@@ -1,3 +1,4 @@
+use laravel::db;
 use laravel::prelude::*;
 use serde::Serialize;
 
@@ -22,6 +23,8 @@ pub struct Shell {
     agents: Vec<AgentItem>,
     attention: Vec<ApprovalPayload>,
     waiting_tasks: Vec<WaitingTask>,
+    /// The active `Routine`s of the `Workspace` whose destination the `Member` sees.
+    routine_count: i64,
 }
 
 #[derive(Serialize)]
@@ -161,6 +164,16 @@ pub async fn shell_props(current: &CurrentMember) -> laravel::Result<Shell> {
         .cloned()
         .collect();
     let waiting_tasks = waiting_in(&own).await?;
+    let (workspace_id, member_id) = (current.workspace.id, current.member.id);
+    let routine_count = db::query!(
+        "SELECT count(*) FROM routines JOIN channels ON channels.id = routines.channel_id
+         WHERE routines.workspace_id = {workspace_id} AND routines.paused_at IS NULL
+           AND ((channels.kind = 'channel' AND channels.visibility = 'public')
+                OR channels.id IN (SELECT channel_id FROM channel_participants WHERE member_id = {member_id}))"
+    )
+    .scalar::<i64>()
+    .await?
+    .unwrap_or(0);
 
     Ok(Shell {
         workspace: current.workspace.clone().into(),
@@ -190,5 +203,6 @@ pub async fn shell_props(current: &CurrentMember) -> laravel::Result<Shell> {
             .collect(),
         attention,
         waiting_tasks,
+        routine_count,
     })
 }
