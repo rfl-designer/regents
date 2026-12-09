@@ -6,6 +6,7 @@ import { createContext, type ReactNode, useContext, useEffect, useRef, useState 
 import AgentAvatar, { type AvatarRing } from '@/components/AgentAvatar';
 import { clock, summary, title, useSecondsLeft } from '@/components/ApprovalCard';
 import ApprovalDrawer from '@/components/ApprovalDrawer';
+import DndSummaryNotice from '@/components/DndSummaryNotice';
 import MemberAvatar from '@/components/MemberAvatar';
 import MuteMenu from '@/components/MuteMenu';
 import { BellIcon } from '@/components/NotificationBell';
@@ -1011,6 +1012,7 @@ function AttentionList({ shell, onOpen }: { shell: Shell; onOpen: () => void }) 
                 Atenção imediata
                 {count > 0 && <span className="ml-1.5 tabular-nums">{count}</span>}
             </h2>
+            {shell.dnd_summary && <DndSummaryNotice summary={shell.dnd_summary} />}
             {shell.enable_notifications && (
                 <EnableNotifications href={`/workspaces/${shell.workspace.id}/notifications`} onOpen={onOpen} />
             )}

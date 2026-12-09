@@ -102,4 +102,26 @@ export type Shell = {
     do_not_disturb: boolean;
     /** The sidebar offers "Silenciar" for a time. */
     channel_mute: boolean;
+    /** What arrived while the last `DoNotDisturb` period held; null when no period ended in 24 h or nothing came. */
+    dnd_summary: DndSummary | null;
+};
+
+export type DndSummaryCounts = {
+    approvals: number;
+    approvals_pending: number;
+    approvals_expired: number;
+    approvals_decided: number;
+    mentions: number;
+    direct_messages: number;
+    run_failures: number;
+    budgets: number;
+};
+
+export type DndSummary = {
+    /** Null for a manual period: only its end is known. */
+    from: string | null;
+    to: string;
+    timezone: string;
+    totals: DndSummaryCounts;
+    workspaces: ({ workspace_id: number; name: string } & DndSummaryCounts)[];
 };
