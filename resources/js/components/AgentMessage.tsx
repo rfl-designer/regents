@@ -110,7 +110,7 @@ function footer(run: RunPayload): string | null {
         return end;
     }
 
-    return `${end} · ${new Intl.NumberFormat('pt-BR').format(total)} tokens`;
+    return `${end} · ${new Intl.NumberFormat('pt-BR').format(total)} tokens neste Run`;
 }
 
 function ending(run: RunPayload): string | null {
