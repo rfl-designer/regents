@@ -38,10 +38,12 @@ pub struct Outgoing {
     pub topic: Option<String>,
 }
 
-/// The one gate of every push: a `User` who may not be pushed to gets no request to any push service. The
-/// `DoNotDisturb` plugs in here.
-pub fn may_push(_user: &User) -> bool {
-    true
+/// The one gate of every push: a `User` inside the `DoNotDisturb` gets no request to any push service, and what falls
+/// inside the period is not kept to send later.
+pub async fn may_push(user: &User) -> laravel::Result<bool> {
+    let timezone = user.effective_timezone().await?;
+
+    Ok(!user.do_not_disturb(timezone).holds(laravel::now().timestamp()))
 }
 
 fn failure(error: impl ToString) -> laravel::Error {
@@ -142,7 +144,7 @@ pub async fn notify_user(user_id: i64, outgoing: &Outgoing) -> laravel::Result<(
     let Some(user) = User::find(user_id).await? else {
         return Ok(());
     };
-    if !may_push(&user) {
+    if !may_push(&user).await? {
         return Ok(());
     }
     let subscriptions = subscriptions_of(user_id).await?;
@@ -240,7 +242,8 @@ pub async fn notify_approval(approval_id: i64) -> laravel::Result<()> {
         let participates = participants.contains(&user_id);
         let payload = ApprovalPayload::for_viewer(&approval, &context, user_id, member.id, participates);
         if payload.can_decide {
-            let outgoing = approval_outgoing(&payload, &workspace, participates);
+            let hide_preview = User::find_or_fail(user_id).await?.hide_preview;
+            let outgoing = approval_outgoing(&payload, &workspace, participates, hide_preview);
             notify_user(user_id, &outgoing).await?;
         }
     }
@@ -268,8 +271,14 @@ async fn origin_user_id(run: &Run) -> laravel::Result<Option<i64>> {
 }
 
 /// The push of one `ApprovalRequest` for one viewer. A viewer outside the `Channel` opens the request in the drawer
-/// of the `Workspace`; a viewer inside opens the conversation at the card.
-fn approval_outgoing(payload: &ApprovalPayload, workspace: &Workspace, participates: bool) -> Outgoing {
+/// of the `Workspace`; a viewer inside opens the conversation at the card. With `hide_preview` the text names only the
+/// `Agent`: no command, `Workspace` or conversation.
+fn approval_outgoing(
+    payload: &ApprovalPayload,
+    workspace: &Workspace,
+    participates: bool,
+    hide_preview: bool,
+) -> Outgoing {
     let minutes = ((payload.expires_at.as_second() - laravel::now().timestamp().as_second() + 59) / 60).max(1);
     let doing = match &payload.action {
         ApprovalAction::Command { command } => format!("rodar {}", first_line(command)),
@@ -295,10 +304,21 @@ fn approval_outgoing(payload: &ApprovalPayload, workspace: &Workspace, participa
         _ => format!("{base}#approval-{}", payload.id),
     };
 
+    let (title, body) = match hide_preview {
+        true => (
+            format!("Pedido de aprovação de @{}", payload.agent.name),
+            format!("Expira em {minutes} min"),
+        ),
+        false => (
+            format!("@{} quer {}", payload.agent.name, ellipsize(&doing, PREVIEW_LETTERS)),
+            format!("{place} · expira em {minutes} min"),
+        ),
+    };
+
     Outgoing {
         notice: Notice {
-            title: format!("@{} quer {}", payload.agent.name, ellipsize(&doing, PREVIEW_LETTERS)),
-            body: format!("{place} · expira em {minutes} min"),
+            title,
+            body,
             tag: format!("approval-{}", payload.id),
             url,
             urgent: true,
@@ -306,6 +326,24 @@ fn approval_outgoing(payload: &ApprovalPayload, workspace: &Workspace, participa
         },
         ttl: APPROVAL_TTL,
         topic: Some(format!("approval-{}", payload.id)),
+    }
+}
+
+/// The title and body of a push about a `Message` for a reader of `conversation`: who wrote it, where and its first
+/// letters. With `hide_preview` it only says that a message came.
+pub fn message_preview(
+    hide_preview: bool,
+    workspace: &str,
+    conversation: &str,
+    author: &str,
+    text: &str,
+) -> (String, String) {
+    match hide_preview {
+        true => (format!("Nova mensagem em {conversation}"), String::new()),
+        false => (
+            ellipsize(&format!("{author} em {conversation}"), WHERE_LETTERS),
+            format!("{workspace}: {}", ellipsize(first_line(text), PREVIEW_LETTERS)),
+        ),
     }
 }
 
@@ -345,11 +383,32 @@ pub async fn remind_due() -> laravel::Result<()> {
 
 #[cfg(test)]
 mod tests {
-    use super::ellipsize;
+    use super::{ellipsize, message_preview};
 
     #[test]
     fn a_long_preview_is_cut_in_letters_not_in_bytes() {
         assert_eq!(ellipsize("açaí com tapioca", 6), "açaí …");
         assert_eq!(ellipsize("curto", 6), "curto");
+    }
+
+    #[test]
+    fn a_message_shows_where_who_and_the_first_letters_unless_the_preview_is_hidden() {
+        let text = "primeira linha\nsegunda linha";
+
+        assert_eq!(
+            message_preview(false, "Orquestra", "#geral", "Ana", text),
+            ("Ana em #geral".to_owned(), "Orquestra: primeira linha".to_owned())
+        );
+        assert_eq!(
+            message_preview(true, "Orquestra", "#geral", "Ana", text),
+            ("Nova mensagem em #geral".to_owned(), String::new())
+        );
+    }
+
+    #[test]
+    fn the_text_of_a_message_stops_at_100_letters() {
+        let (_, body) = message_preview(false, "O", "#g", "Ana", &"a".repeat(300));
+
+        assert_eq!(body.chars().count(), "O: ".len() + 100);
     }
 }

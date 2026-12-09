@@ -3,6 +3,8 @@ use laravel::hash::PasswordHash;
 use laravel::model::{Faker, IntoCreate, create, factory, model};
 use laravel::time::Timestamp;
 
+use crate::models::{DoNotDisturb, Member, Recurring, Weekdays, Workspace};
+
 #[model]
 #[derive(Authenticatable)]
 pub struct User {
@@ -15,8 +17,52 @@ pub struct User {
     #[serde(skip)]
     pub remember_token: Option<RememberToken>,
     pub last_workspace_id: Option<i64>,
+    pub timezone: Option<String>,
+    #[default]
+    pub hide_preview: bool,
+    pub dnd_until: Option<Timestamp>,
+    pub dnd_from: Option<i32>,
+    pub dnd_to: Option<i32>,
+    #[default]
+    pub dnd_days: i32,
     pub created_at: Timestamp,
     pub updated_at: Timestamp,
+}
+
+impl User {
+    /// The zone of the `DoNotDisturb`: the one the `User` chose, else the first `Workspace` they joined.
+    pub async fn effective_timezone(&self) -> laravel::Result<String> {
+        if let Some(timezone) = &self.timezone {
+            return Ok(timezone.clone());
+        }
+        let first = Workspace::query()
+            .has_where(
+                Workspace::members,
+                Member::user_id.eq(self.id) & Member::removed_at.is_null(),
+            )
+            .order_by(Workspace::id)
+            .first()
+            .await?;
+
+        Ok(first.map_or_else(|| "UTC".to_owned(), |workspace| workspace.timezone))
+    }
+
+    pub fn do_not_disturb(&self, timezone: String) -> DoNotDisturb {
+        let recurring = match (self.dnd_from, self.dnd_to) {
+            (Some(from), Some(to)) => Some(Recurring {
+                from,
+                to,
+                days: Weekdays(self.dnd_days as u8),
+            }),
+            _ => None,
+        };
+
+        DoNotDisturb {
+            manual_until: self.dnd_until,
+            recurring,
+            timezone,
+        }
+    }
 }
 
 #[factory(User)]

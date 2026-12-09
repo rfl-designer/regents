@@ -37,7 +37,8 @@ impl Weekdays {
 
 impl DoNotDisturb {
     pub fn holds(&self, at: Timestamp) -> bool {
-        self.manual_until.is_some_and(|until| at < until) || self.recurring.is_some_and(|period| self.recurs(period, at))
+        self.manual_until.is_some_and(|until| at < until)
+            || self.recurring.is_some_and(|period| self.recurs(period, at))
     }
 
     // An unknown zone reads as UTC: a wrong hour is better than a push through the period.
@@ -124,7 +125,10 @@ mod tests {
         assert!(!rule.holds(at("2026-12-11T00:59:00Z")), "Thursday 21:59");
         assert!(!rule.holds(at("2026-12-11T20:00:00Z")), "Friday 17:00");
         assert!(rule.holds(at("2026-12-12T01:00:00Z")), "Friday 22:00");
-        assert!(rule.holds(at("2026-12-12T03:00:00Z")), "Saturday 00:00, right after midnight");
+        assert!(
+            rule.holds(at("2026-12-12T03:00:00Z")),
+            "Saturday 00:00, right after midnight"
+        );
         assert!(rule.holds(at("2026-12-12T09:59:00Z")), "Saturday 06:59");
         assert!(!rule.holds(at("2026-12-12T10:00:00Z")), "Saturday 07:00");
         assert!(!rule.holds(at("2026-12-12T20:00:00Z")), "Saturday 17:00");
@@ -135,11 +139,26 @@ mod tests {
         // Monday-Friday 22:00-07:00: Saturday 03:00 holds (Friday began it); Monday 03:00 does not (Sunday is off).
         let rule = rule(night(WEEKDAYS), None, "UTC");
 
-        assert!(rule.holds(at("2026-12-12T03:00:00Z")), "Saturday 03:00 belongs to Friday");
-        assert!(!rule.holds(at("2026-12-13T03:00:00Z")), "Sunday 03:00 belongs to Saturday, off");
-        assert!(!rule.holds(at("2026-12-14T03:00:00Z")), "Monday 03:00 belongs to Sunday, off");
-        assert!(!rule.holds(at("2026-12-12T23:00:00Z")), "Saturday 23:00 starts a period on a day off");
-        assert!(rule.holds(at("2026-12-14T23:00:00Z")), "Monday 23:00 starts a marked day");
+        assert!(
+            rule.holds(at("2026-12-12T03:00:00Z")),
+            "Saturday 03:00 belongs to Friday"
+        );
+        assert!(
+            !rule.holds(at("2026-12-13T03:00:00Z")),
+            "Sunday 03:00 belongs to Saturday, off"
+        );
+        assert!(
+            !rule.holds(at("2026-12-14T03:00:00Z")),
+            "Monday 03:00 belongs to Sunday, off"
+        );
+        assert!(
+            !rule.holds(at("2026-12-12T23:00:00Z")),
+            "Saturday 23:00 starts a period on a day off"
+        );
+        assert!(
+            rule.holds(at("2026-12-14T23:00:00Z")),
+            "Monday 23:00 starts a marked day"
+        );
     }
 
     #[test]
@@ -172,9 +191,15 @@ mod tests {
         let rule = rule(saturday_night, None, NEW_YORK);
 
         assert!(rule.holds(at("2026-03-08T06:59:00Z")), "01:59 EST, before the jump");
-        assert!(rule.holds(at("2026-03-08T07:00:00Z")), "03:00 EDT, the hour that skipped");
+        assert!(
+            rule.holds(at("2026-03-08T07:00:00Z")),
+            "03:00 EDT, the hour that skipped"
+        );
         assert!(rule.holds(at("2026-03-08T10:59:00Z")), "06:59 EDT");
-        assert!(!rule.holds(at("2026-03-08T11:00:00Z")), "07:00 EDT; the winter offset would say 06:00");
+        assert!(
+            !rule.holds(at("2026-03-08T11:00:00Z")),
+            "07:00 EDT; the winter offset would say 06:00"
+        );
     }
 
     #[test]
@@ -190,7 +215,10 @@ mod tests {
         assert!(rule.holds(at("2026-11-01T05:30:00Z")), "01:30 EDT, first pass");
         assert!(rule.holds(at("2026-11-01T06:30:00Z")), "01:30 EST, second pass");
         assert!(rule.holds(at("2026-11-01T11:59:00Z")), "06:59 EST");
-        assert!(!rule.holds(at("2026-11-01T12:00:00Z")), "07:00 EST; the summer offset would say 08:00");
+        assert!(
+            !rule.holds(at("2026-11-01T12:00:00Z")),
+            "07:00 EST; the summer offset would say 08:00"
+        );
     }
 
     #[test]

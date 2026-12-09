@@ -28,3 +28,9 @@ impl WorkspaceFactory {
         create!(Workspace { name: fake.company() })
     }
 }
+
+/// Whether `name` is an IANA zone every browser can format dates with.
+pub fn is_known_timezone(name: &str) -> bool {
+    // `Etc/Unknown` is in the tz database, but no browser can format a date with it.
+    name != "Etc/Unknown" && laravel::now().timestamp().in_tz(name).is_ok()
+}

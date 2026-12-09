@@ -461,3 +461,174 @@ async fn the_first_push_makes_one_key_and_the_next_ones_reuse_it(app: Applicatio
 
     Ok(())
 }
+
+/// Friday 2026-12-11 in São Paulo (UTC-3); `local` is the clock there.
+fn friday_at(local: &str) -> laravel::time::Timestamp {
+    format!("2026-12-11T{local}:00-03:00").parse().unwrap()
+}
+
+#[laravel::test]
+async fn a_manual_do_not_disturb_sends_nothing_not_the_reminder_and_nothing_after_it_ends(
+    app: Application,
+) -> laravel::Result<()> {
+    let http = client::fake().with("push.test/*", 201);
+    let world = world().await?;
+    let general = world.general.clone();
+    let mut owner = world.owner.clone();
+    browser_of(&owner, "owner").await?;
+    update!(owner {
+        dnd_until: laravel::now().timestamp() + 25.minutes()
+    })
+    .await?;
+    let mut live = live(&app, world, &general, &owner).await?;
+
+    let approval = live.ask("call-1").await?;
+    assert_eq!(
+        requests_to(&http.sent(), "owner").len(),
+        0,
+        "the request opens inside the period"
+    );
+
+    app.travel(21.minutes());
+    remind_due().await?;
+    assert_eq!(
+        requests_to(&http.sent(), "owner").len(),
+        0,
+        "the reminder falls inside the period"
+    );
+
+    app.travel(5.minutes());
+    remind_due().await?;
+    assert_eq!(
+        ApprovalRequest::find_or_fail(approval.id).await?.state,
+        ApprovalState::Pending
+    );
+    assert_eq!(
+        requests_to(&http.sent(), "owner").len(),
+        0,
+        "what fell inside the period is not sent when it ends"
+    );
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn a_recurring_do_not_disturb_that_crosses_midnight_holds_the_request_and_the_reminder(
+    app: Application,
+) -> laravel::Result<()> {
+    let http = client::fake().with("push.test/*", 201);
+    let world = world().await?;
+    let general = world.general.clone();
+    let mut owner = world.owner.clone();
+    browser_of(&owner, "owner").await?;
+    update!(owner {
+        timezone: "America/Sao_Paulo".to_owned(),
+        dnd_from: 22 * 60,
+        dnd_to: 7 * 60,
+        dnd_days: 0b001_0000,
+    })
+    .await?;
+    app.travel_to(friday_at("23:50"));
+    let mut live = live(&app, world, &general, &owner).await?;
+
+    live.ask("call-1").await?;
+    assert_eq!(requests_to(&http.sent(), "owner").len(), 0, "Friday 23:50");
+
+    app.travel(21.minutes());
+    remind_due().await?;
+    assert_eq!(
+        requests_to(&http.sent(), "owner").len(),
+        0,
+        "the reminder at Saturday 00:11 still belongs to Friday night"
+    );
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn outside_the_recurring_period_the_push_goes_out(app: Application) -> laravel::Result<()> {
+    let http = client::fake().with("push.test/*", 201);
+    let world = world().await?;
+    let general = world.general.clone();
+    let mut owner = world.owner.clone();
+    browser_of(&owner, "owner").await?;
+    update!(owner {
+        timezone: "America/Sao_Paulo".to_owned(),
+        dnd_from: 22 * 60,
+        dnd_to: 7 * 60,
+        dnd_days: 0b001_0000,
+    })
+    .await?;
+    app.travel_to(friday_at("21:00"));
+    let mut live = live(&app, world, &general, &owner).await?;
+
+    live.ask("call-1").await?;
+
+    assert_eq!(
+        requests_to(&http.sent(), "owner").len(),
+        1,
+        "Friday 21:00 is before the period"
+    );
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn the_user_without_a_zone_of_their_own_follows_the_first_workspace(app: Application) -> laravel::Result<()> {
+    let http = client::fake().with("push.test/*", 201);
+    let world = world().await?;
+    let general = world.general.clone();
+    let mut workspace = world.workspace.clone();
+    update!(workspace {
+        timezone: "America/Sao_Paulo".to_owned()
+    })
+    .await?;
+    let mut owner = world.owner.clone();
+    browser_of(&owner, "owner").await?;
+    update!(owner {
+        dnd_from: 22 * 60,
+        dnd_to: 7 * 60,
+        dnd_days: 0b001_0000,
+    })
+    .await?;
+    app.travel_to(friday_at("23:50"));
+    let mut live = live(&app, world, &general, &owner).await?;
+
+    live.ask("call-1").await?;
+
+    assert_eq!(
+        requests_to(&http.sent(), "owner").len(),
+        0,
+        "23:50 in São Paulo is 02:50 UTC of Saturday: UTC alone would let it through"
+    );
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn hiding_the_preview_leaves_only_who_asked_and_how_long_it_waits(app: Application) -> laravel::Result<()> {
+    let http = client::fake().with("push.test/*", 201);
+    let world = world().await?;
+    let general = world.general.clone();
+    let mut owner = world.owner.clone();
+    let browser = browser_of(&owner, "owner").await?;
+    update!(owner { hide_preview: true }).await?;
+    let mut live = live(&app, world, &general, &owner).await?;
+
+    live.ask("call-1").await?;
+
+    let [request] = requests_to(&http.sent(), "owner").try_into().expect("one push");
+    let text = browser.read(request.body());
+    let notice: Value = serde_json::from_str(&text).unwrap();
+    assert_eq!(notice["title"], "Pedido de aprovação de @revisor");
+    assert_eq!(notice["body"], "Expira em 30 min");
+    for secret in ["git push", "Orquestra", live.world.general.name.as_str()] {
+        assert!(!text.contains(secret), "{secret} leaves with the preview: {text}");
+    }
+    assert!(
+        notice["url"].as_str().unwrap().contains("#approval-"),
+        "the click still opens the card"
+    );
+
+    Ok(())
+}

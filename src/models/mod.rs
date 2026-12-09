@@ -54,4 +54,4 @@ pub use run::{
 pub use setup_token::{SetupToken, SetupTokenFactory};
 pub use user::{User, UserFactory};
 pub use wiki::{AgentMemory, AgentMemoryRevision, WikiPage, WikiPageRevision};
-pub use workspace::{Workspace, WorkspaceFactory};
+pub use workspace::{Workspace, WorkspaceFactory, is_known_timezone};
