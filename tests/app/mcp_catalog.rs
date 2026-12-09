@@ -1,4 +1,4 @@
-mod support;
+use crate::support;
 
 use app::models::{AgentMcpServer, AgentSecret, McpServer, MemberRole, ToolRisk, User};
 use laravel::http::client::{self, Request};

@@ -1,4 +1,4 @@
-mod support;
+use crate::support;
 
 use app::actions::mentions::mentioned_names;
 use app::actions::runs::enqueue;
