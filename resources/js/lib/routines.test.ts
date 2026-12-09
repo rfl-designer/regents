@@ -1,6 +1,6 @@
 import { expect, test } from 'vite-plus/test';
 
-import { cronOf, knownZone, presetOf, relativeIn } from '@/lib/routines';
+import { cronOf, knownZone, presetOf, relativeIn, whenIn } from '@/lib/routines';
 
 test('presets build the cron of the server', () => {
     expect(cronOf('hourly', '09:00', '')).toBe('0 * * * *');
@@ -32,4 +32,8 @@ test('a zone the browser does not know falls back to the browser zone', () => {
     expect(knownZone('America/Sao_Paulo')).toBe('America/Sao_Paulo');
     expect(knownZone('Etc/Unknown')).toBeUndefined();
     expect(knownZone('')).toBeUndefined();
+});
+
+test('a moment of the schedule says the weekday, the day and the hour in the Workspace zone', () => {
+    expect(whenIn('2026-12-14T12:00:00Z', 'America/Sao_Paulo')).toBe('seg 14/12 09:00');
 });

@@ -74,26 +74,27 @@ function statusLine(run: RunPayload): string | null {
 
 const BUDGET_WINDOW = { daily: 'diário', weekly: 'semanal', monthly: 'mensal' } as const;
 
-function resetsAt(budget: RunBudget): string {
+/** In the zone of the cut; a cut recorded before the zone was kept reads in the zone of the `Workspace`. */
+function resetsAt(budget: RunBudget, workspaceZone: string): string {
     return new Intl.DateTimeFormat('pt-BR', {
         day: '2-digit',
         month: '2-digit',
         hour: '2-digit',
         minute: '2-digit',
-        timeZone: knownZone(budget.timezone),
+        timeZone: knownZone(budget.timezone || workspaceZone),
     }).format(new Date(budget.resets_at));
 }
 
 /** "Budget esgotado: teto diário do Agent (12.400 / 12.000) · volta em 09/12, 00:00": which ceiling cut the `Run`, with the
  * numbers of the cut and the date, because the line stays in the conversation after the window turns. */
-function budgetLine(run: RunPayload, number: Intl.NumberFormat): string {
+function budgetLine(run: RunPayload, number: Intl.NumberFormat, workspaceZone: string): string {
     const { budget } = run;
     if (budget === null) {
         return 'Budget esgotado';
     }
     const scope = budget.scope === 'agent' ? 'do Agent' : 'do Device';
 
-    return `Budget esgotado: teto ${BUDGET_WINDOW[budget.window]} ${scope} (${number.format(budget.used)} / ${number.format(budget.limit)}) · volta em ${resetsAt(budget)}`;
+    return `Budget esgotado: teto ${BUDGET_WINDOW[budget.window]} ${scope} (${number.format(budget.used)} / ${number.format(budget.limit)}) · volta em ${resetsAt(budget, workspaceZone)}`;
 }
 
 /** What the `Run` spent, as the `Budget` counts it: the read of the cache is not in the total (ADR 0011). */
@@ -115,8 +116,8 @@ function tokensDetail(run: RunPayload): string | undefined {
 }
 
 /** The end of the `Run` in words, with the tokens it spent before it stopped, failed or was interrupted. */
-function footer(run: RunPayload): string | null {
-    const end = ending(run);
+function footer(run: RunPayload, workspaceZone: string): string | null {
+    const end = ending(run, workspaceZone);
     const total = spent(run);
     if (end === null || run.status === 'completed' || total === 0) {
         return end;
@@ -125,7 +126,7 @@ function footer(run: RunPayload): string | null {
     return `${end} · ${new Intl.NumberFormat('pt-BR').format(total)} tokens neste Run`;
 }
 
-function ending(run: RunPayload): string | null {
+function ending(run: RunPayload, workspaceZone: string): string | null {
     const number = new Intl.NumberFormat('pt-BR');
 
     switch (run.status) {
@@ -148,7 +149,7 @@ function ending(run: RunPayload): string | null {
                 return 'Parado: a Task foi pausada';
             }
             if (run.cause === 'budget') {
-                return budgetLine(run, number);
+                return budgetLine(run, number, workspaceZone);
             }
 
             return run.started_at === null ? 'Parado na fila' : 'Parado por um Member';
@@ -301,7 +302,7 @@ function AgentMessage({ message, author, runsUrl, onRun, onMarkUnread, thread = 
     const cli = run?.cli ?? null;
     const { shell } = usePage<{ shell: Shell }>().props;
     const status = run && statusLine(run);
-    const end = run && footer(run);
+    const end = run && footer(run, shell.workspace.timezone);
     const seal = run && sessionSeal(run);
 
     const stop = () => {

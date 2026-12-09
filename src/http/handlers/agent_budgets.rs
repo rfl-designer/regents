@@ -1,3 +1,4 @@
+use laravel::inertia;
 use laravel::model::update;
 use laravel::prelude::*;
 
@@ -42,6 +43,7 @@ pub async fn update(
     // A ceiling lowered under the consumption stops the `Queued` `Run`s now.
     runs::dispatch(DeviceGrant::find_or_fail(agent.device_grant_id).await?.device_id).await?;
 
+    inertia::flash("notice", "Budget gravado.")?;
     Ok(Redirect::to(format!(
         "/workspaces/{}/agents/{}",
         current.workspace.id, agent.id

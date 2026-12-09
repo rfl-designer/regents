@@ -139,7 +139,10 @@ impl Adapter for Translator {
         }
         match message["type"].as_str() {
             Some("system") if message["subtype"] == "init" => self.init(message, &mut steps),
-            Some("stream_event") => self.stream(&message["event"], &mut steps),
+            Some("stream_event") => {
+                let id = message["api_message_id"].as_str();
+                self.stream(&message["event"], id, &mut steps);
+            }
             Some("assistant") => self.assistant(message, &mut steps),
             Some("user") => self.tool_results(message, &mut steps),
             Some("result") => {
@@ -194,7 +197,8 @@ impl Translator {
         self.event(steps, RunEvent::Started { native_session_id });
     }
 
-    fn stream(&mut self, event: &Value, steps: &mut Vec<Step>) {
+    /// `api_message_id`: the envelope's id of the message this event belongs to; a `message_delta` has no id of its own.
+    fn stream(&mut self, event: &Value, api_message_id: Option<&str>, steps: &mut Vec<Step>) {
         let block_index = event["index"].as_u64().unwrap_or_default();
         match event["type"].as_str() {
             Some("content_block_start") => {
@@ -242,7 +246,8 @@ impl Translator {
                 self.message = Some(id);
             }
             Some("message_delta") => {
-                let Some(tokens) = self.message.as_ref().and_then(|id| self.usage.get_mut(id)) else {
+                let id = api_message_id.or(self.message.as_deref());
+                let Some(tokens) = id.and_then(|id| self.usage.get_mut(id)) else {
                     return;
                 };
                 *tokens = tokens_of(&event["usage"], *tokens);

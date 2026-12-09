@@ -1,11 +1,13 @@
-import { Head, Link, useForm, usePage } from '@inertiajs/react';
+import { Head, Link, router, useForm, usePage } from '@inertiajs/react';
 import { type ReactNode, useState } from 'react';
 
 import AgentAvatar from '@/components/AgentAvatar';
 import { fieldClass, Problem } from '@/components/AgentFormParts';
 import RoutineDrawer from '@/components/RoutineDrawer';
+import { useStreamEvent } from '@/hooks/useWorkspaceStream';
 import ShellLayout, { useShowChannelList } from '@/layouts/ShellLayout';
-import { relativeIn, STATUS_CLASS, STATUS_LABEL } from '@/lib/routines';
+import { relativeIn, STATUS_CLASS, STATUS_LABEL, whenIn } from '@/lib/routines';
+import type { RunPayload } from '@/types/runs';
 import type { RoutineAgentOption, RoutineDestinationOption, RoutineItem } from '@/types/routines';
 import type { Shell } from '@/types/shell';
 
@@ -104,6 +106,11 @@ export default function Index({ timezone, can_change_timezone, routines, agents,
     const filter = Number(new URLSearchParams(page.url.split('?')[1] ?? '').get('channel')) || null;
     const chosen = destinations.find((destination) => destination.id === filter);
     const shown = filter ? routines.filter((routine) => routine.destination.id === filter) : routines;
+    useStreamEvent<RunPayload>('run.updated', (run) => {
+        if (routines.some((routine) => routine.agent.id === run.agent_id)) {
+            router.reload({ only: ['routines'] });
+        }
+    });
 
     return (
         <>
@@ -185,7 +192,8 @@ export default function Index({ timezone, can_change_timezone, routines, agents,
                                         </span>
                                         <span className="text-xs text-muted">
                                             {routine.schedule}
-                                            {routine.next_at && ` · ${relativeIn(routine.next_at)}`}
+                                            {routine.next_at &&
+                                                ` · próximo ${whenIn(routine.next_at, timezone)} (${relativeIn(routine.next_at)})`}
                                         </span>
                                         <span className="flex flex-wrap gap-1.5">
                                             <PauseBadge routine={routine} />

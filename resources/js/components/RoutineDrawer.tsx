@@ -3,10 +3,12 @@ import { useEffect, useRef, useState } from 'react';
 
 import { drawerClass, fieldClass, Problem } from '@/components/AgentFormParts';
 import BudgetBar from '@/components/BudgetBar';
+import { useUnsavedGuard } from '@/hooks/useUnsavedGuard';
 import { cronOf, type Preset, PRESETS, presetOf, TOKENS, whenIn } from '@/lib/routines';
 import type { RoutineAgentOption, RoutineDestinationOption, RoutineDetail, SchedulePreview } from '@/types/routines';
 
 const MAX_BYTES = 8192;
+const COPY = ' (cópia)';
 
 type Fields = {
     name: string;
@@ -36,41 +38,61 @@ export default function RoutineDrawer(props: Props) {
     const dialog = useRef<HTMLDialogElement>(null);
     const { open, onClose, routine, copy } = props;
     const title = routine ? 'Editar Routine' : copy ? 'Duplicar Routine' : 'Nova Routine';
+    const dirty = useRef(false);
+    const close = () => {
+        if (!dirty.current || window.confirm('Fechar sem gravar? O que você escreveu se perde.')) {
+            dirty.current = false;
+            onClose();
+        }
+    };
 
     useEffect(() => {
         const element = dialog.current;
         if (open && element && !element.open) {
             element.showModal();
+            element.querySelector<HTMLInputElement>('input[name="name"]')?.focus();
         } else if (!open && element?.open) {
             element.close();
         }
     }, [open]);
 
     return (
-        <dialog ref={dialog} onClose={onClose} aria-labelledby="routine-drawer-title" className={drawerClass}>
+        <dialog
+            ref={dialog}
+            onCancel={(event) => {
+                event.preventDefault();
+                close();
+            }}
+            onClose={onClose}
+            aria-labelledby="routine-drawer-title"
+            className={drawerClass}
+        >
             <div className="flex items-center justify-between gap-2 pb-4">
                 <h2 id="routine-drawer-title" className="font-display text-lg font-semibold">
                     {title}
                 </h2>
                 <button
                     type="button"
-                    onClick={onClose}
+                    onClick={close}
                     className="flex min-h-11 items-center rounded-lg px-3 text-sm text-muted hover:text-ink"
                 >
                     Fechar
                 </button>
             </div>
-            {open && <RoutineForm {...props} />}
+            {open && <RoutineForm {...props} onCancel={close} onDirty={(value) => (dirty.current = value)} />}
         </dialog>
     );
 }
 
-function RoutineForm({ workspaceId, timezone, agents, destinations, routine, copy, channelId, onClose }: Props) {
+type FormProps = Props & { onCancel: () => void; onDirty: (dirty: boolean) => void };
+
+function RoutineForm(props: FormProps) {
+    const { workspaceId, timezone, agents, destinations, routine, copy, channelId, onClose, onCancel, onDirty } = props;
     const first =
         destinations.find((destination) => destination.id === (copy?.destination.id ?? channelId)) ?? destinations[0];
     const copiedAgent = copy && first?.agent_ids.includes(copy.agent.id) ? copy.agent.id : undefined;
     const form = useForm<Fields>({
-        name: routine?.name ?? (copy ? `${copy.name} (cópia)`.slice(0, 80) : ''),
+        name: routine?.name ?? (copy ? `${copy.name.slice(0, 80 - COPY.length)}${COPY}` : ''),
         instruction: (routine ?? copy)?.instruction ?? '',
         agent_id: routine?.agent.id ?? copiedAgent ?? first?.agent_ids[0] ?? 0,
         channel_id: routine?.destination.id ?? first?.id ?? 0,
@@ -104,6 +126,21 @@ function RoutineForm({ workspaceId, timezone, agents, destinations, routine, cop
     };
     const preview = useSchedulePreview(workspaceId, form.data.cron);
     const cronError = preview?.error ?? errors.cron;
+    const missing =
+        form.data.name.trim() === ''
+            ? 'Falta o nome.'
+            : options.length === 0
+              ? 'Nenhum Agent neste destino.'
+              : preview?.error
+                ? 'Corrija a agenda.'
+                : form.data.instruction.trim() === ''
+                  ? 'Falta a instrução.'
+                  : bytes > MAX_BYTES
+                    ? `A instrução passa de ${TOKENS.format(MAX_BYTES)} bytes.`
+                    : null;
+    const dirty = form.isDirty && !form.processing;
+    useUnsavedGuard(dirty);
+    useEffect(() => onDirty(dirty), [dirty, onDirty]);
 
     const submit = (event: { preventDefault: () => void }) => {
         event.preventDefault();
@@ -264,24 +301,23 @@ function RoutineForm({ workspaceId, timezone, agents, destinations, routine, cop
             </label>
 
             <Problem text={errors.routine} />
-            <div className="sticky -bottom-5 -mx-5 -mb-5 flex justify-end gap-2 border-t border-line bg-panel px-5 py-3">
+            <div className="sticky -bottom-5 -mx-5 -mb-5 flex items-center justify-end gap-2 border-t border-line bg-panel px-5 py-3">
+                {missing && (
+                    <span id="routine-missing" className="mr-auto text-sm text-muted">
+                        {missing}
+                    </span>
+                )}
                 <button
                     type="button"
-                    onClick={onClose}
+                    onClick={onCancel}
                     className="min-h-11 rounded-lg px-4 text-sm text-muted hover:text-ink"
                 >
                     Cancelar
                 </button>
                 <button
                     type="submit"
-                    disabled={
-                        form.processing ||
-                        bytes > MAX_BYTES ||
-                        form.data.name.trim() === '' ||
-                        form.data.instruction.trim() === '' ||
-                        options.length === 0 ||
-                        Boolean(preview?.error)
-                    }
+                    disabled={form.processing || missing !== null}
+                    aria-describedby={missing ? 'routine-missing' : undefined}
                     className="min-h-11 rounded-lg bg-accent px-4 font-medium text-on-accent disabled:opacity-60"
                 >
                     {routine ? 'Salvar' : 'Criar'}

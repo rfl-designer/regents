@@ -25,6 +25,9 @@ pub enum CronError {
     Syntax,
     #[error("O intervalo mínimo entre duas execuções é 15 minutos.")]
     TooFrequent,
+    /// Valid fields that never meet, like the 31st of February.
+    #[error("Esta agenda nunca dispara.")]
+    Never,
 }
 
 /// `Ok` when `cron` has 5 valid fields and no two hours of the 48 hours from its first hour after `from`, in `timezone`,
@@ -33,7 +36,7 @@ pub fn validate_cron(cron: &str, timezone: &str, from: Timestamp) -> Result<(), 
     let crontab = parse(cron, timezone)?;
     let mut hours = times(&crontab, from);
     let Some(mut previous) = hours.next().transpose()? else {
-        return Ok(());
+        return Err(CronError::Never);
     };
     let end = previous
         .checked_add(CHECKED_HOURS.hours())
@@ -56,7 +59,7 @@ pub fn upcoming(cron: &str, timezone: &str, from: Timestamp, count: usize) -> Re
 
 /// The first hour of `cron` after `from`: the hours that passed before it are never caught up.
 pub fn next_after(cron: &str, timezone: &str, from: Timestamp) -> Result<Timestamp, CronError> {
-    upcoming(cron, timezone, from, 1)?.pop().ok_or(CronError::Syntax)
+    upcoming(cron, timezone, from, 1)?.pop().ok_or(CronError::Never)
 }
 
 fn parse(cron: &str, timezone: &str) -> Result<Crontab, CronError> {
@@ -77,7 +80,7 @@ fn times(crontab: &Crontab, from: Timestamp) -> impl Iterator<Item = Result<Time
         .into_iter()
         .flatten()
         .map(|hour| {
-            let hour = hour.map_err(|_| CronError::Syntax)?;
+            let hour = hour.map_err(|_| CronError::Never)?;
 
             Timestamp::from_nanosecond(hour.timestamp().as_nanosecond()).map_err(|_| CronError::Syntax)
         })
@@ -504,6 +507,7 @@ async fn fire(
     let instruction = create!(Message {
         channel_id: root.id,
         routine_id: routine.id,
+        routine_name: routine.name.clone(),
         sequence,
         body: routine.instruction.clone(),
     })

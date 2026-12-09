@@ -68,8 +68,8 @@ export const STATUS_LABEL: Record<FiringStatus, string> = {
     failed: 'Falhou',
     stopped: 'Parado',
     stopped_by_budget: 'Parado por Budget',
-    skipped: 'Skipped',
-    dropped: 'Dropped',
+    skipped: 'Pulado',
+    dropped: 'Descartado',
 };
 
 /** Theme tokens only: `ok` has none in the theme, so a finished `Firing` stays neutral. */
@@ -84,17 +84,23 @@ export const STATUS_CLASS: Record<FiringStatus, string> = {
     dropped: 'border-(--warn-border) bg-(--warn-badge-bg) text-(--warn-fg)',
 };
 
-/** The weekday and hour of a moment, in the `Workspace` timezone: "seg 09:00". */
+/** The weekday, day and hour of a moment, in the `Workspace` timezone: "seg 14/12 09:00". */
 export function whenIn(iso: string, timezone: string): string {
-    return new Intl.DateTimeFormat('pt-BR', {
-        weekday: 'short',
-        hour: '2-digit',
-        minute: '2-digit',
-        timeZone: knownZone(timezone),
-    })
-        .format(new Date(iso))
-        .replace('.', '')
-        .replace(',', '');
+    const parts = Object.fromEntries(
+        new Intl.DateTimeFormat('pt-BR', {
+            weekday: 'short',
+            day: '2-digit',
+            month: '2-digit',
+            hour: '2-digit',
+            minute: '2-digit',
+            hourCycle: 'h23',
+            timeZone: knownZone(timezone),
+        })
+            .formatToParts(new Date(iso))
+            .map((part) => [part.type, part.value]),
+    );
+
+    return `${parts.weekday.replace('.', '')} ${parts.day}/${parts.month} ${parts.hour}:${parts.minute}`;
 }
 
 /** `timezone` when this browser can format with it; otherwise `undefined`, the browser's own zone. */

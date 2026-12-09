@@ -4,6 +4,15 @@ import { Problem, fieldClass } from '@/components/AgentFormParts';
 import { WINDOW_LABEL } from '@/components/BudgetBar';
 import type { BudgetUsage, BudgetWindow } from '@/types/budgets';
 
+const NUMBER = new Intl.NumberFormat('pt-BR');
+
+/** "2.000.000 tokens por janela", so a long ceiling reads at a glance. */
+function tokensText(value: string): string {
+    const tokens = Number(value);
+
+    return value.trim() === '' || !Number.isFinite(tokens) ? 'Sem teto' : `${NUMBER.format(tokens)} tokens por janela`;
+}
+
 type Fields = { budget_tokens: string; budget_window: BudgetWindow };
 
 /** Sets or clears the ceiling of a `Budget` at `url`. An empty ceiling means no `Budget`. */
@@ -51,6 +60,9 @@ export default function BudgetForm({
                         placeholder="sem Budget"
                         className={`${fieldClass} font-mono`}
                     />
+                    <span className="text-xs font-normal text-muted tabular-nums">
+                        {tokensText(form.data.budget_tokens)}
+                    </span>
                     <Problem text={errors.budget_tokens} />
                 </label>
                 <label className="flex min-w-0 flex-1 basis-40 flex-col gap-1.5 text-sm font-medium">

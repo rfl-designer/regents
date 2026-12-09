@@ -320,8 +320,8 @@ function GrantRow({ grant, base }: { grant: GrantCard; base: string }) {
 
     return (
         <li className="flex flex-col gap-2 rounded-lg border border-line p-3">
-            <div className="flex items-start justify-between gap-2">
-                <div className="flex min-w-0 flex-col gap-1">
+            <div className="flex flex-wrap items-start justify-between gap-2">
+                <div className="flex min-w-60 flex-1 flex-col gap-1">
                     <ul className="font-mono text-muted">
                         {grant.folders.map((folder) => (
                             <li key={folder} className="break-all">

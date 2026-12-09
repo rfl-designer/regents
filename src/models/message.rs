@@ -21,6 +21,8 @@ pub struct Message {
     pub agent_id: Option<i64>,
     /// The `Routine` that wrote the instruction of a `Firing`.
     pub routine_id: Option<i64>,
+    /// The name of that `Routine`, kept after it is deleted.
+    pub routine_name: Option<String>,
     pub sequence: i64,
     pub body: String,
     pub client_id: Option<Uuid>,
@@ -86,10 +88,11 @@ pub enum Author {
         name: String,
         kit: Kit,
     },
+    /// `routine_id` and `creator_name` are `None` once the `Routine` is deleted.
     Routine {
-        routine_id: i64,
+        routine_id: Option<i64>,
         name: String,
-        creator_name: String,
+        creator_name: Option<String>,
     },
     System,
 }
@@ -113,9 +116,9 @@ impl Author {
     /// "Routine · <name>", with the creator for the detail. `routine` has its `creator` and the creator's `user` loaded.
     pub fn routine(routine: &Routine) -> Self {
         Self::Routine {
-            routine_id: routine.id,
+            routine_id: Some(routine.id),
             name: routine.name.clone(),
-            creator_name: routine.creator.user.name.clone(),
+            creator_name: Some(routine.creator.user.name.clone()),
         }
     }
 
@@ -130,7 +133,14 @@ impl Author {
             (Some(member), _, _) => Self::member(member, &member.user.name),
             (None, Some(agent), _) => Self::agent(agent),
             (None, None, Some(routine)) => Self::routine(routine),
-            (None, None, None) => Self::System,
+            (None, None, None) => match &message.routine_name {
+                Some(name) => Self::Routine {
+                    routine_id: None,
+                    name: name.clone(),
+                    creator_name: None,
+                },
+                None => Self::System,
+            },
         }
     }
 }

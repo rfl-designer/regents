@@ -158,7 +158,7 @@ pub(crate) async fn stop_queued_of_exhausted(device_id: i64) -> laravel::Result<
 
 /// The `Budget` of the `Agent`, or of its `DeviceGrant`, whose consumption in the window that holds `at` is at the ceiling
 /// or over it. The `Agent` goes first.
-pub(crate) async fn exhaustion(agent_id: i64, at: Timestamp) -> laravel::Result<Option<Exhaustion>> {
+pub async fn exhaustion(agent_id: i64, at: Timestamp) -> laravel::Result<Option<Exhaustion>> {
     let agent = Agent::query()
         .with(Agent::device_grant)
         .filter(Agent::id.eq(agent_id))
@@ -292,6 +292,24 @@ fn notice_text(agent: &str, exhaustion: &Exhaustion, timezone: &str) -> laravel:
         "@{agent} não rodou: Budget {window}{scope} esgotado ({} / {}) · volta {back}",
         thousands(exhaustion.used),
         thousands(exhaustion.limit)
+    ))
+}
+
+/// Why a `Firing` of the `Agent` would be dropped now: "Budget diário esgotado: os disparos são descartados até ele voltar, às 00:00."
+pub fn firing_dropped_reason(exhaustion: &Exhaustion) -> laravel::Result<String> {
+    let window = match exhaustion.window {
+        BudgetWindow::Daily => "diário",
+        BudgetWindow::Weekly => "semanal",
+        BudgetWindow::Monthly => "mensal",
+    };
+    let scope = match exhaustion.scope {
+        BudgetScope::Agent => "do Agent",
+        BudgetScope::DeviceGrant => "do Device",
+    };
+    let back = resets_when(exhaustion.window, exhaustion.resets_at, &exhaustion.timezone)?;
+
+    Ok(format!(
+        "Budget {window} {scope} esgotado: os disparos são descartados até ele voltar, {back}."
     ))
 }
 

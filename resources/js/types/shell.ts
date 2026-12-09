@@ -20,7 +20,8 @@ export type DirectInfo = {
     } | null;
 };
 
-export type WorkspaceItem = { id: number; name: string };
+/** `timezone`: the zone the schedules and the `Budget` windows turn in. */
+export type WorkspaceItem = { id: number; name: string; timezone: string };
 
 export type ChannelItem = { id: number; name: string; visibility: ChannelVisibility; unread_count: number };
 

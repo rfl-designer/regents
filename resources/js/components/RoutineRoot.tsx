@@ -48,14 +48,18 @@ export default memo(function RoutineRoot({
             </span>
             <div className="min-w-0 flex-1">
                 <p className="text-sm font-semibold">
-                    <Link
-                        href={`/workspaces/${shell.workspace.id}/routines/${author.routine_id}`}
-                        className="hover:underline"
-                    >
-                        Routine · {author.name}
-                    </Link>
+                    {author.routine_id === null ? (
+                        <span>Routine apagada · {author.name}</span>
+                    ) : (
+                        <Link
+                            href={`/workspaces/${shell.workspace.id}/routines/${author.routine_id}`}
+                            className="hover:underline"
+                        >
+                            Routine · {author.name}
+                        </Link>
+                    )}
                 </p>
-                <p className="text-xs text-muted">criada por {author.creator_name}</p>
+                {author.creator_name && <p className="text-xs text-muted">criada por {author.creator_name}</p>}
                 <div className={open ? undefined : 'line-clamp-3'}>
                     <MessageBody body={message.body} />
                 </div>

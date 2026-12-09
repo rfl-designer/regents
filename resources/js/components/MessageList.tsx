@@ -10,6 +10,13 @@ import { approvalStore } from '@/hooks/useApprovals';
 import type { MessagePayload, PendingMessage, ThreadSummary } from '@/types/messages';
 import type { RunPayload } from '@/types/runs';
 
+const NOTICE_TIME = new Intl.DateTimeFormat('pt-BR', {
+    day: '2-digit',
+    month: '2-digit',
+    hour: '2-digit',
+    minute: '2-digit',
+});
+
 type Props = {
     url: string;
     messages: MessagePayload[];
@@ -133,7 +140,13 @@ export default function MessageList({
                             </li>
                         )}
                         {message.author.type === 'system' ? (
-                            <li className="px-2 py-1 text-center text-sm text-(--warn-fg)">{message.body}</li>
+                            <li className="px-2 py-1 text-center text-sm text-(--warn-fg)">
+                                {message.body}{' '}
+                                {/* A notice stays after its window turns: the date says which day it was about. */}
+                                <time dateTime={message.created_at} className="text-xs whitespace-nowrap text-muted">
+                                    · {NOTICE_TIME.format(new Date(message.created_at))}
+                                </time>
+                            </li>
                         ) : message.author.type === 'routine' ? (
                             <RoutineRoot
                                 message={message}

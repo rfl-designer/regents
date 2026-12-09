@@ -31,6 +31,8 @@ pub struct Shell {
 struct WorkspaceItem {
     id: i64,
     name: String,
+    /// The zone the schedules and the `Budget` windows turn in.
+    timezone: String,
 }
 
 #[derive(Serialize)]
@@ -108,6 +110,7 @@ impl From<Workspace> for WorkspaceItem {
         Self {
             id: workspace.id,
             name: workspace.name,
+            timezone: workspace.timezone,
         }
     }
 }

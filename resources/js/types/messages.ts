@@ -12,7 +12,8 @@ export type AgentAuthor = {
 };
 
 /** The root `Message` of a `Firing`: `body` is the instruction. */
-export type RoutineAuthor = { type: 'routine'; routine_id: number; name: string; creator_name: string };
+/** `routine_id` and `creator_name` are null once the `Routine` is deleted. */
+export type RoutineAuthor = { type: 'routine'; routine_id: number | null; name: string; creator_name: string | null };
 
 /** A notice of the system: a `Message` that no one wrote. */
 export type SystemAuthor = { type: 'system' };

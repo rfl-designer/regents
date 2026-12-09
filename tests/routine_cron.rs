@@ -72,6 +72,13 @@ fn a_cron_without_five_fields_or_with_a_bad_field_is_refused() {
 }
 
 #[laravel::test]
+fn a_schedule_that_never_fires_says_so() {
+    let from = at("2026-12-08T12:00:00Z");
+    assert_eq!(validate_cron("0 9 31 2 *", SAO_PAULO, from), Err(CronError::Never));
+    assert_eq!(CronError::Never.to_string(), "Esta agenda nunca dispara.");
+}
+
+#[laravel::test]
 fn the_next_hours_follow_the_timezone_of_the_workspace() {
     // 12:00 UTC is 09:00 in São Paulo (UTC-3 in December), so the next 09:00 there is tomorrow.
     let from = at("2026-12-08T12:00:00Z");

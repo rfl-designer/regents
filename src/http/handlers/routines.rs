@@ -151,6 +151,8 @@ pub async fn show(current: CurrentMember, Params((_, id)): Params<(i64, i64)>) -
         .filter(Agent::id.eq(routine.agent_id))
         .first_or_fail()
         .await?;
+    let budget = budgets::of_agent(&agent, &current.workspace.timezone).await?;
+    let grant_budget = budgets::of_grant(&agent.device_grant, &current.workspace.timezone).await?;
     let item = items(&current, vec![routine.clone()]).await?.remove(0);
     let (agents, destinations) = options(&current, &visible_destinations(&current.member).await?).await?;
 
@@ -170,6 +172,8 @@ pub async fn show(current: CurrentMember, Params((_, id)): Params<(i64, i64)>) -
             agents => agents,
             destinations => destinations,
             can_edit => can_edit,
+            budget => budget,
+            grant_budget => grant_budget,
             can_run_now => can_edit && run_now_reason.is_none(),
             run_now_reason => run_now_reason,
         },
@@ -226,10 +230,14 @@ pub async fn run_now_reason(routine: &Routine) -> laravel::Result<Option<String>
         return Ok(Some(routines::FireError::Paused.to_string()));
     }
 
-    Ok(match routines::has_open_run(routine.id).await? {
-        true => Some(routines::FireError::Open.to_string()),
-        false => None,
-    })
+    if routines::has_open_run(routine.id).await? {
+        return Ok(Some(routines::FireError::Open.to_string()));
+    }
+
+    match budgets::exhaustion(routine.agent_id, laravel::now().timestamp()).await? {
+        Some(exhaustion) => Ok(Some(budgets::firing_dropped_reason(&exhaustion)?)),
+        None => Ok(None),
+    }
 }
 
 /// The destination of the form in this `Workspace` (404 otherwise) and its `Agent` (a field error otherwise).

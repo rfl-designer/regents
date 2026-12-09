@@ -1621,6 +1621,27 @@ fn a_claude_run_reports_its_running_total_after_every_message_delta() {
 }
 
 #[test]
+fn a_claude_message_delta_counts_for_its_own_message_when_two_are_open() {
+    let instance = Instance::start();
+    let setup = Setup::new(&instance);
+    let transcript = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/claude-usage-interleaved.ndjson");
+    setup.play(&transcript);
+    let _daemon = setup.spawn();
+    instance.wait_for_hello();
+    instance.send(run_start(32, &setup.dir("projeto")));
+    let events = instance.run_events(32);
+
+    assert_eq!(
+        usage_totals(&events),
+        [
+            json!({ "input": 4, "cache_write": 14700, "cache_read": 70734, "output": 265 }),
+            json!({ "input": 4, "cache_write": 14700, "cache_read": 70734, "output": 371 }),
+            json!({ "input": 6, "cache_write": 14861, "cache_read": 113597, "output": 990 }),
+        ]
+    );
+}
+
+#[test]
 fn a_codex_run_reports_its_accumulated_total_after_every_token_update() {
     let instance = Instance::start();
     let setup = Setup::new(&instance);

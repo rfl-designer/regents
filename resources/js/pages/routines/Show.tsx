@@ -2,11 +2,15 @@ import { Head, Link, router, usePage } from '@inertiajs/react';
 import { type ReactNode, useState } from 'react';
 
 import AgentAvatar from '@/components/AgentAvatar';
+import BudgetBar from '@/components/BudgetBar';
 import MessageBody from '@/components/MessageBody';
 import RoutineDrawer from '@/components/RoutineDrawer';
+import { useStreamEvent } from '@/hooks/useWorkspaceStream';
 import ShellLayout from '@/layouts/ShellLayout';
 import { PauseBadge } from '@/pages/routines/Index';
-import { knownZone, relativeIn, STATUS_CLASS, STATUS_LABEL, TOKENS } from '@/lib/routines';
+import { knownZone, relativeIn, STATUS_CLASS, STATUS_LABEL, TOKENS, whenIn } from '@/lib/routines';
+import type { BudgetUsage } from '@/types/budgets';
+import type { RunPayload } from '@/types/runs';
 import type {
     Paginated,
     RoutineAgentOption,
@@ -24,6 +28,9 @@ type Props = {
     can_run_now: boolean;
     /** Why "Run now" is off, for whoever can edit. */
     run_now_reason: string | null;
+    /** The `Budget`s that decide whether a `Firing` runs or is dropped. */
+    budget: BudgetUsage | null;
+    grant_budget: BudgetUsage | null;
     agents: RoutineAgentOption[];
     destinations: RoutineDestinationOption[];
 };
@@ -42,6 +49,8 @@ export default function Show({
     can_edit,
     can_run_now,
     run_now_reason,
+    budget,
+    grant_budget,
 }: Props) {
     const { shell, errors } = usePage<{
         shell: Shell;
@@ -57,6 +66,16 @@ export default function Show({
         ? destinations
         : [...destinations, { ...routine.destination, agent_ids: [routine.agent.id] }];
     const [busy, setBusy] = useState(false);
+    const [instructionOpen, setInstructionOpen] = useState(false);
+    const longInstruction = routine.instruction.length > 400 || routine.instruction.split('\n').length > 8;
+    // A `Firing` moves Pendente → Rodando → Parado on this screen, without a reload.
+    useStreamEvent<RunPayload>('run.updated', (run) => {
+        if (run.agent_id === routine.agent.id) {
+            router.reload({ only: ['routine', 'firings', 'can_run_now', 'run_now_reason', 'budget', 'grant_budget'] });
+        }
+    });
+    // Automatic pauses ("O Agent saiu do canal.") need their cause fixed before "Retomar" works.
+    const autoPaused = routine.paused && !!routine.pause_reason && !routine.pause_reason.startsWith('Pausada');
     const act = {
         preserveScroll: true,
         onStart: () => setBusy(true),
@@ -68,6 +87,13 @@ export default function Show({
         timeZone: knownZone(timezone),
     });
     const firedAt = new Intl.DateTimeFormat('pt-BR', {
+        day: '2-digit',
+        month: '2-digit',
+        hour: '2-digit',
+        minute: '2-digit',
+        timeZone: knownZone(timezone),
+    });
+    const firedAtFull = new Intl.DateTimeFormat('pt-BR', {
         dateStyle: 'short',
         timeStyle: 'medium',
         timeZone: knownZone(timezone),
@@ -98,7 +124,8 @@ export default function Show({
                             <h1 className="break-words font-display text-xl font-semibold">{routine.name}</h1>
                             <p className="text-sm text-muted">
                                 {routine.schedule}
-                                {routine.next_at && ` · próximo ${relativeIn(routine.next_at)}`}
+                                {routine.next_at &&
+                                    ` · próximo ${whenIn(routine.next_at, timezone)} (${relativeIn(routine.next_at)})`}
                             </p>
                             <p className="break-words text-sm text-muted">
                                 @{routine.agent.name} · {routine.destination.label}
@@ -115,16 +142,14 @@ export default function Show({
                         {can_edit && (
                             <>
                                 {routine.paused ? (
-                                    <>
-                                        <button
-                                            type="button"
-                                            disabled={busy}
-                                            onClick={() => router.delete(`${url}/pause`, act)}
-                                            className={primary}
-                                        >
-                                            Retomar
-                                        </button>
-                                    </>
+                                    <button
+                                        type="button"
+                                        disabled={busy}
+                                        onClick={() => router.delete(`${url}/pause`, act)}
+                                        className={autoPaused ? button : primary}
+                                    >
+                                        Retomar
+                                    </button>
                                 ) : (
                                     <>
                                         <button
@@ -156,6 +181,12 @@ export default function Show({
                             </button>
                         )}
                     </div>
+                    {can_edit && autoPaused && (
+                        <p className="text-sm text-muted">
+                            Pausada sozinha: {routine.pause_reason} Resolva a causa (por exemplo, adicione @
+                            {routine.agent.name} a {routine.destination.label} ou edite a Routine) e depois retome.
+                        </p>
+                    )}
                     {can_edit && !routine.paused && run_now_reason && (
                         <p className="text-sm text-muted">Run now: {run_now_reason}</p>
                     )}
@@ -164,6 +195,12 @@ export default function Show({
                             {errors.routine}
                         </p>
                     )}
+                    {(budget || grant_budget) && (
+                        <div className="flex flex-col gap-3 rounded-xl border border-line bg-panel p-3">
+                            {budget && <BudgetBar budget={budget} label={`Budget de @${routine.agent.name}`} />}
+                            {grant_budget && <BudgetBar budget={grant_budget} label="Budget do Device" />}
+                        </div>
+                    )}
                 </section>
 
                 <section className="flex flex-col gap-2" aria-labelledby="routine-instruction">
@@ -171,7 +208,19 @@ export default function Show({
                         Instrução
                     </h2>
                     <div className="rounded-xl border border-line bg-panel p-3 text-sm">
-                        <MessageBody body={routine.instruction} />
+                        <div className={longInstruction && !instructionOpen ? 'line-clamp-6' : undefined}>
+                            <MessageBody body={routine.instruction} />
+                        </div>
+                        {longInstruction && (
+                            <button
+                                type="button"
+                                aria-expanded={instructionOpen}
+                                onClick={() => setInstructionOpen(!instructionOpen)}
+                                className="-ml-2 min-h-11 rounded-lg px-2 text-sm text-accent hover:underline"
+                            >
+                                {instructionOpen ? 'Mostrar menos' : 'Mostrar a instrução toda'}
+                            </button>
+                        )}
                     </div>
                 </section>
 
@@ -186,9 +235,13 @@ export default function Show({
                             {firings.data.map((firing) => (
                                 <li key={firing.id} className="flex flex-col gap-1 px-3 py-2 text-sm">
                                     <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-                                        <span className="font-medium">
+                                        <time
+                                            dateTime={firing.scheduled_at}
+                                            title={firedAtFull.format(new Date(firing.scheduled_at))}
+                                            className="font-medium tabular-nums"
+                                        >
                                             {firedAt.format(new Date(firing.scheduled_at))}
-                                        </span>
+                                        </time>
                                         <span className="text-xs text-muted">
                                             {firing.manual ? 'manual' : 'agendado'}
                                         </span>

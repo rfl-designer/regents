@@ -5,6 +5,7 @@ import CliChip from '@/components/CliChip';
 import AgentAvatar from '@/components/AgentAvatar';
 import AgentMemory, { type Memory } from '@/components/AgentMemory';
 import BudgetBar from '@/components/BudgetBar';
+import BudgetForm from '@/components/BudgetForm';
 import AgentTools, { type AgentToolsProps } from '@/components/AgentTools';
 import { AUTONOMY_LABEL } from '@/components/AgentFormParts';
 import EditAgentDrawer from '@/components/EditAgentDrawer';
@@ -79,7 +80,7 @@ type Props = {
     hidden_count: number | null;
 };
 
-const QUEUE_PROPS = { only: ['queue', 'hidden_count'], preserveScroll: true };
+const QUEUE_PROPS = { only: ['queue', 'hidden_count', 'budget', 'grant_budget'], preserveScroll: true };
 
 export default function Show({
     agent,
@@ -107,6 +108,7 @@ export default function Show({
     const showChannelList = useShowChannelList();
     const [paused, setPaused] = useState(agent.paused);
     const [activity, setActivity] = useState<AgentActivity>('idle');
+    const [editingBudget, setEditingBudget] = useState(false);
     const [source, setSource] = useState(agent);
     if (source !== agent) {
         setSource(agent);
@@ -167,7 +169,6 @@ export default function Show({
                         <EditAgentDrawer
                             workspaceId={shell.workspace.id}
                             agent={agent}
-                            budget={budget}
                             folders={edit.folders}
                             inventory={edit.inventory}
                             usedKits={shell.agents.filter((other) => other.id !== agent.id).map((other) => other.kit)}
@@ -175,13 +176,35 @@ export default function Show({
                         />
                     )}
                 </section>
-                {(budget || grant_budget) && (
-                    <section className="flex flex-col gap-3">
+                <section className="flex max-w-3xl flex-col gap-3">
+                    <div className="flex items-center justify-between gap-2">
                         <h2 className="font-display text-base font-semibold">Budget</h2>
-                        {budget && <BudgetBar budget={budget} label={`@${agent.name}`} />}
-                        {grant_budget && <BudgetBar budget={grant_budget} label="DeviceGrant" />}
-                    </section>
-                )}
+                        {edit && (
+                            <button
+                                type="button"
+                                aria-expanded={editingBudget}
+                                onClick={() => setEditingBudget((open) => !open)}
+                                className="flex min-h-11 items-center rounded-lg px-3 text-sm font-medium hover:bg-canvas"
+                            >
+                                {editingBudget ? 'Fechar' : budget ? 'Editar teto' : 'Definir Budget'}
+                            </button>
+                        )}
+                    </div>
+                    {budget ? (
+                        <BudgetBar budget={budget} label={`@${agent.name}`} />
+                    ) : (
+                        <p className="text-sm text-muted">Sem Budget: @{agent.name} roda sem teto de tokens.</p>
+                    )}
+                    {grant_budget && <BudgetBar budget={grant_budget} label="DeviceGrant" />}
+                    {edit && editingBudget && (
+                        <BudgetForm
+                            url={`/workspaces/${shell.workspace.id}/agents/${agent.id}/budget`}
+                            budget={budget}
+                            title={`Teto de @${agent.name}`}
+                            onDone={() => setEditingBudget(false)}
+                        />
+                    )}
+                </section>
                 <section className="flex flex-col gap-1">
                     <div className="flex items-center justify-between gap-2">
                         <h2 className="font-display text-base font-semibold">Fila</h2>
@@ -246,7 +269,7 @@ export default function Show({
                 </section>
                 {memory && (
                     <AgentMemory
-                        key={agent.id}
+                        key={`memory-${agent.id}`}
                         memory={memory}
                         url={`/workspaces/${shell.workspace.id}/agents/${agent.id}/memory`}
                         agentName={agent.name}
@@ -255,7 +278,7 @@ export default function Show({
                 {tools && (
                     <AgentTools
                         // Another Agent in the same page component starts its own form.
-                        key={agent.id}
+                        key={`tools-${agent.id}`}
                         base={`/workspaces/${shell.workspace.id}/agents/${agent.id}`}
                         workspaceId={shell.workspace.id}
                         tools={tools}

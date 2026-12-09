@@ -6,7 +6,8 @@ use app::actions::direct_messages::{DirectTarget, open_direct_message};
 use app::actions::members::remove_member;
 use app::actions::routines::fire_due;
 use app::models::{
-    Agent, Channel, FiringOutcome, Member, MemberRole, Message, Routine, RoutineFiring, Run, RunStatus, User,
+    Agent, BudgetWindow, Channel, FiringOutcome, Member, MemberRole, Message, Routine, RoutineFiring, Run, RunStatus,
+    User,
 };
 use laravel::db;
 use laravel::model::{create, update};
@@ -514,7 +515,12 @@ async fn deleting_a_routine_is_for_the_creator_the_owner_and_the_admin_and_keeps
         "the tokens of the Run keep counting in the Budget"
     );
     assert_eq!(run.status, RunStatus::Stopped, "an open Run of a deleted Routine stops");
-    assert_eq!(Message::find_or_fail(root.id).await?.routine_id, None);
+    let root = Message::find_or_fail(root.id).await?;
+    assert_eq!(
+        (root.routine_id, root.routine_name),
+        (None, Some(routine.name.clone())),
+        "the root still reads \"Routine apagada · <name>\""
+    );
 
     Ok(())
 }
@@ -866,6 +872,42 @@ async fn the_detail_pages_the_firings_by_50_and_says_why_run_now_is_off(app: App
         .equals("can_edit", false)
         .equals("can_run_now", false)
         .equals("run_now_reason", json!(null));
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn the_detail_shows_the_budget_and_turns_run_now_off_when_it_is_spent(app: Application) -> laravel::Result<()> {
+    let world = world().await?;
+    let routine = routine_by(&world, &world.member).await?;
+    let mut agent = Agent::find_or_fail(routine.agent_id).await?;
+    update!(agent {
+        budget_tokens: Some(1_000),
+        budget_window: Some(BudgetWindow::Daily),
+    })
+    .await?;
+    Run::factory()
+        .for_(Run::agent, &agent)
+        .state(|run, _| {
+            run.status(RunStatus::Completed)
+                .input_tokens(1_200)
+                .triggered_at(laravel::now().minus(1.seconds()))
+        })
+        .create()
+        .await?;
+
+    app.get(url(&world, &routine))
+        .acting_as(&world.owner)
+        .await
+        .assert_inertia()
+        .equals("budget.used", 1_200)
+        .equals("budget.limit", 1_000)
+        .equals("grant_budget", json!(null))
+        .equals("can_run_now", false)
+        .equals(
+            "run_now_reason",
+            "Budget diário do Agent esgotado: os disparos são descartados até ele voltar, às 00:00.",
+        );
 
     Ok(())
 }

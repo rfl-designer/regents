@@ -1,3 +1,4 @@
+use laravel::inertia;
 use laravel::model::update;
 use laravel::prelude::*;
 
@@ -36,5 +37,6 @@ pub async fn update(
     // A ceiling lowered under the consumption stops the `Queued` `Run`s now.
     runs::dispatch(device.id).await?;
 
+    inertia::flash("notice", "Budget gravado.")?;
     Ok(Redirect::to(format!("/workspaces/{}/devices", current.workspace.id)))
 }
