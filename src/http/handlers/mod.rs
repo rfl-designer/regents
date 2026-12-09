@@ -35,6 +35,8 @@ pub mod members;
 pub mod memberships;
 pub mod messages;
 pub mod paired_devices;
+pub mod push_keys;
+pub mod push_subscriptions;
 pub mod read_markers;
 pub mod routine_firings;
 pub mod routine_pauses;

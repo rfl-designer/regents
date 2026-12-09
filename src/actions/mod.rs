@@ -19,6 +19,7 @@ mod mcp_wiki_tools;
 pub mod members;
 pub mod mentions;
 pub mod messages;
+pub mod push_notifications;
 pub mod read_markers;
 pub mod routines;
 pub mod run_input;

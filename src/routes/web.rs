@@ -16,7 +16,7 @@ use crate::http::handlers::{
 use crate::http::handlers::{board_lines, boards, columns, task_moves, task_pauses, task_reviews, tasks};
 use crate::http::handlers::{invitation_acceptances, invitations};
 use crate::http::handlers::{mcp_server_checks, mcp_server_tools, mcp_servers};
-use crate::http::handlers::{read_markers, unread_marks};
+use crate::http::handlers::{push_keys, push_subscriptions, read_markers, unread_marks};
 use crate::http::handlers::{routine_firings, routine_pauses, routine_schedules, routines};
 
 pub fn routes(route: &mut Router) {
@@ -34,6 +34,11 @@ pub fn routes(route: &mut Router) {
         route.get("/devices/pair", device_approvals::create);
         route.get("/devices/pair/{code}", device_approvals::show);
         route.post("/devices/pair/{code}", device_approvals::store);
+
+        route.get("/push/key", push_keys::show);
+        route.get("/push/subscriptions", push_subscriptions::index);
+        route.post("/push/subscriptions", push_subscriptions::store);
+        route.delete("/push/subscriptions/{subscription}", push_subscriptions::destroy);
 
         route.get("/workspaces/create", workspaces::create);
         route.post("/workspaces", workspaces::store);

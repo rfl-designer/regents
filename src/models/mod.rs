@@ -11,6 +11,7 @@ mod mcp_server;
 mod member;
 mod message;
 mod pairing_request;
+mod push_subscription;
 mod read_marker;
 mod routine;
 mod run;
@@ -41,6 +42,7 @@ pub use mcp_server::{AgentMcpServer, AgentSecret, McpServer, McpTool, ToolRisk};
 pub use member::{Member, MemberFactory, MemberRole};
 pub use message::{Author, Message, MessageFactory, MessagePage, MessagePayload, ThreadSummary};
 pub use pairing_request::{PairingRequest, PairingState};
+pub use push_subscription::{PushSubscription, VapidSecret};
 pub use read_marker::ReadMarker;
 pub use routine::{FiringOutcome, FiringStatus, Routine, RoutineFiring, RoutinePolicy};
 pub use run::{

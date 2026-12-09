@@ -180,7 +180,8 @@ pub async fn send(push: &Push<'_>, key: &VapidKey, subject: &str) -> laravel::Re
         .header("authorization", authorization)
         .header("content-encoding", "aes128gcm")
         .header("ttl", push.ttl.to_string())
-        .header("urgency", if push.urgent { "high" } else { "normal" });
+        .header("urgency", if push.urgent { "high" } else { "normal" })
+        .timeout(10.seconds());
     if let Some(topic) = push.topic {
         request = request.header("topic", topic);
     }

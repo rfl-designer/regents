@@ -1,0 +1,355 @@
+use base64::Engine;
+use base64::engine::general_purpose::{STANDARD, URL_SAFE_NO_PAD};
+use laravel::db;
+use laravel::model::update;
+use laravel::time::{Timestamp, ToSpan};
+use regents_protocol::run::ApprovalAction;
+use serde::Serialize;
+
+use crate::actions::messages::recipient_user_ids;
+use crate::models::{
+    ApprovalContext, ApprovalPayload, ApprovalRequest, ApprovalState, Member, Message, PushSubscription, Run,
+    RunTrigger, User, VapidSecret, Workspace,
+};
+use crate::services::web_push::{Delivery, Push, Receiver, VapidKey, send};
+
+const MAX_SUBSCRIPTIONS: i64 = 20;
+const APPROVAL_TTL: u32 = 30 * 60;
+const REMINDER_MINUTES: i64 = 10;
+const PREVIEW_LETTERS: usize = 100;
+const WHERE_LETTERS: usize = 80;
+const SUBJECT_FALLBACK: &str = "mailto:regents@localhost";
+
+/// What the service worker of the browser reads (`public/sw.js`).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+pub struct Notice {
+    pub title: String,
+    pub body: String,
+    pub tag: String,
+    pub url: String,
+    pub urgent: bool,
+    pub at: Timestamp,
+}
+
+/// A `Notice` and how the push service keeps it while the browser is away.
+pub struct Outgoing {
+    pub notice: Notice,
+    pub ttl: u32,
+    pub topic: Option<String>,
+}
+
+/// The one gate of every push: a `User` who may not be pushed to gets no request to any push service. The
+/// `DoNotDisturb` plugs in here.
+pub fn may_push(_user: &User) -> bool {
+    true
+}
+
+fn failure(error: impl ToString) -> laravel::Error {
+    laravel::Error::msg(error.to_string())
+}
+
+/// The key the server signs its pushes with. The first call makes and keeps it; the unique row makes two first calls
+/// at once agree on one key.
+pub async fn vapid_key() -> laravel::Result<VapidKey> {
+    let secret = match VapidSecret::query().first().await? {
+        Some(secret) => secret,
+        None => {
+            let pkcs8 = STANDARD.encode(VapidKey::generate_pkcs8().map_err(failure)?);
+            let now: Timestamp = laravel::now().into();
+            db::query!(
+                "INSERT INTO vapid_secrets (singleton, pkcs8, created_at, updated_at)
+                 VALUES (true, {pkcs8}, {now}, {now})
+                 ON CONFLICT (singleton) DO NOTHING"
+            )
+            .statement()
+            .await?;
+
+            VapidSecret::query().first_or_fail().await?
+        }
+    };
+
+    VapidKey::from_pkcs8(&STANDARD.decode(&secret.pkcs8).map_err(failure)?).map_err(failure)
+}
+
+fn subject() -> String {
+    let url = &laravel::config().app.url;
+
+    match url.starts_with("https://") {
+        true => url.clone(),
+        false => SUBJECT_FALLBACK.to_owned(),
+    }
+}
+
+/// The browser subscribes for `user`. The same endpoint twice leaves one row, now the `user`'s; the 21st browser of a
+/// `User` pushes the oldest out.
+pub async fn subscribe(
+    user: &User,
+    endpoint: &str,
+    p256dh: &str,
+    auth: &str,
+    browser: &str,
+) -> laravel::Result<PushSubscription> {
+    let user_id = user.id;
+    let limit = MAX_SUBSCRIPTIONS;
+    let now: Timestamp = laravel::now().into();
+    let id = db::transaction(async |tx| {
+        let id = db::query!(
+            tx,
+            "INSERT INTO push_subscriptions (user_id, endpoint, p256dh, auth, browser, created_at, updated_at)
+             VALUES ({user_id}, {endpoint}, {p256dh}, {auth}, {browser}, {now}, {now})
+             ON CONFLICT (endpoint) DO UPDATE SET
+                created_at = CASE WHEN push_subscriptions.user_id = EXCLUDED.user_id
+                                  THEN push_subscriptions.created_at ELSE EXCLUDED.created_at END,
+                last_success_at = CASE WHEN push_subscriptions.user_id = EXCLUDED.user_id
+                                       THEN push_subscriptions.last_success_at ELSE NULL END,
+                user_id = EXCLUDED.user_id, p256dh = EXCLUDED.p256dh, auth = EXCLUDED.auth,
+                browser = EXCLUDED.browser, updated_at = EXCLUDED.updated_at
+             RETURNING id"
+        )
+        .scalar::<i64>()
+        .await?
+        .ok_or_else(|| failure("the subscription was not saved"))?;
+        db::query!(
+            tx,
+            "DELETE FROM push_subscriptions
+             WHERE user_id = {user_id} AND id NOT IN (
+                SELECT id FROM push_subscriptions WHERE user_id = {user_id}
+                ORDER BY created_at DESC, id DESC LIMIT {limit})"
+        )
+        .statement()
+        .await?;
+
+        Ok(id)
+    })
+    .await?;
+
+    PushSubscription::find_or_fail(id).await
+}
+
+/// The browsers of `user_id`, the oldest first.
+pub async fn subscriptions_of(user_id: i64) -> laravel::Result<Vec<PushSubscription>> {
+    PushSubscription::query()
+        .filter(PushSubscription::user_id.eq(user_id))
+        .order_by(PushSubscription::created_at)
+        .order_by(PushSubscription::id)
+        .get()
+        .await
+}
+
+/// Sends `outgoing` to each browser of `user_id`. A subscription that is gone leaves the list; a push service that
+/// fails, or does not answer in 10 s, only leaves a log: the attention inside the app stays.
+pub async fn notify_user(user_id: i64, outgoing: &Outgoing) -> laravel::Result<()> {
+    let Some(user) = User::find(user_id).await? else {
+        return Ok(());
+    };
+    if !may_push(&user) {
+        return Ok(());
+    }
+    let subscriptions = subscriptions_of(user_id).await?;
+    if subscriptions.is_empty() {
+        return Ok(());
+    }
+    let key = vapid_key().await?;
+    let subject = subject();
+    let payload = serde_json::to_vec(&outgoing.notice).map_err(failure)?;
+
+    for subscription in subscriptions {
+        let delivery = match deliver(&subscription, &payload, outgoing, &key, &subject).await {
+            Ok(delivery) => delivery,
+            Err(error) => {
+                tracing::warn!(subscription = subscription.id, %error, "a push could not be sent");
+                continue;
+            }
+        };
+        match delivery {
+            Delivery::Accepted => {
+                let mut subscription = subscription;
+                update!(subscription {
+                    last_success_at: laravel::now()
+                })
+                .await?;
+            }
+            Delivery::Gone => {
+                PushSubscription::query()
+                    .filter(PushSubscription::id.eq(subscription.id))
+                    .delete()
+                    .await?;
+            }
+            Delivery::Failed(_) => {}
+        }
+    }
+
+    Ok(())
+}
+
+async fn deliver(
+    subscription: &PushSubscription,
+    payload: &[u8],
+    outgoing: &Outgoing,
+    key: &VapidKey,
+    subject: &str,
+) -> laravel::Result<Delivery> {
+    let decode = |text: &str| URL_SAFE_NO_PAD.decode(text).map_err(failure);
+    let (p256dh, auth) = (decode(&subscription.p256dh)?, decode(&subscription.auth)?);
+    let push = Push {
+        endpoint: &subscription.endpoint,
+        receiver: Receiver {
+            p256dh: &p256dh,
+            auth: &auth,
+        },
+        payload,
+        ttl: outgoing.ttl,
+        urgent: outgoing.notice.urgent,
+        topic: outgoing.topic.as_deref(),
+    };
+
+    send(&push, key, subject).await
+}
+
+/// The `Pending` request goes to the people who decide it: the owner of the `Device` and, with the lock of the
+/// `DeviceGrant` off, the person who started the `Run`. Access is read now: a `Member` who left, or who no longer
+/// decides, gets nothing. The reminder of the last minutes is the same push: its body counts the minutes left.
+pub async fn notify_approval(approval_id: i64) -> laravel::Result<()> {
+    let Some(approval) = ApprovalRequest::find(approval_id).await? else {
+        return Ok(());
+    };
+    let now = laravel::now().timestamp();
+    if approval.state != ApprovalState::Pending || approval.expires_at <= now {
+        return Ok(());
+    }
+    let run = Run::find_or_fail(approval.run_id).await?;
+    let context = ApprovalContext::of_run(&run).await?;
+    let workspace = Workspace::find_or_fail(context.channel.workspace_id).await?;
+
+    let mut users = vec![context.owner_user_id];
+    if !context.grant.approvals_locked
+        && let Some(origin) = origin_user_id(&run).await?
+        && origin != context.owner_user_id
+    {
+        users.push(origin);
+    }
+    let participants = recipient_user_ids(context.channel.id).await?;
+    for user_id in users {
+        let member = Member::query()
+            .filter(Member::workspace_id.eq(workspace.id) & Member::user_id.eq(user_id) & Member::removed_at.is_null())
+            .first()
+            .await?;
+        let Some(member) = member else {
+            continue;
+        };
+        let participates = participants.contains(&user_id);
+        let payload = ApprovalPayload::for_viewer(&approval, &context, user_id, member.id, participates);
+        if payload.can_decide {
+            let outgoing = approval_outgoing(&payload, &workspace, participates);
+            notify_user(user_id, &outgoing).await?;
+        }
+    }
+
+    Ok(())
+}
+
+/// The human who started the chain of the `Run`: whoever wrote its first trigger. A `Routine` has none.
+async fn origin_user_id(run: &Run) -> laravel::Result<Option<i64>> {
+    let first = run.cascade_id.unwrap_or(run.id);
+    let Some(trigger) = RunTrigger::query()
+        .filter(RunTrigger::run_id.eq(first))
+        .order_by(RunTrigger::id)
+        .first()
+        .await?
+    else {
+        return Ok(None);
+    };
+    let message = Message::find_or_fail(trigger.message_id).await?;
+    let Some(member_id) = message.member_id else {
+        return Ok(None);
+    };
+
+    Ok(Some(Member::find_or_fail(member_id).await?.user_id))
+}
+
+/// The push of one `ApprovalRequest` for one viewer. A viewer outside the `Channel` opens the request in the drawer
+/// of the `Workspace`; a viewer inside opens the conversation at the card.
+fn approval_outgoing(payload: &ApprovalPayload, workspace: &Workspace, participates: bool) -> Outgoing {
+    let minutes = ((payload.expires_at.as_second() - laravel::now().timestamp().as_second() + 59) / 60).max(1);
+    let doing = match &payload.action {
+        ApprovalAction::Command { command } => format!("rodar {}", first_line(command)),
+        ApprovalAction::Edit { path, .. } => format!("editar {path}"),
+        ApprovalAction::Tool { name, .. } => format!("rodar {name}"),
+        ApprovalAction::Unknown => "usar uma ferramenta".to_owned(),
+    };
+    let place = ellipsize(
+        &format!("{} · {}", workspace.name, payload.conversation_label),
+        WHERE_LETTERS,
+    );
+    let base = format!("/workspaces/{}", workspace.id);
+    let url = match (&payload.channel, participates) {
+        (Some(channel), true) => {
+            let channel_url = format!("{base}/channels/{}", channel.id);
+            let view = match (payload.task_id, payload.thread_parent_message_id) {
+                (Some(task), _) => format!("{channel_url}?task={task}"),
+                (None, Some(thread)) => format!("{channel_url}?thread={thread}"),
+                (None, None) => channel_url,
+            };
+            format!("{view}#approval-{}", payload.id)
+        }
+        _ => format!("{base}#approval-{}", payload.id),
+    };
+
+    Outgoing {
+        notice: Notice {
+            title: format!("@{} quer {}", payload.agent.name, ellipsize(&doing, PREVIEW_LETTERS)),
+            body: format!("{place} · expira em {minutes} min"),
+            tag: format!("approval-{}", payload.id),
+            url,
+            urgent: true,
+            at: laravel::now().timestamp(),
+        },
+        ttl: APPROVAL_TTL,
+        topic: Some(format!("approval-{}", payload.id)),
+    }
+}
+
+fn first_line(text: &str) -> &str {
+    text.lines().map(str::trim).find(|line| !line.is_empty()).unwrap_or("")
+}
+
+fn ellipsize(text: &str, letters: usize) -> String {
+    match text.chars().count() > letters {
+        true => format!("{}…", text.chars().take(letters.saturating_sub(1)).collect::<String>()),
+        false => text.to_owned(),
+    }
+}
+
+/// Pushes, once each, the `Pending` requests that have 10 minutes or less to expire. The claim writes `reminded_at`
+/// before it sends, so a second run, or a second server, finds nothing.
+pub async fn remind_due() -> laravel::Result<()> {
+    let now: Timestamp = laravel::now().into();
+    let soon = now + REMINDER_MINUTES.minutes();
+    let claimed: Vec<i64> = db::query!(
+        "UPDATE approval_requests SET reminded_at = {now}
+         WHERE state = 'pending' AND reminded_at IS NULL AND expires_at > {now} AND expires_at <= {soon}
+         RETURNING id"
+    )
+    .select_as::<(i64,)>()
+    .await?
+    .into_iter()
+    .map(|(id,)| id)
+    .collect();
+
+    for id in claimed {
+        notify_approval(id).await?;
+    }
+
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::ellipsize;
+
+    #[test]
+    fn a_long_preview_is_cut_in_letters_not_in_bytes() {
+        assert_eq!(ellipsize("açaí com tapioca", 6), "açaí …");
+        assert_eq!(ellipsize("curto", 6), "curto");
+    }
+}
