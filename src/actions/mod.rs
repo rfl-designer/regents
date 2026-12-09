@@ -25,6 +25,7 @@ pub mod notification_levels;
 pub mod push_notifications;
 pub mod read_markers;
 pub mod routines;
+pub mod run_alerts;
 pub mod run_input;
 pub mod runs;
 pub mod setup;

@@ -7,9 +7,10 @@ use regents_protocol::run::ApprovalAction;
 use serde::Serialize;
 
 use crate::actions::messages::recipient_user_ids;
+use crate::actions::run_alerts::origin_user_id;
 use crate::models::{
-    ApprovalContext, ApprovalPayload, ApprovalRequest, ApprovalState, Member, Message, PushSubscription, Run,
-    RunTrigger, User, VapidSecret, Workspace,
+    ApprovalContext, ApprovalPayload, ApprovalRequest, ApprovalState, Member, PushSubscription, Run, User, VapidSecret,
+    Workspace,
 };
 use crate::services::web_push::{Delivery, Push, Receiver, VapidKey, send};
 
@@ -249,25 +250,6 @@ pub async fn notify_approval(approval_id: i64) -> laravel::Result<()> {
     }
 
     Ok(())
-}
-
-/// The human who started the chain of the `Run`: whoever wrote its first trigger. A `Routine` has none.
-async fn origin_user_id(run: &Run) -> laravel::Result<Option<i64>> {
-    let first = run.cascade_id.unwrap_or(run.id);
-    let Some(trigger) = RunTrigger::query()
-        .filter(RunTrigger::run_id.eq(first))
-        .order_by(RunTrigger::id)
-        .first()
-        .await?
-    else {
-        return Ok(None);
-    };
-    let message = Message::find_or_fail(trigger.message_id).await?;
-    let Some(member_id) = message.member_id else {
-        return Ok(None);
-    };
-
-    Ok(Some(Member::find_or_fail(member_id).await?.user_id))
 }
 
 /// The push of one `ApprovalRequest` for one viewer. A viewer outside the `Channel` opens the request in the drawer

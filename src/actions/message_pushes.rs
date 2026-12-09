@@ -134,7 +134,7 @@ async fn author_name(message: &Message) -> laravel::Result<String> {
 }
 
 /// Opens the root at the `Message`: the `Thread` drawer, or the drawer of the `Task`, when the `Message` is in one.
-async fn message_url(
+pub(crate) async fn message_url(
     workspace: &Workspace,
     root: &Channel,
     conversation: &Channel,

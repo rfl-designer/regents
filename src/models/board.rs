@@ -57,6 +57,8 @@ pub struct Task {
     #[default]
     pub handoffs: i32,
     pub paused_at: Option<Timestamp>,
+    /// The person who last moved the `Task`, or who created it before any move.
+    pub moved_by_member_id: Option<i64>,
     pub created_at: Timestamp,
     pub updated_at: Timestamp,
 }

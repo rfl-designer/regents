@@ -62,7 +62,11 @@ pub async fn create_task(
     let (task, device) = db::transaction(async |tx| {
         let root = lock(channel.id).await?;
         let column = BoardColumn::find_or_fail(column.id).await?;
-        let (task, mut thread) = open(&root, &column, title, description).await?;
+        let (mut task, mut thread) = open(&root, &column, title, description).await?;
+        update!(task {
+            moved_by_member_id: Some(member.id)
+        })
+        .await?;
         let body = match description.trim() {
             "" => format!("Criou a Task em **{}**.", column.name),
             text => text.to_owned(),
@@ -267,7 +271,11 @@ async fn leave_to(
     to: &BoardColumn,
     body: &str,
 ) -> laravel::Result<Option<i64>> {
-    update!(task { handoffs: 0 }).await?;
+    update!(task {
+        handoffs: 0,
+        moved_by_member_id: Some(member.id)
+    })
+    .await?;
     let trigger = post(tx, thread, Writer::Member(member), body).await?;
     tracing::debug!(
         task_id = task.id,
