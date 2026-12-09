@@ -57,7 +57,7 @@ export default function ShellLayout({ children }: { children: ReactNode }) {
     const { shell } = page.props;
     const [listOpenAt, setListOpenAt] = useState<string | null>(null);
     const listVisible = !MAIN_PAGES.includes(page.component) || listOpenAt === page.url;
-    const mobile = (visible: boolean) => (visible ? 'flex' : 'max-[820px]:hidden flex');
+    const mobile = (visible: boolean) => (visible ? 'flex' : 'compact:hidden flex');
     useEffect(() => {
         registerWorker().catch(() => undefined);
     }, []);
@@ -224,6 +224,7 @@ function Sidebar({ shell, url, className, onOpen }: SidebarProps) {
     const agents = useAgents(shell);
     const directMessages = useDirectMessages(shell);
     const [messagedAgent, setMessagedAgent] = useState<number | null>(null);
+    const row = 'group flex items-center rounded-lg hover:bg-canvas has-[[aria-current=page]]:bg-canvas';
     const link =
         'flex min-h-11 items-center rounded-lg px-3 text-sm text-muted hover:bg-canvas hover:text-ink aria-[current=page]:bg-canvas aria-[current=page]:font-medium aria-[current=page]:text-ink';
 
@@ -232,19 +233,19 @@ function Sidebar({ shell, url, className, onOpen }: SidebarProps) {
             className={`${className} min-w-0 flex-1 flex-col border-r border-line bg-panel min-[821px]:w-[284px] min-[821px]:flex-none`}
         >
             <WorkspaceMenu shell={shell} onOpen={onOpen} />
-            <div className="relative flex min-h-0 flex-1 flex-col overflow-y-auto">
+            <div className="relative flex min-h-0 flex-1 flex-col overflow-y-auto bg-panel">
                 <AttentionList shell={shell} onOpen={onOpen} />
                 <nav aria-label="Canais" className="flex flex-col gap-0.5 p-2">
                     {shell.channels.map((channel) => {
                         const href = `${base}/${channel.id}`;
 
                         return (
-                            <div key={channel.id} className="group relative">
+                            <div key={channel.id} className={row}>
                                 <Link
                                     href={href}
                                     onClick={onOpen}
                                     aria-current={url === href ? 'page' : undefined}
-                                    className={`flex min-h-11 items-center gap-2 rounded-lg px-3 text-muted hover:bg-canvas hover:text-ink aria-[current=page]:bg-canvas aria-[current=page]:font-medium aria-[current=page]:text-ink ${shell.channel_mute ? 'pr-11' : ''}`}
+                                    className="flex min-h-11 min-w-0 flex-1 items-center gap-2 rounded-lg px-3 text-muted hover:text-ink aria-[current=page]:font-medium aria-[current=page]:text-ink"
                                 >
                                     <span aria-hidden="true" className="w-4 text-center font-mono">
                                         {channel.visibility === 'private' ? <LockIcon /> : '#'}
@@ -308,12 +309,12 @@ function Sidebar({ shell, url, className, onOpen }: SidebarProps) {
                         const name = directAgent ? `@${directAgent.name}` : (other?.name ?? '');
 
                         return (
-                            <div key={item.id} className="group relative">
+                            <div key={item.id} className={row}>
                                 <Link
                                     href={href}
                                     onClick={onOpen}
                                     aria-current={url === href ? 'page' : undefined}
-                                    className={`flex min-h-11 items-center gap-2.5 rounded-lg px-3 text-muted hover:bg-canvas hover:text-ink aria-[current=page]:bg-canvas aria-[current=page]:font-medium aria-[current=page]:text-ink ${shell.channel_mute ? 'pr-11' : ''}`}
+                                    className="flex min-h-11 min-w-0 flex-1 items-center gap-2.5 rounded-lg px-3 text-muted hover:text-ink aria-[current=page]:font-medium aria-[current=page]:text-ink"
                                 >
                                     {directAgent ? (
                                         <AgentAvatar
@@ -376,13 +377,14 @@ function Sidebar({ shell, url, className, onOpen }: SidebarProps) {
                                 >
                                     <AgentAvatar kit={agent.kit} size={24} ring={ringOf(agent)} agentId={agent.id} />
                                     <span className="flex min-w-0 flex-col leading-tight">
-                                        <span className="truncate text-ink">
-                                            {agent.name}
-                                            {agent.paused && <span className="ml-1.5 text-xs text-muted">pausado</span>}
+                                        <span className="flex min-w-0 items-center gap-1.5 text-ink">
+                                            <span className="truncate">{agent.name}</span>
+                                            <CliChip cli={agent.cli} />
+                                            {agent.paused && <span className="text-xs text-muted">pausado</span>}
                                         </span>
                                         <span className="truncate text-xs">
-                                            <CliChip cli={agent.cli} /> <DeviceDot state={agent.device.state} />{' '}
-                                            {agent.device.name} · {agent.root_name}
+                                            <DeviceDot state={agent.device.state} />{' '}
+                                            {agent.device.name.replace(/\.local$/, '')} · {agent.root_name}
                                             <span className="sr-only"> {STATUS[ringOf(agent)]}</span>
                                         </span>
                                     </span>
@@ -972,8 +974,12 @@ function TabBadge() {
     return null;
 }
 
+/** The sidebar shows this many pending items; "Ver todos" opens the rest, so the channels stay on screen. */
+const ATTENTION_SHOWN = 4;
+
 function AttentionList({ shell, onOpen }: { shell: Shell; onOpen: () => void }) {
     const { known, apply, drop, opened, setOpened, approvals: items, items: entries, count } = useLiveAttention();
+    const [showAll, setShowAll] = useState(false);
 
     const open = (approval: ApprovalPayload) => {
         const participates =
@@ -1003,6 +1009,29 @@ function AttentionList({ shell, onOpen }: { shell: Shell; onOpen: () => void }) 
         }
     };
 
+    const rows = [
+        ...items.map((approval) => (
+            <AttentionItem key={approval.id} approval={approval} onClick={() => open(approval)} />
+        )),
+        ...entries.map((entry, index) => (
+            <AttentionEntry key={`${entry.kind}-${index}`} entry={entry} onOpen={onOpen} />
+        )),
+        ...shell.waiting_tasks.map((task) => (
+            <Link
+                key={task.id}
+                href={`/workspaces/${shell.workspace.id}/channels/${task.channel_id}?task=${task.id}`}
+                onClick={onOpen}
+                className="flex min-h-11 w-full flex-col justify-center rounded-lg border border-(--warn-border) bg-(--warn-bg) px-3 py-1.5 text-left leading-tight hover:bg-canvas"
+            >
+                <span className="truncate text-sm text-ink">{task.title}</span>
+                <span className="truncate text-xs text-muted">
+                    {TASK_STATES[task.state]} · #{task.channel_name}
+                </span>
+            </Link>
+        )),
+    ];
+    const shown = showAll ? rows : rows.slice(0, ATTENTION_SHOWN);
+
     return (
         <section aria-labelledby="attention-title" className="flex flex-col gap-0.5 border-b border-line p-2">
             <h2
@@ -1017,25 +1046,17 @@ function AttentionList({ shell, onOpen }: { shell: Shell; onOpen: () => void }) 
                 <EnableNotifications href={`/workspaces/${shell.workspace.id}/notifications`} onOpen={onOpen} />
             )}
             {count === 0 && <p className="px-3 py-2 text-sm text-muted">Nada pendente</p>}
-            {items.map((approval) => (
-                <AttentionItem key={approval.id} approval={approval} onClick={() => open(approval)} />
-            ))}
-            {entries.map((entry, index) => (
-                <AttentionEntry key={`${entry.kind}-${index}`} entry={entry} onOpen={onOpen} />
-            ))}
-            {shell.waiting_tasks.map((task) => (
-                <Link
-                    key={task.id}
-                    href={`/workspaces/${shell.workspace.id}/channels/${task.channel_id}?task=${task.id}`}
-                    onClick={onOpen}
-                    className="flex min-h-11 w-full flex-col justify-center rounded-lg border border-(--warn-border) bg-(--warn-bg) px-3 py-1.5 text-left leading-tight hover:bg-canvas"
+            {shown}
+            {rows.length > ATTENTION_SHOWN && (
+                <button
+                    type="button"
+                    aria-expanded={showAll}
+                    onClick={() => setShowAll(!showAll)}
+                    className="flex min-h-11 items-center rounded-lg px-3 text-left text-sm text-muted hover:bg-canvas hover:text-ink"
                 >
-                    <span className="truncate text-sm text-ink">{task.title}</span>
-                    <span className="truncate text-xs text-muted">
-                        {TASK_STATES[task.state]} · #{task.channel_name}
-                    </span>
-                </Link>
-            ))}
+                    {showAll ? 'Ver menos' : `Ver todos (${rows.length})`}
+                </button>
+            )}
             <ApprovalDrawer
                 approval={opened === null ? null : (known[opened] ?? null)}
                 onDecided={apply}

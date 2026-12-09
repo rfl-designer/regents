@@ -171,7 +171,7 @@ export function BoardLens({
     };
 
     return (
-        <section aria-label="Board" className="flex min-h-0 flex-1 flex-col max-[820px]:overflow-y-auto">
+        <section aria-label="Board" className="flex min-h-0 flex-1 flex-col compact:overflow-y-auto">
             {/* On a phone the header has no room for the switch of the views. */}
             <button
                 type="button"

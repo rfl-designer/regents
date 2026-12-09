@@ -1,5 +1,5 @@
 import { useHttp } from '@inertiajs/react';
-import { useEffect, useRef, useState } from 'react';
+import { type ReactNode, useEffect, useRef, useState } from 'react';
 
 import { useAgentCli } from '@/lib/clis';
 
@@ -13,6 +13,8 @@ type Props = {
     direct: boolean;
     /** The server says the `Session` is gone, so the list of `Agent`s is stale. */
     onMissing: () => void;
+    /** Header actions that do not fit below `lg`: they show first in the menu, and only there. */
+    children?: ReactNode;
 };
 
 const FAILED = 'Não foi possível reiniciar a Session.';
@@ -27,7 +29,7 @@ function reasonOf(error: unknown): string {
 }
 
 /** The "⋯" menu of the header: resets the `Session` of an `Agent`, after the confirmation. */
-export default function SessionMenu({ url, agents, direct, onMissing }: Props) {
+export default function SessionMenu({ url, agents, direct, onMissing, children }: Props) {
     const dialog = useRef<HTMLDialogElement>(null);
     const [target, setTarget] = useState<SessionAgent | null>(null);
     const cli = useAgentCli(target?.id ?? 0);
@@ -71,7 +73,7 @@ export default function SessionMenu({ url, agents, direct, onMissing }: Props) {
                 type="button"
                 popoverTarget="session-menu"
                 aria-label="Mais ações"
-                className="flex min-h-11 min-w-11 items-center justify-center rounded-lg text-muted hover:text-ink"
+                className={`flex min-h-11 min-w-11 items-center justify-center rounded-lg text-muted hover:text-ink ${agents.length === 0 ? 'lg:hidden' : ''}`}
             >
                 <span aria-hidden="true">⋯</span>
             </button>
@@ -81,20 +83,23 @@ export default function SessionMenu({ url, agents, direct, onMissing }: Props) {
                 aria-label="Mais ações"
                 className="inset-auto top-14 right-2 m-0 max-h-[60dvh] w-[min(18rem,calc(100vw-1rem))] overflow-y-auto rounded-xl border border-line bg-panel p-2 text-ink shadow-lg"
             >
-                {direct && agents[0] ? (
-                    <button type="button" onClick={() => choose(agents[0])} className={style}>
-                        Reiniciar Session…
-                    </button>
-                ) : (
-                    <>
-                        <p className="px-2 py-1 text-xs text-muted">Reiniciar Session…</p>
-                        {agents.map((agent) => (
-                            <button key={agent.id} type="button" onClick={() => choose(agent)} className={style}>
-                                @{agent.name}
-                            </button>
-                        ))}
-                    </>
-                )}
+                {children && <div className="flex flex-col lg:hidden">{children}</div>}
+                {children && agents.length > 0 && <hr className="my-1 border-line lg:hidden" />}
+                {agents.length > 0 &&
+                    (direct && agents[0] ? (
+                        <button type="button" onClick={() => choose(agents[0])} className={style}>
+                            Reiniciar Session…
+                        </button>
+                    ) : (
+                        <>
+                            <p className="px-2 py-1 text-xs text-muted">Reiniciar Session…</p>
+                            {agents.map((agent) => (
+                                <button key={agent.id} type="button" onClick={() => choose(agent)} className={style}>
+                                    @{agent.name}
+                                </button>
+                            ))}
+                        </>
+                    ))}
             </div>
             <dialog
                 ref={dialog}

@@ -1,5 +1,5 @@
 import { Head, Link, router, useForm, useHttp, usePage } from '@inertiajs/react';
-import { type ReactNode, useCallback, useEffect, useRef, useState } from 'react';
+import { type ReactNode, useCallback, useEffect, useEffectEvent, useRef, useState } from 'react';
 
 import CliChip from '@/components/CliChip';
 import AgentAvatar from '@/components/AgentAvatar';
@@ -76,6 +76,9 @@ export default function Show({ conversation, board = null, task = null, can_crea
     }, [channel.id, openThreadId]);
     useStreamEvent<ApprovalPayload>('approval.updated', (approval) => approvalStore.apply(approval));
     const sessionAgents = useSessionAgents(conversation);
+    const [addAgent, setAddAgent] = useState(0);
+    const wide = 'flex min-h-11 items-center rounded-lg px-3 text-sm text-muted hover:text-ink max-lg:hidden';
+    const entry = 'flex min-h-11 w-full items-center rounded-lg px-2 text-left text-sm hover:bg-canvas';
     useEffect(() => {
         if (task) {
             runStore.rebase(task.messages);
@@ -149,7 +152,7 @@ export default function Show({ conversation, board = null, task = null, can_crea
                     <div
                         role="group"
                         aria-label="Visão do canal"
-                        className="flex rounded-lg border border-line max-[820px]:hidden"
+                        className="flex rounded-lg border border-line max-sm:hidden"
                     >
                         {[
                             { label: 'Conversa', query: '', on: !lens },
@@ -168,30 +171,21 @@ export default function Show({ conversation, board = null, task = null, can_crea
                     </div>
                 )}
                 {channel.is_participant && channel.kind === 'channel' && (
-                    // On a phone, or a short screen, the actions are one row that scrolls sideways, not three rows over the conversation.
-                    <div className="ml-auto flex flex-wrap items-center justify-end gap-1 max-[820px]:w-full max-[820px]:flex-nowrap max-[820px]:justify-start max-[820px]:overflow-x-auto max-[820px]:[&>*]:shrink-0 [@media(min-width:821px)_and_(max-height:500px)]:min-w-0 [@media(min-width:821px)_and_(max-height:500px)]:flex-nowrap [@media(min-width:821px)_and_(max-height:500px)]:overflow-x-auto [@media(min-width:821px)_and_(max-height:500px)]:[&>*]:shrink-0">
+                    <div className="ml-auto flex flex-wrap items-center justify-end gap-1 [@media(min-width:821px)_and_(max-height:500px)]:min-w-0 [@media(min-width:821px)_and_(max-height:500px)]:flex-nowrap [@media(min-width:821px)_and_(max-height:500px)]:overflow-x-auto [@media(min-width:821px)_and_(max-height:500px)]:[&>*]:shrink-0">
                         {conversation.notification_level && (
                             <NotificationBell url={url} initial={conversation.notification_level} />
                         )}
-                        <Link
-                            href={`/workspaces/${shell.workspace.id}/wiki?channel=${channel.id}`}
-                            className="flex min-h-11 items-center rounded-lg px-3 text-sm text-muted hover:text-ink"
-                        >
+                        <Link href={`/workspaces/${shell.workspace.id}/wiki?channel=${channel.id}`} className={wide}>
                             Wiki
                         </Link>
                         <Link
                             href={`/workspaces/${shell.workspace.id}/routines?channel=${channel.id}`}
-                            className="flex min-h-11 items-center rounded-lg px-3 text-sm text-muted hover:text-ink"
+                            className={wide}
                         >
                             Routines
                         </Link>
                         {!board && can_create_board && (
-                            <Link
-                                href={`${url}/board`}
-                                method="post"
-                                as="button"
-                                className="flex min-h-11 items-center rounded-lg px-3 text-sm text-muted hover:text-ink"
-                            >
+                            <Link href={`${url}/board`} method="post" as="button" className={wide}>
                                 Criar Board
                             </Link>
                         )}
@@ -199,23 +193,57 @@ export default function Show({ conversation, board = null, task = null, can_crea
                             <AddPeople url={`${url}/participants`} members={conversation.addable_members} />
                         )}
                         <ChannelAgents url={`${url}/agents`} agents={agents} />
-                        <AddAgent url={`${url}/agents`} agents={conversation.addable_agents} />
-                        <Link
-                            href={`${url}/participation`}
-                            method="delete"
-                            as="button"
-                            className="flex min-h-11 items-center rounded-lg px-3 text-sm text-muted hover:text-ink"
-                        >
+                        <AddAgent url={`${url}/agents`} agents={conversation.addable_agents} openSignal={addAgent} />
+                        <Link href={`${url}/participation`} method="delete" as="button" className={wide}>
                             Sair do canal
                         </Link>
-                        {sessionAgents.length > 0 && (
-                            <SessionMenu
-                                url={`${url}/agents`}
-                                agents={sessionAgents}
-                                direct={false}
-                                onMissing={reloadConversation}
-                            />
-                        )}
+                        <SessionMenu
+                            url={`${url}/agents`}
+                            agents={sessionAgents}
+                            direct={false}
+                            onMissing={reloadConversation}
+                        >
+                            <Link
+                                href={`/workspaces/${shell.workspace.id}/wiki?channel=${channel.id}`}
+                                className={entry}
+                            >
+                                Wiki
+                            </Link>
+                            <Link
+                                href={`/workspaces/${shell.workspace.id}/routines?channel=${channel.id}`}
+                                className={entry}
+                            >
+                                Routines
+                            </Link>
+                            {!board && can_create_board && (
+                                <Link href={`${url}/board`} method="post" as="button" className={entry}>
+                                    Criar Board
+                                </Link>
+                            )}
+                            {channel.visibility === 'private' && (
+                                <button type="button" popoverTarget="add-people" className={entry}>
+                                    Adicionar pessoas
+                                </button>
+                            )}
+                            {agents.length > 0 && (
+                                <button type="button" popoverTarget="channel-agents" className={entry}>
+                                    Agents ({agents.length})
+                                </button>
+                            )}
+                            <button
+                                type="button"
+                                onClick={() => {
+                                    document.getElementById('session-menu')?.hidePopover();
+                                    setAddAgent((n) => n + 1);
+                                }}
+                                className={entry}
+                            >
+                                Adicionar Agent
+                            </button>
+                            <Link href={`${url}/participation`} method="delete" as="button" className={entry}>
+                                Sair do canal
+                            </Link>
+                        </SessionMenu>
                     </div>
                 )}
             </header>
@@ -388,7 +416,7 @@ function AddPeople({ url, members }: { url: string; members: Conversation['addab
             <button
                 type="button"
                 popoverTarget="add-people"
-                className="flex min-h-11 items-center rounded-lg px-3 text-sm text-muted hover:text-ink"
+                className="flex min-h-11 items-center rounded-lg px-3 text-sm text-muted hover:text-ink max-lg:hidden"
             >
                 Adicionar pessoas
             </button>
@@ -430,7 +458,7 @@ function ChannelAgents({ url, agents }: { url: string; agents: ChannelAgent[] })
             <button
                 type="button"
                 popoverTarget="channel-agents"
-                className="flex min-h-11 items-center rounded-lg px-3 text-sm text-muted hover:text-ink"
+                className="flex min-h-11 items-center rounded-lg px-3 text-sm text-muted hover:text-ink max-lg:hidden"
             >
                 Agents ({agents.length})
             </button>
@@ -509,7 +537,7 @@ function RemoveAgent({ url, agent }: { url: string; agent: ChannelAgent }) {
 }
 
 /** The dialog that lists the active `Agent`s outside the `Channel` and warns where the `Message`s go before it adds one. */
-function AddAgent({ url, agents }: { url: string; agents: AddableAgent[] }) {
+function AddAgent({ url, agents, openSignal }: { url: string; agents: AddableAgent[]; openSignal: number }) {
     const dialog = useRef<HTMLDialogElement>(null);
     const form = useForm<{ agent_id: number | null }>({ agent_id: null });
     const chosen = agents.find((agent) => agent.id === form.data.agent_id);
@@ -519,13 +547,19 @@ function AddAgent({ url, agents }: { url: string; agents: AddableAgent[] }) {
         form.clearErrors();
         dialog.current?.showModal();
     };
+    const openFromMenu = useEffectEvent(open);
+    useEffect(() => {
+        if (openSignal > 0) {
+            openFromMenu();
+        }
+    }, [openSignal]);
 
     return (
         <>
             <button
                 type="button"
                 onClick={open}
-                className="flex min-h-11 items-center rounded-lg px-3 text-sm text-muted hover:text-ink"
+                className="flex min-h-11 items-center rounded-lg px-3 text-sm text-muted hover:text-ink max-lg:hidden"
             >
                 Adicionar Agent
             </button>

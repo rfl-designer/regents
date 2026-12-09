@@ -6,6 +6,9 @@
 @source not '../../storage';
 @source not '../../target';
 
+/* `max-[820px]` is `width < 820px`, so a 820px tablet fell in neither layout. The shell splits at 821px. */
+@custom-variant compact (@media (width < 821px));
+
 @theme {
     --font-display: 'Bricolage Grotesque', ui-sans-serif, system-ui, sans-serif;
     --font-sans: 'Inter', ui-sans-serif, system-ui, sans-serif;

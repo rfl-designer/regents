@@ -108,7 +108,11 @@ export default function MessageList({
 
     return (
         // `flex-col-reverse` opens at the newest Message and keeps the position when older ones load.
-        <section ref={listRef} aria-label="Mensagens" className="flex flex-1 flex-col-reverse overflow-y-auto">
+        <section
+            ref={listRef}
+            aria-label="Mensagens"
+            className="flex flex-1 flex-col-reverse overflow-y-auto bg-canvas"
+        >
             <ol ref={top} className="flex flex-col gap-1 p-2 min-[821px]:p-4">
                 {manyNew && hasOlder ? (
                     <li className="sticky top-0 z-10 flex justify-center">
@@ -226,7 +230,7 @@ const MessageItem = memo(function MessageItem({
     return (
         <li
             id={messageId === undefined ? undefined : `message-${messageId}`}
-            className="group grid scroll-mt-4 grid-cols-[auto_minmax(0,1fr)] gap-x-3 rounded-lg px-2 py-1.5 sm:grid-cols-[auto_minmax(0,1fr)_auto]"
+            className="group grid scroll-mt-4 grid-cols-[auto_minmax(0,1fr)] gap-x-3 rounded-lg px-2 py-1.5 lg:grid-cols-[auto_minmax(0,1fr)_auto]"
         >
             <MemberAvatar memberId={author.member_id} name={author.name} size={36} />
             <div className="min-w-0 flex-1">
@@ -251,7 +255,7 @@ const MessageItem = memo(function MessageItem({
                     ))}
             </div>
             {/* Below the text on a phone, so a mention keeps the full width. */}
-            <div className="col-start-2 -ml-2 flex flex-wrap sm:col-start-3 sm:row-start-1 sm:ml-0 sm:flex-col sm:items-end sm:self-start">
+            <div className="col-start-2 -ml-2 flex flex-wrap lg:col-start-3 lg:row-start-1 lg:ml-0 lg:flex-col lg:items-end lg:self-start">
                 {messageId !== undefined && !thread && onOpenThread && (
                     <ThreadReply messageId={messageId} onOpen={onOpenThread} />
                 )}

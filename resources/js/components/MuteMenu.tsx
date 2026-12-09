@@ -64,7 +64,7 @@ export default function MuteMenu({
                 popoverTarget={id}
                 onClick={(event) => open(event.currentTarget)}
                 aria-label={`Avisos de ${name}`}
-                className="absolute top-0.5 right-1 flex size-10 items-center justify-center rounded-lg text-muted opacity-100 hover:bg-canvas hover:text-ink focus-visible:opacity-100 min-[821px]:opacity-0 min-[821px]:group-focus-within:opacity-100 min-[821px]:group-hover:opacity-100"
+                className={`flex size-11 shrink-0 items-center justify-center rounded-lg hover:bg-canvas hover:text-ink focus-visible:text-ink ${current ? 'text-muted' : 'text-muted/60 pointer-fine:text-muted pointer-fine:opacity-0 pointer-fine:group-focus-within:opacity-100 pointer-fine:group-hover:opacity-100'}`}
             >
                 <span aria-hidden="true">⋯</span>
             </button>
