@@ -27,6 +27,7 @@ const MAIN_PAGES = [
     'channels/Show',
     'channels/Index',
     'members/Index',
+    'notifications/Show',
     'devices/Index',
     'agents/Show',
     'mcp/Index',
@@ -95,7 +96,19 @@ function Rail({ shell, className }: { shell: Shell; className: string }) {
             >
                 +
             </Link>
-            <div className="mt-auto">
+            <div className="mt-auto flex flex-col items-center gap-1.5">
+                {shell.do_not_disturb && (
+                    <Link
+                        href={`/workspaces/${shell.workspace.id}/notifications`}
+                        aria-label="Não perturbe ligado"
+                        title="Não perturbe ligado"
+                        className="flex size-11 items-center justify-center rounded-full text-(--warn-fg)"
+                    >
+                        <svg viewBox="0 0 24 24" className="size-5" fill="currentColor" aria-hidden="true">
+                            <path d="M20.5 14.5A8.5 8.5 0 0 1 9.5 3.5a8.5 8.5 0 1 0 11 11Z" />
+                        </svg>
+                    </Link>
+                )}
                 <UserMenu shell={shell} />
             </div>
         </nav>
@@ -152,6 +165,12 @@ function UserMenu({ shell }: { shell: Shell }) {
                         </label>
                     ))}
                 </fieldset>
+                <Link
+                    href={`/workspaces/${shell.workspace.id}/notifications`}
+                    className="mt-1 flex min-h-11 w-full items-center rounded-lg border-t border-line px-2 text-left text-sm hover:bg-canvas"
+                >
+                    Notificações
+                </Link>
                 <Link
                     href="/logout"
                     method="delete"

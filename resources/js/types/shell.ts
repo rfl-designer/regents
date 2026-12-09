@@ -41,4 +41,6 @@ export type Shell = {
     waiting_tasks: WaitingTask[];
     /** The active `Routine`s whose destination this `Member` sees. */
     routine_count: number;
+    /** Whether the `DoNotDisturb` of the `User` holds now. */
+    do_not_disturb: boolean;
 };

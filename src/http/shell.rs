@@ -25,6 +25,8 @@ pub struct Shell {
     waiting_tasks: Vec<WaitingTask>,
     /// The active `Routine`s of the `Workspace` whose destination the `Member` sees.
     routine_count: i64,
+    /// Whether the `DoNotDisturb` of the `User` holds now: the moon of the shell.
+    do_not_disturb: bool,
 }
 
 #[derive(Serialize)]
@@ -178,6 +180,9 @@ pub async fn shell_props(current: &CurrentMember) -> laravel::Result<Shell> {
     .await?
     .unwrap_or(0);
 
+    let timezone = current.user.effective_timezone().await?;
+    let do_not_disturb = current.user.do_not_disturb(timezone).holds(laravel::now().timestamp());
+
     Ok(Shell {
         workspace: current.workspace.clone().into(),
         workspaces: workspaces.into_iter().map(Into::into).collect(),
@@ -207,5 +212,6 @@ pub async fn shell_props(current: &CurrentMember) -> laravel::Result<Shell> {
         attention,
         waiting_tasks,
         routine_count,
+        do_not_disturb,
     })
 }

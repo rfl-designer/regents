@@ -19,7 +19,7 @@ pub struct StoreSubscription {
     pub browser: Option<String>,
 }
 
-fn shown(subscription: &PushSubscription) -> serde_json::Value {
+pub fn shown(subscription: &PushSubscription) -> serde_json::Value {
     json!({
         "id": subscription.id,
         "browser": subscription.browser,

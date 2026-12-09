@@ -14,6 +14,7 @@ use crate::http::handlers::{
     wiki_previews,
 };
 use crate::http::handlers::{board_lines, boards, columns, task_moves, task_pauses, task_reviews, tasks};
+use crate::http::handlers::{do_not_disturb, do_not_disturb_schedules, notification_settings, notifications};
 use crate::http::handlers::{invitation_acceptances, invitations};
 use crate::http::handlers::{mcp_server_checks, mcp_server_tools, mcp_servers};
 use crate::http::handlers::{push_keys, push_subscriptions, read_markers, unread_marks};
@@ -35,6 +36,11 @@ pub fn routes(route: &mut Router) {
         route.get("/devices/pair/{code}", device_approvals::show);
         route.post("/devices/pair/{code}", device_approvals::store);
 
+        route.put("/notification-settings", notification_settings::update);
+        route.put("/do-not-disturb", do_not_disturb::update);
+        route.delete("/do-not-disturb", do_not_disturb::destroy);
+        route.put("/do-not-disturb/schedule", do_not_disturb_schedules::update);
+        route.delete("/do-not-disturb/schedule", do_not_disturb_schedules::destroy);
         route.get("/push/key", push_keys::show);
         route.get("/push/subscriptions", push_subscriptions::index);
         route.post("/push/subscriptions", push_subscriptions::store);
@@ -46,6 +52,7 @@ pub fn routes(route: &mut Router) {
         route.get("/workspaces/{workspace}/stream", streams::show);
         route.put("/workspaces/{workspace}/timezone", workspace_timezones::update);
         route.get("/workspaces/{workspace}/membership", memberships::show);
+        route.get("/workspaces/{workspace}/notifications", notifications::show);
         route.get("/workspaces/{workspace}/members", members::index);
         route.put("/workspaces/{workspace}/members/{member}", members::update);
         route.delete("/workspaces/{workspace}/members/{member}", members::destroy);
