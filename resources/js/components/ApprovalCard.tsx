@@ -284,7 +284,7 @@ export default function ApprovalCard({
             {pending && (
                 <>
                     {approval.can_decide ? (
-                        <div className="mt-3 flex flex-col gap-2">
+                        <div className="mt-3 flex flex-col gap-2 sm:max-w-md">
                             {rejecting ? (
                                 <div className="flex flex-col gap-2">
                                     <textarea
@@ -327,7 +327,7 @@ export default function ApprovalCard({
                                         type="button"
                                         onClick={() => send('approve_once', null)}
                                         disabled={http.processing}
-                                        className="min-h-11 w-full rounded-lg bg-accent px-4 text-sm font-medium text-on-accent disabled:opacity-60 sm:w-auto sm:self-start"
+                                        className="min-h-11 w-full rounded-lg bg-accent px-4 text-sm font-medium text-on-accent disabled:opacity-60"
                                     >
                                         Aprovar
                                     </button>
