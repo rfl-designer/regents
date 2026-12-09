@@ -6,6 +6,7 @@ mod budget;
 mod channel;
 mod device;
 mod device_grant;
+mod do_not_disturb;
 mod invitation;
 mod mcp_server;
 mod member;
@@ -37,6 +38,7 @@ pub use channel::{
 };
 pub use device::{Device, DeviceFactory, DevicePlatform, DeviceState};
 pub use device_grant::{DeviceGrant, DeviceGrantFactory};
+pub use do_not_disturb::{DoNotDisturb, Recurring, Weekdays, forever};
 pub use invitation::{Invitation, InvitationFactory, InvitationRole, InvitationStatus};
 pub use mcp_server::{AgentMcpServer, AgentSecret, McpServer, McpTool, ToolRisk};
 pub use member::{Member, MemberFactory, MemberRole};
