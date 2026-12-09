@@ -7,6 +7,7 @@ use laravel::time::{Timestamp, ToSpan};
 use regents_protocol::run::ApprovalAction;
 use serde::Serialize;
 
+use crate::actions::attention;
 use crate::actions::messages::recipient_user_ids;
 use crate::actions::run_alerts::origin_user_id;
 use crate::features::Features;
@@ -169,7 +170,9 @@ pub async fn notify_user(user_id: i64, outgoing: &Outgoing) -> laravel::Result<(
     }
     let key = vapid_key().await?;
     let subject = subject();
-    let payload = serde_json::to_vec(&outgoing.notice).map_err(failure)?;
+    let mut payload = serde_json::to_value(&outgoing.notice).map_err(failure)?;
+    payload["attention_total"] = attention::total_of(&user).await?.into();
+    let payload = serde_json::to_vec(&payload).map_err(failure)?;
 
     let sends = subscriptions.into_iter().map(async |subscription| {
         let delivery = deliver(&subscription, &payload, outgoing, &key, &subject).await;

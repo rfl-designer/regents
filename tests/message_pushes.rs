@@ -501,3 +501,28 @@ async fn a_reader_who_left_the_channel_before_the_delay_gets_no_push(app: Applic
 
     Ok(())
 }
+
+#[laravel::test]
+async fn the_push_carries_the_attention_total_the_shell_shows_for_the_app_badge(
+    app: Application,
+) -> laravel::Result<()> {
+    let _queue = queue::fake();
+    let http = client::fake().with("push.test/*", 201);
+    let world = world().await?;
+    let caio = reader(&world, "Caio").await?;
+    choose(&caio.member, &world.general, Mentions).await?;
+    let mentioning = said(&world, &app, "oi @caio").await?;
+
+    run(&app, &mentioning, &caio).await;
+
+    let [request] = requests_to(&http.sent(), "Caio").try_into().expect("one push");
+    let notice: Value = serde_json::from_str(&caio.browser.read(request.body())).unwrap();
+    assert_eq!(notice["attention_total"], 1);
+    app.get(world.channel_url(&world.general))
+        .acting_as(&caio.user)
+        .await
+        .assert_inertia()
+        .equals("shell.attention_total", 1);
+
+    Ok(())
+}

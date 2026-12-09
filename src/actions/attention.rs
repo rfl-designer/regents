@@ -94,6 +94,20 @@ impl Attention {
     }
 }
 
+/// The number of the app badge: what "Atenção imediata" lists for `user`, summed over every `Workspace`.
+pub async fn total_of(user: &User) -> laravel::Result<i64> {
+    let memberships = Member::query()
+        .filter(Member::user_id.eq(user.id) & Member::removed_at.is_null())
+        .get()
+        .await?;
+    let mut total = 0;
+    for member in &memberships {
+        total += Attention::of(member, user).await?.count();
+    }
+
+    Ok(total)
+}
+
 async fn run_ends(member: &Member, workspace: &Workspace) -> laravel::Result<Vec<AttentionItem>> {
     let mut items = Vec::new();
     for run in unread_ends(member).await? {
