@@ -46,6 +46,8 @@ pub struct Run {
     pub cascade_id: Option<i64>,
     /// The `entry` of the `Task` when this `Run` was queued in its `Thread`.
     pub task_entry: Option<i32>,
+    /// The `Routine` whose `Firing` opened this `Run`. The database keeps at most one of its `Run`s open.
+    pub routine_id: Option<i64>,
     pub signal: Option<Signal>,
     pub signal_note: Option<String>,
     /// The `version` of the `Session` when the `Run` started.

@@ -65,6 +65,23 @@ pub async fn enqueue(
         return Ok(None);
     }
 
+    let entry = task.as_ref().map(|(task, _)| task.entry);
+    let (_, device_id) = create_run(tx, trigger, &agent, channel, cascade_id, entry, None).await?;
+
+    Ok(Some(device_id))
+}
+
+/// Queues a new `Run` of `agent` in `channel`, with its reply `Message` and `trigger`. It checks nothing: the caller decides
+/// that `agent` may take the trigger, holds the lock of `channel` and of `agent`, and dispatches the returned `Device`.
+pub(crate) async fn create_run(
+    tx: &mut AnyTransaction<'_>,
+    trigger: &Message,
+    agent: &Agent,
+    channel: &mut Channel,
+    cascade_id: Option<i64>,
+    task_entry: Option<i32>,
+    routine_id: Option<i64>,
+) -> laravel::Result<(Run, i64)> {
     let before = activity(agent.id).await?;
     let sequence = channel.last_sequence + 1;
     update!(channel {
@@ -90,18 +107,19 @@ pub async fn enqueue(
         cli: agent.cli,
         triggered_at: trigger.created_at,
         cascade_id: cascade_id,
-        task_entry: task.as_ref().map(|(task, _)| task.entry),
+        task_entry: task_entry,
+        routine_id: routine_id,
     })
     .await?;
     add_trigger(tx, &run, trigger).await?;
-    ensure_session(tx, &agent, channel).await?;
+    ensure_session(tx, agent, channel).await?;
 
     let recipient_user_ids = recipient_user_ids(channel.id).await?;
     MessageCreated {
         workspace_id: channel.workspace_id,
         payload: MessagePayload::new(
             &reply,
-            Author::agent(&agent),
+            Author::agent(agent),
             Some(&run),
             Some(Vec::new()),
             0,
@@ -120,9 +138,9 @@ pub async fn enqueue(
         .dispatch()
         .await?;
     }
-    publish_activity(&agent, before).await?;
+    publish_activity(agent, before).await?;
 
-    Ok(Some(device.id))
+    Ok((run, device.id))
 }
 
 /// Starts every `Run` of the `Device` that may start and tells the daemon, after the commit.

@@ -20,6 +20,7 @@ pub mod members;
 pub mod mentions;
 pub mod messages;
 pub mod read_markers;
+pub mod routines;
 pub mod run_input;
 pub mod runs;
 pub mod setup;

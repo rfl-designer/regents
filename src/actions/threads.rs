@@ -3,7 +3,9 @@ use std::collections::HashMap;
 use laravel::db::{self, AnyTransaction};
 use laravel::prelude::*;
 
-use crate::models::{Agent, AgentChannelParticipant, AgentSession, Author, Channel, Member, Message, ThreadSummary};
+use crate::models::{
+    Agent, AgentChannelParticipant, AgentSession, Author, Channel, Member, Message, Routine, ThreadSummary,
+};
 
 const AUTHORS_SHOWN: usize = 5;
 
@@ -123,7 +125,11 @@ async fn summaries_of(parent_ids: &[i64], viewer: Option<&Member>) -> laravel::R
 
     let wanted: Vec<i64> = recent.values().flatten().copied().collect();
     let messages: HashMap<i64, Message> = Message::query()
-        .with((Message::member.with(Member::user), Message::agent))
+        .with((
+            Message::member.with(Member::user),
+            Message::agent,
+            Message::routine.with(Routine::creator.with(Member::user)),
+        ))
         .filter(Message::id.is_in(&wanted))
         .get()
         .await?

@@ -1,11 +1,13 @@
 use app::actions::workspaces::create_workspace;
 use app::models::{
-    Agent, AgentChannelParticipant, Channel, Device, DeviceGrant, Member, MemberRole, Run, RunStatus, User, Workspace,
+    Agent, AgentChannelParticipant, Channel, Device, DeviceGrant, Member, MemberRole, Routine, Run, RunStatus, User,
+    Workspace,
 };
 use laravel::db;
 use laravel::model::create;
 use laravel::testing::TestResponse;
 use laravel::testing::prelude::*;
+use laravel::time::ToSpan;
 
 /// A `Workspace` of one `Owner`, with its default `Channel` and one `Device` with a `DeviceGrant`. The `Device` is `Offline`.
 pub struct World {
@@ -73,6 +75,21 @@ impl World {
         .await?;
 
         Ok(())
+    }
+
+    /// A `Routine` of `agent` in `general` that every day at 09:00 (São Paulo) says `instruction`. It is due since an hour.
+    pub async fn routine(&self, agent: &Agent, instruction: &str) -> laravel::Result<Routine> {
+        create!(Routine {
+            workspace_id: self.workspace.id,
+            name: "Resumo da manhã",
+            instruction: instruction,
+            agent_id: agent.id,
+            channel_id: self.general.id,
+            cron: "0 9 * * *",
+            creator_member_id: self.member.id,
+            next_at: laravel::now().timestamp() - 1.hours(),
+        })
+        .await
     }
 
     pub async fn channel(&self) -> laravel::Result<Channel> {

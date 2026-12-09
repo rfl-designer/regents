@@ -8,7 +8,7 @@ use serde::Serialize;
 use crate::actions::threads::summaries;
 use crate::models::{
     Agent, ApprovalContext, ApprovalPayload, ApprovalRequest, ApprovalState, Channel, ConversationKind,
-    ConversationRef, Kit, Member, ProjectedPart, Run, RunPayload,
+    ConversationRef, Kit, Member, ProjectedPart, Routine, Run, RunPayload,
 };
 
 const PAGE_SIZE: u64 = 50;
@@ -19,6 +19,8 @@ pub struct Message {
     pub channel_id: i64,
     pub member_id: Option<i64>,
     pub agent_id: Option<i64>,
+    /// The `Routine` that wrote the instruction of a `Firing`.
+    pub routine_id: Option<i64>,
     pub sequence: i64,
     pub body: String,
     pub client_id: Option<Uuid>,
@@ -31,6 +33,8 @@ pub struct Message {
     pub member: BelongsTo<Option<Member>>,
     #[belongs_to]
     pub agent: BelongsTo<Option<Agent>>,
+    #[belongs_to]
+    pub routine: BelongsTo<Option<Routine>>,
     #[has_one]
     pub run: HasOne<Option<Run>>,
 }
@@ -69,12 +73,24 @@ pub struct ThreadSummary {
 }
 
 /// A `Message` has at most one author: the database enforces it (`messages_at_most_one_author`). One with none is a
-/// notice of the system.
+/// notice of the system. A `Routine` is the author of the root of its `Firing`.
 #[derive(Clone, Debug, Serialize)]
 #[serde(tag = "type", rename_all = "snake_case")]
 pub enum Author {
-    Member { member_id: i64, name: String },
-    Agent { agent_id: i64, name: String, kit: Kit },
+    Member {
+        member_id: i64,
+        name: String,
+    },
+    Agent {
+        agent_id: i64,
+        name: String,
+        kit: Kit,
+    },
+    Routine {
+        routine_id: i64,
+        name: String,
+        creator_name: String,
+    },
     System,
 }
 
@@ -94,12 +110,27 @@ impl Author {
         }
     }
 
-    /// The author of a `Message` whose `member` (with its `user`) and `agent` are loaded.
+    /// "Routine · <name>", with the creator for the detail. `routine` has its `creator` and the creator's `user` loaded.
+    pub fn routine(routine: &Routine) -> Self {
+        Self::Routine {
+            routine_id: routine.id,
+            name: routine.name.clone(),
+            creator_name: routine.creator.user.name.clone(),
+        }
+    }
+
+    /// The author of a `Message` whose `member` (with its `user`), `agent` and `routine` (with its `creator` and the
+    /// creator's `user`) are loaded.
     pub fn of(message: &Message) -> Self {
-        match (message.member.as_ref(), message.agent.as_ref()) {
-            (Some(member), _) => Self::member(member, &member.user.name),
-            (None, Some(agent)) => Self::agent(agent),
-            (None, None) => Self::System,
+        match (
+            message.member.as_ref(),
+            message.agent.as_ref(),
+            message.routine.as_ref(),
+        ) {
+            (Some(member), _, _) => Self::member(member, &member.user.name),
+            (None, Some(agent), _) => Self::agent(agent),
+            (None, None, Some(routine)) => Self::routine(routine),
+            (None, None, None) => Self::System,
         }
     }
 }
@@ -135,7 +166,12 @@ impl MessagePayload {
     /// The `Message` `id` of `conversation` as `viewer` reads it, with its `Thread` link, for the drawer of a `Thread`.
     pub async fn find(conversation: &Channel, id: i64, viewer: &Member) -> laravel::Result<Option<Self>> {
         let Some(message) = Message::query()
-            .with((Message::member.with(Member::user), Message::agent, Message::run))
+            .with((
+                Message::member.with(Member::user),
+                Message::agent,
+                Message::run,
+                Message::routine.with(Routine::creator.with(Member::user)),
+            ))
             .filter(Message::id.eq(id) & Message::channel_id.eq(conversation.id))
             .first()
             .await?
@@ -167,7 +203,12 @@ impl MessagePage {
         let channel_id = conversation.id;
         let reference = ConversationRef::of(conversation).await?;
         let mut messages = Message::query()
-            .with((Message::member.with(Member::user), Message::agent, Message::run))
+            .with((
+                Message::member.with(Member::user),
+                Message::agent,
+                Message::run,
+                Message::routine.with(Routine::creator.with(Member::user)),
+            ))
             .filter(Message::channel_id.eq(channel_id) & Message::sequence.lt(before.unwrap_or(i64::MAX)))
             .order_by(Message::sequence.desc())
             .limit(PAGE_SIZE + 1)

@@ -4,7 +4,7 @@ use crate::actions::runs::joined_text;
 use crate::actions::wiki::{self, Reach};
 use crate::actions::{agent_memory, tasks};
 use crate::models::{
-    AgentSession, Channel, ColumnKind, ConversationKind, DirectInfo, Member, Message, Run, RunTrigger,
+    AgentSession, Channel, ColumnKind, ConversationKind, DirectInfo, Member, Message, Routine, Run, RunTrigger,
 };
 
 const DELTA_LIMIT: u64 = 50;
@@ -29,7 +29,12 @@ pub async fn build(run: &Run, session: &AgentSession) -> laravel::Result<(String
         .map(|trigger| trigger.message_id)
         .collect();
     let triggers = Message::query()
-        .with((Message::member.with(Member::user), Message::agent, Message::run))
+        .with((
+            Message::member.with(Member::user),
+            Message::agent,
+            Message::run,
+            Message::routine.with(Routine::creator.with(Member::user)),
+        ))
         .filter(Message::id.is_in(&trigger_ids))
         .order_by(Message::sequence)
         .get()
@@ -51,7 +56,12 @@ pub async fn build(run: &Run, session: &AgentSession) -> laravel::Result<(String
     };
     let total = unread.clone().count().await?;
     let mut delta = unread
-        .with((Message::member.with(Member::user), Message::agent, Message::run))
+        .with((
+            Message::member.with(Member::user),
+            Message::agent,
+            Message::run,
+            Message::routine.with(Routine::creator.with(Member::user)),
+        ))
         .order_by(Message::sequence.desc())
         .limit(DELTA_LIMIT)
         .get()
@@ -161,7 +171,12 @@ pub async fn build(run: &Run, session: &AgentSession) -> laravel::Result<(String
         .filter(|_| session.reseed || session.last_sequence == 0)
     {
         let parent = Message::query()
-            .with((Message::member.with(Member::user), Message::agent, Message::run))
+            .with((
+                Message::member.with(Member::user),
+                Message::agent,
+                Message::run,
+                Message::routine.with(Routine::creator.with(Member::user)),
+            ))
             .filter(Message::id.eq(parent_id))
             .first_or_fail()
             .await?;
@@ -193,10 +208,15 @@ pub async fn build(run: &Run, session: &AgentSession) -> laravel::Result<(String
 
 /// A `Message` with its author. An `Agent` author shows the text of its projection, and a mark while its `Run` is active.
 fn entry(message: &Message) -> String {
-    let (name, kind) = match (message.member.as_ref(), message.agent.as_ref()) {
-        (Some(member), _) => (member.user.name.as_str(), "member"),
-        (None, Some(agent)) => (agent.name.as_str(), "agent"),
-        (None, None) => ("Regents", "system"),
+    let (name, kind) = match (
+        message.member.as_ref(),
+        message.agent.as_ref(),
+        message.routine.as_ref(),
+    ) {
+        (Some(member), _, _) => (member.user.name.as_str(), "member"),
+        (None, Some(agent), _) => (agent.name.as_str(), "agent"),
+        (None, None, Some(routine)) => (routine.name.as_str(), "routine"),
+        (None, None, None) => ("Regents", "system"),
     };
     let run = message.run.as_ref();
     let mark = if run.is_some_and(|run| !run.status.is_terminal()) {
