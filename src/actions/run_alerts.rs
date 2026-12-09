@@ -2,7 +2,7 @@
 //! their `ReadMarker` passes the reply. Nothing here is stored: the status, the cause and the `ReadMarker` say it all.
 
 use laravel::db;
-use laravel::time::ToSpan;
+use laravel::time::{Timestamp, ToSpan};
 
 use crate::actions::push_notifications::{Notice, Outgoing, notify_user};
 use crate::actions::tasks::of_thread;
@@ -148,8 +148,14 @@ const LISTED_HOURS: i64 = 7 * 24;
 /// The `Run`s of the `Workspace` of `member` that ended for attention in the last days, that `member` started and whose
 /// reply their `ReadMarker` has not passed, newest first.
 pub async fn unread_ends(member: &Member) -> laravel::Result<Vec<Run>> {
+    let now = laravel::now().timestamp();
+
+    unread_ends_between(member, now - LISTED_HOURS.hours(), now).await
+}
+
+/// [`unread_ends`] for the `Run`s that finished from `since` to `until`.
+pub async fn unread_ends_between(member: &Member, since: Timestamp, until: Timestamp) -> laravel::Result<Vec<Run>> {
     let (member_id, workspace_id) = (member.id, member.workspace_id);
-    let since = laravel::now().timestamp() - LISTED_HOURS.hours();
     let candidates = db::query!(
         "SELECT runs.id FROM runs
          JOIN channels ON channels.id = runs.channel_id
@@ -159,7 +165,7 @@ pub async fn unread_ends(member: &Member) -> laravel::Result<Vec<Run>> {
          LEFT JOIN read_markers ON read_markers.channel_id = runs.channel_id AND read_markers.member_id = {member_id}
          WHERE channels.workspace_id = {workspace_id}
            AND (runs.status IN ('failed', 'interrupted') OR (runs.status = 'stopped' AND runs.cause = 'budget'))
-           AND runs.finished_at >= {since}
+           AND runs.finished_at >= {since} AND runs.finished_at <= {until}
            AND messages.sequence > coalesce(read_markers.last_read_sequence, 0)
          ORDER BY runs.id DESC"
     )

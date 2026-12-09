@@ -90,6 +90,12 @@ pub struct ApprovalContext {
 }
 
 impl ApprovalContext {
+    /// The owner of the `Device` decides always; the others decide only while the `DeviceGrant` does not lock the
+    /// approvals and they are in the `Channel`.
+    pub fn decides(&self, user_id: i64, participates: bool) -> bool {
+        user_id == self.owner_user_id || (!self.grant.approvals_locked && participates)
+    }
+
     async fn from_parts(agent: Agent, conversation: Channel, root: Channel) -> laravel::Result<Self> {
         let grant = DeviceGrant::clone(&agent.device_grant);
         let owner = &grant.device.user;
@@ -292,8 +298,7 @@ impl ApprovalPayload {
             thread_id: thread.map(|thread| thread.id),
             thread_parent_message_id: thread.and_then(|thread| thread.parent_message_id),
             task_id: context.task_id.filter(|_| !hidden),
-            can_decide: approval.state == ApprovalState::Pending
-                && (owner || (!context.grant.approvals_locked && participates)),
+            can_decide: approval.state == ApprovalState::Pending && context.decides(user_id, participates),
         }
     }
 }

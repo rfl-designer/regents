@@ -10,4 +10,7 @@ pub struct Features {
     /// The sidebar items offer "Silenciar" for a time.
     #[env("FEATURE_CHANNEL_MUTE", default = true)]
     pub channel_mute: bool,
+    /// The shell tells what arrived while the `DoNotDisturb` held.
+    #[env("FEATURE_DND_SUMMARY", default = true)]
+    pub dnd_summary: bool,
 }

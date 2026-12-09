@@ -12,6 +12,7 @@ pub mod device_channel;
 pub mod device_grants;
 pub mod devices;
 pub mod direct_messages;
+pub mod dnd_summary;
 pub mod do_not_disturb;
 pub mod invitations;
 pub mod mcp_gateway;

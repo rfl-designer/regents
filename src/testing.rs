@@ -17,6 +17,7 @@ pub fn configure() -> ApplicationBuilder {
             ("CACHE_STORE", "memory"),
             ("FEATURE_STORE", "memory"),
             ("FEATURE_CHANNEL_MUTE", "true"),
+            ("FEATURE_DND_SUMMARY", "true"),
             ("FEATURE_PUSH_ACTIONS", "true"),
             ("FEATURE_WORKSPACE", "true"),
             ("INERTIA_SSR", "false"),
@@ -41,4 +42,8 @@ pub fn without_push_actions() -> Application {
 
 pub fn without_channel_mute() -> Application {
     configure().with_envs([("FEATURE_CHANNEL_MUTE", "false")]).create()
+}
+
+pub fn without_dnd_summary() -> Application {
+    configure().with_envs([("FEATURE_DND_SUMMARY", "false")]).create()
 }

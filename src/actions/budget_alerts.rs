@@ -2,6 +2,8 @@
 //! no push; at 100% they see the same item and get one push per window. The item is derived from the usage of the window;
 //! the only thing kept is the row that says the push of a window left.
 
+use std::collections::HashMap;
+
 use laravel::db;
 use laravel::time::Timestamp;
 use serde::Serialize;
@@ -127,45 +129,90 @@ pub async fn announce_exhausted(agent_id: i64, exhaustion: &Exhaustion) -> larav
     Ok(())
 }
 
+/// Who sets the ceiling of an `Agent` of the `Workspace`: its `Owner`s and `Admin`s.
+async fn agent_setters(workspace_id: i64) -> laravel::Result<Vec<i64>> {
+    let setters = Member::query()
+        .filter(
+            Member::workspace_id.eq(workspace_id)
+                & Member::removed_at.is_null()
+                & Member::role.is_in([MemberRole::Owner, MemberRole::Admin]),
+        )
+        .get()
+        .await?;
+
+    Ok(setters.into_iter().map(|member| member.user_id).collect())
+}
+
+/// Who sets the ceiling of a `DeviceGrant`: the owner of its `Device`, while they are still in the `Workspace`. The
+/// `Device` must be loaded.
+async fn grant_setter(grant: &DeviceGrant) -> laravel::Result<Vec<i64>> {
+    let owner = Member::query()
+        .filter(
+            Member::workspace_id.eq(grant.workspace_id)
+                & Member::user_id.eq(grant.device.user_id)
+                & Member::removed_at.is_null(),
+        )
+        .exists()
+        .await?;
+
+    Ok(owner.then_some(grant.device.user_id).into_iter().collect())
+}
+
+/// How many `Budget`s reached 100% from `since` to `until` for `user_id`, by `Workspace`: the windows that took their
+/// push row then, counted for who sets that ceiling.
+pub async fn exhausted_between(user_id: i64, since: Timestamp, until: Timestamp) -> laravel::Result<HashMap<i64, i64>> {
+    let rows =
+        db::query!("SELECT scope, subject_id FROM budget_alerts WHERE created_at >= {since} AND created_at <= {until}")
+            .select_as::<(String, i64)>()
+            .await?;
+    let mut counts = HashMap::new();
+    for (scope, subject_id) in rows {
+        let (workspace_id, setters) = match scope.as_str() {
+            "agent" => match Agent::find(subject_id).await? {
+                Some(agent) => (agent.workspace_id, agent_setters(agent.workspace_id).await?),
+                None => continue,
+            },
+            _ => {
+                let grant = DeviceGrant::query()
+                    .with(DeviceGrant::device)
+                    .filter(DeviceGrant::id.eq(subject_id))
+                    .first()
+                    .await?;
+                match grant {
+                    Some(grant) => (grant.workspace_id, grant_setter(&grant).await?),
+                    None => continue,
+                }
+            }
+        };
+        if setters.contains(&user_id) {
+            *counts.entry(workspace_id).or_insert(0) += 1;
+        }
+    }
+
+    Ok(counts)
+}
+
 /// The push of the job: it goes to who sets the ceiling, through the `DoNotDisturb` gate, and ignores the
 /// `NotificationLevel`.
 pub async fn notify_exhausted(agent_id: i64, exhaustion: &Exhaustion) -> laravel::Result<()> {
     let agent = Agent::find_or_fail(agent_id).await?;
     let workspace = Workspace::find_or_fail(agent.workspace_id).await?;
     let (who, url, user_ids) = match exhaustion.scope {
-        BudgetScope::Agent => {
-            let setters = Member::query()
-                .filter(
-                    Member::workspace_id.eq(workspace.id)
-                        & Member::removed_at.is_null()
-                        & Member::role.is_in([MemberRole::Owner, MemberRole::Admin]),
-                )
-                .get()
-                .await?;
-            (
-                format!("@{}", agent.name),
-                format!("/workspaces/{}/agents/{}", workspace.id, agent.id),
-                setters.into_iter().map(|member| member.user_id).collect::<Vec<_>>(),
-            )
-        }
+        BudgetScope::Agent => (
+            format!("@{}", agent.name),
+            format!("/workspaces/{}/agents/{}", workspace.id, agent.id),
+            agent_setters(workspace.id).await?,
+        ),
         BudgetScope::DeviceGrant => {
             let grant = DeviceGrant::query()
                 .with(DeviceGrant::device)
                 .filter(DeviceGrant::id.eq(agent.device_grant_id))
                 .first_or_fail()
                 .await?;
-            let owner = Member::query()
-                .filter(
-                    Member::workspace_id.eq(workspace.id)
-                        & Member::user_id.eq(grant.device.user_id)
-                        & Member::removed_at.is_null(),
-                )
-                .exists()
-                .await?;
             (
                 grant.device.name.clone(),
                 format!("/workspaces/{}/devices", workspace.id),
-                owner.then_some(grant.device.user_id).into_iter().collect(),
+                grant_setter(&grant).await?,
             )
         }
     };

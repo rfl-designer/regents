@@ -1,7 +1,10 @@
-use laravel::time::Timestamp;
+use laravel::time::{Timestamp, ToSpan};
 
 /// Seconds from the epoch to 9999-01-01: a manual period that ends only when the `User` turns it off.
 const FOREVER: i64 = 253_370_764_800;
+
+/// How far back a summary looks for the period that ended.
+const LOOKBACK_HOURS: i64 = 24;
 
 /// The days of the week, Monday the lowest bit, as the `User` marks them.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -23,6 +26,19 @@ pub struct DoNotDisturb {
     pub manual_until: Option<Timestamp>,
     pub recurring: Option<Recurring>,
     pub timezone: String,
+}
+
+/// A period that already ended. `from` is none when only the end is known: a manual period keeps no start.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct EndedPeriod {
+    pub from: Option<Timestamp>,
+    pub to: Timestamp,
+}
+
+#[derive(Clone, Copy)]
+struct Window {
+    from: Timestamp,
+    to: Timestamp,
 }
 
 pub fn forever() -> Timestamp {
@@ -55,6 +71,62 @@ impl DoNotDisturb {
             true => days.has(today) && (from..to).contains(&minute),
             false => (days.has(today) && minute >= from) || (days.has(yesterday) && minute < to),
         }
+    }
+
+    /// The period that ended last in the 24 hours before `now`, or none when a period holds now. A manual period that
+    /// reaches the recurring window joins it.
+    pub fn last_ended(&self, now: Timestamp) -> Option<EndedPeriod> {
+        if self.holds(now) {
+            return None;
+        }
+        let since = now - LOOKBACK_HOURS.hours();
+        let manual = self.manual_until.filter(|until| (since..=now).contains(until));
+        let window = self.recurring.and_then(|period| self.last_window(period, now, since));
+
+        match (manual, window) {
+            (Some(until), Some(window)) if until >= window.from => Some(EndedPeriod {
+                from: Some(window.from),
+                to: until.max(window.to),
+            }),
+            (Some(until), None) => Some(EndedPeriod { from: None, to: until }),
+            (_, Some(window)) => Some(EndedPeriod {
+                from: Some(window.from),
+                to: window.to,
+            }),
+            (None, None) => None,
+        }
+    }
+
+    /// The latest window of `period` that ended in `(since, now]`. A window belongs to the day it starts on, so the
+    /// days to look at are today and the two before.
+    fn last_window(&self, period: Recurring, now: Timestamp, since: Timestamp) -> Option<Window> {
+        let zone = if now.in_tz(&self.timezone).is_ok() {
+            &self.timezone
+        } else {
+            "UTC"
+        };
+        let local = now.in_tz(zone).ok()?;
+        let Recurring { from, to, days } = period;
+        let mut day = local.date();
+        let mut latest: Option<Window> = None;
+
+        for _ in 0..3 {
+            if days.has(day.weekday().to_monday_one_offset()) {
+                let end_day = if from < to { day } else { day.tomorrow().ok()? };
+                let start = day.at((from / 60) as i8, (from % 60) as i8, 0, 0).in_tz(zone).ok()?;
+                let end = end_day.at((to / 60) as i8, (to % 60) as i8, 0, 0).in_tz(zone).ok()?;
+                let window = Window {
+                    from: start.timestamp(),
+                    to: end.timestamp(),
+                };
+                if window.to <= now && window.to > since && latest.is_none_or(|known| window.to > known.to) {
+                    latest = Some(window);
+                }
+            }
+            day = day.yesterday().ok()?;
+        }
+
+        latest
     }
 
     pub fn is_forever(&self) -> bool {
@@ -243,5 +315,118 @@ mod tests {
 
         assert!(rule.holds(at("2026-12-11T23:00:00Z")));
         assert!(!rule.holds(at("2026-12-11T12:00:00Z")));
+    }
+
+    fn ended(from: Option<&str>, to: &str) -> Option<EndedPeriod> {
+        Some(EndedPeriod {
+            from: from.map(at),
+            to: at(to),
+        })
+    }
+
+    #[test]
+    fn a_manual_period_that_ended_leaves_only_its_end() {
+        let rule = rule(None, Some("2026-12-09T08:00:00Z"), "UTC");
+
+        assert_eq!(
+            rule.last_ended(at("2026-12-09T09:30:00Z")),
+            ended(None, "2026-12-09T08:00:00Z")
+        );
+        assert_eq!(rule.last_ended(at("2026-12-09T07:59:59Z")), None, "it still holds");
+        assert_eq!(
+            rule.last_ended(at("2026-12-10T08:00:01Z")),
+            None,
+            "it ended more than 24 h ago"
+        );
+    }
+
+    #[test]
+    fn a_recurring_period_across_midnight_gives_the_window_that_ended_this_morning() {
+        // Friday 22:00 until Saturday 07:00 in São Paulo (UTC-3).
+        let rule = rule(night(FRIDAY), None, "America/Sao_Paulo");
+
+        assert_eq!(
+            rule.last_ended(at("2026-12-12T14:00:00Z")),
+            ended(Some("2026-12-12T01:00:00Z"), "2026-12-12T10:00:00Z")
+        );
+        assert_eq!(
+            rule.last_ended(at("2026-12-12T09:59:00Z")),
+            None,
+            "Saturday 06:59 still holds"
+        );
+        assert_eq!(
+            rule.last_ended(at("2026-12-13T10:00:01Z")),
+            None,
+            "a day later the window is older than 24 h"
+        );
+    }
+
+    #[test]
+    fn a_window_on_an_unmarked_day_is_not_a_period() {
+        // Thursday night is not marked: Friday morning has nothing to summarize.
+        let rule = rule(night(FRIDAY), None, "UTC");
+
+        assert_eq!(rule.last_ended(at("2026-12-11T09:00:00Z")), None);
+    }
+
+    #[test]
+    fn a_same_day_window_that_ended_earlier_today_is_found() {
+        let lunch = Some(Recurring {
+            from: 12 * 60,
+            to: 14 * 60,
+            days: FRIDAY,
+        });
+        let rule = rule(lunch, None, "UTC");
+
+        assert_eq!(
+            rule.last_ended(at("2026-12-11T15:00:00Z")),
+            ended(Some("2026-12-11T12:00:00Z"), "2026-12-11T14:00:00Z")
+        );
+    }
+
+    #[test]
+    fn the_manual_period_that_reaches_the_window_joins_it() {
+        // The Friday night window ended 07:00 UTC Saturday; the manual period ran on to 09:00.
+        let joined = rule(night(FRIDAY), Some("2026-12-12T09:00:00Z"), "UTC");
+
+        assert_eq!(
+            joined.last_ended(at("2026-12-12T12:00:00Z")),
+            ended(Some("2026-12-11T22:00:00Z"), "2026-12-12T09:00:00Z")
+        );
+
+        // A manual period that ended before the window began leaves the later end, the window.
+        let apart = rule(night(FRIDAY), Some("2026-12-11T10:00:00Z"), "UTC");
+
+        assert_eq!(
+            apart.last_ended(at("2026-12-12T12:00:00Z")),
+            ended(Some("2026-12-11T22:00:00Z"), "2026-12-12T07:00:00Z")
+        );
+    }
+
+    #[test]
+    fn the_recurring_window_holds_now_so_the_manual_end_is_not_a_summary() {
+        let rule = rule(night(FRIDAY), Some("2026-12-11T20:00:00Z"), "UTC");
+
+        assert_eq!(rule.last_ended(at("2026-12-11T23:00:00Z")), None);
+    }
+
+    #[test]
+    fn nothing_set_nothing_ended() {
+        assert_eq!(rule(None, None, "UTC").last_ended(at("2026-12-09T12:00:00Z")), None);
+    }
+
+    #[test]
+    fn the_window_across_the_spring_forward_ends_at_07_local() {
+        let saturday_night = Some(Recurring {
+            from: 22 * 60,
+            to: 7 * 60,
+            days: Weekdays(0b010_0000),
+        });
+        let rule = rule(saturday_night, None, NEW_YORK);
+
+        assert_eq!(
+            rule.last_ended(at("2026-03-08T15:00:00Z")),
+            ended(Some("2026-03-08T03:00:00Z"), "2026-03-08T11:00:00Z")
+        );
     }
 }

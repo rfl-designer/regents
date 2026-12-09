@@ -222,6 +222,20 @@ async fn deliver(
     send(&push, key, subject).await
 }
 
+/// Who a request of `run` goes to: the owner of the `Device` and, with the lock of the `DeviceGrant` off, the person
+/// who started the `Run`.
+pub async fn approval_recipients(run: &Run, context: &ApprovalContext) -> laravel::Result<Vec<i64>> {
+    let mut users = vec![context.owner_user_id];
+    if !context.grant.approvals_locked
+        && let Some(origin) = origin_user_id(run).await?
+        && origin != context.owner_user_id
+    {
+        users.push(origin);
+    }
+
+    Ok(users)
+}
+
 /// The `Pending` request goes to the people who decide it: the owner of the `Device` and, with the lock of the
 /// `DeviceGrant` off, the person who started the `Run`. Access is read now: a `Member` who left, or who no longer
 /// decides, gets nothing. The reminder of the last minutes is the same push: its body counts the minutes left.
@@ -237,13 +251,7 @@ pub async fn notify_approval(approval_id: i64) -> laravel::Result<()> {
     let context = ApprovalContext::of_run(&run).await?;
     let workspace = Workspace::find_or_fail(context.channel.workspace_id).await?;
 
-    let mut users = vec![context.owner_user_id];
-    if !context.grant.approvals_locked
-        && let Some(origin) = origin_user_id(&run).await?
-        && origin != context.owner_user_id
-    {
-        users.push(origin);
-    }
+    let users = approval_recipients(&run, &context).await?;
     let participants = recipient_user_ids(context.channel.id).await?;
     for user_id in users {
         let member = Member::query()

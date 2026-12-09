@@ -5,6 +5,7 @@ use serde::Serialize;
 
 use crate::actions::attention::{Attention, AttentionItem};
 use crate::actions::direct_messages::agent_directs;
+use crate::actions::dnd_summary::{self, DndSummary};
 use crate::actions::mentions::handle_of;
 use crate::actions::notification_levels::plain_levels;
 use crate::actions::read_markers::{mention_counts, unread_counts};
@@ -41,6 +42,9 @@ pub struct Shell {
     do_not_disturb: bool,
     /// The sidebar offers "Silenciar" for a time (`FEATURE_CHANNEL_MUTE`).
     channel_mute: bool,
+    /// What arrived while the last `DoNotDisturb` period held; null when none ended in 24 h, when it holds now, or
+    /// when nothing arrived (`FEATURE_DND_SUMMARY`).
+    dnd_summary: Option<DndSummary>,
 }
 
 #[derive(Serialize)]
@@ -234,7 +238,16 @@ pub async fn shell_props(current: &CurrentMember) -> laravel::Result<Shell> {
     .unwrap_or(0);
 
     let timezone = current.user.effective_timezone().await?;
-    let do_not_disturb = current.user.do_not_disturb(timezone).holds(laravel::now().timestamp());
+    let do_not_disturb = current
+        .user
+        .do_not_disturb(timezone.clone())
+        .holds(laravel::now().timestamp());
+    let config = laravel::config();
+    let features = config.section::<Features>();
+    let dnd_summary = match features.dnd_summary {
+        true => dnd_summary::of(&current.user, timezone).await?,
+        false => None,
+    };
 
     Ok(Shell {
         workspace: current.workspace.clone().into(),
@@ -274,6 +287,7 @@ pub async fn shell_props(current: &CurrentMember) -> laravel::Result<Shell> {
         enable_notifications,
         routine_count,
         do_not_disturb,
-        channel_mute: laravel::config().section::<Features>().channel_mute,
+        channel_mute: features.channel_mute,
+        dnd_summary,
     })
 }

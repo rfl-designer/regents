@@ -27,3 +27,9 @@ async fn the_welcome_page_renders_with_the_workspace_flag_off(app: Application) 
     app.get("/").await.assert_ok();
     app.get("/workspaces").await.assert_not_found();
 }
+
+#[test]
+fn the_dnd_summary_flag_is_on_by_default_and_reads_its_env() {
+    assert!(Features::from_env(&Env::from_iter::<[(&str, &str); 0]>([])).dnd_summary);
+    assert!(!Features::from_env(&Env::from_iter([("FEATURE_DND_SUMMARY", "false")])).dnd_summary);
+}
