@@ -3,8 +3,11 @@ mod support;
 use app::models::{PushSubscription, User};
 use base64::Engine;
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
+use laravel::http::client::{self, Request};
+use laravel::model::update;
 use laravel::testing::TestResponse;
 use laravel::testing::prelude::*;
+use laravel::time::ToSpan;
 use serde_json::{Value, json};
 use support::browser::Browser;
 
@@ -19,8 +22,59 @@ async fn subscribe_as(app: &Application, user: &User, endpoint: &str) -> TestRes
         .await
 }
 
+fn requests_to(sent: &[Request], endpoint: &str) -> Vec<Request> {
+    sent.iter()
+        .filter(|request| request.url() == endpoint)
+        .cloned()
+        .collect()
+}
+
+#[laravel::test]
+async fn a_new_browser_gets_one_push_that_says_the_notifications_are_on(app: Application) -> laravel::Result<()> {
+    let http = client::fake().with("fcm.googleapis.com/*", 201);
+    let ana = User::factory().create().await?;
+    let other = "https://fcm.googleapis.com/fcm/send/other";
+    let mine = "https://fcm.googleapis.com/fcm/send/mine";
+    subscribe_as(&app, &ana, other).await.assert_status(201);
+    let before = requests_to(&http.sent(), other).len();
+
+    subscribe_as(&app, &ana, mine).await.assert_status(201);
+
+    assert_eq!(
+        requests_to(&http.sent(), mine).len(),
+        1,
+        "the new browser gets the confirmation"
+    );
+    assert_eq!(
+        requests_to(&http.sent(), other).len(),
+        before,
+        "the other browsers hear nothing of it"
+    );
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn inside_the_do_not_disturb_the_new_browser_gets_no_confirmation(app: Application) -> laravel::Result<()> {
+    let http = client::fake().with("fcm.googleapis.com/*", 201);
+    let mut ana = User::factory().create().await?;
+    update!(ana {
+        dnd_until: laravel::now().timestamp() + 30.minutes()
+    })
+    .await?;
+
+    subscribe_as(&app, &ana, "https://fcm.googleapis.com/fcm/send/mine")
+        .await
+        .assert_status(201);
+
+    assert_eq!(http.sent().len(), 0);
+
+    Ok(())
+}
+
 #[laravel::test]
 async fn each_user_lists_only_their_own_browsers(app: Application) -> laravel::Result<()> {
+    let _http = client::fake();
     let ana = User::factory().create().await?;
     let bia = User::factory().create().await?;
     subscribe_as(&app, &ana, "https://fcm.googleapis.com/fcm/send/ana")
@@ -39,7 +93,10 @@ async fn each_user_lists_only_their_own_browsers(app: Application) -> laravel::R
     };
     assert_eq!(only["browser"], "Chrome no Mac");
     assert!(only["created_at"].is_string());
-    assert!(only["last_success_at"].is_null());
+    assert!(
+        only["last_success_at"].is_string(),
+        "the confirmation push already went through"
+    );
     assert!(
         only.get("endpoint").is_none() && only.get("auth").is_none(),
         "the secrets do not leave"
@@ -50,6 +107,7 @@ async fn each_user_lists_only_their_own_browsers(app: Application) -> laravel::R
 
 #[laravel::test]
 async fn a_user_revokes_their_own_browser_and_not_the_one_of_another(app: Application) -> laravel::Result<()> {
+    let _http = client::fake();
     let ana = User::factory().create().await?;
     let bia = User::factory().create().await?;
     subscribe_as(&app, &ana, "https://fcm.googleapis.com/fcm/send/ana")
@@ -78,6 +136,7 @@ async fn a_user_revokes_their_own_browser_and_not_the_one_of_another(app: Applic
 
 #[laravel::test]
 async fn the_same_endpoint_twice_leaves_one_row_that_belongs_to_the_last_user(app: Application) -> laravel::Result<()> {
+    let _http = client::fake();
     let ana = User::factory().create().await?;
     let bia = User::factory().create().await?;
 
@@ -102,6 +161,7 @@ async fn the_same_endpoint_twice_leaves_one_row_that_belongs_to_the_last_user(ap
 
 #[laravel::test]
 async fn the_twenty_first_browser_pushes_the_oldest_out(app: Application) -> laravel::Result<()> {
+    let _http = client::fake();
     let ana = User::factory().create().await?;
     for index in 0..21 {
         subscribe_as(&app, &ana, &format!("https://fcm.googleapis.com/fcm/send/n{index}"))
@@ -153,6 +213,7 @@ async fn a_subscription_with_a_bad_key_or_a_plain_http_endpoint_is_refused(app: 
 
 #[laravel::test]
 async fn only_the_push_services_of_the_browsers_take_a_subscription(app: Application) -> laravel::Result<()> {
+    let _http = client::fake();
     let ana = User::factory().create().await?;
 
     for endpoint in [
@@ -219,6 +280,7 @@ async fn a_guest_reaches_none_of_the_routes(app: Application) -> laravel::Result
 
 #[laravel::test]
 async fn logging_out_drops_the_browser_it_names_and_only_when_it_is_the_own(app: Application) -> laravel::Result<()> {
+    let _http = client::fake();
     let ana = User::factory().create().await?;
     let bia = User::factory().create().await?;
     let mine = "https://fcm.googleapis.com/fcm/send/ana-here";

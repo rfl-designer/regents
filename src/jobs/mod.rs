@@ -2,7 +2,7 @@ use laravel::queue::{Queueable, job};
 
 use crate::actions::budget_alerts::notify_exhausted;
 use crate::actions::message_pushes::push_message;
-use crate::actions::push_notifications::notify_approval;
+use crate::actions::push_notifications::{confirm_subscription, notify_approval};
 use crate::actions::run_alerts::notify_run_end;
 use crate::models::Exhaustion;
 
@@ -16,6 +16,19 @@ pub struct PushApproval {
 impl PushApproval {
     async fn handle(self) -> laravel::Result<()> {
         notify_approval(self.approval_id).await
+    }
+}
+
+/// A new browser gets one push that says the notifications are on.
+#[derive(Queueable)]
+pub struct PushConfirmation {
+    pub subscription_id: i64,
+}
+
+#[job]
+impl PushConfirmation {
+    async fn handle(self) -> laravel::Result<()> {
+        confirm_subscription(self.subscription_id).await
     }
 }
 

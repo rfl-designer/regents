@@ -4,6 +4,7 @@ use laravel::prelude::*;
 use serde_json::json;
 
 use crate::actions::push_notifications::{subscribe, subscriptions_of};
+use crate::jobs::PushConfirmation;
 use crate::models::{PushSubscription, User};
 
 #[laravel::input]
@@ -63,6 +64,11 @@ pub async fn store(
 
     let browser = form.browser.as_deref().unwrap_or("Navegador");
     let subscription = subscribe(&user, &form.endpoint, &form.p256dh, &form.auth, browser).await?;
+    PushConfirmation {
+        subscription_id: subscription.id,
+    }
+    .dispatch()
+    .await?;
 
     Ok((
         StatusCode::CREATED,

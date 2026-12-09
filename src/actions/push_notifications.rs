@@ -20,6 +20,7 @@ use crate::services::web_push::{Delivery, Push, Receiver, VapidKey, send};
 
 const MAX_SUBSCRIPTIONS: i64 = 20;
 const APPROVAL_TTL: u32 = 30 * 60;
+const CONFIRMATION_TTL: u32 = 5 * 60;
 const REMINDER_MINUTES: i64 = 10;
 const PREVIEW_LETTERS: usize = 100;
 const WHERE_LETTERS: usize = 80;
@@ -161,17 +162,44 @@ pub async fn notify_user(user_id: i64, outgoing: &Outgoing) -> laravel::Result<(
     let Some(user) = User::find(user_id).await? else {
         return Ok(());
     };
-    if !may_push(&user).await? {
-        return Ok(());
-    }
     let subscriptions = subscriptions_of(user_id).await?;
-    if subscriptions.is_empty() {
+
+    send_to(&user, subscriptions, outgoing).await
+}
+
+/// The first push of a new browser, so the person sees that it works. It goes to that browser only and says nothing of
+/// any conversation.
+pub async fn confirm_subscription(subscription_id: i64) -> laravel::Result<()> {
+    let Some(subscription) = PushSubscription::find(subscription_id).await? else {
+        return Ok(());
+    };
+    let user = User::find_or_fail(subscription.user_id).await?;
+    let outgoing = Outgoing {
+        notice: Notice {
+            title: "Regents".to_owned(),
+            body: "As notificações estão ligadas neste navegador.".to_owned(),
+            tag: "push-enabled".to_owned(),
+            url: "/".to_owned(),
+            urgent: false,
+            at: laravel::now().timestamp(),
+            actions: Vec::new(),
+            decision_url: None,
+        },
+        ttl: CONFIRMATION_TTL,
+        topic: None,
+    };
+
+    send_to(&user, vec![subscription], &outgoing).await
+}
+
+async fn send_to(user: &User, subscriptions: Vec<PushSubscription>, outgoing: &Outgoing) -> laravel::Result<()> {
+    if !may_push(user).await? || subscriptions.is_empty() {
         return Ok(());
     }
     let key = vapid_key().await?;
     let subject = subject();
     let mut payload = serde_json::to_value(&outgoing.notice).map_err(failure)?;
-    payload["attention_total"] = attention::total_of(&user).await?.into();
+    payload["attention_total"] = attention::total_of(user).await?.into();
     let payload = serde_json::to_vec(&payload).map_err(failure)?;
 
     let sends = subscriptions.into_iter().map(async |subscription| {
