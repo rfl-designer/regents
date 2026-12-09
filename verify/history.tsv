@@ -466,3 +466,9 @@ ts	id	event	commit	hash	note	result
 2026-12-09T06:41:09Z	routine-postcondition	sync	417995b	414c6f35abf61e47	rodada 2: CronError::Never para cron sem hora; raiz guarda routine_name; run_now_reason diz o Budget; a regra de disparo e as permissões não mudaram	holds
 2026-12-09T06:41:09Z	routine-liveness	sync	417995b	111326c2b0f42946	rodada 2: CronError::Never para cron sem hora; raiz guarda routine_name; run_now_reason diz o Budget; a regra de disparo e as permissões não mudaram	holds
 2026-12-09T06:41:09Z	routine-permissions	sync	417995b	8e5e71cec8381a7b	rodada 2: CronError::Never para cron sem hora; raiz guarda routine_name; run_now_reason diz o Budget; a regra de disparo e as permissões não mudaram	holds
+2026-12-09T07:14:11Z	budget-state	run	4ed4bbc	0c03c66ed8a63211	exit 0, 11.2 s	holds
+2026-12-09T07:14:22Z	budget-state	sync	4ed4bbc	0c03c66ed8a63211	rodada 3: stop_queued pula o Run que já não está Queued (um aviso por Run); a conta, a janela e o corte não mudaram	holds
+2026-12-09T07:14:22Z	budget-transition	run	4ed4bbc	a26aeadbaee1c090	exit 0, 0.8 s	holds
+2026-12-09T07:14:23Z	budget-transition	sync	4ed4bbc	a26aeadbaee1c090	rodada 3: stop_queued pula o Run que já não está Queued (um aviso por Run); a conta, a janela e o corte não mudaram	holds
+2026-12-09T07:14:23Z	budget-precondition	run	4ed4bbc	1e6ed9dd960c9585	exit 0, 0.5 s	holds
+2026-12-09T07:14:24Z	budget-precondition	sync	4ed4bbc	1e6ed9dd960c9585	rodada 3: stop_queued pula o Run que já não está Queued (um aviso por Run); a conta, a janela e o corte não mudaram	holds
