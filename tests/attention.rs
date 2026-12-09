@@ -7,8 +7,8 @@ use app::actions::push_notifications::subscribe;
 use app::actions::read_markers::advance;
 use app::actions::workspaces::create_workspace;
 use app::models::{
-    Agent, BudgetWindow, Channel, Device, DeviceGrant, Member, MemberRole, Message, NotificationLevel, Run, RunStatus,
-    User,
+    Agent, BoardColumn, BudgetWindow, Channel, Device, DeviceGrant, Member, MemberRole, Message, NotificationLevel,
+    Run, RunStatus, User,
 };
 use laravel::db;
 use laravel::model::{create, update};
@@ -290,6 +290,50 @@ async fn the_total_adds_the_items_of_every_workspace_and_the_current_one_matches
             json!({ "workspace_id": second.id, "count": 1 }),
         )
         .has_count("shell.attention_items", 1);
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn a_task_waiting_for_a_person_counts_in_the_total_with_the_other_items(app: Application) -> laravel::Result<()> {
+    let world = world().await?;
+    let (bia, _) = person(&world, "Bia").await?;
+    world
+        .say_as(&app, &bia, &world.general, "oi @ana", laravel::str::uuid())
+        .await
+        .assert_status(201);
+    let general = world.channel_url(&world.general);
+    app.post(format!("{general}/board"))
+        .acting_as(&world.owner)
+        .json(json!({}))
+        .await
+        .assert_redirect();
+    app.post(format!("{general}/columns"))
+        .acting_as(&world.owner)
+        .json(json!({ "name": "Aprovação", "kind": "review" }))
+        .await
+        .assert_redirect();
+    let approval = BoardColumn::query()
+        .filter(BoardColumn::name.eq("Aprovação"))
+        .first_or_fail()
+        .await?;
+    app.post(format!("{general}/tasks"))
+        .acting_as(&world.owner)
+        .json(json!({ "column_id": approval.id, "title": "Falta aprovar", "description": "Confira" }))
+        .await
+        .assert_redirect();
+
+    app.get(&general)
+        .acting_as(&world.owner)
+        .await
+        .assert_inertia()
+        .has_count("shell.waiting_tasks", 1)
+        .has_count("shell.attention_items", 1)
+        .equals("shell.attention_total", 2)
+        .contains(
+            "shell.attention_by_workspace",
+            json!({ "workspace_id": world.workspace.id, "count": 2 }),
+        );
 
     Ok(())
 }

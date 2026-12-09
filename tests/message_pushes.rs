@@ -1,6 +1,6 @@
 mod support;
 
-use app::actions::channels::join_channel;
+use app::actions::channels::{join_channel, leave_channel};
 use app::actions::device_channel::Presence;
 use app::actions::members::remove_member;
 use app::actions::message_pushes::schedule_pushes;
@@ -449,6 +449,23 @@ async fn a_muted_reader_gets_no_push_until_the_mute_ends_and_the_others_still_do
         1,
         "the mute ended: the default Menções lets the mention through"
     );
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn a_reader_who_left_the_channel_before_the_delay_gets_no_push(app: Application) -> laravel::Result<()> {
+    let _queue = queue::fake();
+    let http = client::fake().with("push.test/*", 201);
+    let world = world().await?;
+    let bia = reader(&world, "Bia").await?;
+    choose(&bia.member, &world.general, All).await?;
+    let message = said(&world, &app, "bom dia").await?;
+
+    leave_channel(&bia.member, &world.general).await?;
+    run(&app, &message, &bia).await;
+
+    assert_eq!(http.sent().len(), 0, "no longer in the Channel, still an active Member");
 
     Ok(())
 }
