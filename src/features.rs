@@ -7,4 +7,7 @@ pub struct Features {
     /// The approval push carries the Aprovar and Rejeitar buttons where the system shows actions.
     #[env("FEATURE_PUSH_ACTIONS", default = true)]
     pub push_actions: bool,
+    /// The sidebar items offer "Silenciar" for a time.
+    #[env("FEATURE_CHANNEL_MUTE", default = true)]
+    pub channel_mute: bool,
 }

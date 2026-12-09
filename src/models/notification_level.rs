@@ -20,6 +20,8 @@ pub struct NotificationChoice {
     pub member_id: i64,
     pub channel_id: i64,
     pub level: NotificationLevel,
+    /// The choice stops counting at this instant; no `until` is permanent.
+    pub until: Option<Timestamp>,
     pub created_at: Timestamp,
     pub updated_at: Timestamp,
 

@@ -1,6 +1,7 @@
 use laravel::prelude::*;
+use laravel::validation::InvalidInput;
 
-use crate::actions::notification_levels::{Effective, choose, clear, effective_level};
+use crate::actions::notification_levels::{Effective, MuteFor, choose, clear, effective_level, mute};
 use crate::http::current_member::CurrentMember;
 use crate::models::NotificationLevel;
 
@@ -8,6 +9,9 @@ use crate::models::NotificationLevel;
 #[validate(authenticated)]
 pub struct ChooseLevel {
     pub level: NotificationLevel,
+    /// How long `Nothing` lasts; it only goes with `Nothing`, and without it `Nothing` is permanent.
+    #[serde(rename = "for")]
+    pub duration: Option<MuteFor>,
 }
 
 pub async fn update(
@@ -16,7 +20,15 @@ pub async fn update(
     Valid(form): Valid<ChooseLevel>,
 ) -> laravel::Result<Json<Effective>> {
     let conversation = current.participating_channel(id).await?;
-    choose(&current.member, &conversation, form.level).await?;
+    match (form.level, form.duration) {
+        (NotificationLevel::Nothing, duration) => mute(&current.member, &conversation, duration).await?,
+        (level, None) => choose(&current.member, &conversation, level).await?,
+        (_, Some(_)) => {
+            return Err(InvalidInput::new()
+                .with("for", "Só dá para silenciar por um tempo com o nível Nada.")
+                .into());
+        }
+    }
 
     Ok(Json(effective_level(&current.member, &conversation).await?))
 }

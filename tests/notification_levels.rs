@@ -7,7 +7,9 @@ use app::models::{
     Channel, ConversationKind, Member, MemberRole, Message, NotificationChoice, NotificationLevel, User,
 };
 use laravel::db;
+use laravel::model::update;
 use laravel::testing::prelude::*;
+use laravel::time::{Timestamp, ToSpan};
 use support::world::{World, world};
 
 use NotificationLevel::{All, Mentions, Nothing};
@@ -256,11 +258,11 @@ async fn the_shell_carries_the_level_and_counts_a_mention_apart_from_the_unread(
         .assert_inertia()
         .contains(
             "shell.channels",
-            json!({ "id": world.general.id, "name": world.general.name, "visibility": "public", "unread_count": 3, "mention_count": 2, "notification_level": "mentions" }),
+            json!({ "id": world.general.id, "name": world.general.name, "visibility": "public", "unread_count": 3, "mention_count": 2, "notification_level": "mentions", "muted_until": null }),
         )
         .contains(
             "shell.channels",
-            json!({ "id": second.id, "name": second.name, "visibility": "public", "unread_count": 1, "mention_count": 0, "notification_level": "nothing" }),
+            json!({ "id": second.id, "name": second.name, "visibility": "public", "unread_count": 1, "mention_count": 0, "notification_level": "nothing", "muted_until": null }),
         )
         .equals("shell.direct_messages.0.unread_count", 1)
         .equals("shell.direct_messages.0.mention_count", 0)
@@ -302,6 +304,188 @@ async fn the_conversation_shows_the_level_and_the_members_a_mention_can_name(app
         .assert_inertia()
         .equals("conversation.notification_level.level", "all")
         .equals("conversation.notification_level.is_default", false);
+
+    Ok(())
+}
+
+fn instant(text: &str) -> Timestamp {
+    text.parse().unwrap()
+}
+
+async fn mute_for(app: &Application, world: &World, user: &User, duration: &str) {
+    app.put(level_url(world, &world.general))
+        .acting_as(user)
+        .json(json!({ "level": "nothing", "for": duration }))
+        .await
+        .assert_status(200);
+}
+
+#[laravel::test]
+async fn a_mute_for_an_hour_counts_until_its_instant_and_then_the_default_returns(
+    app: Application,
+) -> laravel::Result<()> {
+    let world = world().await?;
+    let (bia_user, bia) = person(&world, "Bia").await?;
+    app.travel_to(instant("2026-12-09T12:00:00Z"));
+
+    mute_for(&app, &world, &bia_user, "1h").await;
+
+    let muted = effective_level(&bia, &world.general).await?;
+    assert_eq!((muted.level, muted.is_default), (Nothing, false));
+    assert_eq!(muted.until, Some(instant("2026-12-09T13:00:00Z")));
+
+    app.travel(59.minutes());
+    assert_eq!(effective_level(&bia, &world.general).await?.level, Nothing);
+
+    app.travel(2.minutes());
+    let back = effective_level(&bia, &world.general).await?;
+    assert_eq!((back.level, back.is_default, back.until), (Mentions, true, None));
+    assert_eq!(NotificationChoice::query().count().await?, 1, "read, never swept");
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn a_mute_for_8_hours_and_a_mute_without_end(app: Application) -> laravel::Result<()> {
+    let world = world().await?;
+    let (bia_user, bia) = person(&world, "Bia").await?;
+    app.travel_to(instant("2026-12-09T12:00:00Z"));
+
+    mute_for(&app, &world, &bia_user, "8h").await;
+    assert_eq!(
+        effective_level(&bia, &world.general).await?.until,
+        Some(instant("2026-12-09T20:00:00Z"))
+    );
+
+    app.put(level_url(&world, &world.general))
+        .acting_as(&bia_user)
+        .json(json!({ "level": "nothing" }))
+        .await
+        .assert_status(200);
+    app.travel(400.days());
+    let forever = effective_level(&bia, &world.general).await?;
+    assert_eq!((forever.level, forever.until), (Nothing, None));
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn muting_until_tomorrow_ends_at_08_in_the_zone_of_the_user_and_this_morning_before_08(
+    app: Application,
+) -> laravel::Result<()> {
+    let world = world().await?;
+    let (bia_user, bia) = person(&world, "Bia").await?;
+    let mut bia_user = bia_user;
+    update!(bia_user {
+        timezone: "Asia/Tokyo".to_owned()
+    })
+    .await?;
+
+    app.travel_to(instant("2026-12-11T23:30:00Z"));
+    mute_for(&app, &world, &bia_user, "tomorrow").await;
+    assert_eq!(
+        effective_level(&bia, &world.general).await?.until,
+        Some(instant("2026-12-12T23:00:00Z")),
+        "Saturday 08:30 in Tokyo: Sunday 08:00"
+    );
+
+    app.travel_to(instant("2026-12-12T16:00:00Z"));
+    mute_for(&app, &world, &bia_user, "tomorrow").await;
+    assert_eq!(
+        effective_level(&bia, &world.general).await?.until,
+        Some(instant("2026-12-12T23:00:00Z")),
+        "01:00 in Tokyo: this morning"
+    );
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn a_bad_duration_or_a_duration_with_another_level_is_refused_and_stores_nothing(
+    app: Application,
+) -> laravel::Result<()> {
+    let world = world().await?;
+    let (bia_user, _) = person(&world, "Bia").await?;
+
+    for body in [
+        json!({ "level": "nothing", "for": "2h" }),
+        json!({ "level": "all", "for": "1h" }),
+    ] {
+        app.put(level_url(&world, &world.general))
+            .acting_as(&bia_user)
+            .json(body)
+            .await
+            .assert_status(422);
+    }
+
+    assert_eq!(NotificationChoice::query().count().await?, 0);
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn choosing_another_level_drops_the_end_and_a_mute_does_not_touch_another_member(
+    app: Application,
+) -> laravel::Result<()> {
+    let world = world().await?;
+    let (bia_user, bia) = person(&world, "Bia").await?;
+    let (_, caio) = person(&world, "Caio").await?;
+    app.travel_to(instant("2026-12-09T12:00:00Z"));
+    mute_for(&app, &world, &bia_user, "1h").await;
+
+    assert_eq!(effective_level(&caio, &world.general).await?.level, Mentions);
+
+    app.put(level_url(&world, &world.general))
+        .acting_as(&bia_user)
+        .json(json!({ "level": "all" }))
+        .await
+        .assert_status(200);
+    app.travel(2.hours());
+
+    let chosen = effective_level(&bia, &world.general).await?;
+    assert_eq!((chosen.level, chosen.is_default, chosen.until), (All, false, None));
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn the_shell_says_until_when_a_conversation_is_muted_and_whether_the_flag_is_on(
+    app: Application,
+) -> laravel::Result<()> {
+    let world = world().await?;
+    let (bia_user, _) = person(&world, "Bia").await?;
+    app.travel_to(instant("2026-12-09T12:00:00Z"));
+    mute_for(&app, &world, &bia_user, "1h").await;
+
+    app.get(world.channel_url(&world.general))
+        .acting_as(&bia_user)
+        .await
+        .assert_inertia()
+        .equals("shell.channel_mute", true)
+        .equals("shell.channels.0.notification_level", "nothing")
+        .equals("shell.channels.0.muted_until", "2026-12-09T13:00:00Z")
+        .equals("conversation.notification_level.until", "2026-12-09T13:00:00Z");
+
+    app.travel(61.minutes());
+    app.get(world.channel_url(&world.general))
+        .acting_as(&bia_user)
+        .await
+        .assert_inertia()
+        .equals("shell.channels.0.notification_level", "mentions")
+        .equals("shell.channels.0.muted_until", serde_json::Value::Null);
+
+    Ok(())
+}
+
+#[laravel::test(app = app::testing::without_channel_mute)]
+async fn with_the_mute_flag_off_the_shell_says_so(app: Application) -> laravel::Result<()> {
+    let world = world().await?;
+
+    app.get(world.channel_url(&world.general))
+        .acting_as(&world.owner)
+        .await
+        .assert_inertia()
+        .equals("shell.channel_mute", false);
 
     Ok(())
 }

@@ -16,6 +16,7 @@ pub fn configure() -> ApplicationBuilder {
             ("BROADCAST_CONNECTION", "discard"),
             ("CACHE_STORE", "memory"),
             ("FEATURE_STORE", "memory"),
+            ("FEATURE_CHANNEL_MUTE", "true"),
             ("FEATURE_PUSH_ACTIONS", "true"),
             ("FEATURE_WORKSPACE", "true"),
             ("INERTIA_SSR", "false"),
@@ -36,4 +37,8 @@ pub fn without_workspace() -> Application {
 
 pub fn without_push_actions() -> Application {
     configure().with_envs([("FEATURE_PUSH_ACTIONS", "false")]).create()
+}
+
+pub fn without_channel_mute() -> Application {
+    configure().with_envs([("FEATURE_CHANNEL_MUTE", "false")]).create()
 }

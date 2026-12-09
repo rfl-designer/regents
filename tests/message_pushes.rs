@@ -4,7 +4,7 @@ use app::actions::channels::join_channel;
 use app::actions::device_channel::Presence;
 use app::actions::members::remove_member;
 use app::actions::message_pushes::schedule_pushes;
-use app::actions::notification_levels::choose;
+use app::actions::notification_levels::{MuteFor, choose, mute};
 use app::actions::push_notifications::subscribe;
 use app::actions::read_markers::advance;
 use app::jobs::PushMessage;
@@ -416,6 +416,39 @@ async fn the_final_text_of_an_agent_run_pushes_to_the_readers_who_want_it(app: A
         .await?;
     assert_eq!(reply.body, "revisei tudo");
     queue.assert_pushed_where::<PushMessage>(|job| job.message_id == reply.id && job.member_id == bia.member.id);
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn a_muted_reader_gets_no_push_until_the_mute_ends_and_the_others_still_do(
+    app: Application,
+) -> laravel::Result<()> {
+    let _queue = queue::fake();
+    let http = client::fake().with("push.test/*", 201);
+    let world = world().await?;
+    let (bia, caio) = (reader(&world, "Bia").await?, reader(&world, "Caio").await?);
+    choose(&bia.member, &world.general, All).await?;
+    choose(&caio.member, &world.general, All).await?;
+    mute(&bia.member, &world.general, Some(MuteFor::OneHour)).await?;
+    let message = said(&world, &app, "oi @bia").await?;
+
+    run(&app, &message, &bia).await;
+    run(&app, &message, &caio).await;
+    assert_eq!(requests_to(&http.sent(), "Bia").len(), 0, "muted for an hour");
+    assert_eq!(
+        requests_to(&http.sent(), "Caio").len(),
+        1,
+        "the other reader is not muted"
+    );
+
+    app.travel(61.minutes());
+    run(&app, &message, &bia).await;
+    assert_eq!(
+        requests_to(&http.sent(), "Bia").len(),
+        1,
+        "the mute ended: the default Menções lets the mention through"
+    );
 
     Ok(())
 }

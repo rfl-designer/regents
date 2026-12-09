@@ -1,5 +1,6 @@
 use laravel::db;
 use laravel::prelude::*;
+use laravel::time::Timestamp;
 use serde::Serialize;
 
 use crate::actions::attention::{Attention, AttentionItem};
@@ -9,6 +10,7 @@ use crate::actions::notification_levels::plain_levels;
 use crate::actions::read_markers::{mention_counts, unread_counts};
 use crate::actions::runs::activities;
 use crate::actions::tasks::WaitingTask;
+use crate::features::Features;
 use crate::http::current_member::CurrentMember;
 use crate::models::{
     Agent, AgentActivity, AgentCli, ApprovalPayload, Channel, ChannelParticipant, ChannelVisibility, ConversationKind,
@@ -37,6 +39,8 @@ pub struct Shell {
     routine_count: i64,
     /// Whether the `DoNotDisturb` of the `User` holds now: the moon of the shell.
     do_not_disturb: bool,
+    /// The sidebar offers "Silenciar" for a time (`FEATURE_CHANNEL_MUTE`).
+    channel_mute: bool,
 }
 
 #[derive(Serialize)]
@@ -71,6 +75,8 @@ struct ChannelItem {
     /// The unread `Message`s that mention this `Member`.
     mention_count: i64,
     notification_level: NotificationLevel,
+    /// When the silence ends; null for a permanent one or no silence.
+    muted_until: Option<Timestamp>,
 }
 
 #[derive(Serialize)]
@@ -80,6 +86,8 @@ struct DirectItem {
     unread_count: i64,
     mention_count: i64,
     notification_level: NotificationLevel,
+    /// When the silence ends; null for a permanent one or no silence.
+    muted_until: Option<Timestamp>,
 }
 
 #[derive(Serialize)]
@@ -177,6 +185,7 @@ pub async fn shell_props(current: &CurrentMember) -> laravel::Result<Shell> {
             unread_count: unread.get(&direct.id).copied().unwrap_or(0),
             mention_count: mentions.get(&direct.id).copied().unwrap_or(0),
             notification_level: levels[&direct.id].level,
+            muted_until: levels[&direct.id].until,
         });
     }
     let mut agents = Agent::query()
@@ -245,6 +254,7 @@ pub async fn shell_props(current: &CurrentMember) -> laravel::Result<Shell> {
                 unread_count: unread.get(&channel.id).copied().unwrap_or(0),
                 mention_count: mentions.get(&channel.id).copied().unwrap_or(0),
                 notification_level: levels[&channel.id].level,
+                muted_until: levels[&channel.id].until,
             })
             .collect(),
         direct_messages,
@@ -264,5 +274,6 @@ pub async fn shell_props(current: &CurrentMember) -> laravel::Result<Shell> {
         enable_notifications,
         routine_count,
         do_not_disturb,
+        channel_mute: laravel::config().section::<Features>().channel_mute,
     })
 }

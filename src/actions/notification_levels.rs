@@ -1,8 +1,10 @@
 use std::collections::HashMap;
 
 use laravel::db;
-use serde::Serialize;
+use laravel::time::{Timestamp, ToSpan};
+use serde::{Deserialize, Serialize};
 
+use crate::actions::do_not_disturb::tomorrow_morning;
 use crate::actions::mentions::{handle_of, mentioned_names};
 use crate::models::{Channel, ConversationKind, Member, NotificationChoice, NotificationLevel, User};
 
@@ -11,6 +13,23 @@ use crate::models::{Channel, ConversationKind, Member, NotificationChoice, Notif
 pub struct Effective {
     pub level: NotificationLevel,
     pub is_default: bool,
+    /// When a choice of the `Member` stops counting; none for the default and for a permanent choice.
+    pub until: Option<Timestamp>,
+}
+
+/// How long a `Member` silences a conversation. No duration means until they turn it back on.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, laravel::Enum)]
+pub enum MuteFor {
+    #[serde(rename = "1h")]
+    OneHour,
+    #[serde(rename = "8h")]
+    EightHours,
+    #[serde(rename = "tomorrow")]
+    Tomorrow,
+}
+
+fn lasts(choice: &NotificationChoice, now: Timestamp) -> bool {
+    choice.until.is_none_or(|until| until > now)
 }
 
 /// What a conversation alerts when the `Member` chose nothing. `involved` is the `Member` having written in a `Thread`
@@ -36,10 +55,11 @@ pub async fn effective_level(member: &Member, conversation: &Channel) -> laravel
         .filter(NotificationChoice::member_id.eq(member.id) & NotificationChoice::channel_id.eq(conversation.id))
         .first()
         .await?;
-    if let Some(choice) = choice {
+    if let Some(choice) = choice.filter(|choice| lasts(choice, laravel::now().timestamp())) {
         return Ok(Effective {
             level: choice.level,
             is_default: false,
+            until: choice.until,
         });
     }
     let involved = match conversation.kind {
@@ -50,6 +70,7 @@ pub async fn effective_level(member: &Member, conversation: &Channel) -> laravel
     Ok(Effective {
         level: default_level(conversation.kind, involved),
         is_default: true,
+        until: None,
     })
 }
 
@@ -71,13 +92,39 @@ async fn involved_in_thread(member: &Member, thread: &Channel) -> laravel::Resul
     Ok(bodies.iter().any(|(body,)| mentioned_names(body).contains(&handle)))
 }
 
-/// The `Member` picks `level` for the conversation; picking again replaces the choice.
+/// The `Member` picks `level` for the conversation, for good; picking again replaces the choice and its `until`.
 pub async fn choose(member: &Member, conversation: &Channel, level: NotificationLevel) -> laravel::Result<()> {
+    store(member, conversation, level, None).await
+}
+
+/// The `Member` silences the conversation (`Nothing`) for `duration`, or until they turn it back on.
+pub async fn mute(member: &Member, conversation: &Channel, duration: Option<MuteFor>) -> laravel::Result<()> {
+    let now = laravel::now().timestamp();
+    let until = match duration {
+        None => None,
+        Some(MuteFor::OneHour) => Some(now + 1.hour()),
+        Some(MuteFor::EightHours) => Some(now + 8.hours()),
+        Some(MuteFor::Tomorrow) => {
+            let timezone = User::find_or_fail(member.user_id).await?.effective_timezone().await?;
+            Some(tomorrow_morning(now, &timezone)?)
+        }
+    };
+
+    store(member, conversation, NotificationLevel::Nothing, until).await
+}
+
+async fn store(
+    member: &Member,
+    conversation: &Channel,
+    level: NotificationLevel,
+    until: Option<Timestamp>,
+) -> laravel::Result<()> {
     let (member_id, channel_id, now) = (member.id, conversation.id, laravel::now());
     db::query!(
-        "INSERT INTO notification_choices (member_id, channel_id, level, created_at, updated_at)
-         VALUES ({member_id}, {channel_id}, {level}, {now}, {now})
-         ON CONFLICT (member_id, channel_id) DO UPDATE SET level = excluded.level, updated_at = excluded.updated_at"
+        "INSERT INTO notification_choices (member_id, channel_id, level, until, created_at, updated_at)
+         VALUES ({member_id}, {channel_id}, {level}, {until}, {now}, {now})
+         ON CONFLICT (member_id, channel_id)
+         DO UPDATE SET level = excluded.level, until = excluded.until, updated_at = excluded.updated_at"
     )
     .insert()
     .await?;
@@ -98,25 +145,29 @@ pub async fn clear(member: &Member, conversation: &Channel) -> laravel::Result<(
 /// [`effective_level`] of each `Channel` or `DirectMessage` in `conversations`, by id, in one query. A `Thread` has no
 /// place here: its default depends on what the `Member` wrote in it.
 pub async fn plain_levels(member: &Member, conversations: &[&Channel]) -> laravel::Result<HashMap<i64, Effective>> {
-    let chosen: HashMap<i64, NotificationLevel> = NotificationChoice::query()
+    let now = laravel::now().timestamp();
+    let chosen: HashMap<i64, NotificationChoice> = NotificationChoice::query()
         .filter(NotificationChoice::member_id.eq(member.id))
         .get()
         .await?
         .into_iter()
-        .map(|choice| (choice.channel_id, choice.level))
+        .filter(|choice| lasts(choice, now))
+        .map(|choice| (choice.channel_id, choice))
         .collect();
 
     Ok(conversations
         .iter()
         .map(|conversation| {
             let effective = match chosen.get(&conversation.id) {
-                Some(level) => Effective {
-                    level: *level,
+                Some(choice) => Effective {
+                    level: choice.level,
                     is_default: false,
+                    until: choice.until,
                 },
                 None => Effective {
                     level: default_level(conversation.kind, false),
                     is_default: true,
+                    until: None,
                 },
             };
 
