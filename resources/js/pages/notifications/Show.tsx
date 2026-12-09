@@ -84,7 +84,7 @@ export default function Show({ settings, subscriptions }: Props) {
                                 type="checkbox"
                                 checked={form.data.hide_preview}
                                 onChange={(event) => form.setData('hide_preview', event.target.checked)}
-                                className="mt-0.5 size-5 accent-accent"
+                                className="mt-0.5 size-5 shrink-0 accent-accent"
                             />
                             <span>
                                 Ocultar prévia
