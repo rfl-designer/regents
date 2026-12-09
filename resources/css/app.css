@@ -164,6 +164,23 @@
     }
 }
 
+/* The card an "Atenção imediata" link opens: one ring that rises and fades. */
+.approval-flash {
+    animation: approval-flash 1200ms var(--ease-ui);
+}
+
+@keyframes approval-flash {
+    0% {
+        box-shadow: 0 0 0 0 transparent;
+    }
+    20% {
+        box-shadow: 0 0 0 3px var(--warn-fg);
+    }
+    100% {
+        box-shadow: 0 0 0 3px transparent;
+    }
+}
+
 /* Rows that "Ver todos" reveals. */
 .reveal {
     animation: reveal 200ms var(--ease-ui);

@@ -5,7 +5,8 @@ import { createContext, type ReactNode, useContext, useEffect, useRef, useState 
 
 import AgentAvatar, { type AvatarRing } from '@/components/AgentAvatar';
 import { BellIcon, MoonIcon } from '@/components/Icons';
-import { clock, summary, title, useSecondsLeft } from '@/components/ApprovalCard';
+import { URGENT_MINUTES, expiresIn, shortRoot } from '@/lib/approvals';
+import { flashApproval, summary, title, useSecondsLeft } from '@/components/ApprovalCard';
 import ApprovalDrawer from '@/components/ApprovalDrawer';
 import DndSummaryNotice from '@/components/DndSummaryNotice';
 import MemberAvatar from '@/components/MemberAvatar';
@@ -999,10 +1000,7 @@ function AttentionList({ shell, onOpen }: { shell: Shell; onOpen: () => void }) 
         if (window.location.pathname + window.location.search === target) {
             window.history.replaceState(window.history.state, '', `#approval-${approval.id}`);
             // On a phone the conversation is hidden until `onOpen` renders.
-            setTimeout(
-                () => document.getElementById(`approval-${approval.id}`)?.scrollIntoView({ block: 'center' }),
-                50,
-            );
+            setTimeout(() => flashApproval(approval.id), 50);
         } else {
             router.visit(`${target}#approval-${approval.id}`);
         }
@@ -1080,6 +1078,7 @@ function AttentionList({ shell, onOpen }: { shell: Shell; onOpen: () => void }) 
 
 function AttentionItem({ approval, onClick }: { approval: ApprovalPayload; onClick: () => void }) {
     const seconds = useSecondsLeft(approval.expires_at, true);
+    const urgent = seconds <= URGENT_MINUTES * 60;
     const start = summary(approval.action, approval.root).replace(/\s+/g, ' ').trim();
 
     return (
@@ -1093,15 +1092,16 @@ function AttentionItem({ approval, onClick }: { approval: ApprovalPayload; onCli
                 <span className="truncate text-sm text-ink">
                     {approval.agent.name} · {title(approval.action)}
                 </span>
-                <span className="truncate font-mono text-xs text-muted">
+                <span className="truncate font-mono text-xs text-ink">
                     {start.length > SUMMARY ? `${start.slice(0, SUMMARY)}…` : start}
                 </span>
-                <span className="truncate text-xs text-muted">
-                    {approval.device_name} · {approval.root}
-                    {` · ${approval.conversation_label}`}
+                <span className="truncate text-xs text-muted" title={`${approval.device_name} · ${approval.root}`}>
+                    <span className={urgent ? 'font-medium text-(--warn-fg)' : 'text-(--warn-fg)'}>
+                        expira em <span className="tabular-nums">{expiresIn(seconds)}</span>
+                    </span>
+                    {` · ${approval.conversation_label} · ${shortRoot(approval.root)}`}
                 </span>
             </span>
-            <span className="shrink-0 text-xs tabular-nums text-(--warn-fg)">{clock(seconds)}</span>
         </button>
     );
 }

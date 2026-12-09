@@ -303,6 +303,7 @@ function AgentMessage({ message, author, runsUrl, onRun, onMarkUnread, thread = 
     const cli = run?.cli ?? null;
     const { shell } = usePage<{ shell: Shell }>().props;
     const status = run && statusLine(run);
+    const active = !!run && (run.status === 'queued' || run.status === 'running');
     const end = run && footer(run, shell.workspace.timezone);
     const seal = run && sessionSeal(run);
 
@@ -358,10 +359,23 @@ function AgentMessage({ message, author, runsUrl, onRun, onMarkUnread, thread = 
                     approvals.some((approval) => approval.state === 'rejected') && (
                         <p className="text-sm text-muted">{author.name} parou depois da rejeição, sem resposta.</p>
                     )}
-                {status && (
-                    <p role="status" className="text-sm text-muted">
-                        {status}
-                    </p>
+                {(status || active) && (
+                    <div className="flex items-center justify-between gap-2">
+                        <p role="status" className="text-sm text-muted">
+                            {status}
+                        </p>
+                        {active && (
+                            <button
+                                type="button"
+                                onClick={stop}
+                                disabled={http.processing || run?.stopping}
+                                aria-label={`Parar o Run de ${author.name}`}
+                                className="-mr-2 min-h-11 rounded-lg px-2 text-sm text-muted transition-colors duration-200 ease-ui hover:text-ink disabled:cursor-progress disabled:opacity-60"
+                            >
+                                Parar
+                            </button>
+                        )}
+                    </div>
                 )}
                 {end &&
                     (run?.status === 'failed' ? (
@@ -405,17 +419,6 @@ function AgentMessage({ message, author, runsUrl, onRun, onMarkUnread, thread = 
                 {thread && onOpenThread && <ThreadLink messageId={message.id} thread={thread} onOpen={onOpenThread} />}
                 {/* Below the content, so a long reply keeps the full width on a phone. */}
                 <div className="-ml-2 flex flex-wrap">
-                    {run && (run.status === 'queued' || run.status === 'running') && (
-                        <button
-                            type="button"
-                            onClick={stop}
-                            disabled={http.processing || run.stopping}
-                            aria-label={`Parar o Run de ${author.name}`}
-                            className="min-h-11 rounded-lg px-2 text-sm text-muted transition-colors duration-200 ease-ui hover:text-ink disabled:cursor-progress disabled:opacity-60"
-                        >
-                            Parar
-                        </button>
-                    )}
                     {!thread && onOpenThread && <ThreadReply messageId={message.id} onOpen={onOpenThread} />}
                     <button
                         type="button"
