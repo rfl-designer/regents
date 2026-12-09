@@ -9,6 +9,9 @@ use app::models::{
     ApprovalRequest, ApprovalState, Channel, ChannelVisibility, DeviceGrant, Member, MemberRole, PushSubscription, Run,
     User, VapidSecret,
 };
+use app::services::web_push::VapidKey;
+use base64::Engine;
+use base64::engine::general_purpose::STANDARD;
 use laravel::http::client::{self, Request};
 use laravel::model::update;
 use laravel::testing::prelude::*;
@@ -593,6 +596,34 @@ async fn the_first_push_makes_one_key_and_the_next_ones_reuse_it(app: Applicatio
     assert_eq!(first.json()["key"], second.json()["key"]);
     assert_eq!(VapidSecret::query().count().await?, 1);
     assert!(first.json()["key"].as_str().is_some_and(|key| key.len() == 87));
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn the_private_key_rests_encrypted_in_the_database(app: Application) -> laravel::Result<()> {
+    let world = world().await?;
+    app.get("/push/key").acting_as(&world.owner).await.assert_status(200);
+
+    let stored = db::query!("SELECT pkcs8 FROM vapid_secrets")
+        .scalar::<String>()
+        .await?
+        .expect("the key is stored");
+    let secret = VapidSecret::query().first_or_fail().await?;
+    let plain = STANDARD
+        .decode(secret.pkcs8.as_str())
+        .expect("the model reads the plain key");
+
+    assert!(VapidKey::from_pkcs8(&plain).is_ok());
+    assert_ne!(stored, secret.pkcs8.as_str(), "the column holds a ciphertext");
+    assert!(
+        STANDARD
+            .decode(&stored)
+            .ok()
+            .and_then(|bytes| VapidKey::from_pkcs8(&bytes).ok())
+            .is_none(),
+        "the column is not the key in base64"
+    );
 
     Ok(())
 }

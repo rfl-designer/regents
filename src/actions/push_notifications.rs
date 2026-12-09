@@ -72,7 +72,7 @@ pub async fn vapid_key() -> laravel::Result<VapidKey> {
     let secret = match VapidSecret::query().first().await? {
         Some(secret) => secret,
         None => {
-            let pkcs8 = STANDARD.encode(VapidKey::generate_pkcs8().map_err(failure)?);
+            let pkcs8 = laravel::crypt::encrypt_string(&STANDARD.encode(VapidKey::generate_pkcs8().map_err(failure)?))?;
             let now: Timestamp = laravel::now().into();
             db::query!(
                 "INSERT INTO vapid_secrets (singleton, pkcs8, created_at, updated_at)
@@ -86,7 +86,7 @@ pub async fn vapid_key() -> laravel::Result<VapidKey> {
         }
     };
 
-    VapidKey::from_pkcs8(&STANDARD.decode(&secret.pkcs8).map_err(failure)?).map_err(failure)
+    VapidKey::from_pkcs8(&STANDARD.decode(secret.pkcs8.as_str()).map_err(failure)?).map_err(failure)
 }
 
 fn subject() -> String {

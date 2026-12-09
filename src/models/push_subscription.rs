@@ -1,3 +1,4 @@
+use laravel::crypt::Encrypted;
 use laravel::model::{BelongsTo, model};
 use laravel::time::Timestamp;
 
@@ -26,7 +27,8 @@ pub struct VapidSecret {
     pub id: i64,
     #[default]
     pub singleton: bool,
-    pub pkcs8: String,
+    #[serde(skip)]
+    pub pkcs8: Encrypted<String>,
     pub created_at: Timestamp,
     pub updated_at: Timestamp,
 }
