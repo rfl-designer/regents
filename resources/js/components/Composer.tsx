@@ -4,6 +4,8 @@ import MentionAutocomplete, {
     applyMention,
     findMention,
     MENTION_LIST_ID,
+    type MemberMention,
+    type MentionOption,
     mentionMatches,
     optionId,
 } from '@/components/MentionAutocomplete';
@@ -13,13 +15,23 @@ type Props = {
     draftKey: string;
     placeholder: string;
     agents: ChannelAgent[];
+    /** The other `Member`s of the conversation, offered next to the `Agent`s. */
+    members?: MemberMention[];
     /** Turns on the `@` autocomplete: off in a `DirectMessage`, where no mention is read. */
     mentions?: boolean;
     hint?: string | null;
     onSend: (message: { client_id: string; body: string }) => void;
 };
 
-export default function Composer({ draftKey, placeholder, agents, mentions = true, hint = null, onSend }: Props) {
+export default function Composer({
+    draftKey,
+    placeholder,
+    agents,
+    members = [],
+    mentions = true,
+    hint = null,
+    onSend,
+}: Props) {
     const [text, setText] = useState('');
     const field = useRef<HTMLTextAreaElement>(null);
     const [cursor, setCursor] = useState(0);
@@ -28,7 +40,7 @@ export default function Composer({ draftKey, placeholder, agents, mentions = tru
     const nextCursor = useRef<number | null>(null);
 
     const mention = mentions ? findMention(text, cursor) : null;
-    const matches = mention && mention.start !== closedAt ? mentionMatches(agents, mention) : [];
+    const matches = mention && mention.start !== closedAt ? mentionMatches(agents, members, mention) : [];
     const selected = matches[Math.min(active, matches.length - 1)];
 
     useLayoutEffect(() => {
@@ -38,11 +50,11 @@ export default function Composer({ draftKey, placeholder, agents, mentions = tru
         }
     }, [text]);
 
-    const pick = (agent: ChannelAgent) => {
+    const pick = (option: MentionOption) => {
         if (!mention) {
             return;
         }
-        const next = applyMention(text, cursor, mention, agent.name);
+        const next = applyMention(text, cursor, mention, option.insert);
         nextCursor.current = next.cursor;
         setCursor(next.cursor);
         change(next.text);

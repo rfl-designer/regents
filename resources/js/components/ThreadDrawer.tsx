@@ -4,12 +4,14 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import Composer from '@/components/Composer';
 import MessageBody from '@/components/MessageBody';
 import MessageList from '@/components/MessageList';
+import type { MemberMention } from '@/components/MentionAutocomplete';
+import NotificationBell from '@/components/NotificationBell';
 import { useReadMarker } from '@/hooks/useReadMarker';
 import { useStreamEvent } from '@/hooks/useWorkspaceStream';
 import type { ChannelAgent } from '@/types/agents';
 import type { MessagePayload, PendingMessage, ThreadSummary } from '@/types/messages';
 import type { RunPayload } from '@/types/runs';
-import type { Shell } from '@/types/shell';
+import type { EffectiveLevel, Shell } from '@/types/shell';
 
 export type ThreadData = {
     parent: MessagePayload;
@@ -20,6 +22,8 @@ export type ThreadData = {
     messages: MessagePayload[];
     has_older: boolean;
     read_marker: { sequence: number | null; message_id: number | null } | null;
+    /** `null` until the first reply creates the `Thread`. */
+    notification_level: EffectiveLevel | null;
 };
 
 type Props = {
@@ -32,6 +36,8 @@ type Props = {
     closedNotice: string | null;
     /** The `Agent`s the `@` autocomplete offers. */
     agents: ChannelAgent[];
+    /** The `Member`s the `@` autocomplete offers. */
+    members: MemberMention[];
     /** `@` autocomplete and the hint under the field, by the kind of the root. */
     composer: { mentions: boolean; hint: string | null };
     /** Shown above the field while the `Agent` of a `DirectMessage` is paused. */
@@ -158,6 +164,7 @@ export default function ThreadDrawer({
     rootLabel,
     closedNotice,
     agents,
+    members,
     composer,
     pausedNotice,
     onClose,
@@ -193,6 +200,12 @@ export default function ThreadDrawer({
                     </h2>
                     <p className="truncate text-xs text-muted">{rootLabel}</p>
                 </div>
+                {thread.id !== null && thread.notification_level && (
+                    <NotificationBell
+                        url={`/workspaces/${shell.workspace.id}/channels/${thread.id}`}
+                        initial={thread.notification_level}
+                    />
+                )}
                 <button
                     type="button"
                     onClick={onClose}
@@ -234,6 +247,7 @@ export default function ThreadDrawer({
                         draftKey={`regents:draft:thread:${parentId}`}
                         placeholder="Responder nesta Thread…"
                         agents={agents}
+                        members={members}
                         mentions={composer.mentions}
                         hint={composer.hint}
                         onSend={send}

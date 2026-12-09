@@ -23,14 +23,33 @@ export type DirectInfo = {
 /** `timezone`: the zone the schedules and the `Budget` windows turn in. */
 export type WorkspaceItem = { id: number; name: string; timezone: string };
 
-export type ChannelItem = { id: number; name: string; visibility: ChannelVisibility; unread_count: number };
+export type NotificationLevel = 'all' | 'mentions' | 'nothing';
 
-export type DirectItem = { id: number; direct: DirectInfo; unread_count: number };
+/** The level that counts for the `Member` in a conversation, and whether it is the default or their choice. */
+export type EffectiveLevel = { level: NotificationLevel; is_default: boolean };
+
+/** `mention_count`: the unread `Message`s that mention the `Member`. */
+export type ChannelItem = {
+    id: number;
+    name: string;
+    visibility: ChannelVisibility;
+    unread_count: number;
+    mention_count: number;
+    notification_level: NotificationLevel;
+};
+
+export type DirectItem = {
+    id: number;
+    direct: DirectInfo;
+    unread_count: number;
+    mention_count: number;
+    notification_level: NotificationLevel;
+};
 
 export type Shell = {
     workspace: WorkspaceItem;
     workspaces: WorkspaceItem[];
-    member: { id: number; name: string; role: MemberRole };
+    member: { id: number; name: string; handle: string; role: MemberRole };
     channels: ChannelItem[];
     /** The `DirectMessage`s of this `Member` with a `Message`, the most recently active first. */
     direct_messages: DirectItem[];

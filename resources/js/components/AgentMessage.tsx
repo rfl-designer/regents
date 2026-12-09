@@ -312,7 +312,7 @@ function AgentMessage({ message, author, runsUrl, onRun, onMarkUnread, thread = 
     };
 
     return (
-        <li className="group flex gap-3 rounded-lg px-2 py-1.5">
+        <li id={`message-${message.id}`} className="group flex scroll-mt-4 gap-3 rounded-lg px-2 py-1.5">
             <AgentAvatar kit={author.kit} size={32} ring={run ? ringOf(run) : 'idle'} agentId={author.agent_id} />
             <div className="min-w-0 max-w-[80ch] flex-1">
                 <p className="flex flex-wrap items-baseline gap-x-2 gap-y-1 text-sm font-semibold">

@@ -18,7 +18,8 @@ import type { AgentItem, AgentUpdate } from '@/types/agents';
 import type { ApprovalPayload } from '@/types/approvals';
 import type { DeviceState } from '@/types/devices';
 import type { MessagePayload } from '@/types/messages';
-import type { DirectItem, Shell } from '@/types/shell';
+import { mentionsHandle } from '@/lib/mentions';
+import type { DirectItem, NotificationLevel, Shell } from '@/types/shell';
 
 const ShowChannelList = createContext<() => void>(() => {});
 
@@ -198,7 +199,7 @@ function Sidebar({ shell, url, className, onOpen }: SidebarProps) {
     const catalog = `/workspaces/${shell.workspace.id}/mcp-servers`;
     const wiki = `/workspaces/${shell.workspace.id}/wiki`;
     const routines = `/workspaces/${shell.workspace.id}/routines`;
-    const unread = useUnreadCounts(shell);
+    const { unread, mentions } = useUnreadCounts(shell);
     const agents = useAgents(shell);
     const directMessages = useDirectMessages(shell);
     const [messagedAgent, setMessagedAgent] = useState<number | null>(null);
@@ -227,14 +228,19 @@ function Sidebar({ shell, url, className, onOpen }: SidebarProps) {
                                 <span aria-hidden="true" className="w-4 text-center font-mono">
                                     {channel.visibility === 'private' ? <LockIcon /> : '#'}
                                 </span>
-                                <span className={`truncate ${unread[channel.id] > 0 ? 'font-semibold text-ink' : ''}`}>
+                                <span
+                                    className={`truncate ${alerts(channel.notification_level) && unread[channel.id] > 0 ? 'font-semibold text-ink' : ''}`}
+                                >
                                     {channel.name}
                                 </span>
                                 {channel.visibility === 'private' && <span className="sr-only">(privado)</span>}
-                                {unread[channel.id] > 0 && (
+                                {channel.notification_level === 'nothing' && (
+                                    <span className="sr-only">(sem avisos)</span>
+                                )}
+                                {alerts(channel.notification_level) && mentions[channel.id] > 0 && (
                                     <span className="ml-auto rounded-full bg-accent px-2 text-xs font-semibold text-on-accent">
-                                        {unread[channel.id]}
-                                        <span className="sr-only"> não lidas</span>
+                                        {mentions[channel.id]}
+                                        <span className="sr-only"> menções não lidas</span>
                                     </span>
                                 )}
                             </Link>
@@ -286,10 +292,13 @@ function Sidebar({ shell, url, className, onOpen }: SidebarProps) {
                                 ) : (
                                     other && <MemberAvatar memberId={other.id} name={other.name} size={24} />
                                 )}
-                                <span className={`truncate ${unread[item.id] > 0 ? 'font-semibold text-ink' : ''}`}>
+                                <span
+                                    className={`truncate ${alerts(item.notification_level) && unread[item.id] > 0 ? 'font-semibold text-ink' : ''}`}
+                                >
                                     {name}
                                 </span>
-                                {unread[item.id] > 0 && (
+                                {item.notification_level === 'nothing' && <span className="sr-only">(sem avisos)</span>}
+                                {alerts(item.notification_level) && unread[item.id] > 0 && (
                                     <span className="ml-auto rounded-full bg-accent px-2 text-xs font-semibold text-on-accent">
                                         {unread[item.id]}
                                         <span className="sr-only"> não lidas</span>
@@ -563,10 +572,21 @@ function useAgents(shell: Shell): AgentItem[] {
     return agents;
 }
 
-/** The props' unread counts, kept current by the stream until the next page or reload brings new ones. */
-function useUnreadCounts(shell: Shell): Record<number, number> {
-    const fromProps = () =>
-        Object.fromEntries([...shell.channels, ...shell.direct_messages].map((item) => [item.id, item.unread_count]));
+/** A conversation at `Nothing` neither bolds nor counts. */
+function alerts(level: NotificationLevel): boolean {
+    return level !== 'nothing';
+}
+
+/**
+ * The props' unread counts and the part of them that mentions the `Member`, kept current by the stream until the
+ * next page or reload brings new ones.
+ */
+function useUnreadCounts(shell: Shell): { unread: Record<number, number>; mentions: Record<number, number> } {
+    const items = () => [...shell.channels, ...shell.direct_messages];
+    const fromProps = () => ({
+        unread: Object.fromEntries(items().map((item) => [item.id, item.unread_count])),
+        mentions: Object.fromEntries(items().map((item) => [item.id, item.mention_count])),
+    });
     const [counts, setCounts] = useState(fromProps);
     const [source, setSource] = useState(shell);
     if (source.channels !== shell.channels || source.direct_messages !== shell.direct_messages) {
@@ -576,9 +596,19 @@ function useUnreadCounts(shell: Shell): Record<number, number> {
 
     useStreamEvent<ReadMarkerState>('read_marker.updated', (marker) => {
         if (marker.kind !== 'thread') {
+            // The mentions are among the unread: with none unread there is none to count.
             setCounts((current) => ({
-                ...current,
-                [marker.channel_id]: marker.unread_count,
+                unread: { ...current.unread, [marker.channel_id]: marker.unread_count },
+                mentions:
+                    marker.unread_count === 0
+                        ? { ...current.mentions, [marker.channel_id]: 0 }
+                        : {
+                              ...current.mentions,
+                              [marker.channel_id]: Math.min(
+                                  current.mentions[marker.channel_id] ?? 0,
+                                  marker.unread_count,
+                              ),
+                          },
             }));
         }
     });
@@ -589,9 +619,13 @@ function useUnreadCounts(shell: Shell): Record<number, number> {
             (message.author.type !== 'member' || message.author.member_id !== shell.member.id) &&
             !advancesNow(message.channel_id)
         ) {
+            const mentioned = mentionsHandle(message.body, shell.member.handle);
             setCounts((current) => ({
-                ...current,
-                [message.channel_id]: (current[message.channel_id] ?? 0) + 1,
+                unread: { ...current.unread, [message.channel_id]: (current.unread[message.channel_id] ?? 0) + 1 },
+                mentions: {
+                    ...current.mentions,
+                    [message.channel_id]: (current.mentions[message.channel_id] ?? 0) + (mentioned ? 1 : 0),
+                },
             }));
         }
     });
@@ -614,7 +648,13 @@ function useDirectMessages(shell: Shell): DirectItem[] {
         }
         const { id, direct } = conversation;
         setItems((current) => [
-            current.find((item) => item.id === id) ?? { id, direct, unread_count: 0 },
+            current.find((item) => item.id === id) ?? {
+                id,
+                direct,
+                unread_count: 0,
+                mention_count: 0,
+                notification_level: 'all',
+            },
             ...current.filter((item) => item.id !== id),
         ]);
     });

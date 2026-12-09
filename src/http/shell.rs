@@ -43,6 +43,8 @@ struct WorkspaceItem {
 struct MemberItem {
     id: i64,
     name: String,
+    /// What others write after `@` to mention this `Member`.
+    handle: String,
     role: MemberRole,
 }
 
@@ -203,6 +205,7 @@ pub async fn shell_props(current: &CurrentMember) -> laravel::Result<Shell> {
         workspaces: workspaces.into_iter().map(Into::into).collect(),
         member: MemberItem {
             id: current.member.id,
+            handle: handle_of(&current.user.name),
             name: current.user.name.clone(),
             role: current.member.role,
         },

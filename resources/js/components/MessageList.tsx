@@ -74,6 +74,15 @@ export default function MessageList({
             return;
         }
         positioned.current = true;
+        // A link from a push ends in `#message-<id>`: that `Message` opens in view.
+        const linked = window.location.hash.startsWith('#message-')
+            ? document.getElementById(window.location.hash.slice(1))
+            : null;
+        if (linked) {
+            linked.scrollIntoView({ block: 'center' });
+
+            return;
+        }
         // Without unread `Message`s, `flex-col-reverse` already opens at the end.
         (divider.current ?? (manyNew ? top.current : null))?.scrollIntoView({
             block: 'start',
@@ -140,7 +149,7 @@ export default function MessageList({
                             </li>
                         )}
                         {message.author.type === 'system' ? (
-                            <li className="px-2 py-1 text-center text-sm text-(--warn-fg)">
+                            <li id={`message-${message.id}`} className="px-2 py-1 text-center text-sm text-(--warn-fg)">
                                 {message.body}{' '}
                                 {/* A notice stays after its window turns: the date says which day it was about. */}
                                 <time dateTime={message.created_at} className="text-xs whitespace-nowrap text-muted">
@@ -215,7 +224,10 @@ const MessageItem = memo(function MessageItem({
     onOpenThread,
 }: ItemProps) {
     return (
-        <li className="group grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 rounded-lg px-2 py-1.5 sm:grid-cols-[auto_minmax(0,1fr)_auto]">
+        <li
+            id={messageId === undefined ? undefined : `message-${messageId}`}
+            className="group grid scroll-mt-4 grid-cols-[auto_minmax(0,1fr)] gap-x-3 rounded-lg px-2 py-1.5 sm:grid-cols-[auto_minmax(0,1fr)_auto]"
+        >
             <MemberAvatar memberId={author.member_id} name={author.name} size={36} />
             <div className="min-w-0 flex-1">
                 <p className="text-sm font-semibold">{author.name}</p>
