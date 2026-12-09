@@ -70,14 +70,15 @@ export async function registerWorker(): Promise<ServiceWorkerRegistration | unde
 
 /** Asks the permission (the click calls this, nothing else does) and takes the subscription of this browser. */
 export async function subscribeHere(): Promise<{ endpoint: string; p256dh: string; auth: string; browser: string }> {
+    // First, while the click still counts as a user gesture: Safari refuses the request after other awaits.
+    if ((await Notification.requestPermission()) !== 'granted') {
+        throw new Error('denied');
+    }
     const registration = await registerWorker();
     if (!registration) {
         throw new Error('unsupported');
     }
     await navigator.serviceWorker.ready;
-    if ((await Notification.requestPermission()) !== 'granted') {
-        throw new Error('denied');
-    }
     const answer = await fetch('/push/key', { headers: { Accept: 'application/json' }, credentials: 'same-origin' });
     const { key } = (await answer.json()) as { key: string };
     const subscription = await registration.pushManager.subscribe({
