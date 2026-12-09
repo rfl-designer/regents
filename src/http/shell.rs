@@ -162,7 +162,11 @@ pub async fn shell_props(current: &CurrentMember) -> laravel::Result<Shell> {
         .get()
         .await?;
     let unread = unread_counts(current.member.id).await?;
-    let mentions = mention_counts(current.member.id, &handle_of(&current.user.name)).await?;
+    let mentions = mention_counts(
+        current.member.id,
+        &handle_of(&current.user.name, &current.user.email, current.member.id),
+    )
+    .await?;
     let participating = ChannelParticipant::member_id.eq(current.member.id);
     let channels = Channel::query()
         .has_where(Channel::participants, participating.clone())
@@ -254,7 +258,7 @@ pub async fn shell_props(current: &CurrentMember) -> laravel::Result<Shell> {
         workspaces: workspaces.into_iter().map(Into::into).collect(),
         member: MemberItem {
             id: current.member.id,
-            handle: handle_of(&current.user.name),
+            handle: handle_of(&current.user.name, &current.user.email, current.member.id),
             name: current.user.name.clone(),
             role: current.member.role,
         },

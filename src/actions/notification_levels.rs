@@ -84,7 +84,8 @@ async fn involved_in_thread(member: &Member, thread: &Channel) -> laravel::Resul
     if wrote {
         return Ok(true);
     }
-    let handle = handle_of(&User::find_or_fail(member.user_id).await?.name);
+    let user = User::find_or_fail(member.user_id).await?;
+    let handle = handle_of(&user.name, &user.email, member.id);
     let bodies = db::query!("SELECT body FROM messages WHERE channel_id = {thread_id} AND body LIKE '%@%'")
         .select_as::<(String,)>()
         .await?;

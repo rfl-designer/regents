@@ -220,7 +220,6 @@ async fn count_messages(
         .into_iter()
         .map(|channel| (channel.id, channel))
         .collect();
-    let handle = handle_of(&user.name);
     let mut levels = HashMap::new();
 
     for (channel_id, member_id, body) in rows {
@@ -241,7 +240,9 @@ async fn count_messages(
         let entry = counts.entry(member.workspace_id).or_default();
         if conversation.kind == ConversationKind::Direct && level_wants(level, false) {
             entry.direct_messages += 1;
-        } else if mentioned_names(&body).contains(&handle) && level_wants(level, true) {
+        } else if mentioned_names(&body).contains(&handle_of(&user.name, &user.email, member_id))
+            && level_wants(level, true)
+        {
             entry.mentions += 1;
         }
     }

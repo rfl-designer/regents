@@ -96,6 +96,38 @@ async fn a_message_queues_a_push_after_60_seconds_for_each_reader_the_level_pick
 }
 
 #[laravel::test]
+async fn a_member_without_latin_letters_in_the_name_is_mentioned_by_the_handle_the_composer_shows(
+    app: Application,
+) -> laravel::Result<()> {
+    let queue = queue::fake().only::<PushMessage>();
+    let world = world().await?;
+    let user = User::factory()
+        .state(|user, _| user.name("李雷").email("li.lei@example.test"))
+        .create()
+        .await?;
+    let member = Member::factory()
+        .for_(Member::workspace, &world.workspace)
+        .for_(Member::user, &user)
+        .state(|member, _| member.role(MemberRole::Member))
+        .create()
+        .await?;
+    db::transaction(async |tx| join_channel(tx, &member, &world.general).await).await?;
+
+    app.get(world.channel_url(&world.general))
+        .acting_as(&world.owner)
+        .await
+        .assert_inertia()
+        .equals("conversation.members.0.handle", "li-lei");
+
+    let message = said(&world, &app, &"oi @li-lei").await?;
+
+    queue.assert_pushed_times::<PushMessage>(1);
+    queue.assert_pushed_where::<PushMessage>(|job| job.message_id == message.id && job.member_id == member.id);
+
+    Ok(())
+}
+
+#[laravel::test]
 async fn a_mention_by_handle_reaches_every_member_with_it_and_an_agent_mention_reaches_no_person(
     app: Application,
 ) -> laravel::Result<()> {

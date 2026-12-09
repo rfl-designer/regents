@@ -25,11 +25,18 @@ fn a_mention_is_the_lowercase_name_after_the_at_sign() {
 
 #[test]
 fn the_handle_of_a_member_is_the_name_in_ascii_lowercase_with_hyphens() {
-    assert_eq!(handle_of("Ana Demo"), "ana-demo");
-    assert_eq!(handle_of("João Silva"), "joao-silva");
-    assert_eq!(handle_of("  D'Ávila  -  Souza Jr. "), "d-avila-souza-jr");
-    assert_eq!(handle_of("中文"), "");
-    assert_eq!(names("oi @joao-silva, vem"), [handle_of("João Silva")]);
+    assert_eq!(handle_of("Ana Demo", "ana@x.test", 1), "ana-demo");
+    assert_eq!(handle_of("João Silva", "js@x.test", 1), "joao-silva");
+    assert_eq!(handle_of("  D'Ávila  -  Souza Jr. ", "d@x.test", 1), "d-avila-souza-jr");
+    assert_eq!(names("oi @joao-silva, vem"), [handle_of("João Silva", "js@x.test", 1)]);
+}
+
+#[test]
+fn a_name_without_latin_letters_falls_back_to_the_email_and_then_to_the_member() {
+    assert_eq!(handle_of("李雷", "Li.Lei+work@x.test", 4), "li-lei-work");
+    assert_eq!(handle_of("Мария", "maria@x.test", 4), "maria");
+    assert_eq!(handle_of("中文", "中文@x.test", 4), "member-4");
+    assert_eq!(handle_of("", "", 9), "member-9");
 }
 
 #[test]

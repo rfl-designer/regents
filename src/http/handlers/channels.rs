@@ -236,20 +236,19 @@ async fn open_thread(member: &Member, conversation: &Channel, parent_id: i64) ->
 /// The other active `Member`s of the conversation, by name, with the `@handle` that mentions each.
 async fn mentionable_members(channel_id: i64, own_member_id: i64) -> laravel::Result<Vec<serde_json::Value>> {
     let members = db::query!(
-        "SELECT members.id, users.name FROM channel_participants
+        "SELECT members.id, users.name, users.email FROM channel_participants
          JOIN members ON members.id = channel_participants.member_id
          JOIN users ON users.id = members.user_id
          WHERE channel_participants.channel_id = {channel_id}
            AND members.removed_at IS NULL AND members.id <> {own_member_id}
          ORDER BY users.name, members.id"
     )
-    .select_as::<(i64, String)>()
+    .select_as::<(i64, String, String)>()
     .await?;
 
     Ok(members
         .into_iter()
-        .map(|(id, name)| (id, handle_of(&name), name))
-        .filter(|(_, handle, _)| !handle.is_empty())
+        .map(|(id, name, email)| (id, handle_of(&name, &email, id), name))
         .map(|(id, handle, name)| json!({ "id": id, "name": name, "handle": handle }))
         .collect())
 }

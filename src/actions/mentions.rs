@@ -2,9 +2,19 @@ use unicode_normalization::UnicodeNormalization;
 use unicode_normalization::char::is_combining_mark;
 
 /// What a person writes after `@` to mention a `Member`: the name of the `User` in ASCII lowercase, without accents,
-/// where every run of spaces and symbols becomes one `-`. "João Silva" → `joao-silva`.
-pub fn handle_of(name: &str) -> String {
-    let plain: String = name
+/// where every run of spaces and symbols becomes one `-`. "João Silva" → `joao-silva`. A name with no Latin letters
+/// takes the local part of the e-mail the same way, and then `member-<id>`, so every `Member` has a handle.
+pub fn handle_of(name: &str, email: &str, member_id: i64) -> String {
+    let local_part = email.split('@').next().unwrap_or_default();
+
+    [slug(name), slug(local_part)]
+        .into_iter()
+        .find(|handle| !handle.is_empty())
+        .unwrap_or_else(|| format!("member-{member_id}"))
+}
+
+fn slug(text: &str) -> String {
+    let plain: String = text
         .to_lowercase()
         .nfd()
         .filter(|character| !is_combining_mark(*character))

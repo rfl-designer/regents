@@ -53,7 +53,7 @@ fn has_no_author(message: &Message) -> bool {
 /// Whether the level `member` has now alerts for `message`.
 async fn wants_push(member: &Member, conversation: &Channel, message: &Message) -> laravel::Result<bool> {
     let user = User::find_or_fail(member.user_id).await?;
-    let mentioned = mentioned_names(&message.body).contains(&handle_of(&user.name));
+    let mentioned = mentioned_names(&message.body).contains(&handle_of(&user.name, &user.email, member.id));
     let level = effective_level(member, conversation).await?.level;
 
     Ok(level_wants(level, mentioned))

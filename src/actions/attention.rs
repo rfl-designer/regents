@@ -117,7 +117,7 @@ async fn run_ends(member: &Member, workspace: &Workspace) -> laravel::Result<Vec
 /// The unread mentions and `DirectMessage`s that the level of each conversation lets through: a mention alerts at
 /// `All` and `Mentions`, a `DirectMessage` at `All` only, and `Nothing` silences both.
 async fn conversations(member: &Member, user: &User, workspace: &Workspace) -> laravel::Result<Vec<AttentionItem>> {
-    let mentions = unread_mentions(member.id, &handle_of(&user.name)).await?;
+    let mentions = unread_mentions(member.id, &handle_of(&user.name, &user.email, member.id)).await?;
     let unread = unread_counts(member.id).await?;
     let ids: BTreeSet<i64> = mentions.keys().chain(unread.keys()).copied().collect();
     let found = Channel::query()
