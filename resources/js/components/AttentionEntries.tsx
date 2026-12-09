@@ -68,7 +68,7 @@ export function EnableNotifications({ href, onOpen }: { href: string; onOpen: ()
             <span className="truncate text-sm text-ink">
                 {install ? 'Adicionar à Tela de Início' : 'Ativar notificações'}
             </span>
-            <span className="truncate text-xs text-muted">
+            <span className="text-xs text-muted">
                 {install ? 'No iPhone o aviso só chega pelo app' : 'Receba o aviso quando um Agent precisar de você'}
             </span>
         </Link>
