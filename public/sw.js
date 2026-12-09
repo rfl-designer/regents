@@ -7,20 +7,36 @@ self.addEventListener('push', (event) => {
     const push = event.data ? event.data.json() : {};
     const title = push.title || 'Regents';
     event.waitUntil(
-        self.registration.showNotification(title, {
-            body: push.body || '',
-            tag: push.tag,
-            renotify: Boolean(push.tag),
-            requireInteraction: Boolean(push.urgent),
-            silent: Boolean(push.silent),
-            icon: '/icons/icon-192.png',
-            badge: '/icons/badge-96.png',
-            timestamp: push.at ? Date.parse(push.at) : Date.now(),
-            actions: Array.isArray(push.actions) ? push.actions : [],
-            data: { url: push.url || '/', decisionUrl: push.decision_url },
-        }),
+        Promise.all([
+            setBadge(push.attention_total),
+            self.registration.showNotification(title, {
+                body: push.body || '',
+                tag: push.tag,
+                renotify: Boolean(push.tag),
+                requireInteraction: Boolean(push.urgent),
+                silent: Boolean(push.silent),
+                icon: '/icons/icon-192.png',
+                badge: '/icons/badge-96.png',
+                timestamp: push.at ? Date.parse(push.at) : Date.now(),
+                actions: Array.isArray(push.actions) ? push.actions : [],
+                data: { url: push.url || '/', decisionUrl: push.decision_url },
+            }),
+        ]),
     );
 });
+
+// The icon badge follows the total of "Atenção imediata" of every Workspace, also while no page is open.
+async function setBadge(total) {
+    const badge = self.navigator;
+    if (typeof total !== 'number' || !badge.setAppBadge) {
+        return;
+    }
+    try {
+        await (total > 0 ? badge.setAppBadge(total) : badge.clearAppBadge());
+    } catch {
+        // The badge is a convenience; the notification still shows.
+    }
+}
 
 const DECISIONS = {
     approve: { decision: 'approve_once', title: 'Aprovado' },
@@ -56,7 +72,11 @@ async function decide(notification, choice) {
             method: 'POST',
             credentials: 'same-origin',
             signal: AbortSignal.timeout(8000),
-            headers: { Accept: 'application/json', 'Content-Type': 'application/json', ...(await xsrfHeader()) },
+            headers: {
+                Accept: 'application/json',
+                'Content-Type': 'application/json',
+                ...(await xsrfHeader()),
+            },
             body: JSON.stringify({ decision: choice.decision }),
         });
 
@@ -94,3 +114,41 @@ self.addEventListener('notificationclick', (event) => {
         }),
     );
 });
+
+// The push service rotated the subscription: subscribe again with the same key and tell the server. The page does the
+// same on its next mount, which also sets the name of the browser.
+self.addEventListener('pushsubscriptionchange', (event) => {
+    event.waitUntil(resubscribe(event.oldSubscription));
+});
+
+async function resubscribe(old) {
+    try {
+        const key = old?.options?.applicationServerKey;
+        if (!key) {
+            return;
+        }
+        const subscription = await self.registration.pushManager.subscribe({
+            userVisibleOnly: true,
+            applicationServerKey: key,
+        });
+        const { endpoint, keys } = subscription.toJSON();
+        await fetch('/push/subscriptions', {
+            method: 'POST',
+            credentials: 'same-origin',
+            signal: AbortSignal.timeout(8000),
+            headers: {
+                Accept: 'application/json',
+                'Content-Type': 'application/json',
+                ...(await xsrfHeader()),
+            },
+            body: JSON.stringify({
+                endpoint,
+                p256dh: keys?.p256dh,
+                auth: keys?.auth,
+                browser: 'Navegador',
+            }),
+        });
+    } catch {
+        // The next visit to the page subscribes again.
+    }
+}

@@ -118,6 +118,53 @@ export function saveId(id: number | null) {
     }
 }
 
+/**
+ * The shell mounts with a browser that already has the permission: sends its current subscription again and keeps the
+ * id of the row. The server upserts by endpoint, so this is safe to repeat; it also heals a subscription the push
+ * service rotated. It never asks for the permission.
+ */
+export async function syncSubscription() {
+    if (!('Notification' in window) || Notification.permission !== 'granted') {
+        return;
+    }
+    const registration = await navigator.serviceWorker?.getRegistration('/');
+    const subscription = await registration?.pushManager?.getSubscription();
+    if (!subscription) {
+        return;
+    }
+    const { endpoint, keys } = subscription.toJSON();
+    const answer = await fetch('/push/subscriptions', {
+        method: 'POST',
+        credentials: 'same-origin',
+        headers: { Accept: 'application/json', 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+            endpoint: endpoint ?? subscription.endpoint,
+            p256dh: keys?.p256dh ?? '',
+            auth: keys?.auth ?? '',
+            browser: browserName(),
+        }),
+    });
+    if (answer.ok) {
+        saveId(((await answer.json()) as { subscription: { id: number } }).subscription.id);
+    }
+}
+
+/** Logs out and takes this browser out of the push list first: the server drops the endpoint, then the browser unsubscribes. */
+export async function logoutHere(logout: (url: string, done: () => void) => void) {
+    let endpoint: string | undefined;
+    try {
+        const registration = await navigator.serviceWorker?.getRegistration('/');
+        endpoint = (await registration?.pushManager.getSubscription())?.endpoint;
+    } catch {
+        // No subscription to name: the logout goes on without it.
+    }
+    saveId(null);
+    logout(
+        endpoint ? `/logout?endpoint=${encodeURIComponent(endpoint)}` : '/logout',
+        () => void leaveHere().catch(() => undefined),
+    );
+}
+
 export async function leaveHere() {
     const registration = await navigator.serviceWorker?.getRegistration('/');
     await (await registration?.pushManager.getSubscription())?.unsubscribe();

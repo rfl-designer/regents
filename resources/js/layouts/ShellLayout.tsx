@@ -25,7 +25,7 @@ import type { DeviceState } from '@/types/devices';
 import type { MessagePayload } from '@/types/messages';
 import { mentionsHandle } from '@/lib/mentions';
 import { dotCount } from '@/lib/badges';
-import { registerWorker } from '@/lib/push';
+import { logoutHere, registerWorker, syncSubscription } from '@/lib/push';
 import type { AttentionItem as Item, DirectItem, NotificationLevel, Shell } from '@/types/shell';
 import { AttentionEntry, EnableNotifications } from '@/components/AttentionEntries';
 import type { RunPayload } from '@/types/runs';
@@ -60,14 +60,27 @@ export default function ShellLayout({ children }: { children: ReactNode }) {
     const listVisible = !MAIN_PAGES.includes(page.component) || listOpenAt === page.url;
     const mobile = (visible: boolean) => (visible ? 'flex' : 'compact:hidden flex');
     useEffect(() => {
-        registerWorker().catch(() => undefined);
+        registerWorker()
+            .then(syncSubscription)
+            .catch(() => undefined);
+    }, []);
+    useEffect(() => {
+        // Another Workspace may have called for attention while the tab was hidden.
+        const refresh = () => {
+            if (document.visibilityState === 'visible') {
+                router.reload({ only: ['shell'] });
+            }
+        };
+        document.addEventListener('visibilitychange', refresh);
+
+        return () => document.removeEventListener('visibilitychange', refresh);
     }, []);
 
     return (
         <WorkspaceStreamProvider workspaceId={shell.workspace.id}>
             <AttentionProvider shell={shell}>
                 <ShowChannelList.Provider value={() => setListOpenAt(page.url)}>
-                    <div className="flex h-dvh overflow-hidden">
+                    <div className="flex h-dvh overflow-hidden pt-[env(safe-area-inset-top)] pr-[env(safe-area-inset-right)] pb-[env(safe-area-inset-bottom)] pl-[env(safe-area-inset-left)]">
                         <Rail shell={shell} className={mobile(listVisible)} />
                         <Sidebar
                             shell={shell}
@@ -192,15 +205,16 @@ function UserMenu({ shell }: { shell: Shell }) {
                 >
                     Notificações
                 </Link>
-                <Link
-                    href="/logout"
-                    method="delete"
-                    as="button"
-                    onClick={forgetDrafts}
+                <button
+                    type="button"
+                    onClick={() => {
+                        forgetDrafts();
+                        void logoutHere((url, done) => router.delete(url, { onFinish: done }));
+                    }}
                     className="mt-1 flex min-h-11 w-full items-center rounded-lg border-t border-line px-2 text-left text-sm hover:bg-canvas"
                 >
                     Sair
-                </Link>
+                </button>
             </div>
         </>
     );
