@@ -5,7 +5,8 @@ use regents_protocol::run::Tokens;
 
 use crate::actions::{messages, runs};
 use crate::models::{
-    Agent, BudgetScope, BudgetWindow, Channel, Exhaustion, Run, RunStatus, Workspace, window_end, window_start,
+    Agent, BudgetScope, BudgetUsage, BudgetWindow, Channel, DeviceGrant, Exhaustion, Run, RunStatus, Workspace,
+    window_end, window_start,
 };
 
 /// The usage total of the `Run` arrived: saves it and, when it takes the `Budget` of the `Agent` or of its
@@ -92,7 +93,6 @@ pub(crate) async fn exhaustion(agent_id: i64) -> laravel::Result<Option<Exhausti
         .first_or_fail()
         .await?;
     let workspace = Workspace::find_or_fail(agent.workspace_id).await?;
-    let now = laravel::now().timestamp();
     let grant = &agent.device_grant;
 
     for (scope, id, limit, window) in [
@@ -104,28 +104,72 @@ pub(crate) async fn exhaustion(agent_id: i64) -> laravel::Result<Option<Exhausti
             grant.budget_window,
         ),
     ] {
-        let (Some(limit), Some(window)) = (limit, window) else {
+        let Some(usage) = usage(scope, id, limit, window, &workspace.timezone).await? else {
             continue;
         };
-        let since = window_start(window, now, &workspace.timezone)?;
-        let used = match scope {
-            BudgetScope::Agent => used_by_agent(id, since).await?,
-            BudgetScope::DeviceGrant => used_by_grant(id, since).await?,
-        };
-        if used >= limit {
-            let resets_at = window_end(window, now, &workspace.timezone)?;
-
+        if usage.used >= usage.limit {
             return Ok(Some(Exhaustion {
                 scope,
-                window,
-                used,
-                limit,
-                resets_at,
+                window: usage.window,
+                used: usage.used,
+                limit: usage.limit,
+                resets_at: usage.resets_at,
             }));
         }
     }
 
     Ok(None)
+}
+
+/// The consumption of the `Agent` in the current window, or `None` when it has no `Budget`.
+pub async fn of_agent(agent: &Agent, timezone: &str) -> laravel::Result<Option<BudgetUsage>> {
+    usage(
+        BudgetScope::Agent,
+        agent.id,
+        agent.budget_tokens,
+        agent.budget_window,
+        timezone,
+    )
+    .await
+}
+
+/// The consumption of every `Agent` on the `DeviceGrant` in the current window, or `None` when it has no `Budget`.
+pub async fn of_grant(grant: &DeviceGrant, timezone: &str) -> laravel::Result<Option<BudgetUsage>> {
+    usage(
+        BudgetScope::DeviceGrant,
+        grant.id,
+        grant.budget_tokens,
+        grant.budget_window,
+        timezone,
+    )
+    .await
+}
+
+async fn usage(
+    scope: BudgetScope,
+    id: i64,
+    limit: Option<i64>,
+    window: Option<BudgetWindow>,
+    timezone: &str,
+) -> laravel::Result<Option<BudgetUsage>> {
+    let (Some(limit), Some(window)) = (limit, window) else {
+        return Ok(None);
+    };
+    let now = laravel::now().timestamp();
+    let since = window_start(window, now, timezone)?;
+    let used = match scope {
+        BudgetScope::Agent => used_by_agent(id, since).await?,
+        BudgetScope::DeviceGrant => used_by_grant(id, since).await?,
+    };
+    let resets_at = window_end(window, now, timezone)?;
+
+    Ok(Some(BudgetUsage {
+        used,
+        limit,
+        window,
+        resets_at,
+        resets_when: resets_when(window, resets_at, timezone)?,
+    }))
 }
 
 /// Every `Queued` `Run` of the `Agent` ends `Stopped` with the cause `budget`, each with a notice in its conversation.
@@ -167,17 +211,23 @@ fn notice_text(agent: &str, exhaustion: &Exhaustion, timezone: &str) -> laravel:
         BudgetScope::Agent => "",
         BudgetScope::DeviceGrant => " do Device",
     };
-    let resets = exhaustion.resets_at.in_tz(timezone)?;
-    let back = match exhaustion.window {
-        BudgetWindow::Daily => format!("às {}", resets.format("%H:%M")),
-        _ => format!("em {} às {}", resets.format("%d/%m"), resets.format("%H:%M")),
-    };
+    let back = resets_when(exhaustion.window, exhaustion.resets_at, timezone)?;
 
     Ok(format!(
         "@{agent} não rodou: Budget {window}{scope} esgotado ({} / {}) · volta {back}",
         thousands(exhaustion.used),
         thousands(exhaustion.limit)
     ))
+}
+
+/// "às 00:00" for a daily window; a weekly or monthly one also says the day: "em 14/12 às 00:00".
+fn resets_when(window: BudgetWindow, resets_at: Timestamp, timezone: &str) -> laravel::Result<String> {
+    let resets = resets_at.in_tz(timezone)?;
+
+    Ok(match window {
+        BudgetWindow::Daily => format!("às {}", resets.format("%H:%M")),
+        _ => format!("em {} às {}", resets.format("%d/%m"), resets.format("%H:%M")),
+    })
 }
 
 /// The count with a dot between groups of 3 digits, like the front.

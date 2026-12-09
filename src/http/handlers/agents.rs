@@ -8,6 +8,7 @@ use serde_json::json;
 use crate::actions::agent_memory;
 use crate::actions::agents::{AgentChanges, AgentError, NewAgent, create_agent, update_agent};
 use crate::actions::approvals::pending_counts;
+use crate::actions::budgets;
 use crate::http::current_member::CurrentMember;
 use crate::http::shell::shell_props;
 use crate::models::{
@@ -148,6 +149,11 @@ pub async fn show(current: CurrentMember, Params((_, id)): Params<(i64, i64)>) -
                 "autonomy_cap": grant.autonomy_cap,
                 "device": { "name": grant.device.name, "state": grant.device.state },
             }),
+            budget => budgets::of_agent(&agent, &current.workspace.timezone).await?,
+            grant_budget => match current.member.can_manage_agents() {
+                true => budgets::of_grant(&grant, &current.workspace.timezone).await?,
+                false => None,
+            },
             edit => current.member.can_manage_agents().then(|| json!({
                 "folders": grant.folders.0,
                 "inventory": grant.device.inventory.as_ref().map(|inventory| &inventory.0),

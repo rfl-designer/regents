@@ -4,11 +4,13 @@ import { type ReactNode, useState } from 'react';
 import CliChip from '@/components/CliChip';
 import AgentAvatar from '@/components/AgentAvatar';
 import AgentMemory, { type Memory } from '@/components/AgentMemory';
+import BudgetBar from '@/components/BudgetBar';
 import AgentTools, { type AgentToolsProps } from '@/components/AgentTools';
 import { AUTONOMY_LABEL } from '@/components/AgentFormParts';
 import EditAgentDrawer from '@/components/EditAgentDrawer';
 import { useStreamEvent } from '@/hooks/useWorkspaceStream';
 import ShellLayout, { LockIcon, ringOf, useShowChannelList } from '@/layouts/ShellLayout';
+import type { BudgetUsage } from '@/types/budgets';
 import type { AgentActivity, AgentUpdate, AutonomyLevel, Kit } from '@/types/agents';
 import type { RunPayload } from '@/types/runs';
 import { APPROVAL_NOTE, type Cli } from '@/lib/clis';
@@ -66,6 +68,9 @@ const DEVICE_STATES: Record<DeviceState, string> = {
 
 type Props = {
     agent: Agent;
+    budget: BudgetUsage | null;
+    /** Only for an `Owner` or `Admin`. */
+    grant_budget: BudgetUsage | null;
     edit: { folders: string[]; inventory: Inventory | null } | null;
     tools: AgentToolsProps | null;
     memory: Memory | null;
@@ -76,7 +81,17 @@ type Props = {
 
 const QUEUE_PROPS = { only: ['queue', 'hidden_count'], preserveScroll: true };
 
-export default function Show({ agent, edit, tools, memory, channels, queue, hidden_count }: Props) {
+export default function Show({
+    agent,
+    budget,
+    grant_budget,
+    edit,
+    tools,
+    memory,
+    channels,
+    queue,
+    hidden_count,
+}: Props) {
     const { shell } = usePage<{ shell: Shell }>().props;
     const http = useHttp<object, unknown>();
     const canStopAll = shell.member.role !== 'member';
@@ -152,6 +167,7 @@ export default function Show({ agent, edit, tools, memory, channels, queue, hidd
                         <EditAgentDrawer
                             workspaceId={shell.workspace.id}
                             agent={agent}
+                            budget={budget}
                             folders={edit.folders}
                             inventory={edit.inventory}
                             usedKits={shell.agents.filter((other) => other.id !== agent.id).map((other) => other.kit)}
@@ -159,6 +175,13 @@ export default function Show({ agent, edit, tools, memory, channels, queue, hidd
                         />
                     )}
                 </section>
+                {(budget || grant_budget) && (
+                    <section className="flex flex-col gap-3">
+                        <h2 className="font-display text-base font-semibold">Budget</h2>
+                        {budget && <BudgetBar budget={budget} label={`@${agent.name}`} />}
+                        {grant_budget && <BudgetBar budget={grant_budget} label="DeviceGrant" />}
+                    </section>
+                )}
                 <section className="flex flex-col gap-1">
                     <div className="flex items-center justify-between gap-2">
                         <h2 className="font-display text-base font-semibold">Fila</h2>

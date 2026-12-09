@@ -29,6 +29,18 @@ pub struct Exhaustion {
     pub resets_at: Timestamp,
 }
 
+/// What a `Budget` shows: the consumption of the current window against the ceiling.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+pub struct BudgetUsage {
+    pub used: i64,
+    pub limit: i64,
+    pub window: BudgetWindow,
+    /// When the window turns and the count starts again.
+    pub resets_at: Timestamp,
+    /// The turn in words, in the timezone of the `Workspace`: "às 00:00", or "em 14/12 às 00:00" past a day.
+    pub resets_when: String,
+}
+
 /// The instant the window that holds `now` began: local midnight of today, of the last Monday or of day 1.
 pub fn window_start(window: BudgetWindow, now: Timestamp, timezone: &str) -> laravel::Result<Timestamp> {
     Ok(local_start(window, now, timezone)?.timestamp())

@@ -1,4 +1,5 @@
 import type { AutonomyLevel } from '@/types/agents';
+import type { BudgetUsage } from '@/types/budgets';
 
 export type DeviceState = 'online' | 'offline' | 'revoked';
 
@@ -19,6 +20,7 @@ export type GrantCard = {
     folders: string[];
     autonomy_cap: AutonomyLevel;
     approvals_locked: boolean;
+    budget: BudgetUsage | null;
     agents: GrantAgent[];
 };
 

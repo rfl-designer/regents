@@ -2,6 +2,8 @@ import { Form, Head, router, useForm, usePage } from '@inertiajs/react';
 import { type ReactNode, useState } from 'react';
 
 import { AUTONOMY_LABEL, AUTONOMY_LEVELS, CliHint } from '@/components/AgentFormParts';
+import BudgetBar from '@/components/BudgetBar';
+import BudgetForm from '@/components/BudgetForm';
 import PairingNotice from '@/components/PairingNotice';
 import { useStreamEvent } from '@/hooks/useWorkspaceStream';
 import ShellLayout, { useShowChannelList } from '@/layouts/ShellLayout';
@@ -331,6 +333,7 @@ function GrantRow({ grant, base }: { grant: GrantCard; base: string }) {
                         Teto: {AUTONOMY_LABEL[grant.autonomy_cap]}
                         {grant.approvals_locked && ' · Só eu aprovo ações neste Device'}
                     </p>
+                    {grant.budget && <BudgetBar budget={grant.budget} label="Budget do DeviceGrant" />}
                 </div>
                 <div className="flex shrink-0 flex-wrap justify-end">
                     <button
@@ -350,7 +353,19 @@ function GrantRow({ grant, base }: { grant: GrantCard; base: string }) {
                     </button>
                 </div>
             </div>
-            {editing && <EditGrant grant={grant} base={base} onDone={() => setEditing(false)} />}
+            {editing && (
+                <>
+                    <EditGrant grant={grant} base={base} onDone={() => setEditing(false)} />
+                    <div className="border-t border-line pt-3">
+                        <BudgetForm
+                            url={`${base}/grants/${grant.id}/budget`}
+                            budget={grant.budget}
+                            title="Budget do DeviceGrant"
+                            onDone={() => setEditing(false)}
+                        />
+                    </div>
+                </>
+            )}
         </li>
     );
 }

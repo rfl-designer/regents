@@ -629,6 +629,7 @@ async fn the_devices_page_lists_this_workspaces_active_grants_with_no_agents_yet
                 "folders": ["/a/x", "/a/y"],
                 "autonomy_cap": "edits_allowed",
                 "approvals_locked": true,
+                "budget": null,
                 "agents": [],
             }]),
         );

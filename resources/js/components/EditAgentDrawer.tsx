@@ -13,9 +13,11 @@ import {
     Problem,
     RootPicker,
 } from '@/components/AgentFormParts';
+import BudgetForm from '@/components/BudgetForm';
 import { type Cli, MODEL_EXAMPLE } from '@/lib/clis';
 import { sameKit } from '@/lib/kit';
 import type { AutonomyLevel, Kit } from '@/types/agents';
+import type { BudgetUsage } from '@/types/budgets';
 import type { Inventory } from '@/types/devices';
 
 type EditableAgent = {
@@ -54,6 +56,7 @@ function splitRoot(root: string, folders: string[]): { folder: string; subfolder
 export default function EditAgentDrawer({
     workspaceId,
     agent,
+    budget,
     folders,
     inventory,
     usedKits,
@@ -61,6 +64,7 @@ export default function EditAgentDrawer({
 }: {
     workspaceId: number;
     agent: EditableAgent;
+    budget: BudgetUsage | null;
     folders: string[];
     inventory: Inventory | null;
     usedKits: Kit[];
@@ -93,15 +97,25 @@ export default function EditAgentDrawer({
                     </button>
                 </div>
                 {opened > 0 && (
-                    <EditForm
-                        key={opened}
-                        workspaceId={workspaceId}
-                        agent={agent}
-                        folders={folders}
-                        inventory={inventory}
-                        usedKits={usedKits}
-                        onDone={() => dialog.current?.close()}
-                    />
+                    <>
+                        <EditForm
+                            key={opened}
+                            workspaceId={workspaceId}
+                            agent={agent}
+                            folders={folders}
+                            inventory={inventory}
+                            usedKits={usedKits}
+                            onDone={() => dialog.current?.close()}
+                        />
+                        <div className="mt-6 border-t border-line pt-5">
+                            <BudgetForm
+                                url={`/workspaces/${workspaceId}/agents/${agent.id}/budget`}
+                                budget={budget}
+                                title="Budget do Agent"
+                                onDone={() => dialog.current?.close()}
+                            />
+                        </div>
+                    </>
                 )}
             </dialog>
         </>

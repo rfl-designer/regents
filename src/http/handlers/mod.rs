@@ -1,3 +1,4 @@
+pub mod agent_budgets;
 pub mod agent_memories;
 pub mod agent_memory_restorations;
 pub mod agent_memory_revisions;
@@ -17,6 +18,7 @@ pub mod channels;
 pub mod columns;
 pub mod device_approvals;
 pub mod device_channels;
+pub mod device_grant_budgets;
 pub mod device_grants;
 pub mod device_pairing_tokens;
 pub mod device_pairings;
