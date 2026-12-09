@@ -42,7 +42,7 @@ export default function BudgetBar({ budget, label }: { budget: BudgetUsage; labe
             >
                 <div className={`h-full ${fillClass(ratio)}`} style={{ width: `${Math.min(ratio, 1) * 100}%` }} />
             </div>
-            <p className="font-mono text-muted">
+            <p className="text-muted tabular-nums">
                 {text}
                 {ratio >= 1 && ' · esgotado'}
             </p>

@@ -73,7 +73,15 @@ function statusLine(run: RunPayload): string | null {
 
 const BUDGET_WINDOW = { daily: 'diário', weekly: 'semanal', monthly: 'mensal' } as const;
 
-/** "Budget esgotado: teto diário do Agent (12.400 / 12.000)": which ceiling cut the `Run`, with the numbers of the cut. */
+const RESETS = new Intl.DateTimeFormat('pt-BR', {
+    day: '2-digit',
+    month: '2-digit',
+    hour: '2-digit',
+    minute: '2-digit',
+});
+
+/** "Budget esgotado: teto diário do Agent (12.400 / 12.000) · volta em 09/12, 00:00": which ceiling cut the `Run`, with the
+ * numbers of the cut and the date, because the line stays in the conversation after the window turns. */
 function budgetLine(run: RunPayload, number: Intl.NumberFormat): string {
     const { budget } = run;
     if (budget === null) {
@@ -81,7 +89,7 @@ function budgetLine(run: RunPayload, number: Intl.NumberFormat): string {
     }
     const scope = budget.scope === 'agent' ? 'do Agent' : 'do Device';
 
-    return `Budget esgotado: teto ${BUDGET_WINDOW[budget.window]} ${scope} (${number.format(budget.used)} / ${number.format(budget.limit)})`;
+    return `Budget esgotado: teto ${BUDGET_WINDOW[budget.window]} ${scope} (${number.format(budget.used)} / ${number.format(budget.limit)}) · volta em ${RESETS.format(new Date(budget.resets_at))}`;
 }
 
 /** What the `Run` spent, as the `Budget` counts it: the read of the cache is not in the total (ADR 0011). */
@@ -358,11 +366,15 @@ function AgentMessage({ message, author, runsUrl, onRun, onMarkUnread, thread = 
                                 </>
                             )}
                         </p>
-                    ) : (
+                    ) : run?.cause === 'budget' ? (
                         <p
-                            className={`text-xs ${run?.cause === 'budget' ? 'font-medium text-danger' : 'text-muted'}`}
-                            title={run ? tokensDetail(run) : undefined}
+                            className="mt-1 rounded-lg border border-danger/30 bg-danger/10 px-3 py-2 text-sm font-medium text-danger tabular-nums"
+                            title={tokensDetail(run)}
                         >
+                            {end}
+                        </p>
+                    ) : (
+                        <p className="text-xs text-muted" title={run ? tokensDetail(run) : undefined}>
                             {end}
                         </p>
                     ))}
