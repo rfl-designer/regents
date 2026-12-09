@@ -11,6 +11,7 @@ use serde_json::json;
 
 use crate::actions::agents::active_user_ids;
 use crate::actions::approvals::{self, pending_count, pending_counts};
+use crate::actions::budgets;
 use crate::actions::messages::{lock, lock_chain, recipient_user_ids, trigger_from_agent};
 use crate::actions::run_input;
 use crate::actions::tasks;
@@ -18,8 +19,8 @@ use crate::actions::threads::summary;
 use crate::events::{AgentUpdated, MessageCreated, RunUpdated, ThreadUpdated};
 use crate::models::{
     Agent, AgentActivity, AgentCli, AgentSecret, AgentSession, Author, Channel, ConversationRef, Device, DeviceGrant,
-    DeviceState, Message, MessagePayload, ProjectedPart, Run, RunCause, RunPayload, RunStatus, SessionStart,
-    WaitReason,
+    DeviceState, Exhaustion, Message, MessagePayload, ProjectedPart, Run, RunCause, RunPayload, RunStatus,
+    SessionStart, WaitReason,
 };
 use crate::services::device_hub::DeviceHub;
 
@@ -49,6 +50,9 @@ pub async fn enqueue(
     {
         return Ok(None);
     }
+    if budgets::blocks(tx, &agent, channel).await?.is_some() {
+        return Ok(None);
+    }
 
     let waiting = Run::query()
         .filter(Run::agent_id.eq(agent.id) & Run::channel_id.eq(channel.id) & Run::status.eq(RunStatus::Queued))
@@ -61,6 +65,24 @@ pub async fn enqueue(
         return Ok(None);
     }
 
+    let entry = task.as_ref().map(|(task, _)| task.entry);
+    // Boxed: the future of `create_run` would grow every trigger until a debug build overflows the stack of a test thread.
+    let (_, device_id) = Box::pin(create_run(tx, trigger, &agent, channel, cascade_id, entry, None)).await?;
+
+    Ok(Some(device_id))
+}
+
+/// Queues a new `Run` of `agent` in `channel`, with its reply `Message` and `trigger`. It checks nothing: the caller decides
+/// that `agent` may take the trigger, holds the lock of `channel` and of `agent`, and dispatches the returned `Device`.
+pub(crate) async fn create_run(
+    tx: &mut AnyTransaction<'_>,
+    trigger: &Message,
+    agent: &Agent,
+    channel: &mut Channel,
+    cascade_id: Option<i64>,
+    task_entry: Option<i32>,
+    routine_id: Option<i64>,
+) -> laravel::Result<(Run, i64)> {
     let before = activity(agent.id).await?;
     let sequence = channel.last_sequence + 1;
     update!(channel {
@@ -86,18 +108,19 @@ pub async fn enqueue(
         cli: agent.cli,
         triggered_at: trigger.created_at,
         cascade_id: cascade_id,
-        task_entry: task.as_ref().map(|(task, _)| task.entry),
+        task_entry: task_entry,
+        routine_id: routine_id,
     })
     .await?;
     add_trigger(tx, &run, trigger).await?;
-    ensure_session(tx, &agent, channel).await?;
+    ensure_session(tx, agent, channel).await?;
 
     let recipient_user_ids = recipient_user_ids(channel.id).await?;
     MessageCreated {
         workspace_id: channel.workspace_id,
         payload: MessagePayload::new(
             &reply,
-            Author::agent(&agent),
+            Author::agent(agent),
             Some(&run),
             Some(Vec::new()),
             0,
@@ -116,9 +139,9 @@ pub async fn enqueue(
         .dispatch()
         .await?;
     }
-    publish_activity(&agent, before).await?;
+    publish_activity(agent, before).await?;
 
-    Ok(Some(device.id))
+    Ok((run, device.id))
 }
 
 /// Starts every `Run` of the `Device` that may start and tells the daemon, after the commit.
@@ -133,6 +156,8 @@ pub async fn release_held_and_dispatch(device_id: i64) -> laravel::Result<()> {
 }
 
 async fn start(device_id: i64, release: bool) -> laravel::Result<()> {
+    // Boxed: stopping a `Queued` `Run` dispatches the `Device` again.
+    Box::pin(budgets::stop_queued_of_exhausted(device_id)).await?;
     let starts = db::transaction(async |_| start_runs(device_id, release).await).await?;
     if starts.is_empty() {
         return Ok(());
@@ -151,6 +176,24 @@ async fn start(device_id: i64, release: bool) -> laravel::Result<()> {
 /// A `Queued` `Run` stops now, caused by a `Member`. A `Running` one stops now when the daemon is gone, and otherwise
 /// asks the daemon to stop it. Any other `Run` stays as it is.
 pub async fn stop(run: &Run) -> laravel::Result<Run> {
+    stop_because(run, RunCause::Member).await
+}
+
+/// `stop_because` with the cause `budget`, which keeps the numbers of the `Budget` that cut the `Run` for its footer.
+pub(crate) async fn stop_for_budget(run: &Run, exhaustion: &Exhaustion) -> laravel::Result<Run> {
+    let mut current = Run::find_or_fail(run.id).await?;
+    if matches!(current.status, RunStatus::Queued | RunStatus::Running) && !current.stopping {
+        update!(current {
+            budget_cut: Some(Json(Box::new(exhaustion.clone()))),
+        })
+        .await?;
+    }
+
+    stop_because(&current, RunCause::Budget).await
+}
+
+/// `stop` with the cause the `Run` ends with. It is set when the stop is asked and stays until the daemon says `finished`.
+pub(crate) async fn stop_because(run: &Run, cause: RunCause) -> laravel::Result<Run> {
     let hub = laravel::resolve::<DeviceHub>().await?;
     let (run, device_id) = db::transaction(async |_| {
         let mut run = Run::query()
@@ -170,7 +213,11 @@ pub async fn stop(run: &Run) -> laravel::Result<Run> {
         let device_id = agent.device_grant.device_id;
         let before = activity(agent.id).await?;
         if run.status == RunStatus::Running && hub.send(device_id, ServerMessage::RunStop { run_id: run.id }) {
-            update!(run { stopping: true }).await?;
+            update!(run {
+                stopping: true,
+                cause: cause,
+            })
+            .await?;
             approvals::cancel(run.id).await?;
             publish_run(&agent, &run).await?;
             publish_activity(&agent, before).await?;
@@ -178,7 +225,7 @@ pub async fn stop(run: &Run) -> laravel::Result<Run> {
             return Ok((run, None));
         }
 
-        stop_now(&mut run).await?;
+        stop_now(&mut run, cause).await?;
         approvals::cancel(run.id).await?;
         publish_run(&agent, &run).await?;
         publish_activity(&agent, before).await?;
@@ -194,10 +241,10 @@ pub async fn stop(run: &Run) -> laravel::Result<Run> {
     Ok(run)
 }
 
-async fn stop_now(run: &mut Run) -> laravel::Result<()> {
+async fn stop_now(run: &mut Run, cause: RunCause) -> laravel::Result<()> {
     update!(run {
         status: RunStatus::Stopped,
-        cause: RunCause::Member,
+        cause: cause,
         finished_at: laravel::now(),
         wait_reason: None::<WaitReason>,
         stopping: false,
@@ -282,6 +329,9 @@ pub async fn apply(
     if let RunEvent::Started { native_session_id } = &event {
         record_session(entry.run.id, native_session_id).await?;
     }
+    if let RunEvent::UsageUpdated { tokens } = &event {
+        budgets::record_usage(entry.run.id, tokens).await?;
+    }
     if let RunEvent::ApprovalRequested(ask) = &event {
         approvals::open(entry.run.id, ask.clone()).await?;
     }
@@ -360,7 +410,8 @@ pub async fn reject(device: &Device, run_id: i64, reason: RejectReason) -> larav
 
         let before = activity(agent.id).await?;
         if run.stopping {
-            stop_now(&mut run).await?;
+            let cause = run.cause.unwrap_or(RunCause::Member);
+            stop_now(&mut run, cause).await?;
         } else if reason == RejectReason::RootBusy {
             update!(run {
                 status: RunStatus::Queued,
@@ -556,7 +607,7 @@ async fn save(entry: &mut Live, finish: Option<&RunEvent>) -> laravel::Result<bo
             let before = activity(agent.id).await?;
             let (status, cause, error) = match result {
                 FinishResult::Completed => (RunStatus::Completed, None, None),
-                FinishResult::Stopped => (RunStatus::Stopped, Some(RunCause::Member), None),
+                FinishResult::Stopped => (RunStatus::Stopped, run.cause.or(Some(RunCause::Member)), None),
                 FinishResult::Failed => (RunStatus::Failed, None, error.as_ref().map(|error| truncated(error))),
                 FinishResult::Unknown => (
                     RunStatus::Failed,
@@ -718,7 +769,10 @@ fn project(parts: &mut Vec<ProjectedPart>, event: &RunEvent) {
                 }
             }
         }
-        RunEvent::Started { .. } | RunEvent::ApprovalRequested(_) | RunEvent::Unknown => {}
+        RunEvent::Started { .. }
+        | RunEvent::ApprovalRequested(_)
+        | RunEvent::UsageUpdated { .. }
+        | RunEvent::Unknown => {}
     }
 }
 

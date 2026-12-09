@@ -11,6 +11,13 @@ export type AgentAuthor = {
     kit: Kit;
 };
 
+/** The root `Message` of a `Firing`: `body` is the instruction. */
+/** `routine_id` and `creator_name` are null once the `Routine` is deleted. */
+export type RoutineAuthor = { type: 'routine'; routine_id: number | null; name: string; creator_name: string | null };
+
+/** A notice of the system: a `Message` that no one wrote. */
+export type SystemAuthor = { type: 'system' };
+
 export type ConversationRef = {
     id: number;
     root_id: number;
@@ -34,7 +41,7 @@ export type MessagePayload = {
     id: number;
     channel_id: number;
     sequence: number;
-    author: MemberAuthor | AgentAuthor;
+    author: MemberAuthor | AgentAuthor | SystemAuthor | RoutineAuthor;
     body: string;
     client_id: string | null;
     created_at: string;

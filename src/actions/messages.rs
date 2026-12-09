@@ -303,6 +303,48 @@ pub(crate) async fn publish_from_agent(
     Ok(Some(message_id))
 }
 
+/// A `Message` of the system in `conversation`, which the caller holds locked: no author, and nothing triggers from it.
+pub(crate) async fn notice(conversation: &mut Channel, body: &str) -> laravel::Result<()> {
+    let sequence = conversation.last_sequence + 1;
+    update!(conversation {
+        last_sequence: sequence
+    })
+    .await?;
+    let message = create!(Message {
+        channel_id: conversation.id,
+        sequence,
+        body: body,
+    })
+    .await?;
+
+    let recipient_user_ids = recipient_user_ids(conversation.id).await?;
+    MessageCreated {
+        workspace_id: conversation.workspace_id,
+        payload: MessagePayload::new(
+            &message,
+            Author::System,
+            None,
+            None,
+            0,
+            ConversationRef::of(conversation).await?,
+        ),
+        recipient_user_ids: recipient_user_ids.clone(),
+    }
+    .dispatch()
+    .await?;
+    if conversation.parent_message_id.is_some() {
+        ThreadUpdated {
+            workspace_id: conversation.workspace_id,
+            payload: summary(conversation).await?,
+            recipient_user_ids,
+        }
+        .dispatch()
+        .await?;
+    }
+
+    Ok(())
+}
+
 pub(crate) async fn lock(id: i64) -> laravel::Result<Channel> {
     Channel::query()
         .filter(Channel::id.eq(id))

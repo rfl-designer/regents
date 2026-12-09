@@ -4,11 +4,14 @@ import { type ReactNode, useState } from 'react';
 import CliChip from '@/components/CliChip';
 import AgentAvatar from '@/components/AgentAvatar';
 import AgentMemory, { type Memory } from '@/components/AgentMemory';
+import BudgetBar from '@/components/BudgetBar';
+import BudgetForm from '@/components/BudgetForm';
 import AgentTools, { type AgentToolsProps } from '@/components/AgentTools';
 import { AUTONOMY_LABEL } from '@/components/AgentFormParts';
 import EditAgentDrawer from '@/components/EditAgentDrawer';
 import { useStreamEvent } from '@/hooks/useWorkspaceStream';
 import ShellLayout, { LockIcon, ringOf, useShowChannelList } from '@/layouts/ShellLayout';
+import type { BudgetUsage } from '@/types/budgets';
 import type { AgentActivity, AgentUpdate, AutonomyLevel, Kit } from '@/types/agents';
 import type { RunPayload } from '@/types/runs';
 import { APPROVAL_NOTE, type Cli } from '@/lib/clis';
@@ -66,6 +69,9 @@ const DEVICE_STATES: Record<DeviceState, string> = {
 
 type Props = {
     agent: Agent;
+    budget: BudgetUsage | null;
+    /** Only for an `Owner` or `Admin`. */
+    grant_budget: BudgetUsage | null;
     edit: { folders: string[]; inventory: Inventory | null } | null;
     tools: AgentToolsProps | null;
     memory: Memory | null;
@@ -74,9 +80,19 @@ type Props = {
     hidden_count: number | null;
 };
 
-const QUEUE_PROPS = { only: ['queue', 'hidden_count'], preserveScroll: true };
+const QUEUE_PROPS = { only: ['queue', 'hidden_count', 'budget', 'grant_budget'], preserveScroll: true };
 
-export default function Show({ agent, edit, tools, memory, channels, queue, hidden_count }: Props) {
+export default function Show({
+    agent,
+    budget,
+    grant_budget,
+    edit,
+    tools,
+    memory,
+    channels,
+    queue,
+    hidden_count,
+}: Props) {
     const { shell } = usePage<{ shell: Shell }>().props;
     const http = useHttp<object, unknown>();
     const canStopAll = shell.member.role !== 'member';
@@ -92,6 +108,7 @@ export default function Show({ agent, edit, tools, memory, channels, queue, hidd
     const showChannelList = useShowChannelList();
     const [paused, setPaused] = useState(agent.paused);
     const [activity, setActivity] = useState<AgentActivity>('idle');
+    const [editingBudget, setEditingBudget] = useState(false);
     const [source, setSource] = useState(agent);
     if (source !== agent) {
         setSource(agent);
@@ -159,6 +176,35 @@ export default function Show({ agent, edit, tools, memory, channels, queue, hidd
                         />
                     )}
                 </section>
+                <section className="flex max-w-3xl flex-col gap-3">
+                    <div className="flex items-center justify-between gap-2">
+                        <h2 className="font-display text-base font-semibold">Budget</h2>
+                        {edit && (
+                            <button
+                                type="button"
+                                aria-expanded={editingBudget}
+                                onClick={() => setEditingBudget((open) => !open)}
+                                className="flex min-h-11 items-center rounded-lg px-3 text-sm font-medium hover:bg-canvas"
+                            >
+                                {editingBudget ? 'Fechar' : budget ? 'Editar teto' : 'Definir Budget'}
+                            </button>
+                        )}
+                    </div>
+                    {budget ? (
+                        <BudgetBar budget={budget} label={`@${agent.name}`} />
+                    ) : (
+                        <p className="text-sm text-muted">Sem Budget: @{agent.name} roda sem teto de tokens.</p>
+                    )}
+                    {grant_budget && <BudgetBar budget={grant_budget} label="DeviceGrant" />}
+                    {edit && editingBudget && (
+                        <BudgetForm
+                            url={`/workspaces/${shell.workspace.id}/agents/${agent.id}/budget`}
+                            budget={budget}
+                            title={`Teto de @${agent.name}`}
+                            onDone={() => setEditingBudget(false)}
+                        />
+                    )}
+                </section>
                 <section className="flex flex-col gap-1">
                     <div className="flex items-center justify-between gap-2">
                         <h2 className="font-display text-base font-semibold">Fila</h2>
@@ -223,7 +269,7 @@ export default function Show({ agent, edit, tools, memory, channels, queue, hidd
                 </section>
                 {memory && (
                     <AgentMemory
-                        key={agent.id}
+                        key={`memory-${agent.id}`}
                         memory={memory}
                         url={`/workspaces/${shell.workspace.id}/agents/${agent.id}/memory`}
                         agentName={agent.name}
@@ -232,7 +278,7 @@ export default function Show({ agent, edit, tools, memory, channels, queue, hidd
                 {tools && (
                     <AgentTools
                         // Another Agent in the same page component starts its own form.
-                        key={agent.id}
+                        key={`tools-${agent.id}`}
                         base={`/workspaces/${shell.workspace.id}/agents/${agent.id}`}
                         workspaceId={shell.workspace.id}
                         tools={tools}

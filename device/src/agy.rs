@@ -208,6 +208,7 @@ impl Translator {
                 self.close_block(steps);
                 let result = &message["result"];
                 let reason = result["stopReason"].as_str().unwrap_or_default();
+                // Sem `usage.updated`: o `usage_update` do agy é o tamanho do contexto, com cache_read dentro; só este resultado separa os campos.
                 let usage = &result["usage"];
                 let count = |field: &str| usage[field].as_u64().unwrap_or_default();
                 self.outcome = Some(Outcome {

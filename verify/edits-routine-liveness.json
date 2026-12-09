@@ -1,0 +1,32 @@
+[
+    {
+        "file": "src/actions/routines.rs",
+        "find": "        match next_after(&routine.cron, &workspace.timezone, now) {",
+        "replace": "        match next_after(&routine.cron, &workspace.timezone, scheduled_at) {",
+        "why": "horas perdidas voltam uma a uma"
+    },
+    {
+        "file": "src/actions/workspaces.rs",
+        "find": ".filter(Routine::workspace_id.eq(workspace.id) & Routine::paused_at.is_null())",
+        "replace": ".filter(Routine::workspace_id.eq(workspace.id))",
+        "why": "mudar o fuso mexe nas pausadas"
+    },
+    {
+        "file": "src/actions/workspaces.rs",
+        "find": "next_after(&routine.cron, timezone, now)",
+        "replace": "next_after(&routine.cron, \"UTC\", now)",
+        "why": "Routine fica no fuso velho"
+    },
+    {
+        "file": "src/models/member.rs",
+        "find": "    pub fn can_change_timezone(&self) -> bool {\n        self.role == MemberRole::Owner\n",
+        "replace": "    pub fn can_change_timezone(&self) -> bool {\n        matches!(self.role, MemberRole::Owner | MemberRole::Admin)\n",
+        "why": "Admin muda o fuso"
+    },
+    {
+        "file": "src/actions/routines.rs",
+        "find": "< MIN_INTERVAL_MINUTES * 60",
+        "replace": "< (MIN_INTERVAL_MINUTES - 1) * 60",
+        "why": "cron de 14 min aceito"
+    }
+]

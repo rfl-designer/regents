@@ -1,0 +1,7 @@
+comando: DATABASE_URL=postgres://postgres@127.0.0.1/regents_m9_test CARGO_INCREMENTAL=0 cargo test -q --test budget_ui
+killed  src/http/handlers/agent_budgets.rs  qualquer Member muda o teto do Agent
+killed  src/http/handlers/agent_budgets.rs  teto abaixo de 1.000 aceito
+killed  src/http/handlers/device_grant_budgets.rs  quem não é dono muda o teto do DeviceGrant
+killed  src/http/handlers/agents.rs  Member comum vê os números do DeviceGrant
+
+4 de 4 defeitos válidos pegos (4 plantados)

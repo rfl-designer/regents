@@ -1,0 +1,7 @@
+comando: DATABASE_URL=postgres://postgres@127.0.0.1/regents_m9_test CARGO_INCREMENTAL=0 cargo test -q --test routine_firing
+killed  src/actions/routines.rs  DeviceGrant revogado ainda cria Run
+killed  src/actions/routines.rs  Budget esgotado vira Skipped
+killed  src/models/routine.rs  corte pelo Budget aparece como parada comum
+killed  src/actions/routines.rs  Firing ignora o Budget
+
+4 de 4 defeitos válidos pegos (4 plantados)

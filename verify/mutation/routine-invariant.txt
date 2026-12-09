@@ -1,0 +1,7 @@
+comando: DATABASE_URL=postgres://postgres@127.0.0.1/regents_m9_test CARGO_INCREMENTAL=0 cargo test -q --test routines && DATABASE_URL=postgres://postgres@127.0.0.1/regents_m9_test CARGO_INCREMENTAL=0 cargo test -q --test routines_concurrency && DATABASE_URL=postgres://postgres@127.0.0.1/regents_m9_test CARGO_INCREMENTAL=0 cargo test -q --test routine_firing control
+killed  src/actions/routines.rs  Firing devido com outro aberto não vira Skipped
+killed  src/actions/routines.rs  Run now aceito com Firing aberto
+killed  src/actions/routines.rs  Run em execução não conta como aberto
+killed  src/actions/routines.rs  o tick não trava a Routine
+
+4 de 4 defeitos válidos pegos (4 plantados)

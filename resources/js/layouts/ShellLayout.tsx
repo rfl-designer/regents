@@ -33,6 +33,8 @@ const MAIN_PAGES = [
     'wiki/Index',
     'wiki/Show',
     'wiki/Edit',
+    'routines/Index',
+    'routines/Show',
 ];
 
 /** On mobile, the "Voltar" button of a page in `MAIN_PAGES` shows the channel list without changing the URL. */
@@ -176,6 +178,7 @@ function Sidebar({ shell, url, className, onOpen }: SidebarProps) {
     const devices = `/workspaces/${shell.workspace.id}/devices`;
     const catalog = `/workspaces/${shell.workspace.id}/mcp-servers`;
     const wiki = `/workspaces/${shell.workspace.id}/wiki`;
+    const routines = `/workspaces/${shell.workspace.id}/routines`;
     const unread = useUnreadCounts(shell);
     const agents = useAgents(shell);
     const directMessages = useDirectMessages(shell);
@@ -188,7 +191,7 @@ function Sidebar({ shell, url, className, onOpen }: SidebarProps) {
             className={`${className} min-w-0 flex-1 flex-col border-r border-line bg-panel min-[821px]:w-[284px] min-[821px]:flex-none`}
         >
             <WorkspaceMenu shell={shell} onOpen={onOpen} />
-            <div className="flex min-h-0 flex-1 flex-col overflow-y-auto">
+            <div className="relative flex min-h-0 flex-1 flex-col overflow-y-auto">
                 <AttentionList shell={shell} onOpen={onOpen} />
                 <nav aria-label="Canais" className="flex flex-col gap-0.5 p-2">
                     {shell.channels.map((channel) => {
@@ -359,6 +362,17 @@ function Sidebar({ shell, url, className, onOpen }: SidebarProps) {
                     className="flex min-h-11 items-center rounded-lg px-3 text-sm text-muted hover:bg-canvas hover:text-ink aria-[current=page]:bg-canvas aria-[current=page]:font-medium aria-[current=page]:text-ink"
                 >
                     Wiki
+                </Link>
+                <Link
+                    href={routines}
+                    onClick={onOpen}
+                    aria-current={url.split('?')[0].startsWith(routines) ? 'page' : undefined}
+                    className="flex min-h-11 items-center rounded-lg px-3 text-sm text-muted hover:bg-canvas hover:text-ink aria-[current=page]:bg-canvas aria-[current=page]:font-medium aria-[current=page]:text-ink"
+                >
+                    Routines
+                    {shell.routine_count > 0 && (
+                        <span className="ml-auto text-xs text-muted">{shell.routine_count}</span>
+                    )}
                 </Link>
                 <Link
                     href={base}
@@ -553,7 +567,7 @@ function useUnreadCounts(shell: Shell): Record<number, number> {
         // A reply in a `Thread` never counts as unread in its root.
         if (
             message.conversation.kind !== 'thread' &&
-            (message.author.type === 'agent' || message.author.member_id !== shell.member.id) &&
+            (message.author.type !== 'member' || message.author.member_id !== shell.member.id) &&
             !advancesNow(message.channel_id)
         ) {
             setCounts((current) => ({

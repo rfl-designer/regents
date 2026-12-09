@@ -1,13 +1,16 @@
+use std::collections::HashMap;
+
 use laravel::inertia::{self, Page, props};
 use laravel::prelude::*;
 use laravel::time::Timestamp;
 use regents_protocol::inventory::Inventory;
 use serde::Serialize;
 
+use crate::actions::budgets;
 use crate::actions::devices::revoke_device;
 use crate::http::current_member::CurrentMember;
 use crate::http::shell::shell_props;
-use crate::models::{Agent, AutonomyLevel, Device, DeviceGrant, DevicePlatform, DeviceState};
+use crate::models::{Agent, AutonomyLevel, BudgetUsage, Device, DeviceGrant, DevicePlatform, DeviceState};
 
 #[laravel::input]
 #[validate(authenticated)]
@@ -39,6 +42,7 @@ struct GrantCard {
     folders: Vec<String>,
     autonomy_cap: AutonomyLevel,
     approvals_locked: bool,
+    budget: Option<BudgetUsage>,
     agents: Vec<GrantAgent>,
 }
 
@@ -90,6 +94,10 @@ pub async fn index(current: CurrentMember) -> laravel::Result<Page> {
         .order_by(Agent::name)
         .get()
         .await?;
+    let mut budgets = HashMap::new();
+    for grant in &grants {
+        budgets.insert(grant.id, budgets::of_grant(grant, &current.workspace.timezone).await?);
+    }
     let devices: Vec<DeviceCard> = devices
         .into_iter()
         .map(|device| {
@@ -101,6 +109,7 @@ pub async fn index(current: CurrentMember) -> laravel::Result<Page> {
                     folders: grant.folders.0.clone(),
                     autonomy_cap: grant.autonomy_cap,
                     approvals_locked: grant.approvals_locked,
+                    budget: budgets.remove(&grant.id).flatten(),
                     agents: agents
                         .iter()
                         .filter(|agent| agent.device_grant_id == grant.id)

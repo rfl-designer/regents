@@ -1,0 +1,33 @@
+FAIL routine-postcondition: defeito plantado numa cópia descartável (git archive HEAD): DeviceGrant revogado ainda cria Run (src/actions/routines.rs)
+comando: DATABASE_URL=postgres://postgres@127.0.0.1/regents_m9_test CARGO_INCREMENTAL=0 cargo test -q --test routine_firing
+
+
+running 11 tests
+. 1/11
+a_firing_with_the_device_grant_revoked_is_dropped_with_a_notice_and_no_run --- FAILED
+.........
+failures:
+
+---- a_firing_with_the_device_grant_revoked_is_dropped_with_a_notice_and_no_run stdout ----
+
+thread 'a_firing_with_the_device_grant_revoked_is_dropped_with_a_notice_and_no_run' (1495879) panicked at tests/routine_firing.rs:371:5:
+assertion `left == right` failed
+  left: None
+ right: Some(Dropped)
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+
+failures:
+    a_firing_with_the_device_grant_revoked_is_dropped_with_a_notice_and_no_run
+
+test result: FAILED. 10 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.89s
+
+warning: unused variable: `grant`
+   --> src/actions/routines.rs:439:9
+    |
+439 |     let grant = DeviceGrant::find_or_fail(agent.device_grant_id).await?;
+    |         ^^^^^ help: if this is intentional, prefix it with an underscore: `_grant`
+    |
+    = note: `#[warn(unused_variables)]` (part of `#[warn(unused)]`) on by default
+
+error: test failed, to rerun pass `--test routine_firing`

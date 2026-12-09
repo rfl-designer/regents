@@ -1,6 +1,7 @@
 use laravel::db::{self, AnyTransaction};
 use laravel::model::create;
 
+use crate::actions::routines;
 use crate::events::MembershipChanged;
 use crate::models::{Channel, ChannelParticipant, ChannelVisibility, Member, is_valid_name, normalize_name};
 
@@ -95,6 +96,7 @@ pub async fn leave_channel(member: &Member, channel: &Channel) -> laravel::Resul
         )
         .delete()
         .await?;
+        routines::pause_orphans(tx, channel.workspace_id).await?;
 
         membership_changed(tx, member).await
     })

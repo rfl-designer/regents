@@ -1,0 +1,38 @@
+FAIL routine-permissions: defeito plantado numa cópia descartável (git archive HEAD): Admin não gerencia (src/models/routine.rs)
+comando: DATABASE_URL=postgres://postgres@127.0.0.1/regents_m9_test CARGO_INCREMENTAL=0 cargo test -q --test routines_http
+
+
+running 25 tests
+................... 19/25
+the_creator_the_owner_and_an_admin_edit_a_routine_and_another_member_gets_403 --- FAILED
+.. 22/25
+the_list_has_the_words_the_next_hour_the_last_status_and_who_can_edit --- FAILED
+..
+failures:
+
+---- the_creator_the_owner_and_an_admin_edit_a_routine_and_another_member_gets_403 stdout ----
+
+thread 'the_creator_the_owner_and_an_admin_edit_a_routine_and_another_member_gets_403' (1507061) panicked at tests/routines_http.rs:348:14:
+expected a redirect, got 403 Forbidden
+
+403 Forbidden
+{"message":"Só quem criou a Routine, um Owner ou um Admin pode alterá-la."}
+
+The error: Só quem criou a Routine, um Owner ou um Admin pode alterá-la. (laravel::error::HttpError)
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+---- the_list_has_the_words_the_next_hour_the_last_status_and_who_can_edit stdout ----
+
+thread 'the_list_has_the_words_the_next_hour_the_last_status_and_who_can_edit' (1507092) panicked at tests/routines_http.rs:718:10:
+assertion `left == right` failed: unexpected value of Inertia prop `routines.0.can_edit`
+  left: Bool(false)
+ right: Bool(true)
+
+
+failures:
+    the_creator_the_owner_and_an_admin_edit_a_routine_and_another_member_gets_403
+    the_list_has_the_words_the_next_hour_the_last_status_and_who_can_edit
+
+test result: FAILED. 23 passed; 2 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.30s
+
+error: test failed, to rerun pass `--test routines_http`

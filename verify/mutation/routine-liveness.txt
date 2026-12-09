@@ -1,0 +1,8 @@
+comando: DATABASE_URL=postgres://postgres@127.0.0.1/regents_m9_test CARGO_INCREMENTAL=0 cargo test -q --test routine_cron && DATABASE_URL=postgres://postgres@127.0.0.1/regents_m9_test CARGO_INCREMENTAL=0 cargo test -q --test routines -- due stopped && DATABASE_URL=postgres://postgres@127.0.0.1/regents_m9_test CARGO_INCREMENTAL=0 cargo test -q --test workspace_timezone
+killed  src/actions/routines.rs  horas perdidas voltam uma a uma
+killed  src/actions/workspaces.rs  mudar o fuso mexe nas pausadas
+killed  src/actions/workspaces.rs  Routine fica no fuso velho
+killed  src/models/member.rs  Admin muda o fuso
+killed  src/actions/routines.rs  cron de 14 min aceito
+
+5 de 5 defeitos válidos pegos (5 plantados)

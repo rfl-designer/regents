@@ -2,7 +2,7 @@ use laravel::db::Json;
 use laravel::model::{BelongsTo, Faker, IntoCreate, create, factory, model};
 use laravel::time::Timestamp;
 
-use crate::models::{AutonomyLevel, Device, Workspace};
+use crate::models::{AutonomyLevel, BudgetWindow, Device, Workspace};
 
 #[model]
 pub struct DeviceGrant {
@@ -14,6 +14,8 @@ pub struct DeviceGrant {
     pub autonomy_cap: AutonomyLevel,
     #[default]
     pub approvals_locked: bool,
+    pub budget_tokens: Option<i64>,
+    pub budget_window: Option<BudgetWindow>,
     pub revoked_at: Option<Timestamp>,
     pub created_at: Timestamp,
     pub updated_at: Timestamp,

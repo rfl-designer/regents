@@ -21,6 +21,7 @@ export default defineConfig({
             '.claude/**',
             'skills-lock.json',
             'prototypes/**',
+            'verify/**',
         ],
     },
     plugins: lazyPlugins(() => [

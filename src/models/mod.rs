@@ -2,6 +2,7 @@ mod agent;
 mod agent_session;
 mod approval_request;
 mod board;
+mod budget;
 mod channel;
 mod device;
 mod device_grant;
@@ -11,6 +12,7 @@ mod member;
 mod message;
 mod pairing_request;
 mod read_marker;
+mod routine;
 mod run;
 mod setup_token;
 mod user;
@@ -27,6 +29,7 @@ pub use approval_request::{
     ApprovalState,
 };
 pub use board::{Board, BoardColumn, ColumnKind, Facts, Held, Signal, Task, TaskMove, can_configure, handoff};
+pub use budget::{BudgetScope, BudgetUsage, BudgetWindow, Exhaustion, window_end, window_start};
 pub use channel::{
     Channel, ChannelFactory, ChannelParticipant, ChannelVisibility, ConversationKind, ConversationRef, DirectAgent,
     DirectInfo, DirectMember, conversation_label, is_valid_name, normalize_name, queue_label,
@@ -39,6 +42,7 @@ pub use member::{Member, MemberFactory, MemberRole};
 pub use message::{Author, Message, MessageFactory, MessagePage, MessagePayload, ThreadSummary};
 pub use pairing_request::{PairingRequest, PairingState};
 pub use read_marker::ReadMarker;
+pub use routine::{FiringOutcome, FiringStatus, Routine, RoutineFiring, RoutinePolicy};
 pub use run::{
     BlockedMention, ProjectedPart, Run, RunCause, RunFactory, RunPayload, RunStatus, RunTokens, RunTrigger,
     SessionStart, WaitReason,

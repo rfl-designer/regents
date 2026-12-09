@@ -418,7 +418,7 @@ impl Translator {
     }
 
     /// `last` é o uso de um pedido ao modelo; a soma dá o turno, sem o histórico de uma thread retomada.
-    fn count(&mut self, params: &Value) {
+    fn count(&mut self, params: &Value, steps: &mut Vec<Step>) {
         let last = &params["tokenUsage"]["last"];
         let count = |field: &str| last[field].as_u64().unwrap_or_default();
         let tokens = self.tokens.get_or_insert(adapter::NO_TOKENS);
@@ -426,6 +426,8 @@ impl Translator {
         tokens.cache_read += count("cachedInputTokens");
         tokens.cache_write += count("cacheWriteInputTokens");
         tokens.output += count("outputTokens");
+        let total = *tokens;
+        self.parts.event(steps, RunEvent::UsageUpdated { tokens: total });
     }
 
     fn turn_completed(&mut self, params: &Value, steps: &mut Vec<Step>) {
@@ -468,7 +470,7 @@ impl Adapter for Translator {
             "item/completed" => self.item_completed(&params["item"], &mut steps),
             "item/agentMessage/delta" | "item/reasoning/summaryTextDelta" => self.delta(params, &mut steps),
             "turn/plan/updated" => self.plan(params, &mut steps),
-            "thread/tokenUsage/updated" => self.count(params),
+            "thread/tokenUsage/updated" => self.count(params, &mut steps),
             "turn/completed" => self.turn_completed(params, &mut steps),
             "error" if params["willRetry"] != true => {
                 self.error = params["error"]["message"].as_str().map(str::to_owned);

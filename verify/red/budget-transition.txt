@@ -1,0 +1,25 @@
+FAIL budget-transition: defeito plantado numa cópia descartável (git archive HEAD): corta só acima do teto, não no teto (src/actions/budgets.rs)
+comando: DATABASE_URL=postgres://postgres@127.0.0.1/regents_m9_test CARGO_INCREMENTAL=0 cargo test -q --test run_events -- budget usage cut ceiling
+
+
+running 8 tests
+....... 7/8
+a_usage_exactly_at_the_ceiling_cuts_the_run --- FAILED
+
+failures:
+
+---- a_usage_exactly_at_the_ceiling_cuts_the_run stdout ----
+
+thread 'a_usage_exactly_at_the_ceiling_cuts_the_run' (1518594) panicked at tests/run_events.rs:1024:5:
+assertion `left == right` failed
+  left: Some(Ack { run_id: 1, sequence: 1 })
+ right: Some(RunStop { run_id: 1 })
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+
+failures:
+    a_usage_exactly_at_the_ceiling_cuts_the_run
+
+test result: FAILED. 7 passed; 1 failed; 0 ignored; 0 measured; 20 filtered out; finished in 2.79s
+
+error: test failed, to rerun pass `--test run_events`

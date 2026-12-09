@@ -2,6 +2,7 @@ use laravel::db::{self, AnyTransaction};
 use laravel::model::update;
 
 use crate::actions::device_grants::revoke_member_grants;
+use crate::actions::routines;
 use crate::actions::runs::{stop_in_conversations, stop_in_daemons};
 use crate::events::MembershipChanged;
 use crate::models::{Member, MemberRole, Workspace};
@@ -64,6 +65,7 @@ pub async fn remove_member(target: &Member) -> Result<(), MemberError> {
         )
         .delete()
         .await?;
+        routines::pause_orphans(tx, target.workspace_id).await?;
         // Boxed, both: the stop of the `Run`s is deep, and inline this future overflows the 2 MB stack of a worker.
         Box::pin(revoke_member_grants(tx, &target)).await?;
         let directs = db::query!(

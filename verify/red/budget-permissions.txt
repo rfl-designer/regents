@@ -1,0 +1,25 @@
+FAIL budget-permissions: defeito plantado numa cópia descartável (git archive HEAD): qualquer Member muda o teto do Agent (src/http/handlers/agent_budgets.rs)
+comando: DATABASE_URL=postgres://postgres@127.0.0.1/regents_m9_test CARGO_INCREMENTAL=0 cargo test -q --test budget_ui
+
+
+running 11 tests
+. 1/11
+owner_and_admin_set_the_agent_budget_and_a_plain_member_gets_403 --- FAILED
+.........
+failures:
+
+---- owner_and_admin_set_the_agent_budget_and_a_plain_member_gets_403 stdout ----
+
+thread 'owner_and_admin_set_the_agent_budget_and_a_plain_member_gets_403' (1486750) panicked at tests/budget_ui.rs:194:10:
+expected status 403 Forbidden, got 302 Found
+
+302 Found, redirecting to /workspaces/1/agents/1
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+
+failures:
+    owner_and_admin_set_the_agent_budget_and_a_plain_member_gets_403
+
+test result: FAILED. 10 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.70s
+
+error: test failed, to rerun pass `--test budget_ui`

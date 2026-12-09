@@ -2,7 +2,10 @@ mod support;
 
 use app::actions::device_channel::Presence;
 use app::events::{AgentUpdated, RunUpdated};
-use app::models::{Agent, AgentActivity, Device, DeviceGrant, Run, RunCause, RunStatus, WaitReason};
+use app::models::{
+    Agent, AgentActivity, BudgetScope, BudgetWindow, Device, DeviceGrant, Message, Run, RunCause, RunPayload,
+    RunStatus, WaitReason, window_start,
+};
 use app::services::workspace_stream::{StreamConnection, WorkspaceStream};
 use laravel::event;
 use laravel::model::update;
@@ -10,7 +13,7 @@ use laravel::task;
 use laravel::testing::prelude::*;
 use regents_protocol::channel::{DaemonMessage, LiveRun, RejectReason, ServerMessage};
 use regents_protocol::run::{FinishResult, Part, PlanItem, PlanState, RunEvent, Tokens, ToolState};
-use serde_json::Value;
+use serde_json::{Value, json};
 use support::fake_daemon::FakeDaemon;
 use support::world::{World, runs_of, world};
 
@@ -870,6 +873,285 @@ async fn a_rejection_of_a_run_that_a_member_asked_to_stop_stops_it_instead_of_re
     assert_eq!(
         (stopped.cause, stopped.stopping, stopped.held),
         (Some(RunCause::Member), false, false)
+    );
+
+    Ok(())
+}
+
+fn usage(input: u64, cache_read: u64, output: u64) -> Tokens {
+    Tokens {
+        input,
+        cache_write: 0,
+        cache_read,
+        output,
+    }
+}
+
+async fn usage_updated(daemon: &FakeDaemon, run: &Run, sequence: i64, tokens: Tokens) {
+    event(daemon, run, sequence, RunEvent::UsageUpdated { tokens }).await;
+}
+
+/// Waits until the server has written the tokens of the `Run`: the event has no ack before the next save.
+async fn wait_for_tokens(run: &Run, input: i64) {
+    until(async || reload(run).await.is_ok_and(|run| run.input_tokens == input)).await;
+}
+
+async fn set_agent_budget(agent: &Agent, tokens: i64) -> laravel::Result<()> {
+    let mut agent = Agent::find_or_fail(agent.id).await?;
+    update!(agent {
+        budget_tokens: Some(tokens),
+        budget_window: Some(BudgetWindow::Daily),
+    })
+    .await?;
+
+    Ok(())
+}
+
+async fn set_grant_budget(grant: &DeviceGrant, tokens: i64) -> laravel::Result<()> {
+    let mut grant = DeviceGrant::find_or_fail(grant.id).await?;
+    update!(grant {
+        budget_tokens: Some(tokens),
+        budget_window: Some(BudgetWindow::Daily),
+    })
+    .await?;
+
+    Ok(())
+}
+
+/// A `Run` of the `Agent` that ended with these tokens, triggered `ago` before now.
+async fn past_run(live: &Live, input: i64, ago: laravel::time::Span) -> laravel::Result<Run> {
+    Run::factory()
+        .for_(Run::agent, &live.agent)
+        .state(move |run, _| {
+            run.status(RunStatus::Completed)
+                .input_tokens(input)
+                .triggered_at(laravel::now().minus(ago))
+        })
+        .create()
+        .await
+}
+
+/// Sends the usage 600, checks nothing stopped, sends 1 200 and returns the `Live` after the `run.stop`.
+async fn cut_at_the_second_update(live: &mut Live, scope: BudgetScope) -> laravel::Result<()> {
+    usage_updated(&live.daemon, &live.run, 1, usage(600, 0, 0)).await;
+    wait_for_tokens(&live.run, 600).await;
+    let under = reload(&live.run).await?;
+    assert!(!under.stopping, "600 of 1 000 is under the ceiling");
+    assert!(under.budget_cut.is_none());
+    assert_eq!(RunPayload::new(&under, 0).budget, None);
+
+    usage_updated(&live.daemon, &live.run, 2, usage(1_200, 0, 0)).await;
+    assert_eq!(
+        live.daemon.recv().await,
+        Some(ServerMessage::RunStop { run_id: live.run.id })
+    );
+    let cut = reload(&live.run).await?;
+    assert_eq!(
+        (cut.status, cut.stopping, cut.input_tokens),
+        (RunStatus::Running, true, 1_200)
+    );
+
+    event(
+        &live.daemon,
+        &live.run,
+        3,
+        RunEvent::Finished {
+            result: FinishResult::Stopped,
+            exit_code: None,
+            error: None,
+            tokens: usage(1_250, 0, 40),
+        },
+    )
+    .await;
+    ack(&mut live.daemon, &live.run, 3).await;
+    let stopped = reload(&live.run).await?;
+    assert_eq!(
+        (
+            stopped.status,
+            stopped.cause,
+            stopped.stopping,
+            stopped.input_tokens,
+            stopped.output_tokens
+        ),
+        (RunStatus::Stopped, Some(RunCause::Budget), false, 1_250, 40)
+    );
+
+    // The numbers of the moment of the cut: the 1 250 of the end of the `Run` came after them.
+    let cut = stopped.budget_cut.as_ref().expect("the cut is recorded").0.clone();
+    assert_eq!(
+        (cut.scope, cut.window, cut.used, cut.limit),
+        (scope, BudgetWindow::Daily, 1_200, 1_000)
+    );
+    let payload = serde_json::to_value(RunPayload::new(&stopped, 0))?;
+    assert_eq!(
+        (
+            &payload["budget"]["scope"],
+            &payload["budget"]["window"],
+            &payload["budget"]["used"],
+            &payload["budget"]["limit"]
+        ),
+        (&json!(scope), &json!("daily"), &json!(1_200), &json!(1_000))
+    );
+    assert!(payload["budget"]["resets_at"].is_string());
+    assert_eq!(payload["budget"]["timezone"], json!("America/Sao_Paulo"));
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn an_agent_budget_cuts_the_run_on_the_first_update_that_reaches_the_ceiling(
+    app: Application,
+) -> laravel::Result<()> {
+    let mut live = live(&app).await?;
+    set_agent_budget(&live.agent, 1_000).await?;
+
+    cut_at_the_second_update(&mut live, BudgetScope::Agent).await
+}
+
+#[laravel::test]
+async fn a_device_grant_budget_cuts_the_run_the_same_way(app: Application) -> laravel::Result<()> {
+    let mut live = live(&app).await?;
+    set_grant_budget(&live.world.grant, 1_000).await?;
+
+    cut_at_the_second_update(&mut live, BudgetScope::DeviceGrant).await
+}
+
+#[laravel::test]
+async fn a_usage_exactly_at_the_ceiling_cuts_the_run(app: Application) -> laravel::Result<()> {
+    let mut live = live(&app).await?;
+    set_agent_budget(&live.agent, 1_200).await?;
+
+    usage_updated(&live.daemon, &live.run, 1, usage(1_200, 0, 0)).await;
+    assert_eq!(
+        live.daemon.recv().await,
+        Some(ServerMessage::RunStop { run_id: live.run.id })
+    );
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn a_member_stop_still_ends_as_member_without_a_budget(app: Application) -> laravel::Result<()> {
+    let Live {
+        world, mut daemon, run, ..
+    } = live(&app).await?;
+    let url = format!("{}/runs/{}", world.channel_url(&world.general), run.id);
+
+    app.delete(&url).acting_as(&world.owner).await.assert_status(200);
+    assert_eq!(daemon.recv().await, Some(ServerMessage::RunStop { run_id: run.id }));
+    event(&daemon, &run, 1, finished(FinishResult::Stopped, None)).await;
+    ack(&mut daemon, &run, 1).await;
+
+    assert_eq!(reload(&run).await?.cause, Some(RunCause::Member));
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn cache_read_does_not_count_against_the_budget(app: Application) -> laravel::Result<()> {
+    let live = live(&app).await?;
+    set_agent_budget(&live.agent, 1_000).await?;
+
+    usage_updated(&live.daemon, &live.run, 1, usage(100, 5_000_000, 100)).await;
+    wait_for_tokens(&live.run, 100).await;
+
+    let run = reload(&live.run).await?;
+    assert_eq!((run.stopping, run.cache_read_tokens), (false, 5_000_000));
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn a_run_before_the_window_does_not_count_and_one_inside_it_does(app: Application) -> laravel::Result<()> {
+    let mut live = live(&app).await?;
+    set_agent_budget(&live.agent, 1_000).await?;
+    // One second before today's midnight in the timezone of the `Workspace`: the edge of the window.
+    let today = window_start(BudgetWindow::Daily, laravel::now().timestamp(), "America/Sao_Paulo")?;
+    Run::factory()
+        .for_(Run::agent, &live.agent)
+        .state(move |run, _| {
+            run.status(RunStatus::Completed)
+                .input_tokens(5_000)
+                .triggered_at(today.checked_sub(1.seconds()).expect("a valid instant"))
+        })
+        .create()
+        .await?;
+
+    usage_updated(&live.daemon, &live.run, 1, usage(600, 0, 0)).await;
+    wait_for_tokens(&live.run, 600).await;
+    assert!(
+        !reload(&live.run).await?.stopping,
+        "the Run of one second before midnight is outside today's window"
+    );
+
+    past_run(&live, 450, 1.seconds()).await?;
+    usage_updated(&live.daemon, &live.run, 2, usage(600, 0, 1)).await;
+    assert_eq!(
+        live.daemon.recv().await,
+        Some(ServerMessage::RunStop { run_id: live.run.id })
+    );
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn sending_the_same_usage_twice_asks_the_daemon_to_stop_once(app: Application) -> laravel::Result<()> {
+    let mut live = live(&app).await?;
+    set_agent_budget(&live.agent, 1_000).await?;
+
+    usage_updated(&live.daemon, &live.run, 1, usage(1_200, 0, 0)).await;
+    assert_eq!(
+        live.daemon.recv().await,
+        Some(ServerMessage::RunStop { run_id: live.run.id })
+    );
+    usage_updated(&live.daemon, &live.run, 2, usage(1_200, 0, 0)).await;
+    wait_for_tokens(&live.run, 1_200).await;
+    event(&live.daemon, &live.run, 3, finished(FinishResult::Stopped, None)).await;
+    ack(&mut live.daemon, &live.run, 3).await;
+
+    assert_eq!(reload(&live.run).await?.cause, Some(RunCause::Budget));
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn the_cut_stops_the_queued_runs_of_the_agent_with_a_notice(app: Application) -> laravel::Result<()> {
+    let mut live = live(&app).await?;
+    set_agent_budget(&live.agent, 1_000).await?;
+    let other = live.world.channel().await?;
+    live.world.enroll(&other, &live.agent).await?;
+    live.world
+        .say(&app, &other, "@revisor e aqui?")
+        .await
+        .assert_status(201);
+    let waiting = runs_of(&live.agent).await?.pop().expect("a second Run");
+    assert_eq!(
+        (waiting.status, waiting.wait_reason),
+        (RunStatus::Queued, Some(WaitReason::AgentBusy))
+    );
+
+    usage_updated(&live.daemon, &live.run, 1, usage(1_200, 0, 0)).await;
+    assert_eq!(
+        live.daemon.recv().await,
+        Some(ServerMessage::RunStop { run_id: live.run.id })
+    );
+
+    let stopped = reload(&waiting).await?;
+    assert_eq!(
+        (stopped.status, stopped.cause),
+        (RunStatus::Stopped, Some(RunCause::Budget))
+    );
+    assert_eq!(
+        stopped.budget_cut.map(|cut| (cut.0.used, cut.0.limit)),
+        Some((1_200, 1_000))
+    );
+    let notices = Message::query()
+        .filter(Message::channel_id.eq(other.id) & Message::member_id.is_null() & Message::agent_id.is_null())
+        .get()
+        .await?;
+    assert_eq!(
+        notices.iter().map(|notice| notice.body.as_str()).collect::<Vec<_>>(),
+        ["@revisor não rodou: Budget diário esgotado (1.200 / 1.000) · volta às 00:00"]
     );
 
     Ok(())

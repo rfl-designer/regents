@@ -8,6 +8,9 @@ pub struct Workspace {
     pub id: i64,
     pub name: String,
     pub default_channel_id: Option<i64>,
+    /// The IANA timezone where the calendar windows of a `Budget` turn.
+    #[default]
+    pub timezone: String,
     pub created_at: Timestamp,
     pub updated_at: Timestamp,
 

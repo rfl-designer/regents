@@ -1,0 +1,8 @@
+comando: DATABASE_URL=postgres://postgres@127.0.0.1/regents_m9_test CARGO_INCREMENTAL=0 cargo test -q --test run_events -- budget usage cut ceiling
+killed  src/actions/budgets.rs  corta só acima do teto, não no teto
+survived  src/actions/budgets.rs  o mesmo total manda Parar de novo
+killed  src/actions/budgets.rs  o corte deixa os Runs Queued na fila
+killed  src/actions/budgets.rs  o teto do DeviceGrant não corta
+
+3 de 4 defeitos válidos pegos (4 plantados)
+sobrevivente lido: equivalente. stop_because (src/actions/runs.rs:202) já ignora um Run com stopping, então tirar o filtro só repete consultas; o daemon recebe um só Parar (teste sending_the_same_usage_twice_asks_the_daemon_to_stop_once).

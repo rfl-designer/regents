@@ -4,10 +4,18 @@ import { Fragment, memo, type RefObject, useLayoutEffect, useRef, useState } fro
 import AgentMessage from '@/components/AgentMessage';
 import MemberAvatar from '@/components/MemberAvatar';
 import MessageBody from '@/components/MessageBody';
+import RoutineRoot from '@/components/RoutineRoot';
 import { currentThread, ThreadLink, type ThreadUpdate, ThreadReply } from '@/components/ThreadLink';
 import { approvalStore } from '@/hooks/useApprovals';
 import type { MessagePayload, PendingMessage, ThreadSummary } from '@/types/messages';
 import type { RunPayload } from '@/types/runs';
+
+const NOTICE_TIME = new Intl.DateTimeFormat('pt-BR', {
+    day: '2-digit',
+    month: '2-digit',
+    hour: '2-digit',
+    minute: '2-digit',
+});
 
 type Props = {
     url: string;
@@ -131,7 +139,22 @@ export default function MessageList({
                                 <span className="h-px flex-1 bg-danger" />
                             </li>
                         )}
-                        {message.author.type === 'agent' ? (
+                        {message.author.type === 'system' ? (
+                            <li className="px-2 py-1 text-center text-sm text-(--warn-fg)">
+                                {message.body}{' '}
+                                {/* A notice stays after its window turns: the date says which day it was about. */}
+                                <time dateTime={message.created_at} className="text-xs whitespace-nowrap text-muted">
+                                    · {NOTICE_TIME.format(new Date(message.created_at))}
+                                </time>
+                            </li>
+                        ) : message.author.type === 'routine' ? (
+                            <RoutineRoot
+                                message={message}
+                                author={message.author}
+                                thread={currentThread(message, threads)}
+                                onOpenThread={onOpenThread}
+                            />
+                        ) : message.author.type === 'agent' ? (
                             <AgentMessage
                                 message={message}
                                 author={message.author}

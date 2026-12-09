@@ -10,11 +10,12 @@ import { PageTitle } from '@/components/WikiBody';
 import { ThreadLink, ThreadReply } from '@/components/ThreadLink';
 import { useApprovals } from '@/hooks/useApprovals';
 import { useRunParts } from '@/hooks/useRunParts';
+import { knownZone } from '@/lib/routines';
 import { toolName } from '@/lib/tools';
 import type { Shell } from '@/types/shell';
 import type { ApprovalPayload, ApprovalState } from '@/types/approvals';
 import type { AgentAuthor, MessagePayload, ThreadSummary } from '@/types/messages';
-import type { PlanItem, ProjectedPart, RunPayload, ToolState } from '@/types/runs';
+import type { PlanItem, ProjectedPart, RunBudget, RunPayload, ToolState } from '@/types/runs';
 
 type Props = {
     message: MessagePayload;
@@ -71,20 +72,66 @@ function statusLine(run: RunPayload): string | null {
     return null;
 }
 
-function footer(run: RunPayload): string | null {
+const BUDGET_WINDOW = { daily: 'diário', weekly: 'semanal', monthly: 'mensal' } as const;
+
+/** In the zone of the cut; a cut recorded before the zone was kept reads in the zone of the `Workspace`. */
+function resetsAt(budget: RunBudget, workspaceZone: string): string {
+    return new Intl.DateTimeFormat('pt-BR', {
+        day: '2-digit',
+        month: '2-digit',
+        hour: '2-digit',
+        minute: '2-digit',
+        timeZone: knownZone(budget.timezone || workspaceZone),
+    }).format(new Date(budget.resets_at));
+}
+
+/** "Budget esgotado: teto diário do Agent (12.400 / 12.000) · volta em 09/12, 00:00": which ceiling cut the `Run`, with the
+ * numbers of the cut and the date, because the line stays in the conversation after the window turns. */
+function budgetLine(run: RunPayload, number: Intl.NumberFormat, workspaceZone: string): string {
+    const { budget } = run;
+    if (budget === null) {
+        return 'Budget esgotado';
+    }
+    const scope = budget.scope === 'agent' ? 'do Agent' : 'do Device';
+
+    return `Budget esgotado: teto ${BUDGET_WINDOW[budget.window]} ${scope} (${number.format(budget.used)} / ${number.format(budget.limit)}) · volta em ${resetsAt(budget, workspaceZone)}`;
+}
+
+/** What the `Run` spent, as the `Budget` counts it: the read of the cache is not in the total (ADR 0011). */
+function spent(run: RunPayload): number {
+    const { input, cache_write, output } = run.tokens ?? { input: 0, cache_write: 0, output: 0 };
+
+    return input + cache_write + output;
+}
+
+/** The four counts of the `Run`, for the hover of the footer. */
+function tokensDetail(run: RunPayload): string | undefined {
+    if (run.tokens === null) {
+        return undefined;
+    }
+    const number = new Intl.NumberFormat('pt-BR');
+    const { input, cache_write, cache_read, output } = run.tokens;
+
+    return `input ${number.format(input)} · cache_write ${number.format(cache_write)} · output ${number.format(output)} · cache_read ${number.format(cache_read)} (fora do Budget)`;
+}
+
+/** The end of the `Run` in words, with the tokens it spent before it stopped, failed or was interrupted. */
+function footer(run: RunPayload, workspaceZone: string): string | null {
+    const end = ending(run, workspaceZone);
+    const total = spent(run);
+    if (end === null || run.status === 'completed' || total === 0) {
+        return end;
+    }
+
+    return `${end} · ${new Intl.NumberFormat('pt-BR').format(total)} tokens neste Run`;
+}
+
+function ending(run: RunPayload, workspaceZone: string): string | null {
     const number = new Intl.NumberFormat('pt-BR');
 
     switch (run.status) {
-        case 'completed': {
-            // The read of the cache is not in the total (ADR 0011).
-            const { input, cache_write, output } = run.tokens ?? {
-                input: 0,
-                cache_write: 0,
-                output: 0,
-            };
-
-            return `${number.format(input + cache_write + output)} tokens`;
-        }
+        case 'completed':
+            return `${number.format(spent(run))} tokens`;
         case 'failed':
             return run.error ? `Falhou: ${run.error}` : 'Falhou';
         case 'interrupted':
@@ -100,6 +147,9 @@ function footer(run: RunPayload): string | null {
             }
             if (run.cause === 'task_paused') {
                 return 'Parado: a Task foi pausada';
+            }
+            if (run.cause === 'budget') {
+                return budgetLine(run, number, workspaceZone);
             }
 
             return run.started_at === null ? 'Parado na fila' : 'Parado por um Member';
@@ -252,7 +302,7 @@ function AgentMessage({ message, author, runsUrl, onRun, onMarkUnread, thread = 
     const cli = run?.cli ?? null;
     const { shell } = usePage<{ shell: Shell }>().props;
     const status = run && statusLine(run);
-    const end = run && footer(run);
+    const end = run && footer(run, shell.workspace.timezone);
     const seal = run && sessionSeal(run);
 
     const stop = () => {
@@ -321,8 +371,17 @@ function AgentMessage({ message, author, runsUrl, onRun, onMarkUnread, thread = 
                                 </>
                             )}
                         </p>
+                    ) : run?.cause === 'budget' ? (
+                        <p
+                            className="mt-1 rounded-lg border border-danger/30 bg-danger/10 px-3 py-2 text-sm font-medium text-danger tabular-nums"
+                            title={tokensDetail(run)}
+                        >
+                            {end}
+                        </p>
                     ) : (
-                        <p className="text-xs text-muted">{end}</p>
+                        <p className="text-xs text-muted" title={run ? tokensDetail(run) : undefined}>
+                            {end}
+                        </p>
                     ))}
                 {run?.warnings.map((server) => (
                     <p key={server} className="text-xs text-(--warn-fg)">

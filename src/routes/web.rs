@@ -4,18 +4,20 @@ use laravel::prelude::*;
 use crate::http::handlers::messages;
 use crate::http::handlers::setup;
 use crate::http::handlers::{
-    agent_memories, agent_memory_restorations, agent_memory_revisions, wiki_links, wiki_page_restorations, wiki_pages,
-    wiki_previews,
+    agent_budgets, agent_runs, agent_secrets, agent_sessions, agent_tools, agents, approval_decisions, channel_agents,
+    channel_participants, channel_participations, channel_runs, channels, device_approvals, device_grant_budgets,
+    device_grants, devices, direct_messages, home, inventory_checks, members, memberships, sessions, streams,
+    thread_replies, workspace_timezones, workspaces,
 };
 use crate::http::handlers::{
-    agent_runs, agent_secrets, agent_sessions, agent_tools, agents, approval_decisions, channel_agents,
-    channel_participants, channel_participations, channel_runs, channels, device_approvals, device_grants, devices,
-    direct_messages, home, inventory_checks, members, memberships, sessions, streams, thread_replies, workspaces,
+    agent_memories, agent_memory_restorations, agent_memory_revisions, wiki_links, wiki_page_restorations, wiki_pages,
+    wiki_previews,
 };
 use crate::http::handlers::{board_lines, boards, columns, task_moves, task_pauses, task_reviews, tasks};
 use crate::http::handlers::{invitation_acceptances, invitations};
 use crate::http::handlers::{mcp_server_checks, mcp_server_tools, mcp_servers};
 use crate::http::handlers::{read_markers, unread_marks};
+use crate::http::handlers::{routine_firings, routine_pauses, routine_schedules, routines};
 
 pub fn routes(route: &mut Router) {
     route.get("/login", sessions::create);
@@ -37,6 +39,7 @@ pub fn routes(route: &mut Router) {
         route.post("/workspaces", workspaces::store);
         route.get("/workspaces/{workspace}", workspaces::show);
         route.get("/workspaces/{workspace}/stream", streams::show);
+        route.put("/workspaces/{workspace}/timezone", workspace_timezones::update);
         route.get("/workspaces/{workspace}/membership", memberships::show);
         route.get("/workspaces/{workspace}/members", members::index);
         route.put("/workspaces/{workspace}/members/{member}", members::update);
@@ -52,6 +55,10 @@ pub fn routes(route: &mut Router) {
             "/workspaces/{workspace}/devices/{device}/grants/{grant}",
             device_grants::update,
         );
+        route.put(
+            "/workspaces/{workspace}/devices/{device}/grants/{grant}/budget",
+            device_grant_budgets::update,
+        );
         route.delete(
             "/workspaces/{workspace}/devices/{device}/grants/{grant}",
             device_grants::destroy,
@@ -60,6 +67,7 @@ pub fn routes(route: &mut Router) {
         route.post("/workspaces/{workspace}/agents", agents::store);
         route.get("/workspaces/{workspace}/agents/{agent}", agents::show);
         route.put("/workspaces/{workspace}/agents/{agent}", agents::update);
+        route.put("/workspaces/{workspace}/agents/{agent}/budget", agent_budgets::update);
         route.delete("/workspaces/{workspace}/agents/{agent}/runs", agent_runs::destroy);
         route.put("/workspaces/{workspace}/agents/{agent}/tools", agent_tools::update);
         route.put("/workspaces/{workspace}/agents/{agent}/memory", agent_memories::update);
@@ -175,6 +183,24 @@ pub fn routes(route: &mut Router) {
             read_markers::update,
         );
         route.post("/workspaces/{workspace}/channels/{channel}/unread", unread_marks::store);
+        route.get("/workspaces/{workspace}/routines", routines::index);
+        route.post("/workspaces/{workspace}/routines", routines::store);
+        route.get("/workspaces/{workspace}/routines/schedule", routine_schedules::show);
+        route.get("/workspaces/{workspace}/routines/{routine}", routines::show);
+        route.put("/workspaces/{workspace}/routines/{routine}", routines::update);
+        route.delete("/workspaces/{workspace}/routines/{routine}", routines::destroy);
+        route.post(
+            "/workspaces/{workspace}/routines/{routine}/pause",
+            routine_pauses::store,
+        );
+        route.delete(
+            "/workspaces/{workspace}/routines/{routine}/pause",
+            routine_pauses::destroy,
+        );
+        route.post(
+            "/workspaces/{workspace}/routines/{routine}/firings",
+            routine_firings::store,
+        );
         route.get("/workspaces/{workspace}/wiki", wiki_pages::index);
         route.get("/workspaces/{workspace}/wiki/create", wiki_pages::create);
         route.get("/workspaces/{workspace}/wiki/links", wiki_links::show);

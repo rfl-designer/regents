@@ -2,6 +2,8 @@ import { Form, Head, router, useForm, usePage } from '@inertiajs/react';
 import { type ReactNode, useState } from 'react';
 
 import { AUTONOMY_LABEL, AUTONOMY_LEVELS, CliHint } from '@/components/AgentFormParts';
+import BudgetBar from '@/components/BudgetBar';
+import BudgetForm from '@/components/BudgetForm';
 import PairingNotice from '@/components/PairingNotice';
 import { useStreamEvent } from '@/hooks/useWorkspaceStream';
 import ShellLayout, { useShowChannelList } from '@/layouts/ShellLayout';
@@ -318,8 +320,8 @@ function GrantRow({ grant, base }: { grant: GrantCard; base: string }) {
 
     return (
         <li className="flex flex-col gap-2 rounded-lg border border-line p-3">
-            <div className="flex items-start justify-between gap-2">
-                <div className="flex min-w-0 flex-col gap-1">
+            <div className="flex flex-wrap items-start justify-between gap-2">
+                <div className="flex min-w-60 flex-1 flex-col gap-1">
                     <ul className="font-mono text-muted">
                         {grant.folders.map((folder) => (
                             <li key={folder} className="break-all">
@@ -331,6 +333,11 @@ function GrantRow({ grant, base }: { grant: GrantCard; base: string }) {
                         Teto: {AUTONOMY_LABEL[grant.autonomy_cap]}
                         {grant.approvals_locked && ' · Só eu aprovo ações neste Device'}
                     </p>
+                    {grant.budget ? (
+                        <BudgetBar budget={grant.budget} label="Budget do DeviceGrant" />
+                    ) : (
+                        <p className="text-muted">Budget: sem teto</p>
+                    )}
                 </div>
                 <div className="flex shrink-0 flex-wrap justify-end">
                     <button
@@ -350,7 +357,19 @@ function GrantRow({ grant, base }: { grant: GrantCard; base: string }) {
                     </button>
                 </div>
             </div>
-            {editing && <EditGrant grant={grant} base={base} onDone={() => setEditing(false)} />}
+            {editing && (
+                <>
+                    <EditGrant grant={grant} base={base} onDone={() => setEditing(false)} />
+                    <div className="border-t border-line pt-3">
+                        <BudgetForm
+                            url={`${base}/grants/${grant.id}/budget`}
+                            budget={grant.budget}
+                            title="Budget do DeviceGrant"
+                            onDone={() => setEditing(false)}
+                        />
+                    </div>
+                </>
+            )}
         </li>
     );
 }
@@ -386,7 +405,7 @@ function EditGrant({ grant, base, onDone }: { grant: GrantCard; base: string; on
                     disabled={form.processing}
                     className="min-h-11 rounded-lg border border-line px-4 font-medium hover:bg-canvas disabled:opacity-60"
                 >
-                    Salvar
+                    Salvar autonomia
                 </button>
             </div>
         </form>

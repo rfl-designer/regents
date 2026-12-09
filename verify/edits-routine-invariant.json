@@ -1,0 +1,26 @@
+[
+    {
+        "file": "src/actions/routines.rs",
+        "find": "    if has_open_run(routine.id).await? {\n        let reason",
+        "replace": "    if false {\n        let reason",
+        "why": "Firing devido com outro aberto não vira Skipped"
+    },
+    {
+        "file": "src/actions/routines.rs",
+        "find": "        if has_open_run(routine.id).await? {\n            return Ok(Err(FireError::Open));",
+        "replace": "        if false {\n            return Ok(Err(FireError::Open));",
+        "why": "Run now aceito com Firing aberto"
+    },
+    {
+        "file": "src/actions/routines.rs",
+        "find": ".filter(Run::routine_id.eq(routine_id) & Run::status.is_in([RunStatus::Queued, RunStatus::Running]))",
+        "replace": ".filter(Run::routine_id.eq(routine_id) & Run::status.is_in([RunStatus::Queued]))",
+        "why": "Run em execução não conta como aberto"
+    },
+    {
+        "file": "src/actions/routines.rs",
+        "find": "            .filter(Routine::id.eq(routine_id))\n            .lock_for_update()\n            .first()",
+        "replace": "            .filter(Routine::id.eq(routine_id))\n            .first()",
+        "why": "o tick não trava a Routine"
+    }
+]

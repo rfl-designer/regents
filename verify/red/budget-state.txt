@@ -1,0 +1,29 @@
+FAIL budget-state: defeito plantado numa cópia descartável (git archive HEAD): cache_read conta no Budget do Agent (src/actions/budgets.rs)
+comando: DATABASE_URL=postgres://postgres@127.0.0.1/regents_m9_test CARGO_INCREMENTAL=0 cargo test -q --test budget && DATABASE_URL=postgres://postgres@127.0.0.1/regents_m9_test CARGO_INCREMENTAL=0 cargo test -q --test run_events -- cache_read a_run_before_the_window && DATABASE_URL=postgres://postgres@127.0.0.1/regents_m9_test CARGO_INCREMENTAL=0 cargo test -q --test budget_block the_device_grant_counts
+
+
+running 6 tests
+......
+test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+
+
+running 2 tests
+cache_read_does_not_count_against_the_budget --- FAILED
+.
+failures:
+
+---- cache_read_does_not_count_against_the_budget stdout ----
+
+thread 'cache_read_does_not_count_against_the_budget' (1515104) panicked at tests/run_events.rs:1058:5:
+assertion `left == right` failed
+  left: (true, 5000000)
+ right: (false, 5000000)
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+
+failures:
+    cache_read_does_not_count_against_the_budget
+
+test result: FAILED. 1 passed; 1 failed; 0 ignored; 0 measured; 26 filtered out; finished in 0.65s
+
+error: test failed, to rerun pass `--test run_events`

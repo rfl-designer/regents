@@ -144,7 +144,7 @@ async fn read(root: &Channel, parent: Option<Message>, before: Option<i64>) -> l
     let mut messages = match conversation_id {
         Some(id) => {
             Message::query()
-                .with((Message::member.with(Member::user), Message::agent))
+                .with((Message::member.with(Member::user), Message::agent, Message::routine))
                 .filter(Message::channel_id.eq(id) & Message::sequence.lt(before.unwrap_or(i64::MAX)))
                 .order_by(Message::sequence.desc())
                 .limit(PAGE)
@@ -156,7 +156,7 @@ async fn read(root: &Channel, parent: Option<Message>, before: Option<i64>) -> l
     messages.reverse();
     if let Some(parent) = parent {
         let root_message = Message::query()
-            .with((Message::member.with(Member::user), Message::agent))
+            .with((Message::member.with(Member::user), Message::agent, Message::routine))
             .filter(Message::id.eq(parent.id))
             .first_or_fail()
             .await?;
@@ -169,10 +169,15 @@ async fn read(root: &Channel, parent: Option<Message>, before: Option<i64>) -> l
     let lines: Vec<String> = messages
         .iter()
         .map(|message| {
-            let author = match (message.member.as_ref(), message.agent.as_ref()) {
-                (Some(member), _) => member.user.name.clone(),
-                (None, Some(agent)) => format!("@{}", agent.name),
-                (None, None) => "?".to_owned(),
+            let author = match (
+                message.member.as_ref(),
+                message.agent.as_ref(),
+                message.routine.as_ref(),
+            ) {
+                (Some(member), _, _) => member.user.name.clone(),
+                (None, Some(agent), _) => format!("@{}", agent.name),
+                (None, None, Some(routine)) => format!("Routine · {}", routine.name),
+                (None, None, None) => "?".to_owned(),
             };
             format!(
                 "[id {} · number {} · {}] {author}: {}",
