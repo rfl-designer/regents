@@ -1,0 +1,32 @@
+[
+    {
+        "file": "src/actions/push_notifications.rs",
+        "find": "    if !may_push(&user).await? {\n        return Ok(());\n    }\n",
+        "replace": "",
+        "why": "o envio ignora o Não perturbe"
+    },
+    {
+        "file": "src/actions/message_pushes.rs",
+        "find": "marker.and_then(|marker| marker.last_read_sequence) >= Some(message.sequence)",
+        "replace": "marker.and_then(|marker| marker.last_read_sequence) > Some(message.sequence)",
+        "why": "ReadMarker exatamente na Message não cancela"
+    },
+    {
+        "file": "src/actions/message_pushes.rs",
+        "find": "        .filter(|member| member.removed_at.is_none())\n    else",
+        "replace": "        .filter(|_| true)\n    else",
+        "why": "Member removido recebe o push atrasado"
+    },
+    {
+        "file": "src/actions/push_notifications.rs",
+        "find": "if approval.state != ApprovalState::Pending || approval.expires_at <= now {",
+        "replace": "if approval.expires_at <= now {",
+        "why": "pedido já decidido ainda manda push"
+    },
+    {
+        "file": "src/actions/message_pushes.rs",
+        "find": "    if !participates || message.member_id == Some(member.id)",
+        "replace": "    if message.member_id == Some(member.id)",
+        "why": "quem saiu da conversa recebe o push atrasado"
+    }
+]

@@ -1,0 +1,35 @@
+FAIL notify-liveness: defeito plantado numa cópia descartável (git archive HEAD): o lembrete sai aos 5 min (src/actions/push_notifications.rs)
+comando: DATABASE_URL=postgres://postgres@127.0.0.1/regents_m10_test CARGO_INCREMENTAL=0 cargo test -q --test push -- one_push_per_browser reminder outside_the_recurring && DATABASE_URL=postgres://postgres@127.0.0.1/regents_m10_test CARGO_INCREMENTAL=0 cargo test -q --test message_pushes -- after_60_seconds after_the_delay && DATABASE_URL=postgres://postgres@127.0.0.1/regents_m10_test CARGO_INCREMENTAL=0 cargo test -q --test run_alerts -- at_once daemon
+
+
+running 6 tests
+.. 2/6
+the_reminder_leaves_at_10_minutes_once_and_only_while_pending --- FAILED
+. 4/6
+a_manual_do_not_disturb_sends_nothing_not_the_reminder_and_nothing_after_it_ends --- FAILED
+.
+failures:
+
+---- the_reminder_leaves_at_10_minutes_once_and_only_while_pending stdout ----
+
+thread 'the_reminder_leaves_at_10_minutes_once_and_only_while_pending' (3006205) panicked at tests/push.rs:308:5:
+assertion `left == right` failed: one reminder, whatever the number of ticks
+  left: 1
+ right: 2
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+---- a_manual_do_not_disturb_sends_nothing_not_the_reminder_and_nothing_after_it_ends stdout ----
+
+thread 'a_manual_do_not_disturb_sends_nothing_not_the_reminder_and_nothing_after_it_ends' (3006200) panicked at tests/push.rs:506:5:
+assertion `left == right` failed: what fell inside the period is not sent when it ends
+  left: 1
+ right: 0
+
+
+failures:
+    a_manual_do_not_disturb_sends_nothing_not_the_reminder_and_nothing_after_it_ends
+    the_reminder_leaves_at_10_minutes_once_and_only_while_pending
+
+test result: FAILED. 4 passed; 2 failed; 0 ignored; 0 measured; 17 filtered out; finished in 0.77s
+
+error: test failed, to rerun pass `--test push`

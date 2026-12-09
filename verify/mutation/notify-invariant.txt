@@ -1,0 +1,9 @@
+== notify-invariant
+comando: DATABASE_URL=postgres://postgres@127.0.0.1/regents_m10_test CARGO_INCREMENTAL=0 cargo test -q --lib do_not_disturb && DATABASE_URL=postgres://postgres@127.0.0.1/regents_m10_test CARGO_INCREMENTAL=0 cargo test -q --test push -- do_not_disturb recurring private outside && DATABASE_URL=postgres://postgres@127.0.0.1/regents_m10_test CARGO_INCREMENTAL=0 cargo test -q --test message_pushes -- cannot && DATABASE_URL=postgres://postgres@127.0.0.1/regents_m10_test CARGO_INCREMENTAL=0 cargo test -q --test budget_alerts && DATABASE_URL=postgres://postgres@127.0.0.1/regents_m10_test CARGO_INCREMENTAL=0 cargo test -q --test attention && DATABASE_URL=postgres://postgres@127.0.0.1/regents_m10_test CARGO_INCREMENTAL=0 cargo test -q --test dnd_summary
+killed  src/models/do_not_disturb.rs  a madrugada segue o dia de hoje, não o de ontem
+killed  src/models/do_not_disturb.rs  o manual acaba 1 min antes
+killed  src/actions/budget_alerts.rs  cada travessia de 100% manda um push
+killed  src/actions/attention.rs  o número do título e do badge não conta a Task esperando
+killed  src/actions/push_notifications.rs  dono fora do Channel Private recebe o link da conversa
+
+5 de 5 defeitos válidos pegos (5 plantados)

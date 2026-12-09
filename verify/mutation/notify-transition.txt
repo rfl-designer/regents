@@ -1,0 +1,10 @@
+== notify-transition
+comando: DATABASE_URL=postgres://postgres@127.0.0.1/regents_m10_test CARGO_INCREMENTAL=0 cargo test -q --test push -- lock gone unreachable one_push_per_browser && DATABASE_URL=postgres://postgres@127.0.0.1/regents_m10_test CARGO_INCREMENTAL=0 cargo test -q --test message_pushes && DATABASE_URL=postgres://postgres@127.0.0.1/regents_m10_test CARGO_INCREMENTAL=0 cargo test -q --test run_alerts
+killed  src/actions/message_pushes.rs  o push de Message sai sem esperar
+killed  src/actions/push_notifications.rs  429/5xx apaga a inscrição
+survived  src/actions/message_pushes.rs  o autor ganha job da própria Message
+killed  src/actions/run_alerts.rs  todo fim de Run avisa a origem
+
+3 de 4 defeitos válidos pegos (4 plantados)
+Sobrevivente lido, equivalente no que se vê:
+- o autor ganha job: push_message confere o autor de novo e desiste antes de qualquer pedido HTTP; sobra um job sem efeito na fila.

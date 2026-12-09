@@ -1,0 +1,32 @@
+[
+    {
+        "file": "src/actions/push_notifications.rs",
+        "find": "const MAX_SUBSCRIPTIONS: i64 = 20;",
+        "replace": "const MAX_SUBSCRIPTIONS: i64 = 21;",
+        "why": "o 21º navegador não empurra o mais velho"
+    },
+    {
+        "file": "src/actions/push_notifications.rs",
+        "find": "user_id = EXCLUDED.user_id, p256dh",
+        "replace": "user_id = push_subscriptions.user_id, p256dh",
+        "why": "o mesmo endpoint segue com o User antigo"
+    },
+    {
+        "file": "src/actions/notification_levels.rs",
+        "find": "        (ConversationKind::Direct, _) | (ConversationKind::Thread, true) => NotificationLevel::All,",
+        "replace": "        (ConversationKind::Thread, true) => NotificationLevel::All,\n        (ConversationKind::Direct, _) => NotificationLevel::Mentions,",
+        "why": "DirectMessage em Menções por padrão"
+    },
+    {
+        "file": "src/http/handlers/do_not_disturb.rs",
+        "find": "(1..=MAX_MINUTES).contains(&minutes)",
+        "replace": "(1..=MAX_MINUTES + 1440).contains(&minutes)",
+        "why": "Não perturbe manual aceita 8 dias"
+    },
+    {
+        "file": "src/actions/notification_levels.rs",
+        "find": "choice.until.is_none_or(|until| until > now)",
+        "replace": "choice.until.is_none_or(|until| until > now - laravel::time::ToSpan::hours(1_i64))",
+        "why": "o silêncio dura 1 h a mais que o prazo"
+    }
+]

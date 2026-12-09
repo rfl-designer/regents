@@ -1,0 +1,12 @@
+== notify-precondition
+comando: DATABASE_URL=postgres://postgres@127.0.0.1/regents_m10_test CARGO_INCREMENTAL=0 cargo test -q --test push -- access_is_read decided private do_not_disturb recurring && DATABASE_URL=postgres://postgres@127.0.0.1/regents_m10_test CARGO_INCREMENTAL=0 cargo test -q --test message_pushes -- gives_up level_of_now cannot muted left_the_channel
+killed  src/actions/push_notifications.rs  o envio ignora o Não perturbe
+killed  src/actions/message_pushes.rs  ReadMarker exatamente na Message não cancela
+survived  src/actions/message_pushes.rs  Member removido recebe o push atrasado
+survived  src/actions/push_notifications.rs  pedido já decidido ainda manda push
+killed  src/actions/message_pushes.rs  quem saiu da conversa recebe o push atrasado
+
+3 de 5 defeitos válidos pegos (5 plantados)
+Sobreviventes lidos, os dois equivalentes no que se vê:
+- Member removido: remover um Member apaga as linhas dele em channel_participants (src/actions/members.rs:55), então o job desiste pelo `participates`; o filtro de removed_at é defesa em profundidade.
+- pedido já decidido: ApprovalPayload::for_viewer só dá can_decide com state Pending (src/models/approval_request.rs:301), e notify_approval só envia com can_decide.

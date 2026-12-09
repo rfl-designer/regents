@@ -1,0 +1,30 @@
+FAIL notify-postcondition: defeito plantado numa cópia descartável (git archive HEAD): a trava ligada manda também à origem, desligada não (src/actions/push_notifications.rs)
+comando: DATABASE_URL=postgres://postgres@127.0.0.1/regents_m10_test CARGO_INCREMENTAL=0 cargo test -q --test web_push && DATABASE_URL=postgres://postgres@127.0.0.1/regents_m10_test CARGO_INCREMENTAL=0 cargo test -q --test push -- lock browser_reads hiding && DATABASE_URL=postgres://postgres@127.0.0.1/regents_m10_test CARGO_INCREMENTAL=0 cargo test -q --test message_pushes -- gives_up hidden
+
+
+running 4 tests
+i...
+test result: ok. 3 passed; 0 failed; 1 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+
+running 4 tests
+.. 2/4
+with_the_lock_off_the_device_owner_and_the_origin_get_the_push_and_nobody_else --- FAILED
+.
+failures:
+
+---- with_the_lock_off_the_device_owner_and_the_origin_get_the_push_and_nobody_else stdout ----
+
+thread 'with_the_lock_off_the_device_owner_and_the_origin_get_the_push_and_nobody_else' (2942830) panicked at tests/push.rs:154:5:
+assertion `left == right` failed
+  left: 0
+ right: 1
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+
+failures:
+    with_the_lock_off_the_device_owner_and_the_origin_get_the_push_and_nobody_else
+
+test result: FAILED. 3 passed; 1 failed; 0 ignored; 0 measured; 19 filtered out; finished in 0.57s
+
+error: test failed, to rerun pass `--test push`

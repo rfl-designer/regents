@@ -1,0 +1,26 @@
+[
+    {
+        "file": "src/actions/push_notifications.rs",
+        "find": "    if !context.grant.approvals_locked\n",
+        "replace": "    if context.grant.approvals_locked\n",
+        "why": "a trava ligada manda também à origem, desligada não"
+    },
+    {
+        "file": "src/services/web_push.rs",
+        "find": "b\"Content-Encoding: nonce\\0\"",
+        "replace": "b\"Content-Encoding: nonce\"",
+        "why": "nonce_info sem o zero final"
+    },
+    {
+        "file": "src/actions/push_notifications.rs",
+        "find": "true => (format!(\"Nova mensagem em {conversation}\"), String::new()),",
+        "replace": "true => (format!(\"Nova mensagem em {conversation}\"), ellipsize(first_line(text), PREVIEW_LETTERS)),",
+        "why": "Ocultar prévia ainda leva o texto da Message"
+    },
+    {
+        "file": "src/actions/push_notifications.rs",
+        "find": "            format!(\"Expira em {minutes} min\"),",
+        "replace": "            format!(\"{place} · expira em {minutes} min\"),",
+        "why": "Ocultar prévia ainda leva Workspace e conversa do pedido"
+    }
+]

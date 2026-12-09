@@ -1,0 +1,9 @@
+== notify-state
+comando: DATABASE_URL=postgres://postgres@127.0.0.1/regents_m10_test CARGO_INCREMENTAL=0 cargo test -q --test push_http && DATABASE_URL=postgres://postgres@127.0.0.1/regents_m10_test CARGO_INCREMENTAL=0 cargo test -q --test notification_levels && DATABASE_URL=postgres://postgres@127.0.0.1/regents_m10_test CARGO_INCREMENTAL=0 cargo test -q --test notification_settings
+killed  src/actions/push_notifications.rs  o 21º navegador não empurra o mais velho
+killed  src/actions/push_notifications.rs  o mesmo endpoint segue com o User antigo
+killed  src/actions/notification_levels.rs  DirectMessage em Menções por padrão
+killed  src/http/handlers/do_not_disturb.rs  Não perturbe manual aceita 8 dias
+killed  src/actions/notification_levels.rs  o silêncio dura 1 h a mais que o prazo
+
+5 de 5 defeitos válidos pegos (5 plantados)

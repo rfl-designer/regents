@@ -1,0 +1,8 @@
+== notify-postcondition
+comando: DATABASE_URL=postgres://postgres@127.0.0.1/regents_m10_test CARGO_INCREMENTAL=0 cargo test -q --test web_push && DATABASE_URL=postgres://postgres@127.0.0.1/regents_m10_test CARGO_INCREMENTAL=0 cargo test -q --test push -- lock browser_reads hiding && DATABASE_URL=postgres://postgres@127.0.0.1/regents_m10_test CARGO_INCREMENTAL=0 cargo test -q --test message_pushes -- gives_up hidden
+killed  src/actions/push_notifications.rs  a trava ligada manda também à origem, desligada não
+killed  src/services/web_push.rs  nonce_info sem o zero final
+killed  src/actions/push_notifications.rs  Ocultar prévia ainda leva o texto da Message
+killed  src/actions/push_notifications.rs  Ocultar prévia ainda leva Workspace e conversa do pedido
+
+4 de 4 defeitos válidos pegos (4 plantados)

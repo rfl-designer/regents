@@ -1,0 +1,25 @@
+FAIL notify-state: defeito plantado numa cópia descartável (git archive HEAD): o 21º navegador não empurra o mais velho (src/actions/push_notifications.rs)
+comando: DATABASE_URL=postgres://postgres@127.0.0.1/regents_m10_test CARGO_INCREMENTAL=0 cargo test -q --test push_http && DATABASE_URL=postgres://postgres@127.0.0.1/regents_m10_test CARGO_INCREMENTAL=0 cargo test -q --test notification_levels && DATABASE_URL=postgres://postgres@127.0.0.1/regents_m10_test CARGO_INCREMENTAL=0 cargo test -q --test notification_settings
+
+
+running 6 tests
+..... 5/6
+the_twenty_first_browser_pushes_the_oldest_out --- FAILED
+
+failures:
+
+---- the_twenty_first_browser_pushes_the_oldest_out stdout ----
+
+thread 'the_twenty_first_browser_pushes_the_oldest_out' (2954083) panicked at tests/push_http.rs:119:5:
+assertion `left == right` failed
+  left: 21
+ right: 20
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+
+failures:
+    the_twenty_first_browser_pushes_the_oldest_out
+
+test result: FAILED. 5 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.55s
+
+error: test failed, to rerun pass `--test push_http`

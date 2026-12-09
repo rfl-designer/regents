@@ -1,0 +1,53 @@
+FAIL notify-invariant: defeito plantado numa cópia descartável (git archive HEAD): a madrugada segue o dia de hoje, não o de ontem (src/models/do_not_disturb.rs)
+comando: DATABASE_URL=postgres://postgres@127.0.0.1/regents_m10_test CARGO_INCREMENTAL=0 cargo test -q --lib do_not_disturb && DATABASE_URL=postgres://postgres@127.0.0.1/regents_m10_test CARGO_INCREMENTAL=0 cargo test -q --test push -- do_not_disturb recurring private outside && DATABASE_URL=postgres://postgres@127.0.0.1/regents_m10_test CARGO_INCREMENTAL=0 cargo test -q --test message_pushes -- cannot && DATABASE_URL=postgres://postgres@127.0.0.1/regents_m10_test CARGO_INCREMENTAL=0 cargo test -q --test budget_alerts && DATABASE_URL=postgres://postgres@127.0.0.1/regents_m10_test CARGO_INCREMENTAL=0 cargo test -q --test attention && DATABASE_URL=postgres://postgres@127.0.0.1/regents_m10_test CARGO_INCREMENTAL=0 cargo test -q --test dnd_summary
+
+
+running 20 tests
+............. 13/20
+models::do_not_disturb::tests::the_early_hours_of_a_marked_day_do_not_hold_when_the_day_before_is_not_marked --- FAILED
+... 17/20
+models::do_not_disturb::tests::a_recurring_period_that_crosses_midnight_belongs_to_the_day_it_starts --- FAILED
+models::do_not_disturb::tests::the_fall_back_night_ends_at_07_local_after_the_repeated_hour --- FAILED
+models::do_not_disturb::tests::the_spring_forward_night_ends_at_07_local_and_not_at_07_by_the_winter_offset --- FAILED
+
+failures:
+
+---- models::do_not_disturb::tests::the_early_hours_of_a_marked_day_do_not_hold_when_the_day_before_is_not_marked stdout ----
+
+thread 'models::do_not_disturb::tests::the_early_hours_of_a_marked_day_do_not_hold_when_the_day_before_is_not_marked' (2984092) panicked at src/models/do_not_disturb.rs:214:9:
+Saturday 03:00 belongs to Friday
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+---- models::do_not_disturb::tests::a_recurring_period_that_crosses_midnight_belongs_to_the_day_it_starts stdout ----
+
+thread 'models::do_not_disturb::tests::a_recurring_period_that_crosses_midnight_belongs_to_the_day_it_starts' (2984085) panicked at src/models/do_not_disturb.rs:200:9:
+Saturday 00:00, right after midnight
+
+---- models::do_not_disturb::tests::the_fall_back_night_ends_at_07_local_after_the_repeated_hour stdout ----
+
+thread 'models::do_not_disturb::tests::the_fall_back_night_ends_at_07_local_after_the_repeated_hour' (2984093) panicked at src/models/do_not_disturb.rs:287:9:
+01:30 EDT, first pass
+
+---- models::do_not_disturb::tests::the_spring_forward_night_ends_at_07_local_and_not_at_07_by_the_winter_offset stdout ----
+
+thread 'models::do_not_disturb::tests::the_spring_forward_night_ends_at_07_local_and_not_at_07_by_the_winter_offset' (2984098) panicked at src/models/do_not_disturb.rs:265:9:
+01:59 EST, before the jump
+
+
+failures:
+    models::do_not_disturb::tests::a_recurring_period_that_crosses_midnight_belongs_to_the_day_it_starts
+    models::do_not_disturb::tests::the_early_hours_of_a_marked_day_do_not_hold_when_the_day_before_is_not_marked
+    models::do_not_disturb::tests::the_fall_back_night_ends_at_07_local_after_the_repeated_hour
+    models::do_not_disturb::tests::the_spring_forward_night_ends_at_07_local_and_not_at_07_by_the_winter_offset
+
+test result: FAILED. 16 passed; 4 failed; 0 ignored; 0 measured; 4 filtered out; finished in 0.01s
+
+warning: unused variable: `yesterday`
+  --> src/models/do_not_disturb.rs:67:13
+   |
+67 |         let yesterday = (today + 5) % 7 + 1;
+   |             ^^^^^^^^^ help: if this is intentional, prefix it with an underscore: `_yesterday`
+   |
+   = note: `#[warn(unused_variables)]` (part of `#[warn(unused)]`) on by default
+
+error: test failed, to rerun pass `--lib`
