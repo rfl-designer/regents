@@ -96,7 +96,7 @@ export default function Show({ conversation, board = null, task = null, can_crea
     return (
         <>
             <Head title={directAgent ? `@${directAgent.name}` : (other?.name ?? channel.name)} />
-            <header className="flex min-h-14 flex-wrap items-center gap-2 border-b border-line px-2 min-[821px]:px-4 [@media(min-width:821px)_and_(max-height:500px)]:flex-nowrap">
+            <header className="flex min-h-14 flex-wrap items-center gap-2 border-b max-sm:flex-nowrap border-line px-2 min-[821px]:px-4 [@media(min-width:821px)_and_(max-height:500px)]:flex-nowrap">
                 <BackToList className="flex min-h-11 items-center rounded-lg px-3 text-sm text-muted hover:text-ink min-[821px]:hidden" />
                 {directAgent ? (
                     <DirectAgentHeader agent={directAgent} />
@@ -106,7 +106,7 @@ export default function Show({ conversation, board = null, task = null, can_crea
                         <span className="truncate">{other.name}</span>
                     </h1>
                 ) : (
-                    <h1 className="truncate font-display text-lg font-semibold [@media(min-width:821px)_and_(max-height:500px)]:max-w-[50%] [@media(min-width:821px)_and_(max-height:500px)]:shrink-0">
+                    <h1 className="min-w-0 truncate font-display text-lg font-semibold [@media(min-width:821px)_and_(max-height:500px)]:max-w-[50%] [@media(min-width:821px)_and_(max-height:500px)]:shrink-0">
                         <span aria-hidden="true" className="mr-1 font-mono text-muted">
                             {channel.visibility === 'private' ? <LockIcon /> : '#'}
                         </span>

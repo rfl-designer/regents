@@ -239,7 +239,11 @@ function UserMenu({ shell }: { shell: Shell }) {
                     ))}
                 </fieldset>
                 <div className="mt-1 flex flex-col border-t border-line pt-1">
-                    {shell.do_not_disturb_manual ? (
+                    {shell.do_not_disturb && !shell.do_not_disturb_manual ? (
+                        <p className="flex min-h-11 items-center px-2 text-sm text-muted">
+                            Não perturbe ligado pelo horário diário
+                        </p>
+                    ) : shell.do_not_disturb_manual ? (
                         <button
                             type="button"
                             onClick={() => router.delete('/do-not-disturb', { preserveScroll: true })}

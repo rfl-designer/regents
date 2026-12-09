@@ -8,6 +8,15 @@ export type BrowserItem = { id: number; browser: string; created_at: string; las
 const day = new Intl.DateTimeFormat('pt-BR', { dateStyle: 'short' });
 const moment = new Intl.DateTimeFormat('pt-BR', { dateStyle: 'short', timeStyle: 'short' });
 
+/** The first subscription of a browser profile can take long; past this the person hears that it failed. */
+const ACTIVATE_TIMEOUT_MS = 15_000;
+/** The confirmation push is a queued job: the list is read again after it, for its "Último envio". */
+const CONFIRMATION_RELOAD_MS = 3_000;
+
+function withTimeout<T>(promise: Promise<T>, ms: number): Promise<T> {
+    return Promise.race([promise, new Promise<T>((_, reject) => setTimeout(() => reject(new Error('timeout')), ms))]);
+}
+
 const button =
     'flex min-h-11 shrink-0 items-center justify-center rounded-lg px-4 text-sm font-medium transition-colors duration-200 ease-ui disabled:cursor-not-allowed disabled:opacity-60 aria-busy:animate-pulse';
 
@@ -16,6 +25,7 @@ export default function NotificationBrowsers({ browsers }: { browsers: BrowserIt
     const [state, setState] = useState(pushState);
     const [failed, setFailed] = useState(false);
     const [revoking, setRevoking] = useState<number | null>(null);
+    const [activating, setActivating] = useState(false);
     const here = savedId();
     const listed = browsers.some((browser) => browser.id === here);
 
@@ -27,15 +37,19 @@ export default function NotificationBrowsers({ browsers }: { browsers: BrowserIt
 
     const activate = async () => {
         setFailed(false);
+        setActivating(true);
         try {
-            const body = await subscribeHere();
+            const body = await withTimeout(subscribeHere(), ACTIVATE_TIMEOUT_MS);
             http.transform(() => body);
-            const saved = await http.post('/push/subscriptions');
+            const saved = await withTimeout(http.post('/push/subscriptions'), ACTIVATE_TIMEOUT_MS);
             saveId(saved.subscription.id);
             router.reload({ only: ['subscriptions', 'shell'] });
+            setTimeout(() => router.reload({ only: ['subscriptions'] }), CONFIRMATION_RELOAD_MS);
         } catch {
             setState(pushState());
             setFailed(true);
+        } finally {
+            setActivating(false);
         }
     };
 
@@ -124,11 +138,11 @@ export default function NotificationBrowsers({ browsers }: { browsers: BrowserIt
                 <button
                     type="button"
                     onClick={() => void activate()}
-                    disabled={state !== 'ready' || http.processing}
-                    aria-busy={http.processing}
+                    disabled={state !== 'ready' || activating || http.processing}
+                    aria-busy={activating}
                     className={`${button} self-start bg-accent text-on-accent hover:bg-accent/85`}
                 >
-                    {http.processing && revoking === null ? 'Ativando…' : 'Ativar neste navegador'}
+                    {activating ? 'Ativando…' : 'Ativar neste navegador'}
                 </button>
             )}
         </section>
