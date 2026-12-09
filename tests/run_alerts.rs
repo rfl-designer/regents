@@ -91,7 +91,8 @@ async fn a_run_that_fails_tells_the_author_of_the_trigger_at_once_and_nobody_els
 ) -> laravel::Result<()> {
     let http = client::fake().with("push.test/*", 201);
     let world = world().await?;
-    let (talker, bystander) = (person(&world, "talker").await?, person(&world, "bystander").await?);
+    let talker = person(&world, "talker").await?;
+    person(&world, "bystander").await?;
     subscribe(
         &world.owner,
         &endpoint("owner"),
@@ -114,7 +115,6 @@ async fn a_run_that_fails_tells_the_author_of_the_trigger_at_once_and_nobody_els
     assert_eq!(notice["title"], "@revisor falhou");
     assert_eq!(notice["body"], "Orquestra · #geral");
     assert_eq!(notice["tag"], format!("channel-{}", world.general.id));
-    let _ = bystander;
 
     Ok(())
 }
@@ -251,7 +251,8 @@ async fn chained(world: &World, first: &Run) -> laravel::Result<Run> {
 async fn the_end_of_a_chain_run_goes_to_the_person_who_started_the_chain(app: Application) -> laravel::Result<()> {
     let http = client::fake().with("push.test/*", 201);
     let world = world().await?;
-    let (talker, other) = (person(&world, "talker").await?, person(&world, "other").await?);
+    let talker = person(&world, "talker").await?;
+    person(&world, "other").await?;
     let first = asked_by(&app, &world, &talker.user).await?;
     let second = chained(&world, &first).await?;
 
@@ -259,16 +260,15 @@ async fn the_end_of_a_chain_run_goes_to_the_person_who_started_the_chain(app: Ap
 
     assert_eq!(requests_to(&http.sent(), "talker").len(), 1);
     assert_eq!(requests_to(&http.sent(), "other").len(), 0);
-    let _ = other;
 
     Ok(())
 }
 
 #[laravel::test]
-async fn a_routine_run_has_no_origin_and_tells_nobody(app: Application) -> laravel::Result<()> {
+async fn a_routine_run_has_no_origin_and_tells_nobody(_app: Application) -> laravel::Result<()> {
     let http = client::fake().with("push.test/*", 201);
     let world = world().await?;
-    let talker = person(&world, "talker").await?;
+    person(&world, "talker").await?;
     let agent = world.agent("revisor", "/r").await?;
     let routine = world.routine(&agent, "resuma").await?;
     let reply = create!(Message {
@@ -289,7 +289,6 @@ async fn a_routine_run_has_no_origin_and_tells_nobody(app: Application) -> larav
     notify_run_end(run.id).await?;
 
     assert!(http.sent().is_empty());
-    let _ = talker;
 
     Ok(())
 }
@@ -340,7 +339,7 @@ async fn board_with_two_columns(world: &World) -> laravel::Result<(Board, BoardC
 }
 
 #[laravel::test]
-async fn a_task_run_goes_to_who_moved_the_task_last_or_else_who_created_it(app: Application) -> laravel::Result<()> {
+async fn a_task_run_goes_to_who_moved_the_task_last_or_else_who_created_it(_app: Application) -> laravel::Result<()> {
     let _queue = queue::fake();
     let http = client::fake().with("push.test/*", 201);
     let world = world().await?;
