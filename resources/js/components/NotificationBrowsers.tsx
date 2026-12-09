@@ -6,6 +6,7 @@ import { leaveHere, pushState, saveId, savedId, subscribeHere } from '@/lib/push
 export type BrowserItem = { id: number; browser: string; created_at: string; last_success_at: string | null };
 
 const day = new Intl.DateTimeFormat('pt-BR', { dateStyle: 'medium' });
+const moment = new Intl.DateTimeFormat('pt-BR', { dateStyle: 'short', timeStyle: 'short' });
 
 const button =
     'flex min-h-11 shrink-0 items-center justify-center rounded-lg px-4 text-sm font-medium transition-colors duration-200 ease-ui disabled:cursor-not-allowed disabled:opacity-60 aria-busy:animate-pulse';
@@ -68,7 +69,10 @@ export default function NotificationBrowsers({ browsers }: { browsers: BrowserIt
                                     {browser.id === here && <span className="text-muted"> (este)</span>}
                                 </span>
                                 <span className="block text-xs text-muted">
-                                    Desde {day.format(new Date(browser.created_at))}
+                                    Desde {day.format(new Date(browser.created_at))} · Último envio:{' '}
+                                    {browser.last_success_at
+                                        ? moment.format(new Date(browser.last_success_at))
+                                        : 'Nenhum envio ainda'}
                                 </span>
                             </span>
                             <button

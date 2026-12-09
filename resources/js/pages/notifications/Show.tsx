@@ -21,7 +21,7 @@ function zones(current: string): string[] {
 }
 
 export default function Show({ settings, subscriptions }: Props) {
-    const { errors } = usePage<{ shell: Shell; errors: Record<string, string> }>().props;
+    const { errors, shell } = usePage<{ shell: Shell; errors: Record<string, string> }>().props;
     const showChannelList = useShowChannelList();
     const form = useForm({ timezone: settings.timezone, hide_preview: settings.hide_preview });
 
@@ -46,6 +46,7 @@ export default function Show({ settings, subscriptions }: Props) {
                         manual={settings.manual}
                         schedule={settings.schedule}
                         timezone={settings.timezone}
+                        holds={shell.do_not_disturb}
                     />
                     <form
                         onSubmit={(event) => {

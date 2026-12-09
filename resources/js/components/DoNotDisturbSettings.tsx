@@ -28,7 +28,7 @@ const button =
 const field =
     'min-h-11 rounded-lg border border-line bg-canvas px-3 text-base text-ink outline-none focus:border-accent focus:ring-2 focus:ring-accent/30';
 
-function status(manual: Manual, schedule: Schedule, timezone: string): string {
+function status(manual: Manual, schedule: Schedule, timezone: string, holds: boolean): string {
     if (manual?.forever) {
         return 'Ligado até você desligar.';
     }
@@ -38,6 +38,10 @@ function status(manual: Manual, schedule: Schedule, timezone: string): string {
         return `Ligado até ${until.format(new Date(manual.until))}.`;
     }
 
+    if (schedule && holds) {
+        return `Ligado agora pelo horário diário, até ${schedule.to}.`;
+    }
+
     return schedule ? 'Desligado agora. O horário diário abaixo liga e desliga sozinho.' : 'Desligado.';
 }
 
@@ -45,10 +49,13 @@ export default function DoNotDisturbSettings({
     manual,
     schedule,
     timezone,
+    holds,
 }: {
     manual: Manual;
     schedule: Schedule;
     timezone: string;
+    /** The shell says the period holds now (the manual one or the daily one). */
+    holds: boolean;
 }) {
     const form = useForm({
         from: schedule?.from ?? '22:00',
@@ -83,7 +90,7 @@ export default function DoNotDisturbSettings({
             </div>
             <div className="flex flex-col gap-2">
                 <p role="status" className="text-sm font-medium">
-                    {status(manual, schedule, timezone)}
+                    {status(manual, schedule, timezone, holds)}
                 </p>
                 <div className="flex flex-wrap gap-2">
                     {PRESETS.map((preset) => (
