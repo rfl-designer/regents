@@ -472,3 +472,4 @@ ts	id	event	commit	hash	note	result
 2026-12-09T07:14:23Z	budget-transition	sync	4ed4bbc	a26aeadbaee1c090	rodada 3: stop_queued pula o Run que já não está Queued (um aviso por Run); a conta, a janela e o corte não mudaram	holds
 2026-12-09T07:14:23Z	budget-precondition	run	4ed4bbc	1e6ed9dd960c9585	exit 0, 0.5 s	holds
 2026-12-09T07:14:24Z	budget-precondition	sync	4ed4bbc	1e6ed9dd960c9585	rodada 3: stop_queued pula o Run que já não está Queued (um aviso por Run); a conta, a janela e o corte não mudaram	holds
+2026-12-09T07:25:37Z	waived-database-migrations-2026-12-11-000003-keep-routine-name-on-messages-rs	waive	65e2bc0		É só esquema: a coluna guarda o nome da Routine na raiz, e tests/routines_http.rs exercita o nome depois de apagar a Routine.	waived
