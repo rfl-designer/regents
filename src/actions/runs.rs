@@ -590,13 +590,16 @@ async fn save(entry: &mut Live, finish: Option<&RunEvent>) -> laravel::Result<bo
             return Ok(None);
         }
 
+        let mut message = Message::find_or_fail(run.message_id).await?;
+        if message.deleted_at.is_some() {
+            entry.parts.clear();
+        }
         message_changes::forget_deleted(&mut entry.parts).await?;
         update!(run {
             parts: Json(entry.parts.clone()),
             last_event_sequence: entry.applied,
         })
         .await?;
-        let mut message = Message::find_or_fail(run.message_id).await?;
         let text = joined_text(&entry.parts);
         update!(message { body: text.clone() }).await?;
         if finish.is_some() {

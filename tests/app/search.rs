@@ -3,7 +3,7 @@ use app::actions::search::{Place, Query, Who};
 use app::actions::workspaces::create_workspace;
 use app::models::{Attachment, Channel, ChannelVisibility, Member, Message, User};
 use laravel::db;
-use laravel::model::create;
+use laravel::model::{create, update};
 use laravel::storage;
 use laravel::testing::TestResponse;
 use laravel::testing::prelude::*;
@@ -341,6 +341,8 @@ async fn the_filters_in_from_and_the_dates_narrow_the_results(app: Application) 
     })
     .await?
     .id;
+    let mut user = User::find_or_fail(inside.id).await?;
+    update!(user { name: "Bia Souza" }).await?;
     let handle = {
         let user = User::find_or_fail(inside.id).await?;
         app::actions::mentions::handle_of(&user.name, &user.email, member_of(&inside).await?.id)
@@ -377,6 +379,12 @@ async fn the_filters_in_from_and_the_dates_narrow_the_results(app: Application) 
         found(&app, &world, &world.owner, &format!("plano from:{handle}")).await,
         [by_inside]
     );
+    assert_eq!(
+        found(&app, &world, &world.owner, "plano from:bia").await,
+        [by_inside],
+        "the first name finds bia-souza"
+    );
+    assert!(found(&app, &world, &world.owner, "plano from:bi").await.is_empty());
     assert_eq!(
         found(&app, &world, &world.owner, "plano from:revisor").await,
         [by_agent]
@@ -885,6 +893,42 @@ async fn the_snippet_shows_the_text_without_the_markdown_marks(app: Application)
         text,
         "Falha ERRO 418 no checkout depois do deploy em #produto TANGERINA-82"
     );
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn a_pasted_print_is_found_by_its_name_without_the_extension(app: Application) -> laravel::Result<()> {
+    let disk = storage::fake("attachments")?;
+    let world = world().await?;
+    let path = format!("{}/{}", world.workspace.id, laravel::str::uuid());
+    disk.put(&path, "png").await?;
+    let file = create!(Attachment {
+        workspace_id: world.workspace.id,
+        member_id: world.member.id,
+        name: "print-2026-12-10-094353.png",
+        size: 3,
+        content_type: "image/png",
+        path: path,
+    })
+    .await?;
+    let response = app
+        .post(format!("{}/messages", world.channel_url(&world.general)))
+        .acting_as(&world.owner)
+        .json(json!({ "body": "Erro JABUTICABA-93", "client_id": laravel::str::uuid(), "attachment_ids": [file.id] }))
+        .await;
+    response.assert_status(201);
+    let id = response.json()["message"]["id"].as_i64().unwrap();
+
+    for text in [
+        "print-2026-12-10-094353",
+        "print-2026",
+        "print-2026-12-10-094353.png",
+        "JABUTICABA-93",
+    ] {
+        assert_eq!(found(&app, &world, &world.owner, text).await, [id], "{text}");
+    }
+    assert!(found(&app, &world, &world.owner, "print-2025").await.is_empty());
 
     Ok(())
 }

@@ -67,6 +67,7 @@ pub async fn delete(by: &Member, message_id: i64) -> laravel::Result<MessageChan
             .await?;
         stop_without_trigger(message.id).await?;
         forget_in_runs(message.id, DELETED).await?;
+        forget_reply(message.id).await?;
         let change = MessageChange::of(&message, Vec::new());
         let updated = announcement(&message, &change).await?;
         tx.after_commit(|| async move {
@@ -96,6 +97,25 @@ async fn announcement(message: &Message, change: &MessageChange) -> laravel::Res
         payload: change.clone(),
         recipient_user_ids: recipient_user_ids(channel.id).await?,
     })
+}
+
+/// The `Run` that wrote the deleted `Message` keeps none of it: its parts are what the `Agent` said. A `Running` one
+/// clears them again on each save, see `runs::save`.
+// shortcut: the events of a `Running` `Run` still stream to the open pages until it ends; upgrade by stopping it here.
+async fn forget_reply(message_id: i64) -> laravel::Result<()> {
+    let runs = Run::query()
+        .filter(Run::message_id.eq(message_id))
+        .lock_for_update()
+        .get()
+        .await?;
+    for mut run in runs {
+        update!(run {
+            parts: Json(Vec::<ProjectedPart>::new())
+        })
+        .await?;
+    }
+
+    Ok(())
 }
 
 const DELETED: &str = "(message deleted)";

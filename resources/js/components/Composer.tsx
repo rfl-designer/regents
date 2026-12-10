@@ -252,12 +252,18 @@ function UploadRow({ upload, onRemove }: { upload: Upload; onRemove: () => void 
     const { locale, t } = useI18n();
     const percent = Math.round(upload.progress * 100);
 
+    const cut = upload.name.length > 16 ? upload.name.length - 10 : upload.name.length;
+
     return (
         <li className="flex items-center gap-2 rounded-lg border border-line bg-panel pl-3 text-sm">
             {upload.preview && <img src={upload.preview} alt="" className="size-9 shrink-0 rounded object-cover" />}
             <div className="min-w-0 flex-1 py-1.5">
                 <p className="flex items-baseline gap-2">
-                    <span className="min-w-0 truncate font-medium">{upload.name}</span>
+                    {/* The end keeps the number and the extension that tell similar names apart. */}
+                    <span className="flex min-w-0 font-medium" title={upload.name}>
+                        <span className="truncate">{upload.name.slice(0, cut)}</span>
+                        <span className="shrink-0">{upload.name.slice(cut)}</span>
+                    </span>
                     <span className="shrink-0 text-xs text-muted">{formatSize(upload.size, locale)}</span>
                 </p>
                 {upload.error ? (

@@ -337,6 +337,59 @@ async fn the_details_of_a_run_that_read_a_message_lose_its_text_when_it_is_delet
 }
 
 #[laravel::test]
+async fn deleting_the_reply_of_an_agent_leaves_no_text_in_its_run(app: Application) -> laravel::Result<()> {
+    let mut live = live(&app).await?;
+    let said = |index: u32, text: &str| RunEvent::PartClosed {
+        index,
+        part: Part::Text { text: text.to_owned() },
+    };
+    live.event(
+        1,
+        RunEvent::Started {
+            native_session_id: "sessao".to_owned(),
+        },
+    )
+    .await;
+    live.event(2, said(0, "a imagem diz segredo-azul-41")).await;
+    assert!(parts_text(&live.run).await?.contains("segredo-azul-41"));
+
+    let reply = format!(
+        "{}/messages/{}",
+        live.world.channel_url(&live.world.general),
+        live.run.message_id
+    );
+    app.delete(&reply).acting_as(&live.world.owner).await.assert_status(200);
+    assert!(!parts_text(&live.run).await?.contains("segredo-azul-41"));
+
+    // The `Run` goes on: what it says after the delete is not kept either.
+    live.event(3, said(1, "e mais segredo-azul-41")).await;
+    live.event(
+        4,
+        RunEvent::Finished {
+            result: regents_protocol::run::FinishResult::Completed,
+            exit_code: Some(0),
+            error: None,
+            tokens: regents_protocol::run::Tokens {
+                input: 0,
+                cache_write: 0,
+                cache_read: 0,
+                output: 0,
+            },
+        },
+    )
+    .await;
+    let found = db::query!(
+        "SELECT (SELECT count(*) FROM runs WHERE strpos(parts::text, 'segredo-azul-41') > 0)
+              + (SELECT count(*) FROM messages WHERE strpos(body, 'segredo-azul-41') > 0)"
+    )
+    .scalar::<i64>()
+    .await?;
+    assert_eq!(found, Some(0));
+
+    Ok(())
+}
+
+#[laravel::test]
 async fn fetch_attachment_names_the_file_for_the_daemon_inside_the_scope_and_refuses_outside_it(
     app: Application,
 ) -> laravel::Result<()> {

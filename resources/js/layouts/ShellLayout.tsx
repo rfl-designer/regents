@@ -385,7 +385,7 @@ function Sidebar({ shell, url, className, onOpen }: SidebarProps) {
                             id="direct-messages-title"
                             className="px-3 pt-1 pb-0.5 text-xs font-medium uppercase tracking-wide text-muted"
                         >
-                            DirectMessages
+                            {t('shell.direct_messages')}
                         </h2>
                         <NewDirectMessageDrawer
                             workspaceId={shell.workspace.id}

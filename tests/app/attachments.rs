@@ -504,6 +504,7 @@ async fn the_status_command_shows_the_rows_the_orphans_and_the_files_of_the_volu
     let command = app.command("status").await;
     command.assert_successful();
     assert!(command.output().contains("files on disk"));
+    assert!(command.output().contains("0.0 MB (18 bytes)"));
 
     Ok(())
 }

@@ -237,16 +237,24 @@ pub async fn search(reader: Reader<'_>, query: &Query, options: Options) -> lara
     let (words, terms) = match text.trim().is_empty() {
         true => (String::new(), Vec::new()),
         false => {
-            let parsed = db::query!("SELECT websearch_to_tsquery('simple', regents_unaccent({text}))::text")
-                .scalar::<String>()
-                .await?
-                .unwrap_or_default();
-            let words = wiki::search_query(&parsed, false);
+            let parsed = parse(&text).await?;
+            let mut words = wiki::search_query(&parsed, false);
             if words.is_empty() {
                 return Ok(nothing());
             }
+            let mut terms = lexemes(&parsed);
+            // The parser reads "print-2026" as "print" and "-2026": the name also matches by its pieces.
+            let pieces = name_pieces(&text);
+            if pieces != text {
+                let parsed = parse(&pieces).await?;
+                let split = wiki::search_query(&parsed, false);
+                if !split.is_empty() {
+                    words = format!("({words}) | ({split})");
+                    terms.extend(lexemes(&parsed));
+                }
+            }
 
-            (words, lexemes(&parsed))
+            (words, terms)
         }
     };
     if words.is_empty() && !query.filtered() {
@@ -310,6 +318,32 @@ pub async fn search(reader: Reader<'_>, query: &Query, options: Options) -> lara
     })
 }
 
+async fn parse(text: &str) -> laravel::Result<String> {
+    Ok(
+        db::query!("SELECT websearch_to_tsquery('simple', regents_unaccent({text}))::text")
+            .scalar::<String>()
+            .await?
+            .unwrap_or_default(),
+    )
+}
+
+/// `text` with the `-`, `_` and `.` between two letters or digits turned into spaces, as the search column splits a
+/// file name.
+fn name_pieces(text: &str) -> String {
+    let chars: Vec<char> = text.chars().collect();
+    chars
+        .iter()
+        .enumerate()
+        .map(|(i, &c)| {
+            let joins = matches!(c, '-' | '_' | '.')
+                && i > 0
+                && chars[i - 1].is_alphanumeric()
+                && chars.get(i + 1).is_some_and(|next| next.is_alphanumeric());
+            if joins { ' ' } else { c }
+        })
+        .collect()
+}
+
 /// The `Member`s and `Agent`s of the `Workspace` that `from` names, each list with a 0 so it is never empty.
 async fn authors(
     workspace_id: i64,
@@ -335,7 +369,11 @@ async fn authors(
             members.extend(
                 people
                     .into_iter()
-                    .filter(|(id, name, email)| handle_of(name, email, *id) == *handle)
+                    .filter(|(id, name, email)| {
+                        // "ana" finds "ana-demo": the first name is how people say who wrote it.
+                        let full = handle_of(name, email, *id);
+                        full == *handle || full.starts_with(&format!("{handle}-"))
+                    })
                     .map(|(id, ..)| id),
             );
             agents = db::query!("SELECT id FROM agents WHERE workspace_id = {workspace_id} AND lower(name) = {handle}")
