@@ -592,9 +592,9 @@ async fn a_rejection_for_the_root_fails_the_run_with_the_reason(app: Application
     let cases = [
         (
             RejectReason::RootOutside,
-            "a pasta /r está fora dos DeviceRoots do Device",
+            "a pasta está fora dos DeviceRoots do Device: /r",
         ),
-        (RejectReason::RootMissing, "a pasta /r não existe no Device"),
+        (RejectReason::RootMissing, "a pasta não existe no Device: /r"),
         (RejectReason::CliUnavailable, "o claude não está disponível no Device"),
         (RejectReason::Unknown, "o Device recusou o Run"),
     ];
@@ -1181,6 +1181,38 @@ async fn a_finished_keeps_the_last_8_kb_of_its_stderr_cut_at_a_character(app: Ap
     assert!(kept.len() <= 8192, "{} bytes", kept.len());
     assert!(kept.len() > 8000, "{} bytes", kept.len());
     assert!(kept.ends_with("FIM"));
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn a_run_whose_reply_was_deleted_keeps_no_error_and_no_stderr(app: Application) -> laravel::Result<()> {
+    for ended in [true, false] {
+        let Live {
+            world, mut daemon, run, ..
+        } = live(&app).await?;
+        if ended {
+            event(&daemon, &run, 1, finished_with_stderr("cópia da resposta")).await;
+            ack(&mut daemon, &run, 1).await;
+            assert!(reload(&run).await?.stderr.is_some());
+        }
+
+        app.delete(format!(
+            "{}/messages/{}",
+            world.channel_url(&world.general),
+            run.message_id
+        ))
+        .acting_as(&world.owner)
+        .await
+        .assert_ok();
+        if !ended {
+            event(&daemon, &run, 1, finished_with_stderr("cópia da resposta")).await;
+            ack(&mut daemon, &run, 1).await;
+        }
+
+        let run = reload(&run).await?;
+        assert_eq!((run.status, run.error, run.stderr), (RunStatus::Failed, None, None));
+    }
 
     Ok(())
 }

@@ -25,11 +25,11 @@ impl From<laravel::Error> for MemberError {
 }
 
 pub async fn change_role(actor: &User, target: &Member, role: MemberRole) -> Result<Member, MemberError> {
-    let mut target = target.clone();
     let changed = db::transaction(async |tx| {
-        if role != MemberRole::Owner && is_last_owner(&target).await? {
+        if role != MemberRole::Owner && is_last_owner(target).await? {
             return Ok(None);
         }
+        let mut target = locked(target.id).await?;
         let before = member_fields(&target);
         update!(target { role: role }).await?;
         audit_events::changed(
@@ -50,10 +50,13 @@ pub async fn change_role(actor: &User, target: &Member, role: MemberRole) -> Res
 }
 
 pub async fn remove_member(actor: &User, target: &Member) -> Result<(), MemberError> {
-    let mut target = target.clone();
     let removed = db::transaction(async |tx| {
-        if is_last_owner(&target).await? {
+        if is_last_owner(target).await? {
             return Ok(false);
+        }
+        let mut target = locked(target.id).await?;
+        if target.removed_at.is_some() {
+            return Ok(true);
         }
         let before = member_fields(&target);
         update!(target {
@@ -134,6 +137,15 @@ async fn is_last_owner(target: &Member) -> laravel::Result<bool> {
         .await?;
 
     Ok(other_owners == 0)
+}
+
+/// The `Member` as it is now: another request may have changed it since `target` was read.
+async fn locked(id: i64) -> laravel::Result<Member> {
+    Member::query()
+        .filter(Member::id.eq(id))
+        .lock_for_update()
+        .first_or_fail()
+        .await
 }
 
 /// The fields of a `Member` that an `AuditEvent` records: its role, and whether it has left.

@@ -157,6 +157,7 @@ fn parse(tool: &Value, known: &[McpTool], first: bool) -> Option<McpTool> {
 /// and the same credential saved again writes nothing.
 pub async fn replace_credential(actor: &User, server: &mut McpServer, credential: &str) -> laravel::Result<()> {
     db::transaction(async |_| {
+        *server = lock(server.id).await?;
         if server
             .credential
             .as_ref()
@@ -187,7 +188,10 @@ pub async fn replace_credential(actor: &User, server: &mut McpServer, credential
 /// Removes the server from the catalog. The `Agent`s that enabled it lose it with their rows.
 pub async fn remove(actor: &User, server: &McpServer) -> laravel::Result<()> {
     db::transaction(async |_| {
-        McpServer::query().filter(McpServer::id.eq(server.id)).delete().await?;
+        let removed = McpServer::query().filter(McpServer::id.eq(server.id)).delete().await?;
+        if removed == 0 {
+            return Ok(());
+        }
         audit_events::removed(
             actor,
             Subject::new(

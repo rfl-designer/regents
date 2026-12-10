@@ -35,7 +35,8 @@ pub struct RunInput {
 /// `Thread`). The first `Run` of an `Agent` in a `Thread` starts with the `Message` that the `Thread` replies to. A
 /// `Session` marked to reseed gets the last `Message`s of the conversation from every author, in place of the delta.
 /// A new native session also gets the index of the `Wiki` and the whole `AgentMemory`; a resumed one gets the memory
-/// only when its revision moved. The `Attachment`s of those `Message`s go in the list that the daemon downloads.
+/// only when its revision moved. The `Attachment`s of those `Message`s go in the list that the daemon downloads. A retry
+/// opens with why the last attempt ended.
 pub async fn build(run: &Run, session: &AgentSession) -> laravel::Result<RunInput> {
     let channel = Channel::find_or_fail(run.channel_id).await?;
     let framing = retry_framing(run, session).await?;
@@ -169,7 +170,8 @@ pub async fn build(run: &Run, session: &AgentSession) -> laravel::Result<RunInpu
             )
         }
     };
-    let mut text = framing.as_ref().map_or(header, |framing| format!("{framing}\n\n"));
+    let mut text = framing.map_or_else(String::new, |framing| format!("{framing}\n\n"));
+    text.push_str(&header);
     let earlier = if session.reseed { TRANSCRIPT.to_owned() } else { earlier };
     let fresh = session.reseed || session.native_session_id.is_none();
     // A session with no memory on record never got this context: a resume the CLI turned into a new session.
@@ -198,7 +200,7 @@ pub async fn build(run: &Run, session: &AgentSession) -> laravel::Result<RunInpu
     }
     let parent = match channel
         .parent_message_id
-        .filter(|_| routine.is_none() && framing.is_none() && (session.reseed || session.last_sequence == 0))
+        .filter(|_| routine.is_none() && (session.reseed || session.last_sequence == 0))
     {
         Some(parent_id) => {
             Message::query()
@@ -214,9 +216,7 @@ pub async fn build(run: &Run, session: &AgentSession) -> laravel::Result<RunInpu
         }
         None => None,
     };
-    // A framed attempt does not send its triggers again: the native session already holds them.
-    let sent_triggers: &[Message] = if framing.is_some() { &[] } else { &triggers };
-    let (attached, attachments) = attached(sent_triggers.iter().chain(parent.iter()).chain(delta.iter().rev())).await?;
+    let (attached, attachments) = attached(triggers.iter().chain(parent.iter()).chain(delta.iter().rev())).await?;
     if let Some(parent) = &parent {
         text.push_str(&format!(
             "## The message this thread replies to\n\n{}\n\n",
@@ -231,17 +231,15 @@ pub async fn build(run: &Run, session: &AgentSession) -> laravel::Result<RunInpu
         let entries: Vec<String> = delta.iter().map(|message| entry(message, &attached)).collect();
         text.push_str(&format!("\n{}\n\n", entries.join("\n\n")));
     }
-    if framing.is_none() {
-        let sections: Vec<String> = triggers.iter().map(|message| entry(message, &attached)).collect();
-        text.push_str(&format!("{triggers_title}\n\n{}", sections.join("\n\n")));
-    }
+    let sections: Vec<String> = triggers.iter().map(|message| entry(message, &attached)).collect();
+    text.push_str(&format!("{triggers_title}\n\n{}", sections.join("\n\n")));
 
+    // A retry can have an old trigger and no delta: what the `Session` already read stays read.
     let sequence = triggers
         .iter()
         .chain(&delta)
         .map(|message| message.sequence)
-        .max()
-        .unwrap_or(0);
+        .fold(session.last_sequence, i64::max);
 
     Ok(RunInput {
         text,
@@ -329,8 +327,8 @@ fn entry(message: &Message, attached: &HashMap<i64, Vec<Attachment>>) -> String 
     .join("\n")
 }
 
-/// The opening of a `Run` that retries one which began in this `Session`. The native session already holds that `Run`'s
-/// trigger, so the new attempt says why the last one ended and gets the new `Message`s, not the trigger again.
+/// The opening of a `Run` that retries one which began in this `Session`: why the last attempt ended. The trigger still
+/// follows it, because the native session may hold newer requests after that one, or may never have received it.
 async fn retry_framing(run: &Run, session: &AgentSession) -> laravel::Result<Option<String>> {
     let Some(previous_id) = run.retry_of_id else {
         return Ok(None);
@@ -356,7 +354,10 @@ fn framing(previous: &Run) -> String {
         (None, None) => "no reason was recorded".to_owned(),
     };
 
-    format!("Your previous run ended {status} ({reason}). Try again.")
+    format!(
+        "Your previous run ended {status} ({reason}). Try again: answer the \
+         request below, even if this session already shows it."
+    )
 }
 
 fn cause_words(cause: RunCause) -> &'static str {

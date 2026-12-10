@@ -677,7 +677,7 @@ async fn a_run_whose_trigger_was_deleted_is_not_retried(app: Application) -> lar
 }
 
 #[laravel::test]
-async fn a_retry_of_a_run_that_started_here_frames_the_new_attempt_without_the_trigger(
+async fn a_retry_of_a_run_that_started_here_says_why_it_ended_and_sends_the_trigger_again(
     app: Application,
 ) -> laravel::Result<()> {
     let world = world().await?;
@@ -700,14 +700,56 @@ async fn a_retry_of_a_run_that_started_here_frames_the_new_attempt_without_the_t
     assert!(
         input
             .text
-            .contains("Your previous run ended Failed (token vencido). Try again."),
+            .contains("Your previous run ended Failed (token vencido). Try again: answer the request below"),
         "the framing: {}",
         input.text
     );
     assert!(
-        !input.text.contains(TRIGGER),
-        "the trigger is not repeated: {}",
+        input.text.ends_with(TRIGGER),
+        "the trigger closes the input: {}",
         input.text
+    );
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn a_retry_of_an_older_run_asks_for_its_own_trigger_and_keeps_the_newer_messages_read(
+    app: Application,
+) -> laravel::Result<()> {
+    let world = world().await?;
+    let agent = world.agent("nora", "/r").await?;
+    let trigger = trigger_of(&world, &world.general, 100).await?;
+    let old = ended(&agent, &world.general, &trigger, RunStatus::Failed, true, 101).await?;
+    let mut newer = trigger_of(&world, &world.general, 102).await?;
+    update!(newer {
+        body: "Conte os arquivos."
+    })
+    .await?;
+    ended(&agent, &world.general, &newer, RunStatus::Completed, true, 103).await?;
+    retry(&app, &world, &world.general, &old).await.assert_status(201);
+    let new = newest(&agent).await?;
+    let mut session = AgentSession::query()
+        .filter(AgentSession::agent_id.eq(agent.id) & AgentSession::channel_id.eq(world.general.id))
+        .first_or_fail()
+        .await?;
+    update!(session {
+        native_session_id: Some("sessao-nativa".to_owned()),
+        last_sequence: 102,
+    })
+    .await?;
+
+    let input = run_input::build(&new, &session).await?;
+
+    assert!(input.text.ends_with(TRIGGER), "the retried request: {}", input.text);
+    assert!(
+        !input.text.contains("Conte os arquivos."),
+        "the newer request was already read: {}",
+        input.text
+    );
+    assert_eq!(
+        input.sequence, 102,
+        "the next Run does not read the newer Message again"
     );
 
     Ok(())
@@ -729,7 +771,7 @@ async fn a_retry_of_a_run_that_never_started_sends_the_trigger_again(app: Applic
     let input = run_input::build(&new, &session).await?;
 
     assert!(input.text.contains(TRIGGER), "the trigger goes again: {}", input.text);
-    assert!(!input.text.contains("Try again."), "no framing: {}", input.text);
+    assert!(!input.text.contains("Try again"), "no framing: {}", input.text);
 
     Ok(())
 }

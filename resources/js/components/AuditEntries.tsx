@@ -32,7 +32,7 @@ export default function AuditEntries({ rows, timeZone }: Props) {
                         </time>
                     </div>
                     {auditChanges(row).map((change) => (
-                        <CutLine key={change.field} text={auditChangeText(t, locale, change)} />
+                        <CutLine key={change.field} text={auditChangeText(t, locale, change, zone)} />
                     ))}
                 </li>
             ))}

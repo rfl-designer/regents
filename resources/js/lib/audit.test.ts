@@ -112,6 +112,20 @@ test('a revoked invitation shows the flag that changed and keeps the role', () =
     ]);
 });
 
+test('a deleted message says its channel and its date in the zone, and a hidden conversation says so', () => {
+    const texts = (channel: string) =>
+        auditChanges(
+            row({
+                subject_type: 'message',
+                action: 'removed',
+                before: { channel, sent_at: '2026-12-10T01:30:00Z' },
+            }),
+        ).map((change) => auditChangeText(t('pt-BR'), 'pt-BR', change, 'America/Sao_Paulo'));
+
+    expect(texts('produto')).toEqual(['Channel: produto', 'Enviada em: 09/12/2026, 22:30']);
+    expect(texts('regents:hidden')[0]).toBe('Channel: (oculto: só quem lê a conversa vê)');
+});
+
 test('a field the interface does not name shows its key, not a property of the object', () => {
     expect(valueText(t('pt-BR'), 'pt-BR', 'constructor', 'x')).toBe('x');
     expect(auditChangeText(t('pt-BR'), 'pt-BR', { field: 'nova_coisa', before: 1, after: 2 })).toBe(

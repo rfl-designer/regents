@@ -46,6 +46,9 @@ async fn the_database_refuses_to_change_or_delete_an_audit_event(app: Applicatio
     Ok(())
 }
 
+use app::actions::invitations::revoke_invitation;
+use app::actions::mcp_servers;
+use app::actions::members::remove_member;
 use app::models::{
     Agent, AgentSecret, AutonomyLevel, Device, DeviceGrant, DeviceState, Invitation, McpServer, Member, MemberRole,
     Message, Routine,
@@ -749,9 +752,46 @@ async fn an_owner_deleting_a_message_of_another_member_writes_a_removal_and_no_t
     assert_eq!(event.subject_id, theirs.id);
     assert_eq!(event.action, AuditAction::Removed);
     assert_eq!(event.workspace_id, Some(world.workspace.id));
-    assert_eq!(before(event), None);
+    let before = before(event).expect("where and when the Message was");
+    assert_eq!(before["channel"], json!(general.name));
+    assert_eq!(before["sent_at"], json!(theirs.created_at));
     assert_eq!(after(event), None);
     assert!(!serde_json::to_string(&events)?.contains("segredo do colega"));
+
+    Ok(())
+}
+
+/// Two requests that read the row before either wrote it: only the first one changes it and is recorded.
+#[laravel::test]
+async fn the_same_removal_sent_twice_writes_one_event(app: Application) -> laravel::Result<()> {
+    let world = world().await?;
+    let (user, _) = world.other_members().await?;
+    let member = member_row(&world, &user).await?;
+    app.post(format!("/workspaces/{}/invitations", world.workspace.id))
+        .acting_as(&world.owner)
+        .json(json!({ "role": "member" }))
+        .await;
+    let invitation = Invitation::query().first_or_fail().await?;
+    add_server(&app, &world).await;
+    let server = McpServer::query().first_or_fail().await?;
+
+    for _ in 0..2 {
+        remove_member(&world.owner, &member).await.expect("the Member leaves");
+        revoke_invitation(&world.owner, invitation.clone()).await?;
+        mcp_servers::remove(&world.owner, &server).await?;
+    }
+
+    assert_eq!(of(AuditSubject::Member, member.id).await?.len(), 1);
+    assert_eq!(
+        of(AuditSubject::Invitation, invitation.id).await?.len(),
+        2,
+        "created and revoked"
+    );
+    assert_eq!(
+        of(AuditSubject::McpServer, server.id).await?.len(),
+        2,
+        "created and removed"
+    );
 
     Ok(())
 }

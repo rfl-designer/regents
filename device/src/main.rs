@@ -37,7 +37,7 @@ Comandos:
                        Declara um servidor MCP local que os Agents podem ligar
   mcp remove <nome>    Remove um servidor MCP local
   mcp list             Lista os servidores MCP locais
-  logs [--follow]      Shows today's daemon log; --follow keeps printing new lines
+  logs [--follow]      Mostra o log mais novo do daemon; --follow segue as linhas novas
   --version            Mostra a versão do daemon e a do protocolo
 ";
 

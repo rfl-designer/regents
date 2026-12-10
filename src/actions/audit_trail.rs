@@ -6,7 +6,7 @@ use std::collections::{HashMap, HashSet};
 use laravel::db;
 use laravel::time::Timestamp;
 use serde::Serialize;
-use serde_json::Value;
+use serde_json::{Value, json};
 
 use crate::actions::run_tabs::{PAGE, offset_of};
 use crate::features::Features;
@@ -30,7 +30,11 @@ pub struct AuditPage {
     pub has_more: bool,
 }
 
-/// An `AuditEvent` as the pages list it: the names are the copies written with it, the values are its `before` and `after`.
+/// Stands in for what only the readers of a conversation see: the page says it in words.
+const HIDDEN: &str = "regents:hidden";
+
+/// An `AuditEvent` as the pages list it: the names are the copies written with it, the values are its `before` and
+/// `after`, without what belongs to a conversation `reader` does not read.
 #[derive(Serialize)]
 pub struct AuditRow {
     pub id: i64,
@@ -146,22 +150,94 @@ async fn rows(workspace_id: i64, reader: &Member, mut ids: Vec<i64>) -> laravel:
     let events: Vec<AuditEvent> = ids.iter().filter_map(|id| by_id.remove(id)).collect();
     let pages = subject_pages(workspace_id, reader, &events).await?;
 
+    let hidden = hidden_events(reader, &events).await?;
     let rows = events
         .into_iter()
         .map(|event| AuditRow {
+            before: event.before.map(|json| shown(json.0, hidden.contains(&event.id))),
+            after: event.after.map(|json| shown(json.0, hidden.contains(&event.id))),
             href: pages.get(&(event.subject_type.as_str(), event.subject_id)).cloned(),
             id: event.id,
             author: event.user_name,
             subject_type: event.subject_type,
             subject_name: event.subject_name,
             action: event.action,
-            before: event.before.map(|json| json.0),
-            after: event.after.map(|json| json.0),
             created_at: event.created_at,
         })
         .collect();
 
     Ok(AuditPage { rows, has_more })
+}
+
+/// The ids of the events about a conversation that `reader` does not read: the ones that wrote its `channel_id`, and
+/// every one of a `Routine`, by the destination it has now or had when it was removed.
+async fn hidden_events(reader: &Member, events: &[AuditEvent]) -> laravel::Result<HashSet<i64>> {
+    let routine_ids: Vec<i64> = events
+        .iter()
+        .filter(|event| event.subject_type == AuditSubject::Routine)
+        .map(|event| event.subject_id)
+        .collect();
+    let mut destinations: HashMap<i64, i64> = Routine::query()
+        .filter(Routine::id.is_in(&routine_ids))
+        .get()
+        .await?
+        .into_iter()
+        .map(|routine| (routine.id, routine.channel_id))
+        .collect();
+    let removed = AuditEvent::query()
+        .filter(
+            AuditEvent::subject_type.eq(AuditSubject::Routine)
+                & AuditEvent::action.eq(AuditAction::Removed)
+                & AuditEvent::subject_id.is_in(&routine_ids),
+        )
+        .get()
+        .await?;
+    for event in &removed {
+        destinations.extend(written_channels(event).map(|channel_id| (event.subject_id, channel_id)));
+    }
+
+    let about: Vec<(i64, Vec<i64>)> = events
+        .iter()
+        .filter_map(|event| {
+            let is_routine = event.subject_type == AuditSubject::Routine;
+            let mut channels: Vec<i64> = written_channels(event).collect();
+            channels.extend(destinations.get(&event.subject_id).filter(|_| is_routine));
+
+            (is_routine || !channels.is_empty()).then_some((event.id, channels))
+        })
+        .collect();
+    let channel_ids: Vec<i64> = about.iter().flat_map(|(_, channels)| channels.clone()).collect();
+    let open = readable_ids(reader, &channel_ids).await?;
+
+    Ok(about
+        .into_iter()
+        .filter(|(_, channels)| channels.is_empty() || !channels.iter().all(|id| open.contains(id)))
+        .map(|(id, _)| id)
+        .collect())
+}
+
+fn written_channels(event: &AuditEvent) -> impl Iterator<Item = i64> {
+    [&event.before, &event.after]
+        .into_iter()
+        .flatten()
+        .filter_map(|json| json.0.get("channel_id")?.as_i64())
+}
+
+/// The values the page gets: never the `channel_id`, and a mark in place of the text and the name of a `hidden`
+/// conversation.
+fn shown(mut value: Value, hidden: bool) -> Value {
+    if let Some(fields) = value.as_object_mut() {
+        fields.remove("channel_id");
+        if hidden {
+            for key in ["instruction", "channel"] {
+                if let Some(field) = fields.get_mut(key) {
+                    *field = json!(HIDDEN);
+                }
+            }
+        }
+    }
+
+    value
 }
 
 /// The page each subject of `events` opens for `reader`, keyed by the subject type and id. Each type is read in one query.

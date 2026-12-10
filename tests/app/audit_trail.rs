@@ -1,11 +1,12 @@
 use crate::support;
 
 use app::actions::agents::store_secret;
+use app::actions::channels::join_channel;
 use app::actions::devices::revoke_device;
 use app::actions::workspaces::create_workspace;
 use app::models::{
     AuditAction, AuditEvent, AuditSubject, Channel, ChannelVisibility, Device, DeviceGrant, Invitation, Member,
-    MemberRole, Message, User, Workspace,
+    MemberRole, Message, Routine, User, Workspace,
 };
 use laravel::db;
 use laravel::model::{create, update};
@@ -618,6 +619,64 @@ async fn with_the_audit_links_flag_off_no_row_has_a_link(app: Application) -> la
         .await
         .assert_ok()
         .assert_json_path("rows.0.href", Value::Null);
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn the_conversation_fields_read_only_for_a_reader_of_the_conversation(app: Application) -> laravel::Result<()> {
+    let world = world().await?;
+    let admin = member_in(&world.workspace, MemberRole::Admin).await?;
+    let agent = world.agent("nora", "/r").await?;
+    let private = Channel::factory()
+        .for_(Channel::workspace, &world.workspace)
+        .state(|channel, _| channel.name("secreto").visibility(ChannelVisibility::Private))
+        .create()
+        .await?;
+    db::transaction(async |tx| join_channel(tx, &world.member, &private).await).await?;
+    world.enroll(&private, &agent).await?;
+    let routines = format!("/workspaces/{}/routines", world.workspace.id);
+    for (name, channel) in [("Pública", &world.general), ("Privada", &private)] {
+        let draft = |instruction: &str| {
+            json!({
+                "name": name,
+                "instruction": instruction,
+                "agent_id": agent.id,
+                "channel_id": channel.id,
+                "cron": "0 9 * * *",
+            })
+        };
+        app.post(&routines)
+            .acting_as(&world.owner)
+            .json(draft("texto um"))
+            .await;
+        let routine = Routine::query().order_by(Routine::id.desc()).first_or_fail().await?;
+        let url = format!("{routines}/{}", routine.id);
+        app.put(&url).acting_as(&world.owner).json(draft("texto dois")).await;
+        app.delete(&url).acting_as(&world.owner).await;
+    }
+
+    let hidden = "regents:hidden";
+    for (reader, texts) in [
+        (&world.owner, ["texto um", "texto dois", "secreto"]),
+        (&admin, [hidden; 3]),
+    ] {
+        let [first, second, channel] = texts;
+        app.get(audit_url(&world))
+            .acting_as(reader)
+            .await
+            .assert_inertia()
+            // The newest first: the removal, the edit and the creation of each one.
+            .equals("audit.rows.0.before.instruction", second)
+            .equals("audit.rows.0.before.channel", channel)
+            .missing("audit.rows.0.before.channel_id")
+            .equals("audit.rows.1.before.instruction", first)
+            .equals("audit.rows.1.after.instruction", second)
+            .equals("audit.rows.2.after.instruction", first)
+            .equals("audit.rows.3.before.instruction", "texto dois")
+            .equals("audit.rows.4.after.instruction", "texto dois")
+            .equals("audit.rows.5.after.instruction", "texto um");
+    }
 
     Ok(())
 }

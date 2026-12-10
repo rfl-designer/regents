@@ -44,17 +44,26 @@ export default function RunsTab({ url, timeZone, showAgent }: Props) {
         if (status) {
             query.set('status', status);
         }
-        void http.get(`${url}?${query}`).then((response) => {
-            if (response) {
-                setData(response);
-                setShownFor(`${status}|${page}`);
-                setUnavailable(false);
-            } else {
-                setUnavailable(true);
-            }
-        });
+        // An answer that arrives after another filter, page or refresh was asked for is not what the list shows.
+        let stale = false;
+        http.get(`${url}?${query}`).then(
+            (response) => {
+                if (!stale) {
+                    setData(response);
+                    setShownFor(`${status}|${page}`);
+                    setUnavailable(false);
+                }
+            },
+            () => !stale && setUnavailable(true),
+        );
+
+        return () => {
+            stale = true;
+        };
     }, [url, status, page, version]);
 
+    // A read that failed leaves the rows of another filter behind: they would read as the answer.
+    const shown = unavailable && wanted !== shownFor ? null : data;
     const zone = knownZone(timeZone);
     const when = (moment: string) =>
         formatDate(locale, moment, { dateStyle: 'short', timeStyle: 'short', timeZone: zone });
@@ -85,7 +94,7 @@ export default function RunsTab({ url, timeZone, showAgent }: Props) {
                     {t('runs_tab.unavailable')}
                 </p>
             )}
-            {data !== null && data.runs.length === 0 && <p className="text-sm text-muted">{t('runs_tab.empty')}</p>}
+            {shown !== null && shown.runs.length === 0 && <p className="text-sm text-muted">{t('runs_tab.empty')}</p>}
             {data === null && !unavailable && (
                 <ul aria-hidden="true" className="flex animate-pulse flex-col divide-y divide-line">
                     {[0, 1, 2].map((row) => (
@@ -97,12 +106,12 @@ export default function RunsTab({ url, timeZone, showAgent }: Props) {
                     ))}
                 </ul>
             )}
-            {data !== null && data.runs.length > 0 && (
+            {shown !== null && shown.runs.length > 0 && (
                 <ul
                     aria-busy={wanted !== shownFor}
                     className="flex flex-col divide-y divide-line transition-opacity duration-200 ease-ui aria-busy:opacity-60"
                 >
-                    {data.runs.map((run) => (
+                    {shown.runs.map((run) => (
                         <li key={run.id}>
                             <Entry run={run} showAgent={showAgent} when={when} />
                         </li>
@@ -121,7 +130,7 @@ export default function RunsTab({ url, timeZone, showAgent }: Props) {
                 <span className="text-muted">{t('runs_tab.page', { page })}</span>
                 <button
                     type="button"
-                    disabled={!data?.has_more}
+                    disabled={!shown?.has_more}
                     onClick={() => setPage(page + 1)}
                     className="min-h-11 rounded-lg px-3 font-medium hover:bg-canvas disabled:opacity-40"
                 >

@@ -21,14 +21,26 @@ export default function AuditTab({ url, timeZone }: Props) {
     const [unavailable, setUnavailable] = useState(false);
 
     useEffect(() => {
-        void http.get(`${url}?page=${page}`).then((response) => {
-            if (response) {
-                setData(response);
-                setUnavailable(false);
-            } else {
-                setUnavailable(true);
-            }
-        });
+        // An answer that arrives after another page was asked for is not what the list shows.
+        let stale = false;
+        http.get(`${url}?page=${page}`).then(
+            (response) => {
+                if (!stale) {
+                    setData(response);
+                    setUnavailable(false);
+                }
+            },
+            () => {
+                if (!stale) {
+                    setData(null);
+                    setUnavailable(true);
+                }
+            },
+        );
+
+        return () => {
+            stale = true;
+        };
     }, [url, page]);
 
     return (

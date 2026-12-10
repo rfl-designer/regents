@@ -508,10 +508,11 @@ pub(crate) async fn runs_of_device(device_id: i64, ids: &[i64]) -> laravel::Resu
     Ok(runs.into_iter().filter(|run| owned.contains(&run.agent_id)).collect())
 }
 
+/// The reason comes before the folder: a short place cuts the end of the text, and the folder can be long.
 fn rejection_error(reason: RejectReason, root: &str, cli: AgentCli) -> String {
     match reason {
-        RejectReason::RootOutside => format!("a pasta {root} está fora dos DeviceRoots do Device"),
-        RejectReason::RootMissing => format!("a pasta {root} não existe no Device"),
+        RejectReason::RootOutside => format!("a pasta está fora dos DeviceRoots do Device: {root}"),
+        RejectReason::RootMissing => format!("a pasta não existe no Device: {root}"),
         RejectReason::CliUnavailable => format!("o {} não está disponível no Device", cli.as_str()),
         RejectReason::RootBusy | RejectReason::SessionLost | RejectReason::Unknown => {
             "o Device recusou o Run".to_owned()
@@ -594,7 +595,8 @@ async fn save(entry: &mut Live, finish: Option<&RunEvent>) -> laravel::Result<bo
         }
 
         let mut message = Message::find_or_fail(run.message_id).await?;
-        if message.deleted_at.is_some() {
+        let forgotten = message.deleted_at.is_some();
+        if forgotten {
             entry.parts.clear();
         }
         message_changes::forget_deleted(&mut entry.parts).await?;
@@ -632,8 +634,8 @@ async fn save(entry: &mut Live, finish: Option<&RunEvent>) -> laravel::Result<bo
             update!(run {
                 status: status,
                 cause: cause,
-                error: error,
-                stderr: stderr.as_deref().map(stderr_tail),
+                error: error.filter(|_| !forgotten),
+                stderr: stderr.as_deref().filter(|_| !forgotten).map(stderr_tail),
                 exit_code: *exit_code,
                 input_tokens: count(tokens.input),
                 cache_write_tokens: count(tokens.cache_write),

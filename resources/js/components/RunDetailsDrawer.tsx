@@ -78,13 +78,10 @@ export default function RunDetailsDrawer({ url, timeZone, agentHref, onClose }: 
 
     useEffect(() => {
         dialog.current?.showModal();
-        void http.get(url).then((response) => {
-            if (response) {
-                setRun(response.run);
-            } else {
-                setUnavailable(true);
-            }
-        });
+        http.get(url).then(
+            (response) => setRun(response.run),
+            () => setUnavailable(true),
+        );
     }, [url]);
 
     useEffect(() => {

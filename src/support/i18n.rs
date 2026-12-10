@@ -532,6 +532,15 @@ pub static TEXTS: &[(&str, &str)] = &[
     ),
     // Runs and Budgets (read from storage).
     (
+        "a pasta está fora dos DeviceRoots do Device: {}",
+        "the folder is outside the DeviceRoots of the Device: {}",
+    ),
+    (
+        "a pasta não existe no Device: {}",
+        "the folder does not exist on the Device: {}",
+    ),
+    // The two texts that `Run`s recorded before the reason came first.
+    (
         "a pasta {} está fora dos DeviceRoots do Device",
         "the folder {} is outside the DeviceRoots of the Device",
     ),

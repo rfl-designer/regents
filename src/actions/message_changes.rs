@@ -1,6 +1,7 @@
 use laravel::db::{self, Json};
 use laravel::model::update;
 use regents_protocol::run::Part;
+use serde_json::json;
 
 use crate::actions::attachments::{self, discard};
 use crate::actions::audit_events::{self, Subject};
@@ -8,7 +9,7 @@ use crate::actions::messages::{lock, recipient_user_ids};
 use crate::actions::runs::stop_without_trigger;
 use crate::events::MessageUpdated;
 use crate::models::{
-    Agent, Attachment, AuditAction, AuditSubject, Channel, Member, Message, MessageChange, ProjectedPart, Run, User,
+    Agent, Attachment, AuditSubject, Channel, Member, Message, MessageChange, ProjectedPart, Run, User,
 };
 
 /// Replaces the text of a `Message` that its author wrote and marks it edited. A mention in the new text is only text:
@@ -44,7 +45,7 @@ pub async fn edit(message_id: i64, body: &str) -> laravel::Result<Option<Message
 /// Deletes a `Message` for real: no text, no file names, no `Attachment` row or file, and a `deleted_at` that makes the
 /// page show only "Mensagem apagada" with its author and date. The `Thread` anchored in it stays. A `Queued` `Run` that
 /// only it triggered stops. Deleting again changes nothing and announces nothing. Deleting another author's `Message` is
-/// a moderation, and it writes an `AuditEvent` with the author's name and no text.
+/// a moderation, and it writes an `AuditEvent` with the author's name, the `Channel` and the date, and no text.
 pub async fn delete(actor: &User, by: &Member, message_id: i64) -> laravel::Result<MessageChange> {
     db::transaction(async |tx| {
         let conversation = Channel::find_or_fail(Message::find_or_fail(message_id).await?.channel_id).await?;
@@ -69,7 +70,10 @@ pub async fn delete(actor: &User, by: &Member, message_id: i64) -> laravel::Resu
         })
         .await?;
         if moderated {
-            audit_events::record(
+            let root = Channel::find_or_fail(conversation.root_id()).await?;
+            // A `DirectMessage` has no name.
+            let root_name = Some(&root.name).filter(|name| !name.is_empty());
+            audit_events::removed(
                 actor,
                 Subject::new(
                     Some(conversation.workspace_id),
@@ -77,9 +81,7 @@ pub async fn delete(actor: &User, by: &Member, message_id: i64) -> laravel::Resu
                     message.id,
                     &author,
                 ),
-                AuditAction::Removed,
-                None,
-                None,
+                json!({ "channel": root_name, "channel_id": root.id, "sent_at": message.created_at }),
             )
             .await?;
         }
@@ -133,8 +135,8 @@ async fn announcement(message: &Message, change: &MessageChange) -> laravel::Res
     })
 }
 
-/// The `Run` that wrote the deleted `Message` keeps none of it: its parts are what the `Agent` said. A `Running` one
-/// clears them again on each save, see `runs::save`.
+/// The `Run` that wrote the deleted `Message` keeps none of it: its parts are what the `Agent` said, and its error and
+/// `stderr` can quote it. A `Running` one clears them again on each save, see `runs::save`.
 // shortcut: the events of a `Running` `Run` still stream to the open pages until it ends; upgrade by stopping it here.
 async fn forget_reply(message_id: i64) -> laravel::Result<()> {
     let runs = Run::query()
@@ -144,7 +146,9 @@ async fn forget_reply(message_id: i64) -> laravel::Result<()> {
         .await?;
     for mut run in runs {
         update!(run {
-            parts: Json(Vec::<ProjectedPart>::new())
+            parts: Json(Vec::<ProjectedPart>::new()),
+            error: None::<String>,
+            stderr: None::<String>,
         })
         .await?;
     }

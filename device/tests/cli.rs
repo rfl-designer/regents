@@ -79,7 +79,7 @@ fn no_argument_prints_usage_and_exits_with_2() {
 }
 
 #[test]
-fn logs_prints_only_todays_log_file() {
+fn logs_prints_only_the_newest_log_file() {
     let state = TempDir::new().unwrap();
     let dir = log_dir(&state);
     std::fs::write(
@@ -104,16 +104,31 @@ fn logs_prints_only_todays_log_file() {
 }
 
 #[test]
-fn logs_without_todays_file_exits_with_1_and_says_so() {
+fn logs_without_todays_file_prints_the_newest_one_and_says_its_day() {
     let state = TempDir::new().unwrap();
-    std::fs::write(log_dir(&state).join("regents-device.1999-01-01.log"), "de outro dia\n").unwrap();
+    let dir = log_dir(&state);
+    std::fs::write(dir.join("regents-device.1999-01-01.log"), "o mais velho\n").unwrap();
+    std::fs::write(dir.join("regents-device.1999-01-02.log"), "de ontem\n").unwrap();
+
+    let output = run_with_state(&state, &["logs"]);
+
+    assert_eq!(output.status.code(), Some(0));
+    assert_eq!(String::from_utf8(output.stdout).unwrap(), "de ontem\n");
+    let stderr = String::from_utf8(output.stderr).unwrap();
+    assert!(stderr.contains("1999-01-02"), "{stderr}");
+}
+
+#[test]
+fn logs_without_any_file_exits_with_1_and_says_so() {
+    let state = TempDir::new().unwrap();
+    log_dir(&state);
 
     let output = run_with_state(&state, &["logs"]);
 
     assert_eq!(output.status.code(), Some(1));
     assert!(output.stdout.is_empty());
     let stderr = String::from_utf8(output.stderr).unwrap();
-    assert!(stderr.contains("No log file for today"), "{stderr}");
+    assert!(stderr.contains("Nenhum log do daemon"), "{stderr}");
 }
 
 #[test]

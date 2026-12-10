@@ -196,8 +196,13 @@ pub fn strip_ansi(line: &str) -> String {
             Some('[') => {
                 chars.find(|c| ('@'..='~').contains(c));
             }
+            // It ends in BEL or in `ESC \`, as the links of a terminal (OSC 8) do.
             Some(']') => {
-                chars.find(|c| *c == '\u{7}');
+                while let Some(c) = chars.next() {
+                    if c == '\u{7}' || (c == '\u{1b}' && chars.next() == Some('\\')) {
+                        break;
+                    }
+                }
             }
             _ => {}
         }
@@ -276,6 +281,10 @@ mod tests {
         assert_eq!(
             strip_ansi("\u{1b}[31mERROR\u{1b}[0m x \u{1b}[1;32mok\u{1b}[m \u{1b}]0;título\u{7}fim"),
             "ERROR x ok fim"
+        );
+        assert_eq!(
+            strip_ansi("veja \u{1b}]8;;https://ex.com\u{1b}\\a doc\u{1b}]8;;\u{1b}\\ fim"),
+            "veja a doc fim"
         );
         assert_eq!(strip_ansi("sem cor"), "sem cor");
     }

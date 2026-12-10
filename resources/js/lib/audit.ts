@@ -1,4 +1,4 @@
-import { formatNumber, type Key, type Locale, type Translate } from '@/lib/i18n';
+import { formatDate, formatNumber, type Key, type Locale, type Translate } from '@/lib/i18n';
 import type { AuditAction, AuditFilters, AuditRow, AuditSubject } from '@/types/audit';
 
 /** The types of the filter, in the order of the list. */
@@ -74,6 +74,7 @@ const FIELDS = new Map<string, Key>([
     ['cron', 'audit.field.cron'],
     ['paused', 'audit.field.paused'],
     ['pause_reason', 'audit.field.pause_reason'],
+    ['sent_at', 'audit.field.sent_at'],
 ]);
 
 /** The words the server sends for a choice: a value that is not in this map reads as it is. */
@@ -93,6 +94,7 @@ const VALUES = new Map<string, Key>([
     ['allowed', 'audit.value.allowed'],
     ['approval', 'audit.value.approval'],
     ['blocked', 'audit.value.blocked'],
+    ['regents:hidden', 'audit.value.hidden'],
 ]);
 
 /** A text longer than this reads cut, with "ver tudo". */
@@ -134,24 +136,24 @@ export function auditChanges(row: AuditRow): Change[] {
 }
 
 /** One change in words: "Limite de tokens: 50.000 → 200.000". A value that is the same on both sides shows once. */
-export function auditChangeText(t: Translate, locale: Locale, change: Change): string {
+export function auditChangeText(t: Translate, locale: Locale, change: Change, timeZone = 'UTC'): string {
     const field = fieldLabel(t, change.field);
     const { before, after } = change;
     if (before === undefined || after === undefined || JSON.stringify(before) === JSON.stringify(after)) {
         const shown = before === undefined ? after : before;
 
-        return t('audit.change_one', { field, value: valueText(t, locale, change.field, shown) });
+        return t('audit.change_one', { field, value: valueText(t, locale, change.field, shown, timeZone) });
     }
 
     return t('audit.change_both', {
         field,
-        before: valueText(t, locale, change.field, before),
-        after: valueText(t, locale, change.field, after),
+        before: valueText(t, locale, change.field, before, timeZone),
+        after: valueText(t, locale, change.field, after, timeZone),
     });
 }
 
 /** A value in words for the language: booleans, choices, counts, lists. A field with no name shows as its key. */
-export function valueText(t: Translate, locale: Locale, field: string, value: unknown): string {
+export function valueText(t: Translate, locale: Locale, field: string, value: unknown, timeZone = 'UTC'): string {
     if (value === null || value === undefined) {
         return '—';
     }
@@ -162,6 +164,9 @@ export function valueText(t: Translate, locale: Locale, field: string, value: un
         return field === 'budget_tokens' ? t('audit.tokens', { count: value }) : formatNumber(locale, value);
     }
     if (typeof value === 'string') {
+        if (field === 'sent_at') {
+            return formatDate(locale, value, { dateStyle: 'short', timeStyle: 'short', timeZone });
+        }
         const key = VALUES.get(value);
 
         return key ? t(key) : value;

@@ -78,8 +78,17 @@ pub async fn create_invitation(
     .await
 }
 
-pub async fn revoke_invitation(actor: &User, mut invitation: Invitation) -> laravel::Result<()> {
+/// Revoking twice records one `AuditEvent`, with the fields the first one found.
+pub async fn revoke_invitation(actor: &User, invitation: Invitation) -> laravel::Result<()> {
     db::transaction(async |_| {
+        let mut invitation = Invitation::query()
+            .filter(Invitation::id.eq(invitation.id))
+            .lock_for_update()
+            .first_or_fail()
+            .await?;
+        if invitation.revoked_at.is_some() {
+            return Ok(());
+        }
         let before = invitation_fields(&invitation);
         update!(invitation {
             revoked_at: laravel::now()

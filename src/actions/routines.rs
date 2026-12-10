@@ -316,7 +316,7 @@ fn routine_subject(routine: &Routine) -> Subject {
 }
 
 /// The fields of a `Routine` that an `AuditEvent` records. The agent and the channel are written by name, so the row
-/// still reads after either is renamed or archived.
+/// still reads after either is renamed or archived. `channel_id` says who may read the instruction: see `audit_trail`.
 async fn routine_fields(routine: &Routine) -> laravel::Result<Value> {
     let agent = Agent::find_or_fail(routine.agent_id).await?;
     let channel = Channel::find_or_fail(routine.channel_id).await?;
@@ -326,6 +326,7 @@ async fn routine_fields(routine: &Routine) -> laravel::Result<Value> {
         "instruction": routine.instruction,
         "agent": agent.name,
         "channel": channel.name,
+        "channel_id": channel.id,
         "cron": routine.cron,
         "paused": routine.is_paused(),
         "pause_reason": routine.pause_reason,
