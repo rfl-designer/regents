@@ -98,7 +98,7 @@ async fn upload_keeps_the_bytes_under_a_random_name_and_returns_the_metadata(app
         &world,
         &world.owner,
         &world.general,
-        Upload::fake_image("print do erro.png", 40, 20),
+        Upload::fake_image("fotos/print do erro.png", 40, 20),
     )
     .await;
 
@@ -115,6 +115,11 @@ async fn upload_keeps_the_bytes_under_a_random_name_and_returns_the_metadata(app
     assert!(attachment.path.starts_with(&format!("{}/", world.workspace.id)));
     assert!(!attachment.path.contains("print"));
     disk.assert_exists(&attachment.path).await;
+    assert!(attachment.size > 0);
+    assert_eq!(
+        u64::try_from(attachment.size).unwrap(),
+        disk.size(&attachment.path).await?
+    );
     response
         .assert_json_path("attachment.id", attachment.id)
         .assert_json_path("attachment.url", access_url(&world.workspace, &attachment));
@@ -473,6 +478,7 @@ async fn the_status_command_shows_the_rows_the_orphans_and_the_files_of_the_volu
     let world = world().await?;
     let linked = stored(&world.workspace, &world.member, "preso.png", PNG, 1.hours()).await?;
     stored(&world.workspace, &world.member, "solto.png", PNG, 1.hours()).await?;
+    stored(&world.workspace, &world.member, "solto-2.png", PNG, 1.hours()).await?;
     let message = create!(Message {
         channel_id: world.general.id,
         member_id: world.member.id,
@@ -488,11 +494,11 @@ async fn the_status_command_shows_the_rows_the_orphans_and_the_files_of_the_volu
     assert_eq!(
         usage,
         app::actions::attachments::Usage {
-            rows: 2,
-            row_bytes: 10,
-            orphans: 1,
-            files: 3,
-            file_bytes: 13
+            rows: 3,
+            row_bytes: 15,
+            orphans: 2,
+            files: 4,
+            file_bytes: 18
         }
     );
     let command = app.command("status").await;
@@ -555,6 +561,13 @@ async fn the_files_page_lists_the_conversation_and_its_threads_newest_first_for_
     );
     assert_eq!(files[1]["url"], json!(access_url(&world.workspace, &print)));
     app.get(&url).acting_as(&outside).await.assert_not_found();
+    let stranger = User::factory().create().await?;
+    let elsewhere = db::transaction(async |tx| create_workspace(tx, &stranger, "Outra").await).await?;
+    let foreign = Channel::find_or_fail(elsewhere.default_channel_id.unwrap()).await?;
+    app.get(upload_url(&world, &foreign))
+        .acting_as(&world.owner)
+        .await
+        .assert_not_found();
 
     Ok(())
 }

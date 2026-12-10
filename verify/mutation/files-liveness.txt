@@ -1,0 +1,7 @@
+comando: DATABASE_URL=postgres://postgres@127.0.0.1/regents_m11_test CARGO_INCREMENTAL=0 cargo test -q --test app -- attachments:: attachment_delivery:: search:: message_changes:: && CARGO_INCREMENTAL=0 cargo test -q -p regents-device -- attachment folder file path image
+killed  device/src/attachments.rs  a pasta de um daemon morto fica
+killed  src/actions/attachments.rs  o órfão de 24 h fica
+killed  src/actions/attachments.rs  a linha do órfão sai e o arquivo fica
+killed  device/src/runner.rs  a pasta do Run não some no fim
+
+4 de 4 defeitos válidos pegos (4 plantados)

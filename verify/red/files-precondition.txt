@@ -1,0 +1,8 @@
+FAIL files-precondition: defeito plantado no repositório e desfeito: o órfão abre para qualquer Member (src/http/handlers/attachments.rs)
+comando: DATABASE_URL=postgres://postgres@127.0.0.1/regents_m11_test CARGO_INCREMENTAL=0 cargo test -q --test app -- attachments:: attachment_delivery:: search:: message_changes:: && CARGO_INCREMENTAL=0 cargo test -q -p regents-device -- attachment folder file path image
+
+failures:
+---- attachments::an_orphan_is_for_its_sender_only stdout ----
+thread 'attachments::an_orphan_is_for_its_sender_only' (4930172) panicked at tests/app/attachments.rs:463:44:
+failures:
+test result: FAILED. 52 passed; 1 failed; 0 ignored; 0 measured; 704 filtered out; finished in 2.88s

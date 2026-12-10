@@ -1,0 +1,10 @@
+comando: DATABASE_URL=postgres://postgres@127.0.0.1/regents_m11_test CARGO_INCREMENTAL=0 cargo test -q --test app -- attachments:: attachment_delivery:: search:: message_changes:: && CARGO_INCREMENTAL=0 cargo test -q -p regents-device -- attachment folder file path image
+killed  src/actions/search.rs  a busca do Member acha Channel privado sem participar
+killed  src/actions/search.rs  search_messages acha conversa de outro Agent
+killed  src/http/current_member.rs  o download abre anexo de Channel privado sem participar
+killed  src/http/current_member.rs  o download abre anexo de outro Workspace
+killed  src/actions/mcp_tools.rs  fetch_attachment entrega anexo de conversa sem o Agent
+killed  device/src/attachments.rs  post_message publica caminho fora da raiz
+killed  device/src/attachments.rs  link simbólico ou .. sai da raiz sem resolver
+
+7 de 7 defeitos válidos pegos (7 plantados)

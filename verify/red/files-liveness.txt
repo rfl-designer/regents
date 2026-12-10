@@ -1,0 +1,8 @@
+FAIL files-liveness: defeito plantado no repositório e desfeito: a pasta de um daemon morto fica (device/src/attachments.rs)
+comando: DATABASE_URL=postgres://postgres@127.0.0.1/regents_m11_test CARGO_INCREMENTAL=0 cargo test -q --test app -- attachments:: attachment_delivery:: search:: message_changes:: && CARGO_INCREMENTAL=0 cargo test -q -p regents-device -- attachment folder file path image
+
+failures:
+---- a_new_daemon_removes_the_folders_of_daemons_that_died_and_keeps_those_of_live_ones stdout ----
+thread 'a_new_daemon_removes_the_folders_of_daemons_that_died_and_keeps_those_of_live_ones' (4967111) panicked at device/tests/runner.rs:1936:5:
+failures:
+test result: FAILED. 14 passed; 1 failed; 1 ignored; 0 measured; 32 filtered out; finished in 3.40s

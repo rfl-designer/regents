@@ -668,6 +668,8 @@ async fn search_messages_finds_only_the_conversations_where_the_agent_is(app: Ap
         "balanço-de-dezembro.pdf",
     )
     .await?;
+    let other_agent = world.agent_outside("atlas", "/a").await?;
+    world.enroll(&public_without_agent, &other_agent).await?;
     say(&app, &world, &public_without_agent, "o balanço sem o agente").await?;
     say(&app, &world, &private, "o balanço privado").await?;
     say(&app, &world, &direct, "o balanço direto de outros").await?;
@@ -762,6 +764,11 @@ async fn a_deleted_message_leaves_the_search_of_the_member_and_of_the_agent(app:
     assert!(
         found(&app, &world, &world.owner, "balanco-sai").await.is_empty(),
         "the file name"
+    );
+    let in_general = format!("in:{}", world.general.name.to_lowercase());
+    assert!(
+        !found(&app, &world, &world.owner, &in_general).await.contains(&gone),
+        "a filter alone"
     );
     let text = live
         .call(run.id, "search_messages", json!({ "query": "balanco" }))

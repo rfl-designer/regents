@@ -672,3 +672,15 @@ ts	id	event	commit	hash	note	result
 2026-12-10T00:33:43Z	notify-postcondition	run	2b6ea25	b582f341c48358a9	exit 0, 0.9 s	holds
 2026-12-10T00:33:44Z	notify-invariant	run	2b6ea25	1d3637f17cd336a8	exit 0, 22.5 s	holds
 2026-12-10T00:34:07Z	notify-liveness	run	2b6ea25	3bc0b112cd776c40	exit 0, 1.1 s	holds
+2026-12-10T11:48:04Z	files-state	add	f264f75	60e302b8bcf82513	Uma Message tem texto atual, edited_at, deleted_at/deleted_by e Attachments com linha e arquivo no volume; um upload sem Message é órfão do seu remetente, com tamanho e nome sem caminho; o status conta linhas, órfãos e arquivos	unchecked
+2026-12-10T11:48:05Z	files-transition	add	f264f75	09fdb6157f044ce4	Upload cria o órfão; publicar liga só os órfãos do autor ainda sem Message; editar troca o texto e marca edited_at; apagar remove linhas e arquivos e marca deleted_at; o início do Run cria a pasta e baixa os anexos; apagar o único gatilho para o Run na fila	unchecked
+2026-12-10T11:48:05Z	files-precondition	add	f264f75	0c3db2d782940d22	Subir exige participar; baixar o órfão exige ser o remetente; editar exige ser o Member autor e a Message não apagada; apagar exige autor ou Owner/Admin; post_message exige no máximo 10 arquivos de até 25 MB	unchecked
+2026-12-10T11:48:05Z	files-postcondition	add	f264f75	264a304de8af31b6	Depois de apagar: zero bytes no volume para os anexos, body e nomes vazios, e nem palavra nem filtro acham a Message; depois do fim do Run a pasta dele não existe	unchecked
+2026-12-10T11:48:05Z	files-invariant	add	f264f75	e0aabd8a4e8b4678	Todo resultado de busca e todo download é de uma conversa que quem pede lê agora (Member pelo acesso atual no próprio Workspace; Agent pelo escopo da ADR 0008); nenhum caminho publicado por post_message fica fora da raiz ou da pasta do Run depois de resolver links e ..	unchecked
+2026-12-10T11:48:05Z	files-liveness	add	f264f75	15e5a36e2d1edadc	A pasta do Run some no fim do Run (qualquer status) ou na subida do próximo daemon, assumindo o daemon de pé; um órfão some com o arquivo em 24 h, assumindo o tick de 15 s	unchecked
+2026-12-10T11:48:09Z	files-state	run	f264f75	60e302b8bcf82513	exit 0, 11.7 s	holds
+2026-12-10T11:48:21Z	files-transition	run	f264f75	09fdb6157f044ce4	exit 0, 7.6 s	holds
+2026-12-10T11:48:29Z	files-precondition	run	f264f75	0c3db2d782940d22	exit 0, 7 s	holds
+2026-12-10T11:48:36Z	files-postcondition	run	f264f75	264a304de8af31b6	exit 0, 6.8 s	holds
+2026-12-10T11:48:43Z	files-invariant	run	f264f75	e0aabd8a4e8b4678	exit 0, 6.8 s	holds
+2026-12-10T11:48:50Z	files-liveness	run	f264f75	15e5a36e2d1edadc	exit 0, 6.9 s	holds
