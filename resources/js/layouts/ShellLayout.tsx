@@ -43,6 +43,8 @@ const MAIN_PAGES = [
     'members/Index',
     'notifications/Show',
     'devices/Index',
+    'devices/Show',
+    'audit/Index',
     'agents/Show',
     'mcp/Index',
     'search/Index',
