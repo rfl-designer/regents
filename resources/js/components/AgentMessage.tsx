@@ -9,6 +9,7 @@ import Attachments from '@/components/Attachments';
 import MessageBody, { useWikiHref } from '@/components/MessageBody';
 import Preview from '@/components/Preview';
 import RunDetailsDrawer from '@/components/RunDetailsDrawer';
+import RunRetryButton from '@/components/RunRetryButton';
 import { PageTitle } from '@/components/WikiBody';
 import { ThreadLink, ThreadReply } from '@/components/ThreadLink';
 import { useApprovals } from '@/hooks/useApprovals';
@@ -434,7 +435,7 @@ function AgentMessage({ message, author, runsUrl, onRun, onMarkUnread, onDelete,
                         >
                             {t('run.details')}
                         </button>
-                        <span data-slot="rerun" />
+                        <RunRetryButton url={`${runsUrl}/${run.id}/retries`} />
                     </div>
                 )}
                 {run && detailsOpen && (

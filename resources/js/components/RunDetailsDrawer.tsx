@@ -3,6 +3,7 @@ import { type ReactNode, useEffect, useRef, useState } from 'react';
 
 import { drawerClass } from '@/components/AgentFormParts';
 import CliChip from '@/components/CliChip';
+import RunRetryButton from '@/components/RunRetryButton';
 import { formatDate, formatNumber, type Key, useI18n } from '@/lib/i18n';
 import { knownZone } from '@/lib/routines';
 import type { RunDetails, RunStatus, RunTriggerKind } from '@/types/runs';
@@ -23,6 +24,9 @@ const STATUS: Record<RunStatus, Key> = {
     interrupted: 'run.status_interrupted',
     stopped: 'run.status_stopped',
 };
+
+/** The `Run`s that "Reexecutar" retries: the ones that did not complete. */
+const RETRYABLE: RunStatus[] = ['failed', 'interrupted', 'stopped'];
 
 const TRIGGER: Record<RunTriggerKind, Key> = {
     message: 'run.trigger_message',
@@ -124,7 +128,7 @@ export default function RunDetailsDrawer({ url, timeZone, onClose }: Props) {
                                 <p className="text-sm text-muted">{t('run.no_stderr')}</p>
                             )}
                         </div>
-                        <div data-slot="rerun" />
+                        {RETRYABLE.includes(run.status) && <RunRetryButton url={`${url}/retries`} />}
                     </>
                 )}
             </div>

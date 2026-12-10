@@ -14,3 +14,13 @@ export function briefError(error: string | null, limit = BRIEF): string | null {
 
     return chars.length > limit ? `${chars.slice(0, limit - 1).join('')}…` : line;
 }
+
+/** The `error` the server sends with a refusal, or the fallback when the answer has none. */
+export function refusalOf(failure: unknown, fallback: string): string {
+    const data = (failure as { response?: { data?: string } }).response?.data;
+    try {
+        return (JSON.parse(data ?? '') as { error?: string }).error ?? fallback;
+    } catch {
+        return fallback;
+    }
+}
