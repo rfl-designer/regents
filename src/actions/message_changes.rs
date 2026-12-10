@@ -60,6 +60,9 @@ pub async fn delete(by: &Member, message_id: i64) -> laravel::Result<MessageChan
             deleted_by: by.id
         })
         .await?;
+        db::query!(tx, "UPDATE messages SET mentions = '{{}}' WHERE id = {message_id}")
+            .statement()
+            .await?;
         stop_without_trigger(message.id).await?;
         let change = MessageChange::of(&message, Vec::new());
         let updated = announcement(&message, &change).await?;

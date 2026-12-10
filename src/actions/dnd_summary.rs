@@ -8,7 +8,7 @@ use laravel::time::{Timestamp, ToSpan};
 use serde::Serialize;
 
 use crate::actions::budget_alerts::exhausted_between;
-use crate::actions::mentions::{handle_of, mentioned_names};
+use crate::actions::mentions::handle_of;
 use crate::actions::notification_levels::{effective_level, level_wants};
 use crate::actions::push_notifications::approval_recipients;
 use crate::actions::run_alerts::unread_ends_between;
@@ -186,7 +186,7 @@ async fn count_messages(
 ) -> laravel::Result<()> {
     let user_id = user.id;
     let rows = db::query!(
-        "SELECT messages.channel_id, members.id, messages.body FROM messages
+        "SELECT messages.channel_id, members.id, array_to_string(messages.mentions, ' ') FROM messages
          JOIN channels ON channels.id = messages.channel_id
          JOIN members ON members.workspace_id = channels.workspace_id
              AND members.user_id = {user_id} AND members.removed_at IS NULL
@@ -240,7 +240,9 @@ async fn count_messages(
         let entry = counts.entry(member.workspace_id).or_default();
         if conversation.kind == ConversationKind::Direct && level_wants(level, false) {
             entry.direct_messages += 1;
-        } else if mentioned_names(&body).contains(&handle_of(&user.name, &user.email, member_id))
+        } else if body
+            .split(' ')
+            .any(|name| name == handle_of(&user.name, &user.email, member_id))
             && level_wants(level, true)
         {
             entry.mentions += 1;

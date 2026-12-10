@@ -7,6 +7,7 @@ use serde::Serialize;
 
 use crate::actions::approvals::pending_count;
 use crate::actions::boards::columns_of;
+use crate::actions::mentions;
 use crate::actions::message_pushes::schedule_pushes;
 use crate::actions::messages::{lock, recipient_user_ids};
 use crate::actions::runs::{dispatch, enqueue, stop_for_task, stop_in_daemons};
@@ -426,6 +427,7 @@ async fn post(
                 client_id: laravel::str::uuid(),
             })
             .await?;
+            mentions::record(message.id, body).await?;
             let name = User::find_or_fail(member.user_id).await?.name;
 
             (message, Author::member(member, &name))
@@ -438,6 +440,7 @@ async fn post(
                 body,
             })
             .await?;
+            mentions::record(message.id, body).await?;
 
             (message, Author::agent(agent))
         }

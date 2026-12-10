@@ -12,6 +12,7 @@ use serde_json::json;
 use crate::actions::agents::active_user_ids;
 use crate::actions::approvals::{self, pending_count, pending_counts};
 use crate::actions::budgets;
+use crate::actions::mentions;
 use crate::actions::message_pushes::schedule_pushes;
 use crate::actions::messages::{lock, lock_chain, recipient_user_ids, trigger_from_agent};
 use crate::actions::run_alerts;
@@ -594,10 +595,11 @@ async fn save(entry: &mut Live, finish: Option<&RunEvent>) -> laravel::Result<bo
         })
         .await?;
         let mut message = Message::find_or_fail(run.message_id).await?;
-        update!(message {
-            body: joined_text(&entry.parts)
-        })
-        .await?;
+        let text = joined_text(&entry.parts);
+        update!(message { body: text.clone() }).await?;
+        if finish.is_some() {
+            mentions::record(message.id, &text).await?;
+        }
 
         if let Some(RunEvent::Finished {
             result,

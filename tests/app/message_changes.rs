@@ -1,6 +1,9 @@
 use app::actions::attention::Attention;
 use app::actions::channels::join_channel;
+use app::actions::mentions::handle_of;
 use app::actions::notification_levels::choose;
+use app::actions::push_notifications::subscribe;
+use app::actions::read_markers::{mention_counts, unread_mentions};
 use app::events::MessageUpdated;
 use app::jobs::PushMessage;
 use app::models::{
@@ -19,6 +22,7 @@ use laravel::testing::prelude::*;
 use laravel::time::ToSpan;
 use serde_json::json;
 
+use crate::support::browser::Browser;
 use crate::support::world::{World, run_count, runs_of, world};
 
 fn message_url(world: &World, channel: &Channel, id: i64) -> String {
@@ -390,6 +394,88 @@ async fn the_change_reaches_the_other_browsers_through_the_stream(app: Applicati
     assert_eq!(deleted.kind, "message.updated");
     assert_eq!(deleted.data["body"], "");
     assert!(deleted.data["deleted_at"].is_string());
+
+    Ok(())
+}
+
+async fn mentioned_reader(world: &World) -> laravel::Result<(User, Member, String)> {
+    let (user, member) = person(world, MemberRole::Member).await?;
+    let handle = handle_of(&user.name, &user.email, member.id);
+
+    Ok((user, member, handle))
+}
+
+#[laravel::test]
+async fn a_mention_added_by_an_edit_counts_for_no_one_and_the_original_one_stays(
+    app: Application,
+) -> laravel::Result<()> {
+    let world = world().await?;
+    let (bia, bia_member, handle) = mentioned_reader(&world).await?;
+    let added = say(&app, &world, &world.owner, &world.general, "oi pessoal").await?;
+    let original = say(&app, &world, &world.owner, &world.general, &format!("oi @{handle}")).await?;
+    assert_eq!(
+        mention_counts(bia_member.id, &handle).await?.get(&world.general.id),
+        Some(&1)
+    );
+
+    edit(&app, &world, &world.owner, added, &format!("agora @{handle}"))
+        .await
+        .assert_status(200);
+    edit(&app, &world, &world.owner, original, "sem a menção")
+        .await
+        .assert_status(200);
+
+    let counts = mention_counts(bia_member.id, &handle).await?;
+    assert_eq!(counts.get(&world.general.id), Some(&1), "only the original counts");
+    assert_eq!(
+        unread_mentions(bia_member.id, &handle).await?[&world.general.id],
+        vec![original]
+    );
+    let items = Attention::of(&bia_member, &bia).await?;
+    assert!(matches!(
+        items.items.as_slice(),
+        [app::actions::attention::AttentionItem::Mention { count: 1, .. }]
+    ));
+
+    remove(&app, &world, &world.owner, original).await.assert_status(200);
+    assert!(
+        mention_counts(bia_member.id, &handle).await?.is_empty(),
+        "a deletion clears it"
+    );
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn the_push_that_runs_after_an_edit_with_a_mention_does_not_warn_the_member(
+    app: Application,
+) -> laravel::Result<()> {
+    let world = world().await?;
+    let (bia, bia_member, handle) = mentioned_reader(&world).await?;
+    let browser = Browser::new();
+    subscribe(
+        &bia,
+        "https://push.test/send/Bia",
+        &browser.p256dh,
+        &browser.auth,
+        "Chrome",
+    )
+    .await?;
+    choose(&bia_member, &world.general, NotificationLevel::Mentions).await?;
+    let http = laravel::http::client::fake().with("push.test/*", 201);
+    let id = say(&app, &world, &world.owner, &world.general, "oi pessoal").await?;
+
+    edit(&app, &world, &world.owner, id, &format!("oi @{handle}"))
+        .await
+        .assert_status(200);
+    app.job(PushMessage {
+        message_id: id,
+        member_id: bia_member.id,
+    })
+    .await
+    .assert_succeeded();
+
+    assert!(http.sent().is_empty(), "no push for a mention that came by an edit");
 
     Ok(())
 }

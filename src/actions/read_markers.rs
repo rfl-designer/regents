@@ -3,7 +3,6 @@ use std::collections::HashMap;
 use laravel::db;
 use serde::Serialize;
 
-use crate::actions::mentions::mentioned_names;
 use crate::events::ReadMarkerUpdated;
 use crate::models::{Channel, Member, Message, ReadMarker};
 
@@ -136,33 +135,28 @@ pub async fn unread_counts(member_id: i64) -> laravel::Result<HashMap<i64, i64>>
 /// Of the unread `Message`s that [`unread_counts`] counts, how many mention `handle`, by `Channel` id. A `Channel`
 /// without a mention is missing from the map.
 pub async fn mention_counts(member_id: i64, handle: &str) -> laravel::Result<HashMap<i64, i64>> {
-    let unread = db::query!(
-        "SELECT messages.channel_id, messages.body FROM messages
+    let counts = db::query!(
+        "SELECT messages.channel_id, count(*) FROM messages
          JOIN channel_participants ON channel_participants.channel_id = messages.channel_id
              AND channel_participants.member_id = {member_id}
          LEFT JOIN read_markers ON read_markers.channel_id = messages.channel_id
              AND read_markers.member_id = {member_id}
          WHERE messages.member_id IS DISTINCT FROM {member_id}
            AND messages.sequence > coalesce(read_markers.last_read_sequence, 0)
-           AND messages.body LIKE '%@%'"
+           AND {handle} = ANY(messages.mentions)
+         GROUP BY messages.channel_id"
     )
-    .select_as::<(i64, String)>()
+    .select_as::<(i64, i64)>()
     .await?;
-    let mut counts = HashMap::new();
-    for (channel_id, body) in unread {
-        if mentioned_names(&body).iter().any(|name| name == handle) {
-            *counts.entry(channel_id).or_insert(0) += 1;
-        }
-    }
 
-    Ok(counts)
+    Ok(counts.into_iter().collect())
 }
 
 /// The unread `Message`s that mention `handle`, oldest first, by conversation id: unlike [`mention_counts`] it also reads
 /// the `Thread`s, whose `Channel` takes its participants from the root. A conversation without a mention is missing.
 pub async fn unread_mentions(member_id: i64, handle: &str) -> laravel::Result<HashMap<i64, Vec<i64>>> {
     let unread = db::query!(
-        "SELECT messages.channel_id, messages.id, messages.body FROM messages
+        "SELECT messages.channel_id, messages.id FROM messages
          JOIN channels ON channels.id = messages.channel_id
          JOIN channel_participants ON channel_participants.channel_id = coalesce(channels.root_channel_id, channels.id)
              AND channel_participants.member_id = {member_id}
@@ -170,16 +164,14 @@ pub async fn unread_mentions(member_id: i64, handle: &str) -> laravel::Result<Ha
              AND read_markers.member_id = {member_id}
          WHERE messages.member_id IS DISTINCT FROM {member_id}
            AND messages.sequence > coalesce(read_markers.last_read_sequence, 0)
-           AND messages.body LIKE '%@%'
+           AND {handle} = ANY(messages.mentions)
          ORDER BY messages.id"
     )
-    .select_as::<(i64, i64, String)>()
+    .select_as::<(i64, i64)>()
     .await?;
     let mut mentions: HashMap<i64, Vec<i64>> = HashMap::new();
-    for (channel_id, message_id, body) in unread {
-        if mentioned_names(&body).iter().any(|name| name == handle) {
-            mentions.entry(channel_id).or_default().push(message_id);
-        }
+    for (channel_id, message_id) in unread {
+        mentions.entry(channel_id).or_default().push(message_id);
     }
 
     Ok(mentions)

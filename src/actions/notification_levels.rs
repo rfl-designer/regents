@@ -5,7 +5,7 @@ use laravel::time::{Timestamp, ToSpan};
 use serde::{Deserialize, Serialize};
 
 use crate::actions::do_not_disturb::tomorrow_morning;
-use crate::actions::mentions::{handle_of, mentioned_names};
+use crate::actions::mentions::handle_of;
 use crate::models::{Channel, ConversationKind, Member, NotificationChoice, NotificationLevel, User};
 
 /// The level that counts for a `Member` in a conversation, and whether it is the default or their choice.
@@ -95,11 +95,13 @@ async fn involved_in_thread(member: &Member, thread: &Channel) -> laravel::Resul
     }
     let user = User::find_or_fail(member.user_id).await?;
     let handle = handle_of(&user.name, &user.email, member.id);
-    let bodies = db::query!("SELECT body FROM messages WHERE channel_id = {thread_id} AND body LIKE '%@%'")
-        .select_as::<(String,)>()
-        .await?;
+    let mentioned = db::query!(
+        "SELECT EXISTS (SELECT 1 FROM messages WHERE channel_id = {thread_id} AND {handle} = ANY(mentions))"
+    )
+    .scalar::<bool>()
+    .await?;
 
-    Ok(bodies.iter().any(|(body,)| mentioned_names(body).contains(&handle)))
+    Ok(mentioned.unwrap_or(false))
 }
 
 /// The `Member` picks `level` for the conversation, for good; picking again replaces the choice and ends a silence.

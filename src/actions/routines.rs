@@ -4,6 +4,7 @@ use laravel::model::{Relation as _, create, update};
 use laravel::time::{Dates, Timestamp, ToSpan};
 
 use crate::actions::budgets;
+use crate::actions::mentions;
 use crate::actions::messages::{lock, notice, recipient_user_ids};
 use crate::actions::runs::{create_run, dispatch, stop};
 use crate::actions::threads::find_or_create;
@@ -512,6 +513,7 @@ async fn fire(
         body: routine.instruction.clone(),
     })
     .await?;
+    mentions::record(instruction.id, &routine.instruction).await?;
     let creator = Routine::query()
         .with(Routine::creator.with(Member::user))
         .filter(Routine::id.eq(routine.id))

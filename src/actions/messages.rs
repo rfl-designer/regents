@@ -3,7 +3,7 @@ use laravel::model::{create, update};
 use laravel::str::Uuid;
 
 use crate::actions::attachments;
-use crate::actions::mentions::mentioned_names;
+use crate::actions::mentions::{self, mentioned_names};
 use crate::actions::message_pushes::schedule_pushes;
 use crate::actions::read_markers::unread_count;
 use crate::actions::runs::{dispatch, enqueue, publish_run};
@@ -170,6 +170,7 @@ async fn attempt(
             client_id,
         })
         .await?;
+        mentions::record(message.id, body).await?;
         attachments::link(&mut message, &mut claimed).await?;
         schedule_pushes(&message).await?;
         let (member_id, channel_id, now) = (member.id, conversation.id, laravel::now());
@@ -293,6 +294,7 @@ pub(crate) async fn publish_from_agent(
             body,
         })
         .await?;
+        mentions::record(message.id, body).await?;
         attachments::link(&mut message, &mut claimed).await?;
         schedule_pushes(&message).await?;
 
