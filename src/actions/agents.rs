@@ -348,6 +348,39 @@ pub async fn store_secret(actor: &User, agent: &Agent, name: &str, value: &str) 
     .await
 }
 
+/// Archives the `Agent`: its row stays, and it leaves the lists, the invitations and the triggers. An `Agent` that is
+/// already archived keeps its date and writes no `AuditEvent`.
+pub async fn archive_agent(actor: &User, agent: &Agent) -> laravel::Result<()> {
+    db::transaction(async |_| {
+        let mut current = Agent::query()
+            .filter(Agent::id.eq(agent.id))
+            .lock_for_update()
+            .first_or_fail()
+            .await?;
+        if current.is_archived() {
+            return Ok(());
+        }
+        update!(current {
+            archived_at: laravel::now(),
+        })
+        .await?;
+        audit_events::changed(
+            actor,
+            Subject::new(
+                Some(current.workspace_id),
+                AuditSubject::Agent,
+                current.id,
+                &current.name,
+            ),
+            AuditAction::Archived,
+            json!({ "archived": false }),
+            json!({ "archived": true }),
+        )
+        .await
+    })
+    .await
+}
+
 /// Deletes the secret of the `Agent` with this id. A secret of another `Agent` is not there.
 pub async fn remove_secret(actor: &User, agent: &Agent, secret_id: i64) -> laravel::Result<()> {
     db::transaction(async |_| {

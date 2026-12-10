@@ -326,7 +326,7 @@ async fn channel_agents(
     let active_runs = active_agent_ids(channel_id).await?;
     let mut agents = Agent::query()
         .with(Agent::device_grant.with(DeviceGrant::device.with(Device::user)))
-        .filter(Agent::workspace_id.eq(workspace_id))
+        .filter(Agent::workspace_id.eq(workspace_id) & Agent::active())
         .order_by(Agent::name)
         .get()
         .await?;

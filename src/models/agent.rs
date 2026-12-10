@@ -1,6 +1,7 @@
 use std::collections::HashSet;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
+use laravel::db::Condition;
 use laravel::model::{BelongsTo, Faker, IntoCreate, create, factory, model};
 use laravel::time::Timestamp;
 use regents_protocol::channel::Autonomy;
@@ -23,6 +24,7 @@ pub struct Agent {
     pub kit_color: AgentColor,
     pub kit_eyes: AgentEyes,
     pub paused_at: Option<Timestamp>,
+    pub archived_at: Option<Timestamp>,
     pub budget_tokens: Option<i64>,
     pub budget_window: Option<BudgetWindow>,
     /// The `DeviceMcpServer`s the `Agent` enables, by name.
@@ -229,6 +231,15 @@ impl Agent {
 
     pub fn is_paused(&self) -> bool {
         self.paused_at.is_some()
+    }
+
+    pub fn is_archived(&self) -> bool {
+        self.archived_at.is_some()
+    }
+
+    /// The `Agent`s that are not archived: the only ones that lists show and that take a trigger.
+    pub fn active() -> Condition {
+        Agent::archived_at.is_null()
     }
 }
 

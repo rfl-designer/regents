@@ -259,6 +259,7 @@ pub static TEXTS: &[(&str, &str)] = &[
     ("Edições permitidas", "Edits allowed"),
     ("Autônomo", "Autonomous"),
     ("Este Agent está pausado.", "This Agent is paused."),
+    ("Este Agent está arquivado.", "This Agent is archived."),
     (
         "Escolha um Agent convidado para este canal.",
         "Choose an Agent invited to this channel.",
@@ -489,6 +490,7 @@ pub static TEXTS: &[(&str, &str)] = &[
         "O acesso do Device do Agent foi revogado.",
         "The access of the Device of the Agent was revoked.",
     ),
+    ("O Agent está arquivado.", "The Agent is archived."),
     ("A cada {} min", "Every {} min"),
     ("A cada hora", "Every hour"),
     ("Todo dia às {}", "Every day at {}"),

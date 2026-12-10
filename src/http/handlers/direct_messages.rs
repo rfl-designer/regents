@@ -33,7 +33,7 @@ pub async fn create(current: CurrentMember) -> laravel::Result<Response> {
 
     let mut agents = Agent::query()
         .with(Agent::device_grant.with(DeviceGrant::device.with(Device::user)))
-        .filter(Agent::workspace_id.eq(current.workspace.id))
+        .filter(Agent::workspace_id.eq(current.workspace.id) & Agent::active())
         .get()
         .await?;
     agents.sort_by(|a, b| a.name.cmp(&b.name));

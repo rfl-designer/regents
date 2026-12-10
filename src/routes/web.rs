@@ -7,8 +7,8 @@ use crate::http::handlers::messages;
 use crate::http::handlers::run_retries;
 use crate::http::handlers::setup;
 use crate::http::handlers::{
-    agent_budgets, agent_runs, agent_secrets, agent_sessions, agent_tools, agents, approval_decisions, channel_agents,
-    channel_notification_levels, channel_participants, channel_participations, channel_runs, channels,
+    agent_archives, agent_budgets, agent_runs, agent_secrets, agent_sessions, agent_tools, agents, approval_decisions,
+    channel_agents, channel_notification_levels, channel_participants, channel_participations, channel_runs, channels,
     device_approvals, device_grant_budgets, device_grants, device_runs, devices, direct_messages, home,
     inventory_checks, members, memberships, service_workers, sessions, streams, thread_replies, workspace_timezones,
     workspaces,
@@ -87,6 +87,7 @@ pub fn routes(route: &mut Router) {
         route.get("/workspaces/{workspace}/agents/{agent}", agents::show);
         route.put("/workspaces/{workspace}/agents/{agent}", agents::update);
         route.put("/workspaces/{workspace}/agents/{agent}/budget", agent_budgets::update);
+        route.post("/workspaces/{workspace}/agents/{agent}/archive", agent_archives::store);
         route.get("/workspaces/{workspace}/agents/{agent}/runs", agent_runs::index);
         route.delete("/workspaces/{workspace}/agents/{agent}/runs", agent_runs::destroy);
         route.put("/workspaces/{workspace}/agents/{agent}/tools", agent_tools::update);

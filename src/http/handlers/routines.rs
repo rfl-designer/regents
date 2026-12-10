@@ -249,7 +249,7 @@ async fn target_of(current: &CurrentMember, form: &SaveRoutine) -> laravel::Resu
         .await?
         .or_abort(404)?;
     let agent = Agent::query()
-        .filter(Agent::id.eq(form.agent_id) & Agent::workspace_id.eq(current.workspace.id))
+        .filter(Agent::id.eq(form.agent_id) & Agent::workspace_id.eq(current.workspace.id) & Agent::active())
         .first()
         .await?
         .ok_or_else(|| InvalidInput::new().with("agent_id", "Escolha um Agent deste Workspace."))?;
@@ -343,7 +343,7 @@ async fn options(
     agent_ids.dedup();
     let agents = Agent::query()
         .with(Agent::device_grant)
-        .filter(Agent::id.is_in(&agent_ids))
+        .filter(Agent::id.is_in(&agent_ids) & Agent::active())
         .order_by(Agent::name)
         .get()
         .await?;

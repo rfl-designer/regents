@@ -143,6 +143,7 @@ pub async fn show(current: CurrentMember, Params((_, id)): Params<(i64, i64)>) -
                 "kit": agent.kit(),
                 "paused": agent.is_paused(),
                 "paused_reason": agent.is_paused().then_some("DeviceGrant revogado"),
+                "archived": agent.is_archived(),
                 "root": agent.root,
                 "autonomy": agent.autonomy,
                 "effective": agent.autonomy.effective(grant.autonomy_cap),

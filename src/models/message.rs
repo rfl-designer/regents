@@ -135,6 +135,7 @@ pub enum Author {
         agent_id: i64,
         name: String,
         kit: Kit,
+        archived: bool,
     },
     /// `routine_id` and `creator_name` are `None` once the `Routine` is deleted.
     Routine {
@@ -158,6 +159,7 @@ impl Author {
             agent_id: agent.id,
             name: agent.name.clone(),
             kit: agent.kit(),
+            archived: agent.is_archived(),
         }
     }
 

@@ -1,6 +1,7 @@
 #[path = "../support/mod.rs"]
 mod support;
 
+mod agent_archives;
 mod agent_chain;
 mod agent_sessions;
 mod agents;

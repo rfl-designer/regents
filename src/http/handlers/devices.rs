@@ -90,7 +90,8 @@ pub async fn index(current: CurrentMember) -> laravel::Result<Page> {
     let agents = Agent::query()
         .filter(
             Agent::device_grant_id.is_in(grants.iter().map(|grant| grant.id).collect::<Vec<_>>())
-                & Agent::paused_at.is_null(),
+                & Agent::paused_at.is_null()
+                & Agent::active(),
         )
         .order_by(Agent::name)
         .get()

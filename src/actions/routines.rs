@@ -518,8 +518,8 @@ pub async fn has_open_run(routine_id: i64) -> laravel::Result<bool> {
 }
 
 /// Records one `Firing` of `routine`, which the caller holds locked. Returns the `Device` to dispatch when it queued a `Run`.
-/// The first rule that applies wins: another `Firing` open, a `DeviceGrant` revoked, a `Budget` exhausted. A paused `Agent`
-/// or an `Offline` `Device` still queue the `Run`, which waits.
+/// The first rule that applies wins: another `Firing` open, an `Agent` archived, a `DeviceGrant` revoked, a `Budget`
+/// exhausted. A paused `Agent` or an `Offline` `Device` still queue the `Run`, which waits.
 async fn fire(
     tx: &mut AnyTransaction<'_>,
     routine: &Routine,
@@ -539,6 +539,19 @@ async fn fire(
         .lock_for_update()
         .first_or_fail()
         .await?;
+    if agent.is_archived() {
+        record(
+            routine,
+            scheduled_at,
+            manual,
+            FiringOutcome::Dropped,
+            "O Agent está arquivado.",
+            None,
+        )
+        .await?;
+
+        return Ok(None);
+    }
     let grant = DeviceGrant::find_or_fail(agent.device_grant_id).await?;
     if grant.revoked_at.is_some() {
         let revoked = Notice::FiringRevoked {

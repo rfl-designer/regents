@@ -202,7 +202,7 @@ pub async fn shell_props(current: &CurrentMember) -> laravel::Result<Shell> {
     }
     let mut agents = Agent::query()
         .with(Agent::device_grant.with(DeviceGrant::device))
-        .filter(Agent::workspace_id.eq(current.workspace.id))
+        .filter(Agent::workspace_id.eq(current.workspace.id) & Agent::active())
         .get()
         .await?;
     agents.sort_by(|a, b| a.is_paused().cmp(&b.is_paused()).then_with(|| a.name.cmp(&b.name)));

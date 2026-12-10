@@ -118,7 +118,7 @@ impl CurrentMember {
         Ok(open)
     }
 
-    /// An `Agent` of this `Workspace`, active or paused.
+    /// An `Agent` of this `Workspace`: active, paused or archived.
     pub async fn agent(&self, id: i64) -> laravel::Result<Agent> {
         Agent::query()
             .filter(Agent::id.eq(id) & Agent::workspace_id.eq(self.workspace.id))

@@ -42,6 +42,9 @@ pub async fn enqueue(
         .lock_for_update()
         .first_or_fail()
         .await?;
+    if agent.is_archived() {
+        return Ok(None);
+    }
     let task = tasks::of_thread(channel).await?;
     if task.as_ref().is_some_and(|(task, _)| task.paused_at.is_some()) {
         return Ok(None);

@@ -1,3 +1,4 @@
+pub mod agent_archives;
 pub mod agent_budgets;
 pub mod agent_memories;
 pub mod agent_memory_restorations;

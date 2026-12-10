@@ -14,6 +14,8 @@ use crate::models::{Agent, AgentChannelParticipant, Channel, Message, Run, RunSt
 pub enum RetryError {
     #[error("Só dá para reexecutar um Run que falhou, foi interrompido ou foi parado.")]
     NotEnded,
+    #[error("Este Agent está arquivado.")]
+    Archived,
     #[error("@{0} está pausado.")]
     Paused(String),
     #[error("@{0} não participa mais desta conversa.")]
@@ -106,6 +108,9 @@ async fn refusal_of(
     conversation: &Channel,
     agent: &Agent,
 ) -> laravel::Result<Option<RetryError>> {
+    if agent.is_archived() {
+        return Ok(Some(RetryError::Archived));
+    }
     if agent.is_paused() {
         return Ok(Some(RetryError::Paused(agent.name.clone())));
     }
