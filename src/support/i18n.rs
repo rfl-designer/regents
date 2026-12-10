@@ -544,6 +544,33 @@ pub static TEXTS: &[(&str, &str)] = &[
         "{} is not available on the Device",
     ),
     ("o Device recusou o Run", "the Device refused the Run"),
+    // Retrying a Run.
+    (
+        "Só dá para reexecutar um Run que falhou, foi interrompido ou foi parado.",
+        "You can only retry a Run that failed, was interrupted or was stopped.",
+    ),
+    ("@{} está pausado.", "@{} is paused."),
+    (
+        "@{} não participa mais desta conversa.",
+        "@{} is no longer in this conversation.",
+    ),
+    (
+        "A Task saiu da Column deste Run; ele não roda de novo.",
+        "The Task left the Column of this Run; it will not run again.",
+    ),
+    ("A Task está pausada.", "The Task is paused."),
+    (
+        "A Routine já tem um Run em aberto.",
+        "The Routine already has an open Run.",
+    ),
+    (
+        "@{} já tem um Run esperando nesta conversa.",
+        "@{} already has a Run waiting in this conversation.",
+    ),
+    (
+        "O Budget de @{} está esgotado; o aviso está na conversa.",
+        "The Budget of @{} is used up; the notice is in the conversation.",
+    ),
 ];
 
 #[cfg(test)]
