@@ -1,9 +1,12 @@
 use crate::adapter::{self, Adapter, Launch, Step};
+use crate::attachments::{self, Delivery, RunDir};
 use crate::config::{self, Paths};
 use crate::environment::login_env;
 use crate::{mcp, power};
+use base64::Engine as _;
+use base64::engine::general_purpose::STANDARD;
 use regents_protocol::channel::{
-    Autonomy, DaemonMessage, Decision, LiveRun, PendingApproval, RejectReason, Secrets, is_secret_name,
+    AttachmentRef, Autonomy, DaemonMessage, Decision, LiveRun, PendingApproval, RejectReason, Secrets, is_secret_name,
 };
 use regents_protocol::inventory::CLIS;
 use regents_protocol::run::RunEvent;
@@ -11,7 +14,7 @@ use serde_json::{Value, json};
 use std::collections::{HashMap, VecDeque};
 use std::io::Write;
 use std::os::unix::fs::OpenOptionsExt;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
@@ -28,6 +31,14 @@ const STDERR_GRACE: Duration = Duration::from_secs(2);
 const STDERR_KEPT: usize = 4096;
 const STOP_GRACE: Duration = Duration::from_secs(10);
 const STOPPED: &str = "the Run was stopped";
+/// O tempo sem receber pedaço de um `Attachment` antes de desistir dele.
+const DOWNLOAD_IDLE: Duration = Duration::from_secs(60);
+
+/// O que o servidor responde a um `attachment.request`.
+enum Piece {
+    Chunk { index: u32, last: bool, data: String },
+    Failed,
+}
 
 pub struct StartRun {
     pub run_id: i64,
@@ -39,6 +50,7 @@ pub struct StartRun {
     pub autonomy: Autonomy,
     pub device_mcp: Vec<String>,
     pub env: Secrets,
+    pub attachments: Vec<AttachmentRef>,
 }
 
 struct Process {
@@ -47,6 +59,8 @@ struct Process {
     pid: Option<u32>,
     stop: Arc<Notify>,
     decisions: UnboundedSender<Verdict>,
+    /// A pasta dos anexos, que o `shutdown` apaga porque ele sai sem rodar os destrutores.
+    folder: Option<PathBuf>,
 }
 
 type Verdict = (String, Decision, Option<String>);
@@ -70,6 +84,8 @@ struct Live {
     /// As chamadas MCP que esperam o servidor, por `request_id`.
     calls: HashMap<u64, (i64, oneshot::Sender<Value>)>,
     next_call: u64,
+    /// Os `Attachment`s que esperam pedaços, por `Run` e id.
+    downloads: HashMap<(i64, i64), UnboundedSender<Piece>>,
 }
 
 /// O MCP `regents` de um `Run`: o socket e o `--mcp-config`, apagados quando o `Run` acaba.
@@ -166,6 +182,7 @@ impl Runner {
                 pid: None,
                 stop: Arc::default(),
                 decisions,
+                folder: None,
             },
         );
         live.journals.insert(start.run_id, Journal::default());
@@ -195,17 +212,28 @@ impl Runner {
         };
         let stop = self.live().runs.get(&start.run_id).map(|process| process.stop.clone());
         let stop = stop.unwrap_or_default();
+        let folder = self.open_folder(start.run_id);
+        let files = match &folder {
+            Some(folder) => self.download_all(start.run_id, &start.attachments, folder.path()).await,
+            None => Vec::new(),
+        };
+        let input = format!("{}{}", start.input, attachments::section(&files));
+        let delivery = folder.as_ref().map(|folder| Delivery {
+            dir: folder.path().to_owned(),
+            images: attachments::images(&files),
+        });
         let launch = Launch {
             cli: &start.cli,
             model: start.model.as_deref().filter(|model| !model.is_empty()),
             resume: start.native_session_id.as_deref(),
             autonomy: start.autonomy,
             root: &root,
-            input: &start.input,
+            input: &input,
             env: &env,
             mcp_config: &gateway.config,
             mcp_servers: &gateway.servers,
             home: self.paths.home(),
+            delivery: delivery.as_ref(),
         };
         let spawned = adapter::launch(&launch).and_then(|(mut command, adapter)| {
             let child = command.spawn()?;
@@ -231,7 +259,107 @@ impl Runner {
             }
         };
         self.release(start.run_id);
+        // A pasta some antes do último evento: quem vê o fim do `Run` já não a acha.
+        drop(folder);
         last_events.into_iter().for_each(|event| emitter.send(event));
+    }
+
+    /// A pasta própria do `Run`, fora da raiz. Sem ela os anexos não chegam, e o `Run` anda sem eles.
+    fn open_folder(&self, run_id: i64) -> Option<RunDir> {
+        match RunDir::create(run_id) {
+            Ok(folder) => {
+                if let Some(process) = self.live().runs.get_mut(&run_id) {
+                    process.folder = Some(folder.path().to_owned());
+                }
+                Some(folder)
+            }
+            Err(error) => {
+                tracing::warn!("não criei a pasta dos anexos do run {run_id}: {error}");
+                None
+            }
+        }
+    }
+
+    /// Baixa um `Attachment` por vez para `folder`. O que não vem fica sem caminho, e o prompt diz isso.
+    async fn download_all(
+        &self,
+        run_id: i64,
+        files: &[AttachmentRef],
+        folder: &Path,
+    ) -> Vec<(AttachmentRef, Option<PathBuf>)> {
+        let mut delivered = Vec::new();
+        for file in files {
+            let path = folder.join(attachments::file_name(file));
+            let saved = match self.download(run_id, file, &path).await {
+                Ok(()) => Some(path),
+                Err(reason) => {
+                    tracing::warn!("não baixei o anexo {} do run {run_id}: {reason}", file.id);
+                    None
+                }
+            };
+            delivered.push((file.clone(), saved));
+        }
+        delivered
+    }
+
+    async fn download(&self, run_id: i64, file: &AttachmentRef, path: &Path) -> Result<(), String> {
+        let (pieces, mut received) = unbounded_channel();
+        self.live().downloads.insert((run_id, file.id), pieces);
+        let _ = self.out.send(DaemonMessage::AttachmentRequest {
+            run_id,
+            attachment_id: file.id,
+        });
+        let bytes = Self::collect(&mut received, file).await;
+        self.live().downloads.remove(&(run_id, file.id));
+        let bytes = bytes?;
+        let mut open = std::fs::OpenOptions::new();
+        open.write(true).create_new(true).mode(0o600);
+        open.open(path)
+            .and_then(|mut target| target.write_all(&bytes))
+            .map_err(|error| error.to_string())
+    }
+
+    /// Os pedaços em ordem. Um `index` 0 recomeça o arquivo: a conexão caiu e o servidor mandou de novo.
+    async fn collect(received: &mut UnboundedReceiver<Piece>, file: &AttachmentRef) -> Result<Vec<u8>, String> {
+        // A folga cobre um tamanho que o servidor errou por pouco.
+        let limit = usize::try_from(file.size).unwrap_or(0).saturating_add(1024 * 1024);
+        let (mut bytes, mut next) = (Vec::new(), 0);
+        loop {
+            let piece = tokio::time::timeout(DOWNLOAD_IDLE, received.recv())
+                .await
+                .map_err(|_| "o servidor parou de mandar pedaços".to_owned())?
+                .ok_or_else(|| "o pedido foi cancelado".to_owned())?;
+            let Piece::Chunk { index, last, data } = piece else {
+                return Err("o servidor não entrega este anexo".to_owned());
+            };
+            if index == 0 {
+                bytes.clear();
+                next = 0;
+            }
+            if index != next {
+                return Err(format!("o pedaço {index} veio no lugar do {next}"));
+            }
+            next += 1;
+            bytes.extend(STANDARD.decode(data).map_err(|error| error.to_string())?);
+            if bytes.len() > limit {
+                return Err("o arquivo passou do tamanho dito".to_owned());
+            }
+            if last {
+                return Ok(bytes);
+            }
+        }
+    }
+
+    pub fn attachment_chunk(&self, run_id: i64, attachment_id: i64, index: u32, last: bool, data: String) {
+        if let Some(pieces) = self.live().downloads.get(&(run_id, attachment_id)) {
+            let _ = pieces.send(Piece::Chunk { index, last, data });
+        }
+    }
+
+    pub fn attachment_failed(&self, run_id: i64, attachment_id: i64) {
+        if let Some(pieces) = self.live().downloads.get(&(run_id, attachment_id)) {
+            let _ = pieces.send(Piece::Failed);
+        }
     }
 
     fn open_gateway(&self, start: &StartRun) -> config::Result<Gateway> {
@@ -321,6 +449,7 @@ impl Runner {
         live.runs.remove(&run_id);
         live.open.remove(&run_id);
         live.calls.retain(|_, (owner, _)| *owner != run_id);
+        live.downloads.retain(|(owner, _), _| *owner != run_id);
         if live.runs.is_empty() {
             live.awake = None;
         }
@@ -369,7 +498,12 @@ impl Runner {
     /// Mata os processos vivos sem esperar e deixa o estado como o de um daemon parado.
     pub fn shutdown(&self) {
         let mut live = self.live();
-        live.runs.drain().for_each(|(_, process)| kill_group(process.pid));
+        live.runs.drain().for_each(|(_, process)| {
+            kill_group(process.pid);
+            if let Some(folder) = process.folder {
+                let _ = std::fs::remove_dir_all(folder);
+            }
+        });
         live.awake = None;
         live.connected = false;
         self.persist(&live);
@@ -419,6 +553,15 @@ impl Runner {
         while let Ok(message) = outgoing.try_recv() {
             if !matches!(message, DaemonMessage::Event { .. } | DaemonMessage::McpRequest { .. }) {
                 backlog.push(message);
+            }
+        }
+        // Um pedido que a conexão antiga levou sem resposta vai de novo, sem repetir o que já esperava na fila.
+        let mut pending: Vec<(i64, i64)> = live.downloads.keys().copied().collect();
+        pending.sort_unstable();
+        for (run_id, attachment_id) in pending {
+            let request = DaemonMessage::AttachmentRequest { run_id, attachment_id };
+            if !backlog.contains(&request) {
+                backlog.push(request);
             }
         }
         let mut run_ids: Vec<i64> = live.journals.keys().copied().collect();

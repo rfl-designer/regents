@@ -1,6 +1,7 @@
 mod adapter;
 mod agy;
 mod approval;
+mod attachments;
 mod claude;
 mod codex;
 mod config;

@@ -93,6 +93,8 @@ enum Kind {
 #[derive(Default)]
 pub struct Translator {
     input: String,
+    /// Os caminhos das imagens dos anexos: o `localImage` do `turn/start` as lê do disco, de qualquer pasta.
+    images: Vec<PathBuf>,
     model: Option<String>,
     resume: Option<String>,
     autonomy: Autonomy,
@@ -132,6 +134,9 @@ impl Translator {
             .collect();
         Self {
             input: launch.input.to_owned(),
+            images: launch.delivery.map_or_else(Vec::new, |delivery| {
+                delivery.images.iter().map(|image| image.path.clone()).collect()
+            }),
             model: launch.model.map(str::to_owned),
             resume: launch.resume.map(str::to_owned),
             autonomy: launch.autonomy,
@@ -200,7 +205,12 @@ impl Translator {
                         native_session_id: thread.clone(),
                     },
                 );
-                let input = json!([{ "type": "text", "text": self.input }]);
+                let mut input = vec![json!({ "type": "text", "text": self.input })];
+                input.extend(
+                    self.images
+                        .iter()
+                        .map(|path| json!({ "type": "localImage", "path": path })),
+                );
                 steps.push(Step::Write(request(
                     TURN,
                     "turn/start",
@@ -585,11 +595,60 @@ fn tool_output(item: &Value) -> String {
 mod tests {
     use super::{Translator, mode};
     use crate::adapter::{Adapter, Launch, Step};
+    use crate::attachments::{Delivery, Image};
     use regents_protocol::channel::Autonomy;
     use regents_protocol::run::ApprovalAction;
-    use serde_json::{Map, Value};
+    use serde_json::{Map, Value, json};
     use std::collections::HashMap;
-    use std::path::Path;
+    use std::path::{Path, PathBuf};
+
+    #[test]
+    fn the_turn_carries_each_image_as_a_local_image_item_with_its_path() {
+        let (env, servers) = (HashMap::new(), Map::new());
+        let delivery = Delivery {
+            dir: PathBuf::from("/tmp/regents-run-7-3"),
+            images: vec![Image {
+                media_type: "image/png".to_owned(),
+                data: "iVBORw==".to_owned(),
+                path: PathBuf::from("/tmp/regents-run-7-3/5-print.png"),
+            }],
+        };
+        let launch = Launch {
+            cli: "codex",
+            model: None,
+            resume: None,
+            autonomy: Autonomy::Supervised,
+            root: Path::new("/w/proj"),
+            input: "veja",
+            env: &env,
+            mcp_config: Path::new("/nada"),
+            mcp_servers: &servers,
+            home: Path::new("/nada"),
+            delivery: Some(&delivery),
+        };
+        let mut translator = Translator::new(&launch);
+        let writes = |steps: Vec<Step>| -> Vec<Value> {
+            steps
+                .into_iter()
+                .filter_map(|step| match step {
+                    Step::Write(line) => serde_json::from_str(&line).ok(),
+                    _ => None,
+                })
+                .collect()
+        };
+
+        translator.feed(&json!({ "id": 1, "result": {} }));
+        let turn = writes(translator.feed(&json!({ "id": 2, "result": { "thread": { "id": "t-1" } } })));
+
+        assert_eq!(turn[0]["method"], "turn/start");
+        assert_eq!(
+            turn[0]["params"]["input"],
+            json!([
+                { "type": "text", "text": "veja" },
+                { "type": "localImage", "path": "/tmp/regents-run-7-3/5-print.png" },
+            ])
+        );
+    }
 
     /// A gravação real de um `codex` 0.172 em `untrusted`: um `apply_patch` com 2 arquivos, `ls` e `head /etc/hosts`.
     fn recorded(autonomy: Autonomy) -> (Vec<ApprovalAction>, Vec<String>) {
@@ -606,6 +665,7 @@ mod tests {
             mcp_config: Path::new("/nada"),
             mcp_servers: &servers,
             home: Path::new("/nada"),
+            delivery: None,
         };
         let mut translator = Translator::new(&launch);
         let (mut asks, mut writes) = (Vec::new(), Vec::new());

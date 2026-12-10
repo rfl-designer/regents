@@ -18,6 +18,10 @@ const TOKEN: &str = "token-secreto-do-device";
 
 struct Shared {
     inbox: Mutex<Vec<Value>>,
+    /// Os bytes que o servidor falso entrega a um `attachment.request`, por id.
+    files: Mutex<std::collections::HashMap<i64, Vec<u8>>>,
+    /// Com `true`, o servidor falso responde `tools/list` com nenhuma ferramenta, como o servidor de verdade sem tools.
+    mcp_is_empty: std::sync::atomic::AtomicBool,
     outbox: tokio::sync::Mutex<UnboundedReceiver<Value>>,
 }
 
@@ -32,6 +36,8 @@ impl Instance {
         let (push, outbox) = unbounded_channel();
         let shared = Arc::new(Shared {
             inbox: Mutex::default(),
+            files: Mutex::default(),
+            mcp_is_empty: std::sync::atomic::AtomicBool::default(),
             outbox: tokio::sync::Mutex::new(outbox),
         });
         let listener = TcpListener::bind("127.0.0.1:0").unwrap();
@@ -53,8 +59,22 @@ impl Instance {
         self.push.send(message).unwrap();
     }
 
+    fn answer_tools_with_none(&self) {
+        self.shared
+            .mcp_is_empty
+            .store(true, std::sync::atomic::Ordering::Relaxed);
+    }
+
+    fn serve_file(&self, id: i64, bytes: &[u8]) {
+        self.shared.files.lock().unwrap().insert(id, bytes.to_vec());
+    }
+
     fn wait_until(&self, what: &str, found: impl Fn(&[Value]) -> bool) -> Vec<Value> {
-        let deadline = Instant::now() + Duration::from_secs(20);
+        self.wait_until_within(Duration::from_secs(20), what, found)
+    }
+
+    fn wait_until_within(&self, limit: Duration, what: &str, found: impl Fn(&[Value]) -> bool) -> Vec<Value> {
+        let deadline = Instant::now() + limit;
         loop {
             let inbox = self.shared.inbox.lock().unwrap().clone();
             if found(&inbox) {
@@ -153,7 +173,25 @@ async fn serve(shared: Arc<Shared>, socket: WebSocket) {
                 Some(Ok(Message::Text(text))) => {
                     let message: Value = serde_json::from_str(&text).unwrap();
                     let is_hello = message["type"] == "hello";
+                    let requested = (message["type"] == "attachment.request")
+                        .then(|| (message["run_id"].clone(), message["attachment_id"].clone()));
+                    let mcp_answer = (shared.mcp_is_empty.load(std::sync::atomic::Ordering::Relaxed)
+                        && message["type"] == "mcp.request")
+                        .then(|| {
+                            json!({
+                                "type": "mcp.response", "run_id": message["run_id"],
+                                "request_id": message["request_id"], "result": { "tools": [] },
+                            })
+                        });
                     shared.inbox.lock().unwrap().push(message);
+                    if let Some(answer) = mcp_answer {
+                        tx.send(Message::text(answer.to_string())).await.unwrap();
+                    }
+                    if let Some((run_id, attachment_id)) = requested {
+                        for reply in attachment_replies(&shared, run_id, &attachment_id) {
+                            tx.send(Message::text(reply.to_string())).await.unwrap();
+                        }
+                    }
                     if is_hello {
                         let welcome = json!({ "type": "welcome", "device": { "id": 7, "name": "Mac" }, "runs": [] });
                         tx.send(Message::text(welcome.to_string())).await.unwrap();
@@ -172,8 +210,37 @@ async fn serve(shared: Arc<Shared>, socket: WebSocket) {
     }
 }
 
+/// Os quadros que o servidor responde a um pedido: os pedaços de 4 bytes do arquivo, ou a falha.
+fn attachment_replies(shared: &Shared, run_id: Value, attachment_id: &Value) -> Vec<Value> {
+    use base64::Engine as _;
+    let files = shared.files.lock().unwrap();
+    let Some(bytes) = attachment_id.as_i64().and_then(|id| files.get(&id)) else {
+        return vec![json!({ "type": "attachment.failed", "run_id": run_id, "attachment_id": attachment_id })];
+    };
+    let pieces: Vec<&[u8]> = bytes.chunks(4).collect();
+    pieces
+        .iter()
+        .enumerate()
+        .map(|(index, piece)| {
+            json!({
+                "type": "attachment.chunk", "run_id": run_id, "attachment_id": attachment_id,
+                "index": index, "last": index + 1 == pieces.len(),
+                "data": base64::engine::general_purpose::STANDARD.encode(piece),
+            })
+        })
+        .collect()
+}
+
 struct Daemon {
     child: Child,
+}
+
+impl Daemon {
+    /// O `SIGTERM` que o launchd ou o systemd mandam.
+    fn terminate(&mut self) {
+        Command::new("kill").arg(self.child.id().to_string()).status().unwrap();
+        self.child.wait().unwrap();
+    }
 }
 
 impl Drop for Daemon {
@@ -189,6 +256,10 @@ struct Setup {
     tools: TempDir,
     logs: TempDir,
     roots: TempDir,
+    /// O `TMPDIR` do daemon: a pasta dos anexos de cada `Run` nasce aqui.
+    scratch: TempDir,
+    /// O pid do último daemon que `spawn` iniciou.
+    daemon_pid: std::cell::Cell<u32>,
     claude: PathBuf,
 }
 
@@ -200,6 +271,8 @@ impl Setup {
             tools: TempDir::new().unwrap(),
             logs: TempDir::new().unwrap(),
             roots: TempDir::new().unwrap(),
+            scratch: TempDir::new().unwrap(),
+            daemon_pid: std::cell::Cell::default(),
             claude: example("fake_claude"),
         };
         let root = real(setup.roots.path());
@@ -270,6 +343,11 @@ impl Setup {
             .collect()
     }
 
+    /// A pasta dos anexos do `Run`: no `TMPDIR` do daemon, com o pid dele e o id do `Run`.
+    fn run_folder(&self, run_id: i64) -> PathBuf {
+        PathBuf::from(real(self.scratch.path())).join(format!("regents-run-{}-{run_id}", self.daemon_pid.get()))
+    }
+
     fn dir(&self, name: &str) -> PathBuf {
         let dir = self.roots.path().join(name);
         std::fs::create_dir_all(&dir).unwrap();
@@ -291,10 +369,12 @@ impl Setup {
             .env("REGENTS_CLAUDE_BIN", claude)
             .env("REGENTS_CODEX_BIN", claude)
             .env("REGENTS_AGY_BIN", claude)
+            .env("TMPDIR", self.scratch.path())
             .env("SHELL", self.tools.path().join("shell"))
             .stderr(Stdio::inherit())
             .spawn()
             .unwrap();
+        self.daemon_pid.set(child.id());
         Daemon { child }
     }
 
@@ -974,7 +1054,17 @@ fn passes_model_resume_cwd_environment_and_input_to_claude() {
     let with_extra = |extra: [&str; 2], run_id: i64| {
         let config = setup.home.path().join(format!("run-{run_id}.mcp.json"));
         let mcp = ["--mcp-config", config.to_str().unwrap()];
-        json!([common.as_slice(), extra.as_slice(), mcp.as_slice()].concat())
+        let folder = setup.run_folder(run_id).display().to_string();
+        let attachments = ["--add-dir", folder.as_str()];
+        json!(
+            [
+                common.as_slice(),
+                extra.as_slice(),
+                mcp.as_slice(),
+                attachments.as_slice()
+            ]
+            .concat()
+        )
     };
     let invocations = setup.invocations();
     assert_eq!(invocations[0]["args"], with_extra(["--model", "haiku"], 1));
@@ -1662,4 +1752,257 @@ fn a_codex_run_reports_its_accumulated_total_after_every_token_update() {
         ]
     );
     assert_eq!(&finished(&events)["tokens"], totals.last().unwrap());
+}
+
+fn png(name: &str) -> Value {
+    json!({ "id": 6, "name": name, "size": 4, "content_type": "image/png" })
+}
+
+fn file(id: i64, name: &str, content_type: &str, size: usize) -> Value {
+    json!({ "id": id, "name": name, "size": size, "content_type": content_type })
+}
+
+/// O `content` da primeira mensagem que o daemon escreveu no `stdin` do `claude`.
+fn first_content(setup: &Setup) -> Value {
+    written(setup)[0]["message"]["content"].clone()
+}
+
+fn add_dir(setup: &Setup) -> PathBuf {
+    let args = setup.invocations()[0]["args"].clone();
+    let args: Vec<&str> = args
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|arg| arg.as_str().unwrap())
+        .collect();
+    let at = args
+        .iter()
+        .position(|arg| *arg == "--add-dir")
+        .expect("o `--add-dir` do Run");
+    PathBuf::from(args[at + 1])
+}
+
+fn attachment_start(root: &Path, files: Vec<Value>) -> Value {
+    with(run_start(1, root), "attachments", Value::Array(files))
+}
+
+#[test]
+fn the_attachments_are_downloaded_outside_the_root_named_in_the_prompt_and_removed_at_the_end() {
+    let instance = Instance::start();
+    instance.serve_file(5, "olá anexo".as_bytes());
+    instance.serve_file(7, b"ruim");
+    let setup = Setup::new(&instance);
+    setup.play_lines(&[init("s-1"), success([0, 0, 0, 0])]);
+    let _daemon = setup.spawn();
+    instance.wait_for_hello();
+    let root = setup.dir("projeto");
+    let files = vec![
+        file(5, "nota fiscal.txt", "text/plain", 10),
+        file(7, "../../evil.txt", "text/plain", 4),
+    ];
+
+    instance.send(attachment_start(&root, files));
+    instance.run_events(1);
+
+    let folder = add_dir(&setup);
+    assert_eq!(folder, setup.run_folder(1));
+    assert!(!folder.starts_with(real(&root)), "a pasta fica fora da raiz");
+    assert_eq!(
+        setup.log().iter().find_map(|entry| entry.get("add_dir")).unwrap(),
+        &json!({ "5-nota_fiscal.txt": "olá anexo", "7-evil.txt": "ruim" }),
+        "os bytes já estavam lá quando a CLI abriu"
+    );
+    let prompt = first_content(&setup);
+    let prompt = prompt.as_str().expect("sem imagem o conteúdo é só texto");
+    assert!(prompt.starts_with("faça o resumo\n\n## Attachments\n"), "{prompt}");
+    assert!(prompt.contains(&format!(
+        "- nota fiscal.txt: {}",
+        folder.join("5-nota_fiscal.txt").display()
+    )));
+    assert!(prompt.contains(&format!("- ../../evil.txt: {}", folder.join("7-evil.txt").display())));
+    assert!(!folder.exists(), "a pasta some no fim do Run");
+    assert_eq!(std::fs::read_dir(&root).unwrap().count(), 0, "nada entra na raiz");
+}
+
+#[test]
+fn an_attachment_the_server_refuses_is_named_in_the_prompt_and_the_run_goes_on() {
+    let instance = Instance::start();
+    let setup = Setup::new(&instance);
+    setup.play_lines(&[init("s-1"), success([0, 0, 0, 0])]);
+    let _daemon = setup.spawn();
+    instance.wait_for_hello();
+
+    instance.send(attachment_start(
+        &setup.dir("projeto"),
+        vec![file(9, "sumiu.pdf", "application/pdf", 10)],
+    ));
+    let events = instance.run_events(1);
+
+    assert_eq!(finished(&events)["result"], "completed");
+    assert!(
+        first_content(&setup)
+            .as_str()
+            .unwrap()
+            .contains("- sumiu.pdf: (could not be downloaded)")
+    );
+}
+
+#[test]
+fn the_folder_goes_when_the_run_is_stopped_fails_or_the_daemon_is_terminated() {
+    let instance = Instance::start();
+    instance.serve_file(5, b"dados");
+    let setup = Setup::new(&instance);
+    setup.play(&fixture("approval"));
+    let mut daemon = setup.spawn();
+    instance.wait_for_hello();
+    let start = |run_id: i64, root: &Path| {
+        with(
+            attachment_start(root, vec![file(5, "a.txt", "text/plain", 5)]),
+            "run_id",
+            json!(run_id),
+        )
+    };
+
+    instance.send(start(1, &setup.dir("um")));
+    instance.approvals(1, 1);
+    let folder = setup.run_folder(1);
+    assert!(folder.join("5-a.txt").exists(), "a pasta vive enquanto o Run espera");
+    instance.send(json!({ "type": "run.stop", "run_id": 1 }));
+    let events = instance.run_events(1);
+    assert_eq!(finished(&events)["result"], "stopped");
+    assert!(!folder.exists(), "parado");
+
+    setup.play_lines(&[json!({ "stderr": "quebrou" }), json!({ "exit": 3 })]);
+    instance.send(start(2, &setup.dir("dois")));
+    let events = instance.run_events(2);
+    assert_eq!(finished(&events)["result"], "failed");
+    assert!(!setup.run_folder(2).exists(), "falhou");
+
+    setup.play(&fixture("approval"));
+    instance.send(start(3, &setup.dir("tres")));
+    instance.approvals(3, 1);
+    let folder = setup.run_folder(3);
+    assert!(folder.exists());
+    daemon.terminate();
+    assert!(!folder.exists(), "o SIGTERM do daemon leva a pasta");
+}
+
+#[test]
+fn a_new_daemon_removes_the_folders_of_daemons_that_died_and_keeps_those_of_live_ones() {
+    let instance = Instance::start();
+    let setup = Setup::new(&instance);
+    let mut dead = Command::new("true").spawn().unwrap();
+    dead.wait().unwrap();
+    let orphan = setup.scratch.path().join(format!("regents-run-{}-4", dead.id()));
+    let alive = setup
+        .scratch
+        .path()
+        .join(format!("regents-run-{}-5", std::process::id()));
+    let stranger = setup.scratch.path().join("outra-pasta");
+    for folder in [&orphan, &alive, &stranger] {
+        std::fs::create_dir_all(folder).unwrap();
+        std::fs::write(folder.join("x"), "x").unwrap();
+    }
+
+    let _daemon = setup.spawn();
+    instance.wait_for_hello();
+
+    assert!(!orphan.exists(), "a pasta de um daemon morto sai na subida");
+    assert!(alive.exists(), "a de um daemon vivo fica");
+    assert!(stranger.exists(), "o que não tem o prefixo fica");
+}
+
+#[test]
+fn an_image_goes_in_the_input_of_claude_as_a_base64_block_and_the_other_files_stay_paths() {
+    let instance = Instance::start();
+    instance.serve_file(6, b"\x89PNG");
+    instance.serve_file(5, b"texto");
+    let setup = Setup::new(&instance);
+    setup.play_lines(&[init("s-1"), success([0, 0, 0, 0])]);
+    let _daemon = setup.spawn();
+    instance.wait_for_hello();
+
+    instance.send(attachment_start(
+        &setup.dir("projeto"),
+        vec![file(5, "a.txt", "text/plain", 5), png("print.png")],
+    ));
+    instance.run_events(1);
+
+    let content = first_content(&setup);
+    let blocks = content.as_array().expect("com imagem o conteúdo é uma lista de blocos");
+    assert_eq!(blocks.len(), 2);
+    assert_eq!(blocks[0]["type"], "text");
+    assert!(blocks[0]["text"].as_str().unwrap().contains("- print.png: "));
+    assert_eq!(
+        blocks[1],
+        json!({ "type": "image", "source": { "type": "base64", "media_type": "image/png", "data": "iVBORw==" } })
+    );
+}
+
+/// A prova com o `claude` de verdade (gasta tokens do login do dono): `REGENTS_REAL_IMAGE` é um PNG com um texto,
+/// `REGENTS_REAL_TEXT` é o texto que ele traz. Roda com `cargo test -p regents-device --test runner -- --ignored real_claude`.
+#[test]
+#[ignore = "usa o claude real e gasta tokens"]
+fn real_claude_reads_the_image_that_the_adapter_puts_in_its_input() {
+    let (Ok(image), Ok(text)) = (std::env::var("REGENTS_REAL_IMAGE"), std::env::var("REGENTS_REAL_TEXT")) else {
+        panic!("defina REGENTS_REAL_IMAGE e REGENTS_REAL_TEXT");
+    };
+    let bytes = std::fs::read(image).unwrap();
+    let instance = Instance::start();
+    instance.serve_file(5, &bytes);
+    instance.answer_tools_with_none();
+    let setup = Setup::new(&instance);
+    setup.script("shell", "exec /usr/bin/env -0");
+    let claude = PathBuf::from(
+        String::from_utf8(Command::new("which").arg("claude").output().unwrap().stdout)
+            .unwrap()
+            .trim(),
+    );
+    let path = std::env::var("PATH").unwrap();
+    let child = Command::new(env!("CARGO_BIN_EXE_regents-device"))
+        .arg("run")
+        .env("REGENTS_DEVICE_HOME", setup.home.path())
+        .env("XDG_STATE_HOME", setup.state.path())
+        .env("PATH", path)
+        .env("TMPDIR", setup.scratch.path())
+        .env("REGENTS_CLAUDE_BIN", claude)
+        .env("SHELL", setup.tools.path().join("shell"))
+        .stderr(Stdio::inherit())
+        .spawn()
+        .unwrap();
+    setup.daemon_pid.set(child.id());
+    let _daemon = Daemon { child };
+    instance.wait_for_hello();
+    let mut start = attachment_start(
+        &setup.dir("projeto"),
+        vec![file(5, "print.png", "image/png", bytes.len())],
+    );
+    start["model"] = json!("haiku");
+    start["autonomy"] = json!("supervised");
+    start["input"] = json!("What text is written in the attached image? Answer with the exact text only.");
+
+    instance.send(start);
+    instance.wait_until_within(Duration::from_secs(180), "o fim do run real", |inbox| {
+        inbox.iter().any(|m| ends(m, 1))
+    });
+    let events = instance.events(1);
+
+    assert_eq!(finished(&events)["result"], "completed", "{events:#?}");
+    let answer: String = events
+        .iter()
+        .filter(|(_, event)| event["kind"] == "part.closed")
+        .filter_map(|(_, event)| event["part"]["text"].as_str())
+        .collect();
+    println!("resposta do claude: {answer}");
+    let tools: Vec<&Value> = events
+        .iter()
+        .map(|(_, event)| event)
+        .filter(|event| event["kind"] == "part.opened" && event["part"]["name"].is_string())
+        .collect();
+    assert!(
+        tools.is_empty(),
+        "o claude leu o arquivo com uma ferramenta em vez de ver a imagem: {tools:?}"
+    );
+    assert!(answer.contains(&text), "o claude respondeu {answer:?}");
+    assert!(!setup.run_folder(1).exists());
 }
