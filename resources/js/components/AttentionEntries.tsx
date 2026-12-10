@@ -1,6 +1,7 @@
 import { Link } from '@inertiajs/react';
 import { useEffect, useState } from 'react';
 
+import { type Key, type Params, useI18n } from '@/lib/i18n';
 import { pushState, type PushState } from '@/lib/push';
 import type { AttentionItem } from '@/types/shell';
 
@@ -8,18 +9,15 @@ const BOX =
     'flex min-h-11 w-full flex-col justify-center rounded-lg border border-(--warn-border) bg-(--warn-bg) px-3 py-1.5 text-left leading-tight hover:bg-canvas';
 
 const ENDED = {
-    failed: 'falhou',
-    interrupted: 'foi interrompido',
-    stopped: 'parou: Budget esgotado',
+    failed: 'attention.run_failed',
+    interrupted: 'attention.run_interrupted',
+    stopped: 'attention.run_stopped',
 } as const;
-
-function plural(count: number, one: string, many: string): string {
-    return `${count} ${count === 1 ? one : many}`;
-}
 
 /** One entry of "Atenção imediata" that is not an `ApprovalRequest` or a waiting `Task`. */
 export function AttentionEntry({ entry, onOpen }: { entry: AttentionItem; onOpen: () => void }) {
-    const [title, detail, url] = describe(entry);
+    const { t } = useI18n();
+    const [title, detail, url] = describe(entry, t);
 
     return (
         <Link href={url} onClick={onOpen} className={BOX}>
@@ -29,22 +27,28 @@ export function AttentionEntry({ entry, onOpen }: { entry: AttentionItem; onOpen
     );
 }
 
-function describe(entry: AttentionItem): [string, string, string] {
+function describe(entry: AttentionItem, t: (key: Key, params?: Params) => string): [string, string, string] {
     switch (entry.kind) {
         case 'mention':
-            return [plural(entry.count, 'menção', 'menções'), entry.label, entry.url];
+            return [t('attention.mentions', { count: entry.count }), entry.label, entry.url];
         case 'direct':
-            return [plural(entry.count, 'mensagem não lida', 'mensagens não lidas'), entry.label, entry.url];
+            return [t('attention.unread_direct', { count: entry.count }), entry.label, entry.url];
         case 'run_end':
             return [
-                `@${entry.agent} ${ENDED[entry.status as keyof typeof ENDED] ?? 'terminou'}`,
+                t(ENDED[entry.status as keyof typeof ENDED] ?? 'attention.run_ended', { agent: entry.agent }),
                 entry.label,
                 entry.url,
             ];
         case 'budget':
             return [
-                `${entry.name} · Budget ${entry.exhausted ? 'esgotado' : `em ${entry.percent}%`}`,
-                `${entry.used.toLocaleString('pt-BR')} / ${entry.limit.toLocaleString('pt-BR')} · volta ${entry.resets_when}`,
+                entry.exhausted
+                    ? t('attention.budget_exhausted', { name: entry.name })
+                    : t('attention.budget_percent', { name: entry.name, percent: entry.percent }),
+                t('attention.budget_detail', {
+                    used: entry.used,
+                    limit: entry.limit,
+                    when: entry.resets_when,
+                }),
                 entry.url,
             ];
     }
@@ -55,6 +59,7 @@ function describe(entry: AttentionItem): [string, string, string] {
  * Home Screen the next step is installing it, so the text says that.
  */
 export function EnableNotifications({ href, onOpen }: { href: string; onOpen: () => void }) {
+    const { t } = useI18n();
     const [state, setState] = useState<PushState>('ready');
     useEffect(() => setState(pushState()), []);
     const install = state === 'needs-install';
@@ -66,10 +71,10 @@ export function EnableNotifications({ href, onOpen }: { href: string; onOpen: ()
             className="flex min-h-11 w-full flex-col justify-center rounded-lg border border-line bg-canvas px-3 py-1.5 text-left leading-tight hover:border-accent"
         >
             <span className="truncate text-sm text-ink">
-                {install ? 'Adicionar à Tela de Início' : 'Ativar notificações'}
+                {install ? t('attention.install') : t('attention.enable')}
             </span>
             <span className="text-xs text-muted">
-                {install ? 'No iPhone o aviso só chega pelo app' : 'Receba o aviso quando um Agent precisar de você'}
+                {install ? t('attention.install_hint') : t('attention.enable_hint')}
             </span>
         </Link>
     );

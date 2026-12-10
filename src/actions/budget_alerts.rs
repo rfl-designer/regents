@@ -8,11 +8,12 @@ use laravel::db;
 use laravel::time::Timestamp;
 use serde::Serialize;
 
-use crate::actions::budgets::{of_agent, of_grant, resets_when, thousands};
+use crate::actions::budgets::{of_agent, of_grant};
 use crate::actions::push_notifications::{Notice, Outgoing, notify_user};
 use crate::jobs::PushBudget;
 use crate::models::{
-    Agent, BudgetScope, BudgetUsage, BudgetWindow, DeviceGrant, Exhaustion, Member, MemberRole, User, Workspace,
+    self, Agent, BudgetScope, BudgetUsage, BudgetWindow, DeviceGrant, Exhaustion, Locale, Member, MemberRole, User,
+    Workspace,
 };
 
 const WARN_PERCENT: i64 = 80;
@@ -60,6 +61,7 @@ pub async fn warnings_for(member: &Member, user: &User) -> laravel::Result<Vec<B
                     format!("@{}", agent.name),
                     &usage,
                     format!("{base}/agents/{}", agent.id),
+                    (&workspace.timezone, user.language()),
                 ));
             }
         }
@@ -77,6 +79,7 @@ pub async fn warnings_for(member: &Member, user: &User) -> laravel::Result<Vec<B
                 grant.device.name.clone(),
                 &usage,
                 format!("{base}/devices"),
+                (&workspace.timezone, user.language()),
             ));
         }
     }
@@ -84,7 +87,13 @@ pub async fn warnings_for(member: &Member, user: &User) -> laravel::Result<Vec<B
     Ok(warnings)
 }
 
-fn warning(scope: BudgetScope, name: String, usage: &BudgetUsage, url: String) -> Option<BudgetWarning> {
+fn warning(
+    scope: BudgetScope,
+    name: String,
+    usage: &BudgetUsage,
+    url: String,
+    (timezone, locale): (&str, Locale),
+) -> Option<BudgetWarning> {
     let percent = percent(usage);
 
     (percent >= WARN_PERCENT).then(|| BudgetWarning {
@@ -95,7 +104,7 @@ fn warning(scope: BudgetScope, name: String, usage: &BudgetUsage, url: String) -
         percent,
         exhausted: usage.used >= usage.limit,
         window: usage.window,
-        resets_when: usage.resets_when.clone(),
+        resets_when: models::resets_when(usage.window, usage.resets_at, timezone, locale),
         url,
     })
 }
@@ -216,20 +225,33 @@ pub async fn notify_exhausted(agent_id: i64, exhaustion: &Exhaustion) -> laravel
             )
         }
     };
-    let back = resets_when(exhaustion.window, exhaustion.resets_at, &exhaustion.timezone)?;
-    let counted = format!("{} / {}", thousands(exhaustion.used), thousands(exhaustion.limit));
-
     for user_id in user_ids {
-        let hidden = User::find_or_fail(user_id).await?.hide_preview;
-        let (title, body) = match (hidden, exhaustion.scope) {
-            (true, _) => ("Budget esgotado".to_owned(), String::new()),
-            (false, BudgetScope::Agent) => (
+        let user = User::find_or_fail(user_id).await?;
+        let locale = user.language();
+        let back = models::resets_when(exhaustion.window, exhaustion.resets_at, &exhaustion.timezone, locale);
+        let counted = format!(
+            "{} / {}",
+            models::thousands(exhaustion.used, locale),
+            models::thousands(exhaustion.limit, locale)
+        );
+        let (title, body) = match (user.hide_preview, exhaustion.scope, locale) {
+            (true, _, Locale::PtBr) => ("Budget esgotado".to_owned(), String::new()),
+            (true, _, Locale::En) => ("Budget exhausted".to_owned(), String::new()),
+            (false, BudgetScope::Agent, Locale::PtBr) => (
                 format!("{who} atingiu o Budget"),
                 format!("{} · {counted} · volta {back}", workspace.name),
             ),
-            (false, BudgetScope::DeviceGrant) => (
+            (false, BudgetScope::Agent, Locale::En) => (
+                format!("{who} reached the Budget"),
+                format!("{} · {counted} · back {back}", workspace.name),
+            ),
+            (false, BudgetScope::DeviceGrant, Locale::PtBr) => (
                 format!("{who} atingiu o Budget do Device"),
                 format!("{} · {counted} · volta {back}", workspace.name),
+            ),
+            (false, BudgetScope::DeviceGrant, Locale::En) => (
+                format!("{who} reached the Device Budget"),
+                format!("{} · {counted} · back {back}", workspace.name),
             ),
         };
         let outgoing = Outgoing {

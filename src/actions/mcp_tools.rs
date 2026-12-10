@@ -1,11 +1,16 @@
-//! The native tools of the gateway: `read_messages` and `post_message`, as the `Agent` itself.
+//! The native tools of the gateway: `read_messages`, `search_messages`, `post_message` and `fetch_attachment`, as the
+//! `Agent` itself.
 
 use laravel::model::Relation as _;
+use laravel::time::Timestamp;
+use regents_protocol::channel::AttachmentRef;
 use serde_json::{Value, json};
 
+use crate::actions::attachments::{self, MAX_PER_MESSAGE};
 use crate::actions::mcp_gateway::Failure;
-use crate::actions::messages::{PublishTarget, publish_from_agent};
-use crate::models::{Agent, AgentChannelParticipant, Channel, ConversationKind, Member, Message, Run};
+use crate::actions::messages::{AgentPostRefused, PublishTarget, publish_from_agent};
+use crate::actions::search::{self, Reader};
+use crate::models::{Agent, AgentChannelParticipant, Channel, ConversationKind, Member, Message, Run, Workspace};
 
 const PAGE: u64 = 30;
 const BODY_LIMIT: usize = 40_000;
@@ -39,6 +44,13 @@ async fn roots(agent: &Agent) -> laravel::Result<Vec<(String, Channel)>> {
     Ok(roots)
 }
 
+/// `true` when `channel_id`, or the conversation that holds it, is one where the `Agent` is.
+pub(crate) async fn reads(agent: &Agent, channel_id: i64) -> laravel::Result<bool> {
+    let root_id = Channel::find_or_fail(channel_id).await?.root_id();
+
+    Ok(roots(agent).await?.iter().any(|(_, root)| root.id == root_id))
+}
+
 pub(crate) async fn definitions(agent: &Agent) -> laravel::Result<Vec<Value>> {
     let names: Vec<String> = roots(agent).await?.into_iter().map(|(name, _)| name).collect();
     let conversation = json!({
@@ -50,11 +62,20 @@ pub(crate) async fn definitions(agent: &Agent) -> laravel::Result<Vec<Value>> {
     Ok(vec![
         json!({
             "name": "read_messages",
-            "description": "Read the messages of a conversation you are in, newest page first, oldest line first.",
+            "description": "Read the messages of a conversation you are in, newest page first, oldest line first. A message with files lists each one (id, name, size, type): call fetch_attachment with the id to read it.",
             "inputSchema": { "type": "object", "properties": {
                 "conversation": conversation,
                 "thread": thread,
                 "before": { "type": "integer", "description": "Only messages with a number below this one." },
+            } },
+        }),
+        json!({
+            "name": "search_messages",
+            "description": "Search the messages of the conversations you are in, with their threads: the text and the names of the files. Accents, case and plurals do not matter. Put filters in the query: in:#channel (or in:here), from:name (a member or an agent, or from:me), after:YYYY-MM-DD and before:YYYY-MM-DD, days included. Newest first, or best first with order relevance; 50 results a page. Each result shows its conversation, and its thread when it is in one: pass both to read_messages.",
+            "inputSchema": { "type": "object", "required": ["query"], "properties": {
+                "query": { "type": "string", "description": "Words and filters, for example: reembolso from:ana after:2026-12-01" },
+                "order": { "type": "string", "enum": ["date", "relevance"] },
+                "page": { "type": "integer", "description": "From 1." },
             } },
         }),
         json!({
@@ -64,6 +85,18 @@ pub(crate) async fn definitions(agent: &Agent) -> laravel::Result<Vec<Value>> {
                 "text": { "type": "string" },
                 "conversation": conversation,
                 "thread": thread,
+                "attachments": {
+                    "type": "array",
+                    "items": { "type": "string" },
+                    "description": "Paths of files to send with the message: up to 10 files of 25 MB each, inside your working folder or the folder of this Run.",
+                },
+            } },
+        }),
+        json!({
+            "name": "fetch_attachment",
+            "description": "Save a file of a message you can read in the folder of this Run, and get its path. Use the id that read_messages shows.",
+            "inputSchema": { "type": "object", "required": ["id"], "properties": {
+                "id": { "type": "integer", "description": "The id of the file." },
             } },
         }),
     ])
@@ -111,28 +144,143 @@ pub(crate) async fn run(run: &Run, agent: &Agent, name: &str, arguments: &Value)
             let (root, parent) = target(run, agent, arguments).await?;
             read(&root, parent, arguments["before"].as_i64()).await?
         }
+        "search_messages" => find(run, agent, arguments).await?,
         "post_message" => {
             let body = arguments["text"].as_str().unwrap_or_default();
             if body.trim().is_empty() || body.contains('\0') || body.chars().count() > BODY_LIMIT {
                 return Err(Failure::Tool("`text` needs 1 to 40000 characters.".to_owned()));
             }
+            let attachment_ids = attachment_ids(arguments)?;
             let (root, parent) = target(run, agent, arguments).await?;
             let place = match &parent {
                 Some(parent) => PublishTarget::Reply { root: &root, parent },
                 None => PublishTarget::Conversation(&root),
             };
-            let id = publish_from_agent(run.id, place, body)
-                .await?
-                .ok_or_else(|| Failure::Tool("You can no longer post there.".to_owned()))?;
-            format!("Posted as message {id}.")
+            match publish_from_agent(run.id, place, body, &attachment_ids).await? {
+                Ok(id) => format!("Posted as message {id}."),
+                Err(AgentPostRefused::Gone) => return Err(Failure::Tool("You can no longer post there.".to_owned())),
+                Err(AgentPostRefused::InvalidAttachments) => {
+                    return Err(Failure::Tool(
+                        "A file you sent is not yours, is gone or is already in a message. Nothing was posted."
+                            .to_owned(),
+                    ));
+                }
+            }
         }
+        "fetch_attachment" => return fetch(agent, arguments).await,
         _ => return Err(Failure::Tool(format!("There is no tool named {name}."))),
     };
 
     Ok(json!({ "content": [{ "type": "text", "text": text }] }))
 }
 
+/// The uploads that the daemon of the `Device` made for this call, by id. A path never gets here: the daemon reads
+/// the file, checks where it is, and swaps the paths for these ids.
+fn attachment_ids(arguments: &Value) -> Result<Vec<i64>, Failure> {
+    if arguments["attachments"]
+        .as_array()
+        .is_some_and(|paths| !paths.is_empty())
+    {
+        return Err(Failure::Tool(
+            "Files go through the Regents daemon of your Device, and it did not send these.".to_owned(),
+        ));
+    }
+    let Some(ids) = arguments["attachment_ids"].as_array() else {
+        return Ok(Vec::new());
+    };
+    let ids: Option<Vec<i64>> = ids.iter().map(Value::as_i64).collect();
+
+    let distinct = |ids: &Vec<i64>| ids.iter().collect::<std::collections::HashSet<_>>().len() == ids.len();
+
+    ids.filter(|ids| ids.len() <= MAX_PER_MESSAGE && distinct(ids))
+        .ok_or_else(|| Failure::Tool(format!("A message takes at most {MAX_PER_MESSAGE} different files.")))
+}
+
+/// The reply that tells the daemon which file to save. The daemon downloads it (the server checks the scope again
+/// there) and answers the CLI with the path.
+async fn fetch(agent: &Agent, arguments: &Value) -> Result<Value, Failure> {
+    let attachment = match arguments["id"].as_i64() {
+        Some(id) => attachments::in_scope(agent, id).await?,
+        None => None,
+    };
+    let Some(attachment) = attachment else {
+        return Err(Failure::Tool(
+            "There is no file with that id in the conversations you are in.".to_owned(),
+        ));
+    };
+    let reference = AttachmentRef {
+        id: attachment.id,
+        name: attachment.name.clone(),
+        size: attachment.size,
+        content_type: attachment.content_type.clone(),
+    };
+
+    Ok(json!({
+        "content": [{ "type": "text", "text": format!("File {}: the Regents daemon did not save it.", attachments::describe(&attachment)) }],
+        "attachment": reference,
+    }))
+}
+
+/// The results of a search, one `Message` to a line, with the conversation to give `read_messages`.
+async fn find(run: &Run, agent: &Agent, arguments: &Value) -> Result<String, Failure> {
+    let query = search::Query::parse(arguments["query"].as_str().unwrap_or_default());
+    let options = search::Options {
+        here: Some(Channel::find_or_fail(run.channel_id).await?.root_id()),
+        relevance: arguments["order"].as_str() == Some("relevance"),
+        page: arguments["page"].as_i64().unwrap_or(1).clamp(1, search::MAX_PAGE),
+    };
+    let found = search::search(Reader::Agent(agent), &query, options).await?;
+    let timezone = Workspace::find_or_fail(agent.workspace_id).await?.timezone;
+    if found.hits.is_empty() {
+        return Ok("No messages.".to_owned());
+    }
+
+    let ids: Vec<i64> = found.hits.iter().map(|hit| hit.message.id).collect();
+    let files = attachments::described(&ids).await?;
+    let mut lines: Vec<String> = found
+        .hits
+        .iter()
+        .map(|hit| {
+            let message = &hit.message;
+            let place = match hit.root.kind {
+                ConversationKind::Direct => format!("dm:{}", hit.root.id),
+                _ => format!("#{}", hit.root.name),
+            };
+            let place = match (hit.conversation.parent_message_id, hit.conversation.is_task_thread()) {
+                (Some(parent), _) => format!("{place} thread {parent}"),
+                (None, true) => format!("{place} task thread"),
+                (None, false) => place,
+            };
+            let author = match (message.member.as_ref(), message.agent.as_ref()) {
+                (Some(member), _) => member.user.name.clone(),
+                (None, Some(agent)) => format!("@{}", agent.name),
+                (None, None) => "?".to_owned(),
+            };
+            let line = format!(
+                "[id {} · {place} · number {} · {}] {author}: {}",
+                message.id,
+                message.sequence,
+                local(message.created_at, &timezone),
+                hit.snippet.plain()
+            );
+            match files.get(&message.id) {
+                Some(files) => format!("{line}\n  {files}"),
+                None => line,
+            }
+        })
+        .collect();
+    if found.has_more {
+        lines.push(format!(
+            "More results: call again with page {}.",
+            options.page.max(1) + 1
+        ));
+    }
+
+    Ok(lines.join("\n"))
+}
+
 async fn read(root: &Channel, parent: Option<Message>, before: Option<i64>) -> laravel::Result<String> {
+    let timezone = Workspace::find_or_fail(root.workspace_id).await?.timezone;
     let conversation_id = match &parent {
         Some(parent) => Channel::query()
             .filter(Channel::parent_message_id.eq(parent.id))
@@ -145,7 +293,11 @@ async fn read(root: &Channel, parent: Option<Message>, before: Option<i64>) -> l
         Some(id) => {
             Message::query()
                 .with((Message::member.with(Member::user), Message::agent, Message::routine))
-                .filter(Message::channel_id.eq(id) & Message::sequence.lt(before.unwrap_or(i64::MAX)))
+                .filter(
+                    Message::channel_id.eq(id)
+                        & Message::sequence.lt(before.unwrap_or(i64::MAX))
+                        & Message::deleted_at.is_null(),
+                )
                 .order_by(Message::sequence.desc())
                 .limit(PAGE)
                 .get()
@@ -157,15 +309,19 @@ async fn read(root: &Channel, parent: Option<Message>, before: Option<i64>) -> l
     if let Some(parent) = parent {
         let root_message = Message::query()
             .with((Message::member.with(Member::user), Message::agent, Message::routine))
-            .filter(Message::id.eq(parent.id))
-            .first_or_fail()
+            .filter(Message::id.eq(parent.id) & Message::deleted_at.is_null())
+            .first()
             .await?;
-        messages.insert(0, root_message);
+        if let Some(root_message) = root_message {
+            messages.insert(0, root_message);
+        }
     }
     if messages.is_empty() {
         return Ok("No messages.".to_owned());
     }
 
+    let ids: Vec<i64> = messages.iter().map(|message| message.id).collect();
+    let files = attachments::described(&ids).await?;
     let lines: Vec<String> = messages
         .iter()
         .map(|message| {
@@ -179,12 +335,28 @@ async fn read(root: &Channel, parent: Option<Message>, before: Option<i64>) -> l
                 (None, None, Some(routine)) => format!("Routine · {}", routine.name),
                 (None, None, None) => "?".to_owned(),
             };
-            format!(
+            let line = format!(
                 "[id {} · number {} · {}] {author}: {}",
-                message.id, message.sequence, message.created_at, message.body
-            )
+                message.id,
+                message.sequence,
+                local(message.created_at, &timezone),
+                message.body
+            );
+            match files.get(&message.id) {
+                Some(files) => format!("{line}\n  {files}"),
+                None => line,
+            }
         })
         .collect();
 
     Ok(lines.join("\n"))
+}
+
+/// The moment as the conversation shows it, in the timezone of the `Workspace` and with its offset, so the `Agent`
+/// quotes the hour the people see.
+fn local(at: Timestamp, timezone: &str) -> String {
+    at.in_tz(timezone).map_or_else(
+        |_| at.to_string(),
+        |zoned| zoned.strftime("%Y-%m-%d %H:%M %:z").to_string(),
+    )
 }

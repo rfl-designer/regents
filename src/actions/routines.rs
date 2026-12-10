@@ -1,16 +1,17 @@
 use cronexpr::{Crontab, MakeTimestamp};
-use laravel::db::{self, AnyTransaction};
+use laravel::db::{self, AnyTransaction, Json};
 use laravel::model::{Relation as _, create, update};
 use laravel::time::{Dates, Timestamp, ToSpan};
 
 use crate::actions::budgets;
+use crate::actions::mentions;
 use crate::actions::messages::{lock, notice, recipient_user_ids};
 use crate::actions::runs::{create_run, dispatch, stop};
 use crate::actions::threads::find_or_create;
 use crate::events::MessageCreated;
 use crate::models::{
-    Agent, Author, Channel, ConversationRef, DeviceGrant, FiringOutcome, Member, Message, MessagePayload, Routine,
-    RoutineFiring, Run, RunStatus, Workspace,
+    Agent, Author, Channel, ConversationRef, DeviceGrant, FiringOutcome, Locale, Member, Message, MessagePayload,
+    Notice, Routine, RoutineFiring, Run, RunStatus, Workspace,
 };
 
 /// The shortest gap between two hours of one cron, and how far ahead the check looks.
@@ -463,7 +464,7 @@ async fn fire(
 ) -> laravel::Result<Option<i64>> {
     if has_open_run(routine.id).await? {
         let reason = "Outra execução desta Routine ainda estava pendente ou em andamento.";
-        record(routine, scheduled_at, manual, FiringOutcome::Skipped, reason).await?;
+        record(routine, scheduled_at, manual, FiringOutcome::Skipped, reason, None).await?;
 
         return Ok(None);
     }
@@ -476,25 +477,34 @@ async fn fire(
         .await?;
     let grant = DeviceGrant::find_or_fail(agent.device_grant_id).await?;
     if grant.revoked_at.is_some() {
-        let text = format!(
-            "@{} não rodou: o acesso do Device foi revogado (Routine {})",
-            agent.name, routine.name
-        );
-        notice(&mut root, &text).await?;
+        let revoked = Notice::FiringRevoked {
+            agent: agent.name.clone(),
+            routine: routine.name.clone(),
+        };
+        notice(&mut root, &revoked).await?;
         record(
             routine,
             scheduled_at,
             manual,
             FiringOutcome::Dropped,
             "O acesso do Device do Agent foi revogado.",
+            None,
         )
         .await?;
 
         return Ok(None);
     }
     if let Some(notice) = budgets::blocks_firing(tx, &agent, &mut root, routine).await? {
-        let why = notice.split_once(": ").map_or(notice.as_str(), |(_, why)| why);
-        record(routine, scheduled_at, manual, FiringOutcome::Dropped, why).await?;
+        let why = notice.reason(Locale::PtBr);
+        record(
+            routine,
+            scheduled_at,
+            manual,
+            FiringOutcome::Dropped,
+            &why,
+            Some(&notice),
+        )
+        .await?;
 
         return Ok(None);
     }
@@ -512,6 +522,7 @@ async fn fire(
         body: routine.instruction.clone(),
     })
     .await?;
+    mentions::record(instruction.id, &routine.instruction).await?;
     let creator = Routine::query()
         .with(Routine::creator.with(Member::user))
         .filter(Routine::id.eq(routine.id))
@@ -551,6 +562,7 @@ async fn record(
     manual: bool,
     outcome: FiringOutcome,
     reason: &str,
+    notice: Option<&Notice>,
 ) -> laravel::Result<()> {
     create!(RoutineFiring {
         routine_id: routine.id,
@@ -558,6 +570,7 @@ async fn record(
         manual: manual,
         outcome: outcome,
         reason: reason.to_owned(),
+        notice: notice.cloned().map(Json),
     })
     .await?;
 

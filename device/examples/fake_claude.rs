@@ -1,7 +1,8 @@
 //! `claude` falso dos testes. `$FAKE_CLAUDE_SCRIPT` é um NDJSON: cada linha vai ao `stdout`,
 //! exceto `{"await":"control_response"}`, `{"sleep_ms":N}`, `{"grandchild_sleep_s":N}` (um `sleep` que o `claude` deixa vivo), `{"stderr":"…"}`, `{"exit":N}`
-//! e `{"mcp":[…]}`, que inicia o servidor `regents` do `--mcp-config` e troca essas mensagens com ele.
-//! Argumentos, ambiente, `pid` e entrada vão para `$FAKE_CLAUDE_LOG`.
+//! e `{"mcp":[…]}`, que inicia o servidor `regents` do `--mcp-config` e troca essas mensagens com ele (o texto
+//! `$ADD_DIR` vira a pasta do `--add-dir`).
+//! Argumentos, ambiente, `pid` e entrada vão para `$FAKE_CLAUDE_LOG`, e também o que a pasta do `--add-dir` tem ao início.
 
 use serde_json::{Value, json};
 use std::fs::OpenOptions;
@@ -31,6 +32,21 @@ fn main() {
         .filter_map(|name| Some((name.to_owned(), json!(std::env::var(name).ok()?))))
         .collect();
     record(json!({ "mcp_config": mcp_config, "env": secrets }));
+    if let Some(dir) = args.iter().position(|arg| arg == "--add-dir").map(|at| &args[at + 1]) {
+        let files: serde_json::Map<String, Value> = std::fs::read_dir(dir)
+            .into_iter()
+            .flatten()
+            .flatten()
+            .map(|entry| {
+                let content = std::fs::read(entry.path()).unwrap_or_default();
+                (
+                    entry.file_name().to_string_lossy().into_owned(),
+                    json!(String::from_utf8_lossy(&content)),
+                )
+            })
+            .collect();
+        record(json!({ "add_dir": files }));
+    }
 
     let mut stdin = std::io::stdin().lock();
     let mut input = String::new();
@@ -51,7 +67,15 @@ fn main() {
             stdin.read_line(&mut reply).unwrap();
             record(json!({ "control_response": serde_json::from_str::<Value>(&reply).unwrap_or(Value::Null) }));
         } else if let Some(messages) = command["mcp"].as_array() {
-            record(json!({ "mcp_replies": talk(&mcp_config["mcpServers"]["regents"], messages) }));
+            let folder = args
+                .iter()
+                .position(|arg| arg == "--add-dir")
+                .map_or("", |at| args[at + 1].as_str());
+            let messages: Vec<Value> = messages
+                .iter()
+                .map(|message| serde_json::from_str(&message.to_string().replace("$ADD_DIR", folder)).unwrap())
+                .collect();
+            record(json!({ "mcp_replies": talk(&mcp_config["mcpServers"]["regents"], &messages) }));
         } else if let Some(seconds) = command["grandchild_sleep_s"].as_u64() {
             let child = std::process::Command::new("/bin/sleep")
                 .arg(seconds.to_string())

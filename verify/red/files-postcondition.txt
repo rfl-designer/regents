@@ -1,0 +1,8 @@
+FAIL files-postcondition: defeito plantado no repositório e desfeito: apagar deixa os bytes no volume (src/actions/message_changes.rs)
+comando: DATABASE_URL=postgres://postgres@127.0.0.1/regents_m11_test CARGO_INCREMENTAL=0 cargo test -q --test app -- attachments:: attachment_delivery:: search:: message_changes:: && CARGO_INCREMENTAL=0 cargo test -q -p regents-device -- attachment folder file path image
+
+failures:
+---- message_changes::deleting_leaves_no_text_no_row_of_file_and_no_bytes stdout ----
+thread 'message_changes::deleting_leaves_no_text_no_row_of_file_and_no_bytes' (4989906) panicked at /Users/rafaeloliveira/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/laravel-rust-http-0.2.0/src/storage/testing.rs:49:9:
+failures:
+test result: FAILED. 52 passed; 1 failed; 0 ignored; 0 measured; 704 filtered out; finished in 2.92s

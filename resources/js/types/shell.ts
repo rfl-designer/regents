@@ -104,6 +104,8 @@ export type Shell = {
     do_not_disturb_manual: boolean;
     /** The sidebar offers "Silenciar" for a time. */
     channel_mute: boolean;
+    channel_files: boolean;
+    recent_searches: boolean;
     /** What arrived while the last `DoNotDisturb` period held; null when no period ended in 24 h or nothing came. */
     dnd_summary: DndSummary | null;
 };

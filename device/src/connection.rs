@@ -1,3 +1,4 @@
+use crate::attachments;
 use crate::config::{Paths, Result};
 use crate::inventory;
 use crate::runner::{Runner, StartRun};
@@ -53,6 +54,7 @@ pub async fn run(paths: &Paths) -> ExitCode {
         Ok(None) => return fail("Pareie antes com `regents-device pair <url>`.", 1),
         Err(error) => return fail(&error.to_string(), 1),
     };
+    attachments::sweep();
     let (runner, mut outgoing) = Runner::new(paths.clone());
     tokio::spawn(stop_on_signal(runner.clone()));
     let mut backoff = Backoff::new();
@@ -190,6 +192,7 @@ async fn session(
                 autonomy,
                 device_mcp,
                 env,
+                attachments,
             } => runner.start(StartRun {
                 run_id,
                 cli,
@@ -200,7 +203,28 @@ async fn session(
                 autonomy,
                 device_mcp,
                 env,
+                attachments,
             }),
+            ServerMessage::AttachmentChunk {
+                run_id,
+                attachment_id,
+                index,
+                last,
+                data,
+            } => runner.attachment_chunk(run_id, attachment_id, index, last, data),
+            ServerMessage::AttachmentFailed { run_id, attachment_id } => {
+                runner.attachment_failed(run_id, attachment_id)
+            }
+            ServerMessage::AttachmentStored {
+                run_id,
+                upload_id,
+                attachment_id,
+            } => runner.attachment_stored(run_id, upload_id, attachment_id),
+            ServerMessage::UploadFailed {
+                run_id,
+                upload_id,
+                reason,
+            } => runner.upload_failed(run_id, upload_id, reason),
             ServerMessage::McpResponse {
                 run_id,
                 request_id,

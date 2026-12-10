@@ -4,10 +4,11 @@ use laravel::time::ToSpan;
 use laravel::{Application, inertia, model};
 
 use crate::actions::approvals::approval_expiry;
+use crate::actions::attachments::purge_orphans;
 use crate::actions::device_channel::device_presence;
 use crate::actions::routines::fire_due;
 use crate::features::Features;
-use crate::http::middleware::{HandleInertiaRequests, example_middleware};
+use crate::http::middleware::{HandleInertiaRequests, example_middleware, localize};
 use crate::models::User;
 use crate::routes;
 use crate::services::device_hub::DeviceHub;
@@ -38,6 +39,10 @@ pub fn configure() -> ApplicationBuilder {
                 .name("approval-expiry")
                 .when(|host| host.is_server());
             ticks
+                .every(15.seconds(), purge_orphans)
+                .name("attachment-orphans")
+                .when(|host| host.is_server());
+            ticks
                 .every(15.seconds(), fire_due)
                 .name("routine-firings")
                 .when(|host| host.is_server());
@@ -64,6 +69,7 @@ pub fn configure() -> ApplicationBuilder {
             }
             middleware.web(|web| {
                 web.append(inertia::middleware(HandleInertiaRequests))
+                    .append(localize)
                     .append(example_middleware);
             });
         })

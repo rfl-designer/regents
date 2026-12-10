@@ -1,0 +1,10 @@
+comando: DATABASE_URL=postgres://postgres@127.0.0.1/regents_m11_test CARGO_INCREMENTAL=0 cargo test -q --test app -- attachments:: attachment_delivery:: search:: message_changes:: && CARGO_INCREMENTAL=0 cargo test -q -p regents-device -- attachment folder file path image
+killed  src/actions/attachments.rs  o órfão grava tamanho 0
+killed  src/actions/attachments.rs  a Message não grava os nomes dos arquivos
+killed  src/actions/attachments.rs  publicar não liga o órfão à Message
+killed  src/actions/attachments.rs  o status conta como órfão o anexo publicado
+SURVIVED  src/actions/attachments.rs  o nome do upload guarda o caminho do cliente
+
+4 de 5 defeitos válidos pegos (5 plantados)
+
+nota: o sobrevivente é equivalente — o laravel-rust-http 0.2 já corta o caminho em UploadedFile::client_name (src/http/upload.rs:234); o rsplit do app é defesa repetida.

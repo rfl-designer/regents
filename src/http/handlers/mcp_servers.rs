@@ -7,8 +7,10 @@ use serde_json::{Value, json};
 use crate::actions::mcp_servers::{self, CatalogError};
 use crate::http::current_member::CurrentMember;
 use crate::http::shell::shell_props;
+use crate::models::Locale;
 use crate::models::{AgentMcpServer, McpServer};
 use crate::services::mcp_client;
+use crate::support::i18n::tr;
 
 pub async fn index(current: CurrentMember) -> laravel::Result<Page> {
     laravel::abort_unless(current.member.can_manage_agents(), 403)?;
@@ -28,19 +30,19 @@ pub async fn index(current: CurrentMember) -> laravel::Result<Page> {
         "mcp/Index",
         props! {
             shell => shell_props(&current).await?,
-            servers => servers.iter().map(|server| payload(server, &uses)).collect::<Vec<_>>(),
+            servers => servers.iter().map(|server| payload(server, &uses, current.user.language())).collect::<Vec<_>>(),
         },
     ))
 }
 
 /// The credential is write-only: the page only learns whether there is one.
-fn payload(server: &McpServer, uses: &[AgentMcpServer]) -> Value {
+fn payload(server: &McpServer, uses: &[AgentMcpServer], locale: Locale) -> Value {
     json!({
         "id": server.id,
         "name": server.name,
         "url": server.url,
         "has_credential": server.credential.is_some(),
-        "last_error": server.last_error,
+        "last_error": server.last_error.as_deref().map(|error| tr(locale, error)),
         "checked_at": server.checked_at,
         "agents": uses.iter()
             .filter(|choice| choice.mcp_server_id == server.id)

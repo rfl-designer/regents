@@ -13,8 +13,8 @@ export type WikiEntry = {
 export type WikiListed = WikiEntry & { author: string | null; by_agent: boolean; updated_at: string };
 
 /** `@nora` for an `Agent`, the name for a person. */
-export const authorName = (author: string | null, byAgent: boolean) =>
-    byAgent ? `@${author ?? 'Agent'}` : (author ?? 'Alguém');
+export const authorName = (author: string | null, byAgent: boolean, someone: string) =>
+    byAgent ? `@${author ?? 'Agent'}` : (author ?? someone);
 
 export type WikiScope = { id: number; name: string; visibility: ChannelVisibility };
 
@@ -48,5 +48,3 @@ export type WikiUpdate = {
     revision: number;
     deleted: boolean;
 };
-
-export const WHEN = new Intl.DateTimeFormat('pt-BR', { dateStyle: 'short', timeStyle: 'short' });

@@ -1,26 +1,42 @@
+use std::collections::HashMap;
+
 use laravel::model::Relation as _;
+use regents_protocol::channel::AttachmentRef;
 
 use crate::actions::routines;
 use crate::actions::runs::joined_text;
 use crate::actions::wiki::{self, Reach};
 use crate::actions::{agent_memory, tasks};
 use crate::models::{
-    AgentSession, Channel, ColumnKind, ConversationKind, DirectInfo, Member, Message, Routine, Run, RunTrigger,
+    AgentSession, Attachment, Channel, ColumnKind, ConversationKind, DirectInfo, Member, Message, Routine, Run,
+    RunTrigger,
 };
 
 const DELTA_LIMIT: u64 = 50;
+/// The most files one `Run` takes in its input: the trigger first, then the thread parent, then the newest of the delta.
+const ATTACHMENT_LIMIT: usize = 20;
 const WIKI: &str = "## Wiki\n\nThe pages of the wiki of this workspace you can reach, the most recent first. When a \
 question may be answered there, find the page with `wiki_search` and read it with `wiki_read` (MCP server \
 `regents`) before you answer, and cite it as [[Title]].";
 const TRANSCRIPT: &str = "## Earlier conversation (your previous session was lost; this is its history)";
+
+/// What `run.start` carries about the input of a `Run`.
+pub struct RunInput {
+    pub text: String,
+    /// The highest `sequence` the text includes.
+    pub sequence: i64,
+    /// The memory revision the native session holds after this input.
+    pub memory_revision: i32,
+    pub attachments: Vec<AttachmentRef>,
+}
 
 /// The text that `run.start` carries and the highest `sequence` it includes. It holds the `Message`s of the conversation
 /// after `session.last_sequence`, then the `Message`s that trigger the `Agent` (all of them, in a `DirectMessage` or a
 /// `Thread`). The first `Run` of an `Agent` in a `Thread` starts with the `Message` that the `Thread` replies to. A
 /// `Session` marked to reseed gets the last `Message`s of the conversation from every author, in place of the delta.
 /// A new native session also gets the index of the `Wiki` and the whole `AgentMemory`; a resumed one gets the memory
-/// only when its revision moved. The third value is the memory revision the native session holds after this input.
-pub async fn build(run: &Run, session: &AgentSession) -> laravel::Result<(String, i64, i32)> {
+/// only when its revision moved. The `Attachment`s of those `Message`s go in the list that the daemon downloads.
+pub async fn build(run: &Run, session: &AgentSession) -> laravel::Result<RunInput> {
     let channel = Channel::find_or_fail(run.channel_id).await?;
     let trigger_ids: Vec<i64> = RunTrigger::query()
         .filter(RunTrigger::run_id.eq(run.id))
@@ -36,7 +52,7 @@ pub async fn build(run: &Run, session: &AgentSession) -> laravel::Result<(String
             Message::run,
             Message::routine.with(Routine::creator.with(Member::user)),
         ))
-        .filter(Message::id.is_in(&trigger_ids))
+        .filter(Message::id.is_in(&trigger_ids) & Message::deleted_at.is_null())
         .order_by(Message::sequence)
         .get()
         .await?;
@@ -44,12 +60,14 @@ pub async fn build(run: &Run, session: &AgentSession) -> laravel::Result<(String
     let unread = if session.reseed {
         Message::query().filter(
             Message::channel_id.eq(run.channel_id)
+                & Message::deleted_at.is_null()
                 & Message::id.is_not_in(&trigger_ids)
                 & Message::id.ne(run.message_id),
         )
     } else {
         Message::query().filter(
             Message::channel_id.eq(run.channel_id)
+                & Message::deleted_at.is_null()
                 & Message::sequence.gt(session.last_sequence)
                 & Message::id.is_not_in(&trigger_ids)
                 & (Message::agent_id.is_null() | Message::agent_id.ne(run.agent_id)),
@@ -176,23 +194,29 @@ pub async fn build(run: &Run, session: &AgentSession) -> laravel::Result<(String
             memory.revision, memory.content
         ));
     }
-    if let Some(parent_id) = channel
+    let parent = match channel
         .parent_message_id
         .filter(|_| routine.is_none() && (session.reseed || session.last_sequence == 0))
     {
-        let parent = Message::query()
-            .with((
-                Message::member.with(Member::user),
-                Message::agent,
-                Message::run,
-                Message::routine.with(Routine::creator.with(Member::user)),
-            ))
-            .filter(Message::id.eq(parent_id))
-            .first_or_fail()
-            .await?;
+        Some(parent_id) => {
+            Message::query()
+                .with((
+                    Message::member.with(Member::user),
+                    Message::agent,
+                    Message::run,
+                    Message::routine.with(Routine::creator.with(Member::user)),
+                ))
+                .filter(Message::id.eq(parent_id) & Message::deleted_at.is_null())
+                .first()
+                .await?
+        }
+        None => None,
+    };
+    let (attached, attachments) = attached(triggers.iter().chain(parent.iter()).chain(delta.iter().rev())).await?;
+    if let Some(parent) = &parent {
         text.push_str(&format!(
             "## The message this thread replies to\n\n{}\n\n",
-            entry(&parent)
+            entry(parent, &attached)
         ));
     }
     if !delta.is_empty() {
@@ -200,10 +224,10 @@ pub async fn build(run: &Run, session: &AgentSession) -> laravel::Result<(String
         if total > DELTA_LIMIT {
             text.push_str(&format!("({} older messages were omitted.)\n", total - DELTA_LIMIT));
         }
-        let entries: Vec<String> = delta.iter().map(entry).collect();
+        let entries: Vec<String> = delta.iter().map(|message| entry(message, &attached)).collect();
         text.push_str(&format!("\n{}\n\n", entries.join("\n\n")));
     }
-    let sections: Vec<String> = triggers.iter().map(entry).collect();
+    let sections: Vec<String> = triggers.iter().map(|message| entry(message, &attached)).collect();
     text.push_str(&format!("{triggers_title}\n\n{}", sections.join("\n\n")));
 
     let sequence = triggers
@@ -213,11 +237,53 @@ pub async fn build(run: &Run, session: &AgentSession) -> laravel::Result<(String
         .max()
         .unwrap_or(0);
 
-    Ok((text, sequence, memory_revision))
+    Ok(RunInput {
+        text,
+        sequence,
+        memory_revision,
+        attachments,
+    })
+}
+
+/// The `Attachment`s of `messages`, the first `ATTACHMENT_LIMIT` in this order, by `Message`, and the same as references.
+async fn attached<'a>(
+    messages: impl Iterator<Item = &'a Message>,
+) -> laravel::Result<(HashMap<i64, Vec<Attachment>>, Vec<AttachmentRef>)> {
+    let messages: Vec<&Message> = messages.collect();
+    let ids: Vec<i64> = messages.iter().map(|message| message.id).collect();
+    let mut stored: HashMap<i64, Vec<Attachment>> = HashMap::new();
+    for attachment in Attachment::query()
+        .filter(Attachment::message_id.is_in(&ids))
+        .order_by(Attachment::id)
+        .get()
+        .await?
+    {
+        if let Some(message_id) = attachment.message_id {
+            stored.entry(message_id).or_default().push(attachment);
+        }
+    }
+    let mut kept: HashMap<i64, Vec<Attachment>> = HashMap::new();
+    let mut refs = Vec::new();
+    for message in messages {
+        for attachment in stored.remove(&message.id).unwrap_or_default() {
+            if refs.len() == ATTACHMENT_LIMIT {
+                break;
+            }
+            refs.push(AttachmentRef {
+                id: attachment.id,
+                name: attachment.name.clone(),
+                size: attachment.size,
+                content_type: attachment.content_type.clone(),
+            });
+            kept.entry(message.id).or_default().push(attachment);
+        }
+    }
+
+    Ok((kept, refs))
 }
 
 /// A `Message` with its author. An `Agent` author shows the text of its projection, and a mark while its `Run` is active.
-fn entry(message: &Message) -> String {
+fn entry(message: &Message, attached: &HashMap<i64, Vec<Attachment>>) -> String {
     let (name, kind) = match (
         message.member.as_ref(),
         message.agent.as_ref(),
@@ -239,10 +305,20 @@ fn entry(message: &Message) -> String {
         None => message.body.clone(),
     };
     let header = format!("### {name}{mark} ({kind}) at {}", message.created_at);
+    let files: Vec<String> = attached
+        .get(&message.id)
+        .into_iter()
+        .flatten()
+        .map(|file| format!("{} ({}, {} bytes)", file.name, file.content_type, file.size))
+        .collect();
 
-    if body.is_empty() {
-        header
-    } else {
-        format!("{header}\n{body}")
-    }
+    [
+        Some(header),
+        Some(body).filter(|body| !body.is_empty()),
+        (!files.is_empty()).then(|| format!("Attachments: {}", files.join(", "))),
+    ]
+    .into_iter()
+    .flatten()
+    .collect::<Vec<_>>()
+    .join("\n")
 }

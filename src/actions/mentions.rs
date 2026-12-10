@@ -1,3 +1,4 @@
+use laravel::db;
 use unicode_normalization::UnicodeNormalization;
 use unicode_normalization::char::is_combining_mark;
 
@@ -97,4 +98,24 @@ fn mentions_in(text: &str) -> Vec<String> {
     }
 
     found
+}
+
+/// Records who `body` mentions in the `Message`, when it is published. Later edits leave it alone: it says who was told.
+pub async fn record(message_id: i64, body: &str) -> laravel::Result<()> {
+    let joined = mentioned_names(body).join(" ");
+    db::query!("UPDATE messages SET mentions = string_to_array({joined}, ' ') WHERE id = {message_id}")
+        .statement()
+        .await?;
+
+    Ok(())
+}
+
+/// Whether the `Message` mentioned `handle` when it was published.
+pub async fn mentioned(message_id: i64, handle: &str) -> laravel::Result<bool> {
+    Ok(
+        db::query!("SELECT {handle} = ANY(mentions) FROM messages WHERE id = {message_id}")
+            .scalar::<bool>()
+            .await?
+            .unwrap_or(false),
+    )
 }

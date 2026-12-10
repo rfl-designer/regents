@@ -44,3 +44,20 @@ export function MoreIcon() {
         </Icon>
     );
 }
+
+export function SearchIcon() {
+    return (
+        <Icon>
+            <circle cx="7" cy="7" r="4.5" />
+            <path d="M10.5 10.5 14 14" />
+        </Icon>
+    );
+}
+
+export function PaperclipIcon() {
+    return (
+        <Icon>
+            <path d="M13 7.5 8 12.5a3 3 0 0 1-4.2-4.2l5.3-5.3a2 2 0 0 1 2.8 2.8L6.6 11.1a1 1 0 0 1-1.4-1.4L10 5" />
+        </Icon>
+    );
+}

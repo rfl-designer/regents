@@ -1,20 +1,21 @@
 //! A `Task` and what moves it. Every change holds the lock of the `Channel` of the `Board` and of the `Thread` of the
 //! `Task`, in this order, which is the order every `Message` takes.
 
-use laravel::db::{self, AnyTransaction};
+use laravel::db::{self, AnyTransaction, Json};
 use laravel::model::{create, update};
 use serde::Serialize;
 
 use crate::actions::approvals::pending_count;
 use crate::actions::boards::columns_of;
+use crate::actions::mentions;
 use crate::actions::message_pushes::schedule_pushes;
 use crate::actions::messages::{lock, recipient_user_ids};
 use crate::actions::runs::{dispatch, enqueue, stop_for_task, stop_in_daemons};
 use crate::events::{BoardUpdated, MessageCreated};
 use crate::models::{
     Agent, AgentChannelParticipant, Author, Board, BoardColumn, Channel, ChannelVisibility, ColumnKind,
-    ConversationKind, ConversationRef, Device, DeviceGrant, DeviceState, Facts, Held, Member, Message, MessagePayload,
-    Run, RunCause, RunStatus, Signal, Task, TaskMove, User, can_configure, handoff,
+    ConversationKind, ConversationRef, Device, DeviceGrant, DeviceState, Facts, Held, Locale, Member, Message,
+    MessagePayload, Notice, Run, RunCause, RunStatus, Signal, Task, TaskMove, User, can_configure, handoff,
 };
 
 #[derive(Debug, thiserror::Error)]
@@ -67,11 +68,8 @@ pub async fn create_task(
             moved_by_member_id: Some(member.id)
         })
         .await?;
-        let body = match description.trim() {
-            "" => format!("Criou a Task em **{}**.", column.name),
-            text => text.to_owned(),
-        };
-        let trigger = post(tx, &mut thread, Writer::Member(member), &body).await?;
+        let (body, notice) = creation_text(&column, description);
+        let trigger = post(tx, &mut thread, Writer::Member(member), &body, notice).await?;
         let device = start(tx, &task, &column, &mut thread, &trigger).await?;
         publish(&root).await?;
 
@@ -93,14 +91,24 @@ pub(crate) async fn create_from_agent(
     description: &str,
 ) -> laravel::Result<Task> {
     let (task, mut thread) = open(root, column, title, description).await?;
-    let body = match description.trim() {
-        "" => format!("Criou a Task em **{}**.", column.name),
-        text => text.to_owned(),
-    };
-    post(tx, &mut thread, Writer::Agent(agent), &body).await?;
+    let (body, notice) = creation_text(column, description);
+    post(tx, &mut thread, Writer::Agent(agent), &body, notice).await?;
     publish(root).await?;
 
     Ok(task)
+}
+
+/// The first `Message` of a `Task`: its description, or, with none, Regents saying that it was created.
+fn creation_text(column: &BoardColumn, description: &str) -> (String, Option<Notice>) {
+    match description.trim() {
+        "" => {
+            let notice = Notice::TaskCreated {
+                to: column.name.clone(),
+            };
+            (notice.text(Locale::PtBr), Some(notice))
+        }
+        text => (text.to_owned(), None),
+    }
 }
 
 async fn open(
@@ -136,9 +144,9 @@ pub async fn move_task(member: &Member, task: &Task, column_id: i64) -> Result<(
             return Ok(Err(TaskError::SameColumn));
         }
         let to = column_of(task.board_id, column_id).await?;
-        let body = format!("Moveu para **{}**.", to.name);
+        let notice = Notice::TaskMoved { to: to.name.clone() };
 
-        Ok(Ok(leave_to(tx, member, root, thread, task, &to, &body).await?))
+        Ok(Ok(leave_to(tx, member, root, thread, task, &to, notice).await?))
     })
     .await
 }
@@ -150,14 +158,14 @@ pub async fn review_task(member: &Member, task: &Task, review: Review) -> Result
         if column.kind != ColumnKind::Review {
             return Ok(Err(TaskError::NotInReview));
         }
-        let (to, body) = match &review {
+        let (to, notice) = match &review {
             Review::Approve => {
                 let Some(next) = column.next_column_id else {
                     return Ok(Err(TaskError::NoDestination));
                 };
                 let to = column_of(task.board_id, next).await?;
-                let body = format!("Aprovou. Passou para **{}**.", to.name);
-                (to, body)
+                let notice = Notice::TaskApproved { to: to.name.clone() };
+                (to, notice)
             }
             Review::Reject { column_id, instruction } => {
                 if instruction.trim().is_empty() {
@@ -167,12 +175,15 @@ pub async fn review_task(member: &Member, task: &Task, review: Review) -> Result
                     return Ok(Err(TaskError::NotOnThePath));
                 }
                 let to = column_of(task.board_id, *column_id).await?;
-                let body = format!("Devolveu para **{}**: {}", to.name, instruction.trim());
-                (to, body)
+                let notice = Notice::TaskReturned {
+                    to: to.name.clone(),
+                    instruction: instruction.trim().to_owned(),
+                };
+                (to, notice)
             }
         };
 
-        Ok(Ok(leave_to(tx, member, root, thread, task, &to, &body).await?))
+        Ok(Ok(leave_to(tx, member, root, thread, task, &to, notice).await?))
     })
     .await
 }
@@ -188,7 +199,7 @@ pub async fn pause_task(member: &Member, task: &Task) -> Result<(), TaskError> {
             .await?;
             let stopped = stop_for_task(thread.id, RunCause::TaskPaused).await?;
             stop_in_daemons(tx, &stopped).await?;
-            post(tx, thread, Writer::Member(member), "Pausou a Task.").await?;
+            post_notice(tx, thread, Writer::Member(member), Notice::TaskPaused).await?;
         }
 
         Ok(Ok(None))
@@ -213,12 +224,11 @@ pub async fn resume_task(member: &Member, task: &Task) -> Result<(), TaskError> 
         if on_the_way || (!was_paused && column.kind != ColumnKind::Agent) {
             return Ok(Ok(None));
         }
-        let body = if was_paused {
-            "Retomou a Task."
-        } else {
-            "Pediu mais uma rodada."
+        let notice = match was_paused {
+            true => Notice::TaskResumed,
+            false => Notice::TaskMoreRound,
         };
-        let trigger = post(tx, thread, Writer::Member(member), body).await?;
+        let trigger = post_notice(tx, thread, Writer::Member(member), notice).await?;
 
         Ok(Ok(start(tx, task, &column, thread, &trigger).await?))
     })
@@ -269,14 +279,14 @@ async fn leave_to(
     thread: &mut Channel,
     task: &mut Task,
     to: &BoardColumn,
-    body: &str,
+    notice: Notice,
 ) -> laravel::Result<Option<i64>> {
     update!(task {
         handoffs: 0,
         moved_by_member_id: Some(member.id)
     })
     .await?;
-    let trigger = post(tx, thread, Writer::Member(member), body).await?;
+    let trigger = post_notice(tx, thread, Writer::Member(member), notice).await?;
     tracing::debug!(
         task_id = task.id,
         channel_id = root.id,
@@ -386,22 +396,37 @@ pub(crate) async fn finish(
     let to = column_of(task.board_id, destination).await?;
     let agent = Agent::find_or_fail(run.agent_id).await?;
     let note = run.signal_note.as_deref().unwrap_or_default().trim().to_owned();
-    let mut body = match run.signal {
-        Some(Signal::Reject) => format!("Devolveu para **{}**.", to.name),
-        _ => format!("Concluiu a etapa. Passou para **{}**.", to.name),
+    let notice = match run.signal {
+        Some(Signal::Reject) => Notice::TaskStepReturned {
+            to: to.name.clone(),
+            note,
+        },
+        _ => Notice::TaskStepDone {
+            to: to.name.clone(),
+            note,
+        },
     };
-    if !note.is_empty() {
-        body = format!("{body}\n\n{note}");
-    }
     update!(task {
         handoffs: task.handoffs + 1
     })
     .await?;
-    let trigger = post(tx, thread, Writer::Agent(&agent), &body).await?;
+    let trigger = post_notice(tx, thread, Writer::Agent(&agent), notice).await?;
     let device = enter(tx, &mut task, &to, thread, &trigger).await?;
     publish(&Channel::find_or_fail(thread.root_id()).await?).await?;
 
     Ok(device)
+}
+
+/// [`post`] for a text that Regents writes: the `Message` keeps its kind and values.
+async fn post_notice(
+    tx: &mut AnyTransaction<'_>,
+    thread: &mut Channel,
+    writer: Writer<'_>,
+    notice: Notice,
+) -> laravel::Result<Message> {
+    let body = notice.text(Locale::PtBr);
+
+    post(tx, thread, writer, &body, Some(notice)).await
 }
 
 /// Appends a `Message` to the `Thread` of a `Task`. The caller holds the lock of the `Thread`.
@@ -410,7 +435,9 @@ async fn post(
     thread: &mut Channel,
     writer: Writer<'_>,
     body: &str,
+    notice: Option<Notice>,
 ) -> laravel::Result<Message> {
+    let notice = notice.map(Json);
     let sequence = thread.last_sequence + 1;
     update!(thread {
         last_sequence: sequence
@@ -423,9 +450,11 @@ async fn post(
                 member_id: member.id,
                 sequence,
                 body,
+                notice: notice,
                 client_id: laravel::str::uuid(),
             })
             .await?;
+            mentions::record(message.id, body).await?;
             let name = User::find_or_fail(member.user_id).await?.name;
 
             (message, Author::member(member, &name))
@@ -436,8 +465,10 @@ async fn post(
                 agent_id: agent.id,
                 sequence,
                 body,
+                notice: notice,
             })
             .await?;
+            mentions::record(message.id, body).await?;
 
             (message, Author::agent(agent))
         }

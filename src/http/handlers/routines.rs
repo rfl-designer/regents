@@ -13,8 +13,9 @@ use crate::http::current_member::CurrentMember;
 use crate::http::shell::shell_props;
 use crate::models::{
     Agent, AgentChannelParticipant, AutonomyLevel, BudgetUsage, Channel, ChannelVisibility, ConversationKind,
-    DirectInfo, FiringStatus, Kit, Member, Routine, RoutineFiring, RoutinePolicy, Run, conversation_label,
+    DirectInfo, FiringStatus, Kit, Locale, Member, Routine, RoutineFiring, RoutinePolicy, Run, conversation_label,
 };
+use crate::support::i18n::tr;
 
 const INSTRUCTION_LIMIT: usize = 8 * 1024;
 const HISTORY_PAGE: u64 = 50;
@@ -138,7 +139,7 @@ pub async fn show(current: CurrentMember, Params((_, id)): Params<(i64, i64)>) -
         .await?;
     let mut firings = firing_items(&current, &routine, history.items()).await?;
     let run_now_reason = match can_edit {
-        true => run_now_reason(&routine).await?,
+        true => run_now_reason(&routine, current.user.language()).await?,
         false => None,
     };
     let creator = Member::query()
@@ -225,17 +226,17 @@ pub fn redirect_to(routine: &Routine) -> Redirect {
 }
 
 /// What a `Run now` is refused for, if anything.
-pub async fn run_now_reason(routine: &Routine) -> laravel::Result<Option<String>> {
+pub async fn run_now_reason(routine: &Routine, locale: Locale) -> laravel::Result<Option<String>> {
     if routine.is_paused() {
-        return Ok(Some(routines::FireError::Paused.to_string()));
+        return Ok(Some(tr(locale, &routines::FireError::Paused.to_string()).into_owned()));
     }
 
     if routines::has_open_run(routine.id).await? {
-        return Ok(Some(routines::FireError::Open.to_string()));
+        return Ok(Some(tr(locale, &routines::FireError::Open.to_string()).into_owned()));
     }
 
     match budgets::exhaustion(routine.agent_id, laravel::now().timestamp()).await? {
-        Some(exhaustion) => Ok(Some(budgets::firing_dropped_reason(&exhaustion)?)),
+        Some(exhaustion) => Ok(Some(budgets::firing_dropped_reason(&exhaustion, locale))),
         None => Ok(None),
     }
 }
@@ -408,6 +409,7 @@ async fn items(current: &CurrentMember, routines: Vec<Routine>) -> laravel::Resu
         .into_iter()
         .map(|agent| (agent.id, agent))
         .collect();
+    let locale = current.user.language();
     let workspace_id = current.workspace.id;
     let last_ids: Vec<i64> = db::query!(
         "SELECT DISTINCT ON (routine_id) id FROM routine_firings
@@ -435,7 +437,7 @@ async fn items(current: &CurrentMember, routines: Vec<Routine>) -> laravel::Resu
         let agent = &agents[&routine.agent_id];
         let latest = last.get(&routine.id);
         rows.push(RoutineItem {
-            schedule: schedule_words(&routine.cron),
+            schedule: tr(locale, &schedule_words(&routine.cron)).into_owned(),
             paused: routine.is_paused(),
             next_at: (!routine.is_paused()).then_some(routine.next_at),
             agent: AgentRef {
@@ -450,7 +452,7 @@ async fn items(current: &CurrentMember, routines: Vec<Routine>) -> laravel::Resu
             id: routine.id,
             name: routine.name,
             cron: routine.cron,
-            pause_reason: routine.pause_reason,
+            pause_reason: routine.pause_reason.map(|reason| tr(locale, &reason).into_owned()),
         });
     }
 
@@ -519,7 +521,13 @@ async fn firing_items(
                 scheduled_at: firing.scheduled_at,
                 manual: firing.manual,
                 status,
-                reason: firing.reason.clone(),
+                reason: match &firing.notice {
+                    Some(notice) => Some(notice.reason(current.user.language())),
+                    None => firing
+                        .reason
+                        .as_deref()
+                        .map(|reason| tr(current.user.language(), reason).into_owned()),
+                },
                 tokens: run
                     .as_ref()
                     .map(|run| run.input_tokens + run.cache_write_tokens + run.output_tokens),

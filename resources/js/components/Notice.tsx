@@ -1,10 +1,11 @@
 import { router, usePage } from '@inertiajs/react';
 import { useEffect, useState } from 'react';
 
-const OFFLINE = 'Sem conexão com o servidor. Nada foi gravado; o que você escreveu continua na tela. Tente de novo.';
+import { translate, useI18n } from '@/lib/i18n';
 
 /** What the last action did (the `notice` the server flashes), or the warning that a request never reached the server. */
 export default function Notice() {
+    const { locale, t } = useI18n();
     const { flash } = usePage();
     const [shown, setShown] = useState<{ text: string; alert: boolean } | null>(null);
     useEffect(() => {
@@ -16,9 +17,9 @@ export default function Notice() {
         () =>
             router.on('networkError', (event) => {
                 event.preventDefault();
-                setShown({ text: OFFLINE, alert: true });
+                setShown({ text: translate(locale, 'common.offline'), alert: true });
             }),
-        [],
+        [locale],
     );
     useEffect(() => {
         if (!shown || shown.alert) {
@@ -42,7 +43,7 @@ export default function Notice() {
                         onClick={() => setShown(null)}
                         className="flex min-h-11 shrink-0 items-center rounded-lg px-3 text-muted hover:text-ink"
                     >
-                        Fechar
+                        {t('common.close')}
                     </button>
                 </p>
             )}

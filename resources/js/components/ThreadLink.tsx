@@ -1,5 +1,6 @@
 import AgentAvatar from '@/components/AgentAvatar';
 import MemberAvatar from '@/components/MemberAvatar';
+import { useI18n } from '@/lib/i18n';
 import type { MessagePayload, ThreadSummary } from '@/types/messages';
 
 /** What the stream changed in a `Thread` since the props: its newer summary, and the unread count that moved with it. */
@@ -29,10 +30,7 @@ export function currentThread(message: MessagePayload, updates: Record<number, T
     };
 }
 
-const time = new Intl.DateTimeFormat('pt-BR', {
-    hour: '2-digit',
-    minute: '2-digit',
-});
+const CLOCK: Intl.DateTimeFormatOptions = { hour: '2-digit', minute: '2-digit' };
 
 /** "↳ N respostas · hora" under a root `Message`, with the latest authors and the replies the `Member` hasn't read. */
 export function ThreadLink({
@@ -44,6 +42,7 @@ export function ThreadLink({
     thread: ThreadSummary;
     onOpen: (messageId: number) => void;
 }) {
+    const { t, date } = useI18n();
     const news = thread.unread_count ?? 0;
 
     return (
@@ -73,14 +72,9 @@ export function ThreadLink({
                 )}
             </span>
             <span className="truncate">
-                ↳ {thread.reply_count} {thread.reply_count === 1 ? 'resposta' : 'respostas'}
-                <span className="text-muted"> · {time.format(new Date(thread.last_reply_at))}</span>
-                {news > 0 && (
-                    <span className="font-semibold text-danger">
-                        {' '}
-                        · {news} {news === 1 ? 'nova' : 'novas'}
-                    </span>
-                )}
+                ↳ {t('thread.replies', { count: thread.reply_count })}
+                <span className="text-muted"> · {date(thread.last_reply_at, CLOCK)}</span>
+                {news > 0 && <span className="font-semibold text-danger"> · {t('thread.new', { count: news })}</span>}
             </span>
         </button>
     );
@@ -88,13 +82,15 @@ export function ThreadLink({
 
 /** The action that opens the drawer of a `Message` without a `Thread`. */
 export function ThreadReply({ messageId, onOpen }: { messageId: number; onOpen: (messageId: number) => void }) {
+    const { t } = useI18n();
+
     return (
         <button
             type="button"
             onClick={() => onOpen(messageId)}
             className="min-h-11 shrink-0 rounded-lg px-2 text-xs text-muted transition-colors duration-200 ease-ui hover:text-ink max-lg:hidden pointer-fine:opacity-0 group-hover:opacity-100 focus-visible:opacity-100"
         >
-            Responder em Thread
+            {t('thread.reply')}
         </button>
     );
 }

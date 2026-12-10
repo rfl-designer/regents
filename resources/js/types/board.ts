@@ -1,3 +1,4 @@
+import type { Key } from '@/lib/i18n';
 import type { MessagePayload } from '@/types/messages';
 import type { EffectiveLevel } from '@/types/shell';
 
@@ -20,22 +21,22 @@ export type TaskState =
     | 'stopped'
     | 'not_started';
 
-export const TASK_STATES: Record<TaskState, string> = {
-    idle: '',
-    paused: 'Pausada',
-    review: 'Esperando você',
-    queued: 'Na fila do Agent',
-    blocked: 'Bloqueada: Agent indisponível',
-    running: 'Em execução',
-    approval: 'Pede permissão',
-    no_signal: 'Terminou sem avançar',
-    no_destination: 'Sem destino configurado',
-    limit: 'Limite de Handoffs',
-    held: 'Concluiu, não andou',
-    rejected: 'Devolvida por Agent',
-    failed: 'O Run falhou',
-    stopped: 'Run parado',
-    not_started: 'Não começou',
+export const TASK_STATES: Record<TaskState, Key | null> = {
+    idle: null,
+    paused: 'task_state.paused',
+    review: 'task_state.review',
+    queued: 'task_state.queued',
+    blocked: 'task_state.blocked',
+    running: 'task_state.running',
+    approval: 'task_state.approval',
+    no_signal: 'task_state.no_signal',
+    no_destination: 'task_state.no_destination',
+    limit: 'task_state.limit',
+    held: 'task_state.held',
+    rejected: 'task_state.rejected',
+    failed: 'task_state.failed',
+    stopped: 'task_state.stopped',
+    not_started: 'task_state.not_started',
 };
 
 /** A person has to act for the `Task` to move again. */

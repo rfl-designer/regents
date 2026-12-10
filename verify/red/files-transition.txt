@@ -1,0 +1,10 @@
+FAIL files-transition: defeito plantado no repositório e desfeito: um anexo já publicado entra em outra Message (src/actions/attachments.rs)
+comando: DATABASE_URL=postgres://postgres@127.0.0.1/regents_m11_test CARGO_INCREMENTAL=0 cargo test -q --test app -- attachments:: attachment_delivery:: search:: message_changes:: && CARGO_INCREMENTAL=0 cargo test -q -p regents-device -- attachment folder file path image
+
+failures:
+---- attachments::an_attachment_of_another_sender_or_workspace_or_message_is_refused stdout ----
+thread 'attachments::an_attachment_of_another_sender_or_workspace_or_message_is_refused' (4916504) panicked at tests/app/attachments.rs:305:14:
+---- mcp_attachments::a_post_takes_only_the_unclaimed_uploads_of_this_agent_and_at_most_ten stdout ----
+thread 'mcp_attachments::a_post_takes_only_the_unclaimed_uploads_of_this_agent_and_at_most_ten' (4916544) panicked at tests/app/mcp_attachments.rs:469:5:
+failures:
+test result: FAILED. 51 passed; 2 failed; 0 ignored; 0 measured; 704 filtered out; finished in 2.89s

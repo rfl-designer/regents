@@ -135,12 +135,13 @@ async fn it_counts_what_arrived_in_the_period_for_each_workspace_and_in_total(ap
         .await?;
     let second_general = Channel::find_or_fail(second.default_channel_id.expect("a default channel")).await?;
     db::transaction(async |tx| join_channel(tx, &caio, &second_general).await).await?;
-    Message::factory()
+    let direct = Message::factory()
         .for_(Message::channel, &second_general)
         .for_(Message::member, &caio)
         .state(|message, _| message.sequence(1).body("oi @ana"))
         .create()
         .await?;
+    app::actions::mentions::record(direct.id, &direct.body).await?;
 
     app.travel_to(at(AFTER));
     world

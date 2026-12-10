@@ -1,12 +1,15 @@
+import { usePage } from '@inertiajs/react';
+
+import { resetsWhen } from '@/lib/budgets';
+import { type Key, useI18n } from '@/lib/i18n';
 import type { BudgetUsage, BudgetWindow } from '@/types/budgets';
+import type { Shell } from '@/types/shell';
 
-export const WINDOW_LABEL: Record<BudgetWindow, string> = {
-    daily: 'diário',
-    weekly: 'semanal',
-    monthly: 'mensal',
+export const WINDOW_LABEL: Record<BudgetWindow, Key> = {
+    daily: 'budget.daily',
+    weekly: 'budget.weekly',
+    monthly: 'budget.monthly',
 };
-
-const NUMBER = new Intl.NumberFormat('pt-BR');
 
 /** Neutral below 80%, warning from 80%, danger at the ceiling. */
 function fillClass(ratio: number): string {
@@ -19,9 +22,12 @@ function fillClass(ratio: number): string {
 
 /** "usado / limite" of a `Budget`, with the window and when it turns. `label` names the scope for assistive tech. */
 export default function BudgetBar({ budget, label }: { budget: BudgetUsage; label: string }) {
+    const { locale, t, number } = useI18n();
+    const { shell } = usePage<{ shell: Shell }>().props;
     const ratio = budget.used / budget.limit;
-    const text = `${NUMBER.format(budget.used)} / ${NUMBER.format(budget.limit)} tokens`;
-    const turn = `${WINDOW_LABEL[budget.window]} · volta ${budget.resets_when}`;
+    const text = t('budget.usage', { used: number(budget.used), limit: number(budget.limit) });
+    const when = resetsWhen(budget.window, budget.resets_at, shell.workspace.timezone, locale);
+    const turn = t('budget.turn', { window: t(WINDOW_LABEL[budget.window]), when });
 
     return (
         <div className="flex flex-col gap-1.5 text-sm">
@@ -44,7 +50,7 @@ export default function BudgetBar({ budget, label }: { budget: BudgetUsage; labe
             </div>
             <p className="text-muted tabular-nums">
                 {text}
-                {ratio >= 1 && ' · esgotado'}
+                {ratio >= 1 && ` · ${t('budget.exhausted')}`}
             </p>
         </div>
     );

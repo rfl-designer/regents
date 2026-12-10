@@ -1,9 +1,12 @@
 import { router } from '@inertiajs/react';
 import { useEffect, useState } from 'react';
 
+import { translate, useI18n } from '@/lib/i18n';
+
 /** While `dirty`, leaving the page (a link, the back button, closing the tab) asks first. `onLeave`: the person
  * chose to leave and lose the text. */
 export function useUnsavedGuard(dirty: boolean, onLeave?: () => void) {
+    const { locale } = useI18n();
     useEffect(() => {
         if (!dirty) {
             return;
@@ -16,7 +19,7 @@ export function useUnsavedGuard(dirty: boolean, onLeave?: () => void) {
             if (visit.method !== 'get' || visit.only.length > 0 || visit.except.length > 0) {
                 return;
             }
-            if (window.confirm('Sair sem gravar? O texto que você escreveu se perde.')) {
+            if (window.confirm(translate(locale, 'unsaved.leave'))) {
                 onLeave?.();
             } else {
                 event.preventDefault();
@@ -29,7 +32,7 @@ export function useUnsavedGuard(dirty: boolean, onLeave?: () => void) {
         };
         // `onLeave` is a new function each render; the listener only needs the last one when it fires.
         // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [dirty]);
+    }, [dirty, locale]);
 }
 
 const DRAFTS = ['wiki-draft:', 'memory-draft:'];

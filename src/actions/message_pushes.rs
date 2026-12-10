@@ -1,6 +1,6 @@
 use laravel::time::ToSpan;
 
-use crate::actions::mentions::{handle_of, mentioned_names};
+use crate::actions::mentions::{self, handle_of};
 use crate::actions::notification_levels::{effective_level, level_wants};
 use crate::actions::push_notifications::{Notice, Outgoing, message_preview, notify_user};
 use crate::jobs::PushMessage;
@@ -53,7 +53,7 @@ fn has_no_author(message: &Message) -> bool {
 /// Whether the level `member` has now alerts for `message`.
 async fn wants_push(member: &Member, conversation: &Channel, message: &Message) -> laravel::Result<bool> {
     let user = User::find_or_fail(member.user_id).await?;
-    let mentioned = mentioned_names(&message.body).contains(&handle_of(&user.name, &user.email, member.id));
+    let mentioned = mentions::mentioned(message.id, &handle_of(&user.name, &user.email, member.id)).await?;
     let level = effective_level(member, conversation).await?.level;
 
     Ok(level_wants(level, mentioned))
@@ -103,12 +103,17 @@ pub async fn push_message(message_id: i64, member_id: i64) -> laravel::Result<()
         ConversationKind::Channel | ConversationKind::Thread => None,
     };
     let label = conversation_label(&conversation, &root, member.id, direct.as_ref());
+    let text = match &message.notice {
+        Some(notice) => notice.text(user.language()),
+        None => message.body.clone(),
+    };
     let (title, body) = message_preview(
         user.hide_preview,
+        user.language(),
         &workspace.name,
         &label,
         &author_name(&message).await?,
-        &message.body,
+        &text,
     );
     let outgoing = Outgoing {
         notice: Notice {

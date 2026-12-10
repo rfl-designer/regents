@@ -12,6 +12,8 @@ use serde_json::json;
 use crate::actions::agents::active_user_ids;
 use crate::actions::approvals::{self, pending_count, pending_counts};
 use crate::actions::budgets;
+use crate::actions::mentions;
+use crate::actions::message_changes;
 use crate::actions::message_pushes::schedule_pushes;
 use crate::actions::messages::{lock, lock_chain, recipient_user_ids, trigger_from_agent};
 use crate::actions::run_alerts;
@@ -21,7 +23,7 @@ use crate::actions::threads::summary;
 use crate::events::{AgentUpdated, MessageCreated, RunUpdated, ThreadUpdated};
 use crate::models::{
     Agent, AgentActivity, AgentCli, AgentSecret, AgentSession, Author, Channel, ConversationRef, Device, DeviceGrant,
-    DeviceState, Exhaustion, Message, MessagePayload, ProjectedPart, Run, RunCause, RunPayload, RunStatus,
+    DeviceState, Exhaustion, Message, MessagePayload, ProjectedPart, Run, RunCause, RunPayload, RunStatus, RunTrigger,
     SessionStart, WaitReason,
 };
 use crate::services::device_hub::DeviceHub;
@@ -588,16 +590,21 @@ async fn save(entry: &mut Live, finish: Option<&RunEvent>) -> laravel::Result<bo
             return Ok(None);
         }
 
+        let mut message = Message::find_or_fail(run.message_id).await?;
+        if message.deleted_at.is_some() {
+            entry.parts.clear();
+        }
+        message_changes::forget_deleted(&mut entry.parts).await?;
         update!(run {
             parts: Json(entry.parts.clone()),
             last_event_sequence: entry.applied,
         })
         .await?;
-        let mut message = Message::find_or_fail(run.message_id).await?;
-        update!(message {
-            body: joined_text(&entry.parts)
-        })
-        .await?;
+        let text = joined_text(&entry.parts);
+        update!(message { body: text.clone() }).await?;
+        if finish.is_some() {
+            mentions::record(message.id, &text).await?;
+        }
 
         if let Some(RunEvent::Finished {
             result,
@@ -986,7 +993,7 @@ async fn start_runs(device_id: i64, release: bool) -> laravel::Result<Vec<Server
                     .lock_for_update()
                     .first_or_fail()
                     .await?;
-                let (input, input_sequence, memory_revision) = run_input::build(&run, &session).await?;
+                let input = run_input::build(&run, &session).await?;
                 let resume = session.native_session_id.clone().filter(|_| !session.reseed);
                 let session_start = match (session.reseed, &resume) {
                     (true, _) => SessionStart::Reseeded,
@@ -994,8 +1001,8 @@ async fn start_runs(device_id: i64, release: bool) -> laravel::Result<Vec<Server
                     (false, Some(_)) => SessionStart::Resumed,
                 };
                 update!(run {
-                    input_sequence: input_sequence,
-                    memory_revision: memory_revision,
+                    input_sequence: input.sequence,
+                    memory_revision: input.memory_revision,
                     session_version: session.version,
                     resumed_session_id: resume.clone(),
                     session_start: session_start,
@@ -1009,10 +1016,11 @@ async fn start_runs(device_id: i64, release: bool) -> laravel::Result<Vec<Server
                     model: agent.model.clone(),
                     root: agent.root.clone(),
                     native_session_id: resume,
-                    input,
+                    input: input.text,
                     autonomy: autonomy.into(),
                     device_mcp: agent.device_mcp.0.clone(),
                     env: secrets_of(agent.id).await?,
+                    attachments: input.attachments,
                 });
             }
         }
@@ -1208,6 +1216,40 @@ pub(crate) async fn stop_for_task(thread_id: i64, cause: RunCause) -> laravel::R
     end_runs(active, RunStatus::Stopped, Some(cause)).await?;
 
     Ok(was_running)
+}
+
+/// `message_id` was deleted: every `Queued` `Run` whose triggers are all deleted now stops, as when a `Member` stops it.
+/// The caller holds the lock of the conversation and has marked the `Message` deleted.
+pub(crate) async fn stop_without_trigger(message_id: i64) -> laravel::Result<()> {
+    let run_ids: Vec<i64> = RunTrigger::query()
+        .filter(RunTrigger::message_id.eq(message_id))
+        .get()
+        .await?
+        .into_iter()
+        .map(|trigger| trigger.run_id)
+        .collect();
+    let queued = Run::query()
+        .filter(Run::id.is_in(&run_ids) & Run::status.eq(RunStatus::Queued))
+        .order_by(Run::id)
+        .lock_for_update()
+        .get()
+        .await?;
+    let mut orphaned = Vec::new();
+    for run in queued {
+        let run_id = run.id;
+        let live = db::query!(
+            "SELECT count(*) FROM run_triggers t JOIN messages m ON m.id = t.message_id
+             WHERE t.run_id = {run_id} AND m.deleted_at IS NULL"
+        )
+        .scalar::<i64>()
+        .await?
+        .unwrap_or(0);
+        if live == 0 {
+            orphaned.push(run);
+        }
+    }
+
+    end_runs(orphaned, RunStatus::Stopped, Some(RunCause::Member)).await
 }
 
 /// Tells the daemons, after the commit, to kill the processes of these `Run`s.

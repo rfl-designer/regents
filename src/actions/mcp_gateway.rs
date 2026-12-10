@@ -87,7 +87,7 @@ fn refusal(message: &str) -> Value {
 }
 
 /// The `Run` that may use tools now: `Running`, not stopping, of an active `Agent` of the `Device` that asks.
-async fn live_run(origin: Origin, run_id: i64) -> laravel::Result<Option<(Run, Agent)>> {
+pub(crate) async fn live_run(origin: Origin, run_id: i64) -> laravel::Result<Option<(Run, Agent)>> {
     let Some(run) = Run::find(run_id).await? else {
         return Ok(None);
     };

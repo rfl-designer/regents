@@ -1,9 +1,12 @@
 use crate::adapter::{self, Adapter, Launch, Step};
+use crate::attachments::{self, Delivery, RunDir};
 use crate::config::{self, Paths};
 use crate::environment::login_env;
 use crate::{mcp, power};
+use base64::Engine as _;
+use base64::engine::general_purpose::STANDARD;
 use regents_protocol::channel::{
-    Autonomy, DaemonMessage, Decision, LiveRun, PendingApproval, RejectReason, Secrets, is_secret_name,
+    AttachmentRef, Autonomy, DaemonMessage, Decision, LiveRun, PendingApproval, RejectReason, Secrets, is_secret_name,
 };
 use regents_protocol::inventory::CLIS;
 use regents_protocol::run::RunEvent;
@@ -11,7 +14,7 @@ use serde_json::{Value, json};
 use std::collections::{HashMap, VecDeque};
 use std::io::Write;
 use std::os::unix::fs::OpenOptionsExt;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
@@ -28,6 +31,14 @@ const STDERR_GRACE: Duration = Duration::from_secs(2);
 const STDERR_KEPT: usize = 4096;
 const STOP_GRACE: Duration = Duration::from_secs(10);
 const STOPPED: &str = "the Run was stopped";
+/// O tempo sem receber pedaço de um `Attachment` antes de desistir dele.
+const DOWNLOAD_IDLE: Duration = Duration::from_secs(60);
+
+/// O que o servidor responde a um `attachment.request`.
+enum Piece {
+    Chunk { index: u32, last: bool, data: String },
+    Failed,
+}
 
 pub struct StartRun {
     pub run_id: i64,
@@ -39,6 +50,7 @@ pub struct StartRun {
     pub autonomy: Autonomy,
     pub device_mcp: Vec<String>,
     pub env: Secrets,
+    pub attachments: Vec<AttachmentRef>,
 }
 
 struct Process {
@@ -47,6 +59,8 @@ struct Process {
     pid: Option<u32>,
     stop: Arc<Notify>,
     decisions: UnboundedSender<Verdict>,
+    /// A pasta dos anexos, que o `shutdown` apaga porque ele sai sem rodar os destrutores.
+    folder: Option<PathBuf>,
 }
 
 type Verdict = (String, Decision, Option<String>);
@@ -70,6 +84,11 @@ struct Live {
     /// As chamadas MCP que esperam o servidor, por `request_id`.
     calls: HashMap<u64, (i64, oneshot::Sender<Value>)>,
     next_call: u64,
+    /// Os `Attachment`s que esperam pedaços, por `Run` e id.
+    downloads: HashMap<(i64, i64), UnboundedSender<Piece>>,
+    /// Os envios que esperam o `attachment.stored`, por `Run` e id do envio: o id do `Attachment` ou o motivo.
+    uploads: HashMap<(i64, u64), oneshot::Sender<Result<i64, String>>>,
+    next_upload: u64,
 }
 
 /// O MCP `regents` de um `Run`: o socket e o `--mcp-config`, apagados quando o `Run` acaba.
@@ -166,6 +185,7 @@ impl Runner {
                 pid: None,
                 stop: Arc::default(),
                 decisions,
+                folder: None,
             },
         );
         live.journals.insert(start.run_id, Journal::default());
@@ -195,17 +215,28 @@ impl Runner {
         };
         let stop = self.live().runs.get(&start.run_id).map(|process| process.stop.clone());
         let stop = stop.unwrap_or_default();
+        let folder = self.open_folder(start.run_id);
+        let files = match &folder {
+            Some(folder) => self.download_all(start.run_id, &start.attachments, folder.path()).await,
+            None => Vec::new(),
+        };
+        let input = format!("{}{}", start.input, attachments::section(&files));
+        let delivery = folder.as_ref().map(|folder| Delivery {
+            dir: folder.path().to_owned(),
+            images: attachments::images(&files),
+        });
         let launch = Launch {
             cli: &start.cli,
             model: start.model.as_deref().filter(|model| !model.is_empty()),
             resume: start.native_session_id.as_deref(),
             autonomy: start.autonomy,
             root: &root,
-            input: &start.input,
+            input: &input,
             env: &env,
             mcp_config: &gateway.config,
             mcp_servers: &gateway.servers,
             home: self.paths.home(),
+            delivery: delivery.as_ref(),
         };
         let spawned = adapter::launch(&launch).and_then(|(mut command, adapter)| {
             let child = command.spawn()?;
@@ -231,7 +262,107 @@ impl Runner {
             }
         };
         self.release(start.run_id);
+        // A pasta some antes do último evento: quem vê o fim do `Run` já não a acha.
+        drop(folder);
         last_events.into_iter().for_each(|event| emitter.send(event));
+    }
+
+    /// A pasta própria do `Run`, fora da raiz. Sem ela os anexos não chegam, e o `Run` anda sem eles.
+    fn open_folder(&self, run_id: i64) -> Option<RunDir> {
+        match RunDir::create(run_id) {
+            Ok(folder) => {
+                if let Some(process) = self.live().runs.get_mut(&run_id) {
+                    process.folder = Some(folder.path().to_owned());
+                }
+                Some(folder)
+            }
+            Err(error) => {
+                tracing::warn!("não criei a pasta dos anexos do run {run_id}: {error}");
+                None
+            }
+        }
+    }
+
+    /// Baixa um `Attachment` por vez para `folder`. O que não vem fica sem caminho, e o prompt diz isso.
+    async fn download_all(
+        &self,
+        run_id: i64,
+        files: &[AttachmentRef],
+        folder: &Path,
+    ) -> Vec<(AttachmentRef, Option<PathBuf>)> {
+        let mut delivered = Vec::new();
+        for file in files {
+            let path = folder.join(attachments::file_name(file));
+            let saved = match self.download(run_id, file, &path).await {
+                Ok(()) => Some(path),
+                Err(reason) => {
+                    tracing::warn!("não baixei o anexo {} do run {run_id}: {reason}", file.id);
+                    None
+                }
+            };
+            delivered.push((file.clone(), saved));
+        }
+        delivered
+    }
+
+    async fn download(&self, run_id: i64, file: &AttachmentRef, path: &Path) -> Result<(), String> {
+        let (pieces, mut received) = unbounded_channel();
+        self.live().downloads.insert((run_id, file.id), pieces);
+        let _ = self.out.send(DaemonMessage::AttachmentRequest {
+            run_id,
+            attachment_id: file.id,
+        });
+        let bytes = Self::collect(&mut received, file).await;
+        self.live().downloads.remove(&(run_id, file.id));
+        let bytes = bytes?;
+        let mut open = std::fs::OpenOptions::new();
+        open.write(true).create_new(true).mode(0o600);
+        open.open(path)
+            .and_then(|mut target| target.write_all(&bytes))
+            .map_err(|error| error.to_string())
+    }
+
+    /// Os pedaços em ordem. Um `index` 0 recomeça o arquivo: a conexão caiu e o servidor mandou de novo.
+    async fn collect(received: &mut UnboundedReceiver<Piece>, file: &AttachmentRef) -> Result<Vec<u8>, String> {
+        // A folga cobre um tamanho que o servidor errou por pouco.
+        let limit = usize::try_from(file.size).unwrap_or(0).saturating_add(1024 * 1024);
+        let (mut bytes, mut next) = (Vec::new(), 0);
+        loop {
+            let piece = tokio::time::timeout(DOWNLOAD_IDLE, received.recv())
+                .await
+                .map_err(|_| "o servidor parou de mandar pedaços".to_owned())?
+                .ok_or_else(|| "o pedido foi cancelado".to_owned())?;
+            let Piece::Chunk { index, last, data } = piece else {
+                return Err("o servidor não entrega este anexo".to_owned());
+            };
+            if index == 0 {
+                bytes.clear();
+                next = 0;
+            }
+            if index != next {
+                return Err(format!("o pedaço {index} veio no lugar do {next}"));
+            }
+            next += 1;
+            bytes.extend(STANDARD.decode(data).map_err(|error| error.to_string())?);
+            if bytes.len() > limit {
+                return Err("o arquivo passou do tamanho dito".to_owned());
+            }
+            if last {
+                return Ok(bytes);
+            }
+        }
+    }
+
+    pub fn attachment_chunk(&self, run_id: i64, attachment_id: i64, index: u32, last: bool, data: String) {
+        if let Some(pieces) = self.live().downloads.get(&(run_id, attachment_id)) {
+            let _ = pieces.send(Piece::Chunk { index, last, data });
+        }
+    }
+
+    pub fn attachment_failed(&self, run_id: i64, attachment_id: i64) {
+        if let Some(pieces) = self.live().downloads.get(&(run_id, attachment_id)) {
+            let _ = pieces.send(Piece::Failed);
+        }
     }
 
     fn open_gateway(&self, start: &StartRun) -> config::Result<Gateway> {
@@ -281,7 +412,147 @@ impl Runner {
         })
     }
 
+    /// As ferramentas que só o daemon cumpre, porque só ele tem a raiz e a pasta do `Run`, vão antes ao servidor.
     async fn forward(&self, run_id: i64, method: String, params: Value) -> Value {
+        if method == "tools/call" {
+            match params["name"].as_str() {
+                Some("fetch_attachment") => return self.fetch_attachment(run_id, method, params).await,
+                Some("post_message") => return self.post_message(run_id, method, params).await,
+                _ => {}
+            }
+        }
+
+        self.relay(run_id, method, params).await
+    }
+
+    /// O servidor confere o escopo do `Agent` e diz qual arquivo é; o daemon o baixa para a pasta do `Run`.
+    async fn fetch_attachment(&self, run_id: i64, method: String, params: Value) -> Value {
+        let mut result = self.relay(run_id, method, params).await;
+        let Some(file) = result
+            .get_mut("attachment")
+            .map(Value::take)
+            .and_then(|file| serde_json::from_value::<AttachmentRef>(file).ok())
+            .filter(|_| result["isError"] != true)
+        else {
+            return result;
+        };
+        let Some(folder) = self.live().runs.get(&run_id).and_then(|process| process.folder.clone()) else {
+            return tool_error("This Run has no folder for files.");
+        };
+        let path = folder.join(attachments::file_name(&file));
+        // Um anexo que já veio no início do `Run` está na pasta.
+        if !path.exists()
+            && let Err(reason) = self.download(run_id, &file, &path).await
+        {
+            tracing::warn!("não baixei o anexo {} do run {run_id}: {reason}", file.id);
+            return tool_error("The file could not be downloaded.");
+        }
+
+        json!({ "content": [{ "type": "text", "text": format!(
+            "Saved {} ({} bytes, {}) at {}. Read it with your file tools.",
+            file.name, file.size, file.content_type, path.display()
+        ) }] })
+    }
+
+    /// Um `post_message` com `attachments` só sai se cada caminho, já resolvido, fica na raiz do `Run` ou na pasta
+    /// dele. Os arquivos sobem antes, e o servidor liga os ids à `Message`; um caminho negado não publica nada.
+    async fn post_message(&self, run_id: i64, method: String, mut params: Value) -> Value {
+        let paths = match params["arguments"]["attachments"].as_array() {
+            None => Vec::new(),
+            Some(paths) => match paths
+                .iter()
+                .map(|path| path.as_str().map(PathBuf::from))
+                .collect::<Option<Vec<_>>>()
+            {
+                Some(paths) => paths,
+                None => return tool_error("Nothing was posted. `attachments` is a list of paths."),
+            },
+        };
+        if let Some(arguments) = params["arguments"].as_object_mut() {
+            arguments.remove("attachments");
+            // Os ids são do envio do daemon: o que o `Agent` escrever aqui não vale.
+            arguments.remove("attachment_ids");
+        }
+        if !paths.is_empty() {
+            let (root, folder) = {
+                let live = self.live();
+                match live.runs.get(&run_id) {
+                    Some(process) => (process.root.clone(), process.folder.clone()),
+                    None => return tool_error("This Run can no longer post files."),
+                }
+            };
+            let files = match attachments::outgoing(&paths, &root, folder.as_deref()) {
+                Ok(files) => files,
+                Err(refusal) => return tool_error(&format!("Nothing was posted. {refusal}")),
+            };
+            let mut ids = Vec::new();
+            for file in files {
+                match self.upload(run_id, &file).await {
+                    Ok(id) => ids.push(id),
+                    Err(reason) => return tool_error(&format!("Nothing was posted. {reason}")),
+                }
+            }
+            params["arguments"]["attachment_ids"] = json!(ids);
+        }
+
+        self.relay(run_id, method, params).await
+    }
+
+    /// Manda o arquivo em pedaços de 256 KiB e espera o servidor guardá-lo.
+    async fn upload(&self, run_id: i64, file: &attachments::Outgoing) -> Result<i64, String> {
+        let bytes = tokio::fs::read(&file.path)
+            .await
+            .map_err(|error| format!("{} could not be read: {error}", file.name))?;
+        let (stored, answer) = oneshot::channel();
+        let upload_id = {
+            let mut live = self.live();
+            if !live.connected {
+                return Err("The connection to Regents was lost.".to_owned());
+            }
+            live.next_upload += 1;
+            let upload_id = live.next_upload;
+            live.uploads.insert((run_id, upload_id), stored);
+            upload_id
+        };
+        let pieces: Vec<&[u8]> = match bytes.is_empty() {
+            true => vec![&[]],
+            false => bytes.chunks(attachments::UPLOAD_CHUNK).collect(),
+        };
+        let count = pieces.len();
+        for (index, piece) in pieces.into_iter().enumerate() {
+            let _ = self.out.send(DaemonMessage::AttachmentUpload {
+                run_id,
+                upload_id,
+                name: file.name.clone(),
+                index: u32::try_from(index).unwrap_or(u32::MAX),
+                last: index + 1 == count,
+                data: STANDARD.encode(piece),
+            });
+            tokio::task::yield_now().await;
+        }
+        let answer = answer.await;
+        self.live().uploads.remove(&(run_id, upload_id));
+
+        match answer {
+            Ok(Ok(id)) => Ok(id),
+            Ok(Err(reason)) => Err(format!("{} was refused: {reason}", file.name)),
+            Err(_) => Err("The connection to Regents was lost.".to_owned()),
+        }
+    }
+
+    pub fn attachment_stored(&self, run_id: i64, upload_id: u64, attachment_id: i64) {
+        if let Some(answer) = self.live().uploads.remove(&(run_id, upload_id)) {
+            let _ = answer.send(Ok(attachment_id));
+        }
+    }
+
+    pub fn upload_failed(&self, run_id: i64, upload_id: u64, reason: String) {
+        if let Some(answer) = self.live().uploads.remove(&(run_id, upload_id)) {
+            let _ = answer.send(Err(reason));
+        }
+    }
+
+    async fn relay(&self, run_id: i64, method: String, params: Value) -> Value {
         let (answer, answered) = oneshot::channel();
         let list = method == "tools/list";
         {
@@ -321,6 +592,8 @@ impl Runner {
         live.runs.remove(&run_id);
         live.open.remove(&run_id);
         live.calls.retain(|_, (owner, _)| *owner != run_id);
+        live.downloads.retain(|(owner, _), _| *owner != run_id);
+        live.uploads.retain(|(owner, _), _| *owner != run_id);
         if live.runs.is_empty() {
             live.awake = None;
         }
@@ -369,7 +642,12 @@ impl Runner {
     /// Mata os processos vivos sem esperar e deixa o estado como o de um daemon parado.
     pub fn shutdown(&self) {
         let mut live = self.live();
-        live.runs.drain().for_each(|(_, process)| kill_group(process.pid));
+        live.runs.drain().for_each(|(_, process)| {
+            kill_group(process.pid);
+            if let Some(folder) = process.folder {
+                let _ = std::fs::remove_dir_all(folder);
+            }
+        });
         live.awake = None;
         live.connected = false;
         self.persist(&live);
@@ -381,6 +659,7 @@ impl Runner {
         if !connected {
             // A resposta se perdeu com o canal: a chamada volta com erro, e o servidor não executa depois.
             live.calls.clear();
+            live.uploads.clear();
         }
         live.since = unix_now();
         self.persist(&live);
@@ -417,8 +696,21 @@ impl Runner {
         let mut live = self.live();
         let mut backlog = Vec::new();
         while let Ok(message) = outgoing.try_recv() {
-            if !matches!(message, DaemonMessage::Event { .. } | DaemonMessage::McpRequest { .. }) {
+            let stale = matches!(
+                message,
+                DaemonMessage::Event { .. } | DaemonMessage::McpRequest { .. } | DaemonMessage::AttachmentUpload { .. }
+            );
+            if !stale {
                 backlog.push(message);
+            }
+        }
+        // Um pedido que a conexão antiga levou sem resposta vai de novo, sem repetir o que já esperava na fila.
+        let mut pending: Vec<(i64, i64)> = live.downloads.keys().copied().collect();
+        pending.sort_unstable();
+        for (run_id, attachment_id) in pending {
+            let request = DaemonMessage::AttachmentRequest { run_id, attachment_id };
+            if !backlog.contains(&request) {
+                backlog.push(request);
             }
         }
         let mut run_ids: Vec<i64> = live.journals.keys().copied().collect();
@@ -511,6 +803,10 @@ impl Emitter {
             keys.retain(|open| open != key);
         }
     }
+}
+
+fn tool_error(message: &str) -> Value {
+    json!({ "isError": true, "content": [{ "type": "text", "text": message }] })
 }
 
 fn unix_now() -> u64 {

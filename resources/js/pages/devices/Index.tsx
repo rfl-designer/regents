@@ -8,6 +8,7 @@ import PairingNotice from '@/components/PairingNotice';
 import { useStreamEvent } from '@/hooks/useWorkspaceStream';
 import ShellLayout, { BackToList } from '@/layouts/ShellLayout';
 import { CLIS } from '@/lib/clis';
+import { type Key, type Locale, translate, type Translate, useI18n } from '@/lib/i18n';
 import { contains, normalizeAbsolute } from '@/lib/paths';
 import type { AutonomyLevel } from '@/types/agents';
 import type { DeviceCard, DeviceState, GrantCard, Inventory } from '@/types/devices';
@@ -17,38 +18,39 @@ type Props = { pair_command: string; devices: DeviceCard[] };
 
 const PLATFORMS = { macos: 'macOS', linux: 'Linux' };
 
-const STATES: Record<DeviceState, string> = {
-    online: 'Online',
-    offline: 'Offline',
-    revoked: 'Revogado',
+const STATES: Record<DeviceState, Key> = {
+    online: 'agent.device_online',
+    offline: 'agent.device_offline',
+    revoked: 'agent.device_revoked',
 };
 
 const field =
     'min-h-11 min-w-0 flex-1 rounded-lg border border-line bg-canvas px-3 text-base text-ink outline-none focus:border-accent focus:ring-2 focus:ring-accent/30';
 
 export default function Index({ pair_command, devices }: Props) {
+    const { t } = useI18n();
     useStreamEvent('device.updated', () => router.reload({ only: ['devices'] }));
     const active = devices.filter((device) => device.state !== 'revoked');
     const revoked = devices.filter((device) => device.state === 'revoked');
 
     return (
         <>
-            <Head title="Meus Devices" />
+            <Head title={t('shell.my_devices')} />
             <header className="flex min-h-14 items-center gap-2 border-b border-line px-2 min-[821px]:px-4">
                 <BackToList className="flex min-h-11 items-center rounded-lg px-3 text-sm text-muted hover:text-ink min-[821px]:hidden" />
-                <h1 className="truncate font-display text-lg font-semibold">Meus Devices</h1>
+                <h1 className="truncate font-display text-lg font-semibold">{t('shell.my_devices')}</h1>
             </header>
             <div className="flex flex-col gap-6 overflow-y-auto p-4">
                 <section className="flex flex-col gap-3 rounded-xl border border-line bg-panel p-4">
-                    <h2 className="font-display text-base font-semibold">Parear Device</h2>
-                    <p className="text-sm text-muted">Na máquina que vai rodar os Agents, execute os 2 comandos:</p>
+                    <h2 className="font-display text-base font-semibold">{t('pair.title')}</h2>
+                    <p className="text-sm text-muted">{t('devices.pair_intro')}</p>
                     <pre className="rounded-lg bg-canvas p-3 font-mono text-sm break-all whitespace-pre-wrap">
                         {pair_command}
                         {'\n'}regents-device run
                     </pre>
                     <PairingNotice />
                 </section>
-                {devices.length === 0 && <p className="text-muted">Nenhum Device pareado.</p>}
+                {devices.length === 0 && <p className="text-muted">{t('devices.none')}</p>}
                 <ul className="flex flex-col gap-3">
                     {active.map((device) => (
                         <li key={device.id}>
@@ -59,7 +61,7 @@ export default function Index({ pair_command, devices }: Props) {
                 {revoked.length > 0 && (
                     <details>
                         <summary className="flex min-h-11 cursor-pointer items-center text-sm text-muted">
-                            Revogados ({revoked.length})
+                            {t('devices.revoked', { count: revoked.length })}
                         </summary>
                         <ul className="flex flex-col gap-3">
                             {revoked.map((device) => (
@@ -76,6 +78,7 @@ export default function Index({ pair_command, devices }: Props) {
 }
 
 function Card({ device }: { device: DeviceCard }) {
+    const { t, locale } = useI18n();
     const { shell } = usePage<{ shell: Shell }>().props;
     const base = `/workspaces/${shell.workspace.id}/devices/${device.id}`;
     const revoked = device.state === 'revoked';
@@ -86,7 +89,7 @@ function Card({ device }: { device: DeviceCard }) {
                 {({ errors, processing }) => (
                     <>
                         <label className="sr-only" htmlFor={`name-${device.id}`}>
-                            Nome do Device
+                            {t('devices.name_label')}
                         </label>
                         <input
                             id={`name-${device.id}`}
@@ -103,7 +106,7 @@ function Card({ device }: { device: DeviceCard }) {
                                 disabled={processing}
                                 className="min-h-11 shrink-0 rounded-lg border border-line px-4 text-sm font-medium hover:bg-canvas disabled:opacity-60"
                             >
-                                Renomear
+                                {t('devices.rename')}
                             </button>
                         )}
                         {errors.name && (
@@ -116,26 +119,28 @@ function Card({ device }: { device: DeviceCard }) {
             </Form>
             <p className="text-sm text-muted">
                 {PLATFORMS[device.platform]}
-                {device.daemon_version && ` · daemon ${device.daemon_version}`}
+                {device.daemon_version && ` · ${t('devices.daemon', { version: device.daemon_version })}`}
                 {' · '}
-                <span className="font-medium text-ink">{STATES[device.state]}</span>
+                <span className="font-medium text-ink">{t(STATES[device.state])}</span>
                 {device.last_connected_at &&
-                    `${device.state === 'online' ? ' · conectado' : ' · última conexão'} ${formatRelative(device.last_connected_at)}`}
+                    ` · ${t(device.state === 'online' ? 'devices.connected' : 'devices.last_connected', { when: formatRelative(device.last_connected_at, locale) })}`}
             </p>
             {device.outdated && (
                 <p className="text-sm text-danger">
-                    daemon desatualizado — atualize o <code className="font-mono">regents-device</code> na máquina e
-                    rode <code className="font-mono">regents-device run</code> de novo
+                    {t('devices.outdated_before')} <code className="font-mono">regents-device</code>{' '}
+                    {t('devices.outdated_middle')} <code className="font-mono">regents-device run</code>{' '}
+                    {t('devices.outdated_after')}
                 </p>
             )}
             {!revoked && <InventoryLine inventory={device.inventory} />}
             {!revoked && (
                 <p className="text-sm text-muted">
-                    Servidores MCP locais:{' '}
-                    <span className="font-mono">{device.inventory?.mcp_servers?.join(', ') ?? 'nenhum'}</span>. Declare
-                    na máquina com{' '}
-                    <code className="font-mono">regents-device mcp add &lt;nome&gt; -- &lt;comando&gt;</code> e reinicie{' '}
-                    <code className="font-mono">regents-device run</code>.
+                    {t('devices.local_mcp')}{' '}
+                    <span className="font-mono">
+                        {device.inventory?.mcp_servers?.join(', ') ?? t('devices.local_mcp_none')}
+                    </span>
+                    . {t('devices.declare_before')} <code className="font-mono">{t('devices.declare_command')}</code>{' '}
+                    {t('devices.declare_restart')} <code className="font-mono">regents-device run</code>.
                 </p>
             )}
             {!revoked && <Roots roots={device.roots} />}
@@ -144,11 +149,7 @@ function Card({ device }: { device: DeviceCard }) {
                 <Form
                     action={base}
                     method="delete"
-                    onBefore={() =>
-                        window.confirm(
-                            `Revogar ${device.name}? O token deixa de valer e o daemon precisa ser pareado de novo.`,
-                        )
-                    }
+                    onBefore={() => window.confirm(t('devices.revoke_confirm', { name: device.name }))}
                 >
                     {({ processing }) => (
                         <button
@@ -156,7 +157,7 @@ function Card({ device }: { device: DeviceCard }) {
                             disabled={processing}
                             className="flex min-h-11 items-center rounded-lg px-4 text-sm font-medium text-danger hover:bg-canvas disabled:opacity-60"
                         >
-                            Revogar Device
+                            {t('devices.revoke')}
                         </button>
                     )}
                 </Form>
@@ -166,12 +167,13 @@ function Card({ device }: { device: DeviceCard }) {
 }
 
 function InventoryLine({ inventory }: { inventory: Inventory | null }) {
+    const { t } = useI18n();
     if (!inventory) {
         return null;
     }
 
     return (
-        <ul className="flex flex-col gap-1 text-sm text-muted" aria-label="CLIs no Device">
+        <ul className="flex flex-col gap-1 text-sm text-muted" aria-label={t('devices.clis')}>
             {CLIS.map((cli) => {
                 const { installed, version, logged_in } = inventory[cli];
 
@@ -184,13 +186,13 @@ function InventoryLine({ inventory }: { inventory: Inventory | null }) {
                         <code className="font-mono text-ink">{cli}</code>
                         {!installed && (
                             <span>
-                                não instalada — <CliHint cli={cli} problem="missing" />
+                                {t('devices.not_installed')} <CliHint cli={cli} problem="missing" />
                             </span>
                         )}
-                        {installed && logged_in && <span>{version ?? ''} — com login</span>}
+                        {installed && logged_in && <span>{t('devices.with_login', { version: version ?? '' })}</span>}
                         {installed && !logged_in && (
                             <span>
-                                sem login — <CliHint cli={cli} problem="logged_out" />
+                                {t('devices.no_login')} <CliHint cli={cli} problem="logged_out" />
                             </span>
                         )}
                     </li>
@@ -201,11 +203,13 @@ function InventoryLine({ inventory }: { inventory: Inventory | null }) {
 }
 
 function Roots({ roots }: { roots: string[] }) {
+    const { t } = useI18n();
+
     return (
         <div className="flex flex-col gap-1 text-sm">
-            <p className="font-medium">DeviceRoots</p>
+            <p className="font-medium">{t('devices.roots')}</p>
             {roots.length === 0 ? (
-                <p className="text-muted">Nenhum DeviceRoot informado ainda.</p>
+                <p className="text-muted">{t('devices.no_roots')}</p>
             ) : (
                 <ul className="font-mono text-muted">
                     {roots.map((root) => (
@@ -214,8 +218,8 @@ function Roots({ roots }: { roots: string[] }) {
                 </ul>
             )}
             <p className="text-muted">
-                edite na máquina com <code className="font-mono">regents-device roots add &lt;pasta&gt;</code> e
-                reinicie <code className="font-mono">regents-device run</code>
+                {t('devices.roots_edit_before')} <code className="font-mono">{t('devices.roots_command')}</code>{' '}
+                {t('devices.roots_edit_after')} <code className="font-mono">regents-device run</code>
             </p>
         </div>
     );
@@ -223,24 +227,25 @@ function Roots({ roots }: { roots: string[] }) {
 
 const MAX_FOLDERS = 20;
 
-function checkFolders(roots: string[], folders: string[]): string | null {
+function checkFolders(roots: string[], folders: string[], locale: Locale): string | null {
+    const t: Translate = (key, params) => translate(locale, key, params);
     if (roots.length === 0) {
-        return 'Defina um DeviceRoot na máquina com regents-device roots add <pasta>.';
+        return t('devices.no_root_set');
     }
     if (folders.length < 1 || folders.length > MAX_FOLDERS) {
-        return 'Use de 1 a 20 pastas.';
+        return t('devices.folder_count');
     }
     const seen = new Set<string>();
     for (const raw of folders) {
         const folder = normalizeAbsolute(raw);
         if (folder === null) {
-            return `Caminho inválido: ${raw}`;
+            return t('devices.bad_path', { path: raw });
         }
         if (!roots.some((root) => contains(root, folder))) {
-            return `${folder} está fora dos DeviceRoots do Device.`;
+            return t('devices.outside', { folder });
         }
         if (seen.has(folder)) {
-            return `${folder} está repetida.`;
+            return t('devices.repeated', { folder });
         }
         seen.add(folder);
     }
@@ -249,11 +254,13 @@ function checkFolders(roots: string[], folders: string[]): string | null {
 }
 
 function Grants({ device, base }: { device: DeviceCard; base: string }) {
+    const { t } = useI18n();
+
     return (
         <section className="flex flex-col gap-3 text-sm">
-            <h3 className="font-medium">DeviceGrants deste Workspace</h3>
+            <h3 className="font-medium">{t('devices.grants')}</h3>
             {device.grants.length === 0 ? (
-                <p className="text-muted">Nenhum DeviceGrant neste Workspace.</p>
+                <p className="text-muted">{t('devices.no_grants')}</p>
             ) : (
                 <ul className="flex flex-col gap-2">
                     {device.grants.map((grant) => (
@@ -271,9 +278,11 @@ type Policy = { autonomy_cap: AutonomyLevel; approvals_locked: boolean };
 const ORDER: AutonomyLevel[] = ['supervised', 'edits_allowed', 'autonomous'];
 
 function PolicyFields({ policy, onChange }: { policy: Policy; onChange: (policy: Policy) => void }) {
+    const { t } = useI18n();
+
     return (
         <fieldset className="flex flex-col gap-2">
-            <legend className="pb-1 font-medium">Teto de autonomia</legend>
+            <legend className="pb-1 font-medium">{t('devices.cap')}</legend>
             {AUTONOMY_LEVELS.map((option) => (
                 <label key={option.value} className="flex min-h-11 items-start gap-3 rounded-lg border border-line p-3">
                     <input
@@ -284,8 +293,8 @@ function PolicyFields({ policy, onChange }: { policy: Policy; onChange: (policy:
                         className="mt-1 size-4 shrink-0 accent-accent"
                     />
                     <span className="flex min-w-0 flex-col">
-                        <span className="font-medium">{option.label}</span>
-                        <span className="text-muted">{option.hint}</span>
+                        <span className="font-medium">{t(option.label)}</span>
+                        <span className="text-muted">{t(option.hint)}</span>
                     </span>
                 </label>
             ))}
@@ -296,17 +305,18 @@ function PolicyFields({ policy, onChange }: { policy: Policy; onChange: (policy:
                     onChange={(event) => onChange({ ...policy, approvals_locked: event.target.checked })}
                     className="size-4 accent-accent"
                 />
-                Só eu aprovo ações neste Device
+                {t('devices.only_me')}
             </label>
         </fieldset>
     );
 }
 
 function GrantRow({ grant, base }: { grant: GrantCard; base: string }) {
+    const { t } = useI18n();
     const [editing, setEditing] = useState(false);
     const revoke = () => {
         const agents = grant.agents.map((agent) => agent.name).join(', ');
-        if (window.confirm(`Os Agents abaixo serão pausados: ${agents || 'nenhum'}`)) {
+        if (window.confirm(t('devices.revoke_grant_confirm', { agents: agents || t('devices.none_agents') }))) {
             router.delete(`${base}/grants/${grant.id}`);
         }
     };
@@ -323,13 +333,13 @@ function GrantRow({ grant, base }: { grant: GrantCard; base: string }) {
                         ))}
                     </ul>
                     <p className="text-muted">
-                        Teto: {AUTONOMY_LABEL[grant.autonomy_cap]}
-                        {grant.approvals_locked && ' · Só eu aprovo ações neste Device'}
+                        {t('devices.cap_line', { level: t(AUTONOMY_LABEL[grant.autonomy_cap]) })}
+                        {grant.approvals_locked && ` · ${t('devices.only_me')}`}
                     </p>
                     {grant.budget ? (
-                        <BudgetBar budget={grant.budget} label="Budget do DeviceGrant" />
+                        <BudgetBar budget={grant.budget} label={t('devices.grant_budget')} />
                     ) : (
-                        <p className="text-muted">Budget: sem teto</p>
+                        <p className="text-muted">{t('devices.budget_none')}</p>
                     )}
                 </div>
                 <div className="flex shrink-0 flex-wrap justify-end">
@@ -339,14 +349,14 @@ function GrantRow({ grant, base }: { grant: GrantCard; base: string }) {
                         aria-expanded={editing}
                         className="flex min-h-11 items-center rounded-lg px-3 text-sm font-medium hover:bg-canvas"
                     >
-                        Editar
+                        {t('common.edit')}
                     </button>
                     <button
                         type="button"
                         onClick={revoke}
                         className="flex min-h-11 items-center rounded-lg px-3 text-sm font-medium text-danger hover:bg-canvas"
                     >
-                        Revogar
+                        {t('invitations.revoke')}
                     </button>
                 </div>
             </div>
@@ -357,7 +367,7 @@ function GrantRow({ grant, base }: { grant: GrantCard; base: string }) {
                         <BudgetForm
                             url={`${base}/grants/${grant.id}/budget`}
                             budget={grant.budget}
-                            title="Budget do DeviceGrant"
+                            title={t('devices.grant_budget')}
                             onDone={() => setEditing(false)}
                         />
                     </div>
@@ -368,6 +378,7 @@ function GrantRow({ grant, base }: { grant: GrantCard; base: string }) {
 }
 
 function EditGrant({ grant, base, onDone }: { grant: GrantCard; base: string; onDone: () => void }) {
+    const { t } = useI18n();
     const form = useForm<Policy>({
         autonomy_cap: grant.autonomy_cap,
         approvals_locked: grant.approvals_locked,
@@ -386,19 +397,19 @@ function EditGrant({ grant, base, onDone }: { grant: GrantCard; base: string; on
             <PolicyFields policy={form.data} onChange={(policy) => form.setData(policy)} />
             {above.length > 0 && (
                 <p role="status" className="text-muted">
-                    os Agents acima do teto descem no próximo Run: {above.map((agent) => agent.name).join(', ')}
+                    {t('devices.above_cap', { agents: above.map((agent) => agent.name).join(', ') })}
                 </p>
             )}
             <div className="flex justify-end gap-2">
                 <button type="button" onClick={onDone} className="min-h-11 rounded-lg px-4 text-muted hover:text-ink">
-                    Cancelar
+                    {t('common.cancel')}
                 </button>
                 <button
                     type="submit"
                     disabled={form.processing}
                     className="min-h-11 rounded-lg border border-line px-4 font-medium hover:bg-canvas disabled:opacity-60"
                 >
-                    Salvar autonomia
+                    {t('devices.save_autonomy')}
                 </button>
             </div>
         </form>
@@ -406,6 +417,7 @@ function EditGrant({ grant, base, onDone }: { grant: GrantCard; base: string; on
 }
 
 function NewGrant({ device, base }: { device: DeviceCard; base: string }) {
+    const { t, locale } = useI18n();
     const form = useForm<{ folders: string[] } & Policy>({
         folders: [''],
         autonomy_cap: 'edits_allowed',
@@ -423,7 +435,7 @@ function NewGrant({ device, base }: { device: DeviceCard; base: string }) {
     const submit = (event: { preventDefault: () => void }) => {
         event.preventDefault();
         const folders = form.data.folders.map((folder) => folder.trim()).filter((folder) => folder !== '');
-        const problem = checkFolders(device.roots, folders);
+        const problem = checkFolders(device.roots, folders, locale);
         setRefusal(problem);
         if (problem === null) {
             form.transform((data) => ({ ...data, folders }));
@@ -436,7 +448,7 @@ function NewGrant({ device, base }: { device: DeviceCard; base: string }) {
 
     return (
         <form onSubmit={submit} className="flex flex-col gap-2">
-            <h3 className="font-medium">Novo DeviceGrant neste Workspace</h3>
+            <h3 className="font-medium">{t('devices.new_grant')}</h3>
             <datalist id={listId}>
                 {device.roots.map((root) => (
                     <option key={root} value={root} />
@@ -445,11 +457,11 @@ function NewGrant({ device, base }: { device: DeviceCard; base: string }) {
             {form.data.folders.map((folder, index) => (
                 <input
                     key={index}
-                    aria-label={`Pasta ${index + 1}`}
+                    aria-label={t('devices.folder_n', { n: index + 1 })}
                     list={listId}
                     value={folder}
                     onChange={(event) => setFolder(index, event.target.value)}
-                    placeholder="/caminho/absoluto"
+                    placeholder={t('devices.path_placeholder')}
                     className={`${field} font-mono`}
                 />
             ))}
@@ -469,14 +481,14 @@ function NewGrant({ device, base }: { device: DeviceCard; base: string }) {
                     onClick={() => form.setData('folders', [...form.data.folders, ''])}
                     className="min-h-11 rounded-lg border border-line px-4 font-medium hover:bg-canvas disabled:opacity-60"
                 >
-                    Adicionar pasta
+                    {t('devices.add_folder')}
                 </button>
                 <button
                     type="submit"
                     disabled={form.processing}
                     className="min-h-11 rounded-lg border border-line px-4 font-medium hover:bg-canvas disabled:opacity-60"
                 >
-                    Criar DeviceGrant
+                    {t('devices.create_grant')}
                 </button>
             </div>
         </form>
@@ -489,9 +501,9 @@ const UNITS: [Intl.RelativeTimeFormatUnit, number][] = [
     ['minute', 60],
 ];
 
-function formatRelative(value: string): string {
+function formatRelative(value: string, locale: Locale): string {
     const seconds = Math.round((new Date(value).getTime() - Date.now()) / 1000);
-    const formatter = new Intl.RelativeTimeFormat('pt-BR', { numeric: 'auto' });
+    const formatter = new Intl.RelativeTimeFormat(locale, { numeric: 'auto' });
     const [unit, size] = UNITS.find(([, size]) => Math.abs(seconds) >= size) ?? ['second', 1];
 
     return formatter.format(Math.round(seconds / size), unit);

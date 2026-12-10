@@ -1,0 +1,8 @@
+comando: DATABASE_URL=postgres://postgres@127.0.0.1/regents_m11_test CARGO_INCREMENTAL=0 cargo test -q --test app -- attachments:: attachment_delivery:: search:: message_changes:: && CARGO_INCREMENTAL=0 cargo test -q -p regents-device -- attachment folder file path image
+killed  src/actions/message_changes.rs  apagar deixa os bytes no volume
+killed  src/actions/message_changes.rs  apagar deixa o texto no banco
+killed  src/actions/message_changes.rs  apagar deixa os nomes dos arquivos no banco
+killed  src/actions/search.rs  a busca acha a Message apagada
+killed  device/src/attachments.rs  a pasta do Run fica depois do fim
+
+5 de 5 defeitos válidos pegos (5 plantados)

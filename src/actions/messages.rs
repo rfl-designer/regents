@@ -2,7 +2,8 @@ use laravel::db::{self, Json};
 use laravel::model::{create, update};
 use laravel::str::Uuid;
 
-use crate::actions::mentions::mentioned_names;
+use crate::actions::attachments;
+use crate::actions::mentions::{self, mentioned_names};
 use crate::actions::message_pushes::schedule_pushes;
 use crate::actions::read_markers::unread_count;
 use crate::actions::runs::{dispatch, enqueue, publish_run};
@@ -10,8 +11,8 @@ use crate::actions::tasks;
 use crate::actions::threads::{available_agents, find_or_create, summary, thread_agent_ids};
 use crate::events::{MessageCreated, ReadMarkerUpdated, ThreadUpdated};
 use crate::models::{
-    Agent, AgentChannelParticipant, Author, BlockedMention, Channel, ChannelParticipant, ConversationKind,
-    ConversationRef, Member, Message, MessagePayload, Run, RunStatus, User,
+    Agent, AgentChannelParticipant, Attachment, Author, BlockedMention, Channel, ChannelParticipant, ConversationKind,
+    ConversationRef, Locale, Member, Message, MessagePayload, Notice, Run, RunStatus, User,
 };
 
 /// How many `Run`s `Agent`s may fire in a conversation, one after the other, before a `Member` speaks again.
@@ -28,6 +29,8 @@ pub enum PublishError {
     ClientIdConflict,
     #[error("{0}")]
     DirectClosed(String),
+    #[error("Um anexo não existe, não é seu ou já foi enviado.")]
+    InvalidAttachments,
     #[error("{0}")]
     Database(laravel::Error),
 }
@@ -52,12 +55,23 @@ pub async fn publish_message(
     body: &str,
     client_id: Uuid,
 ) -> Result<Published, PublishError> {
+    publish_with_attachments(member, target, body, client_id, &[]).await
+}
+
+/// `attachment_ids` are uploads of `member` that no `Message` has taken, at most [`attachments::MAX_PER_MESSAGE`].
+pub async fn publish_with_attachments(
+    member: &Member,
+    target: PublishTarget<'_>,
+    body: &str,
+    client_id: Uuid,
+    attachment_ids: &[i64],
+) -> Result<Published, PublishError> {
     let author = Author::member(member, &User::find_or_fail(member.user_id).await?.name);
 
-    let (published, devices) = match attempt(member, target, body, client_id, &author).await {
+    let (published, devices) = match attempt(member, target, body, client_id, attachment_ids, &author).await {
         // A concurrent request with the same `client_id` inserted first: read its `Message` now.
         Err(PublishError::Database(error)) if db::is_unique_violation(&error) => {
-            attempt(member, target, body, client_id, &author).await
+            attempt(member, target, body, client_id, attachment_ids, &author).await
         }
         result => result,
     }?;
@@ -76,6 +90,7 @@ async fn attempt(
     target: PublishTarget<'_>,
     body: &str,
     client_id: Uuid,
+    attachment_ids: &[i64],
     author: &Author,
 ) -> Result<(Published, Vec<i64>), PublishError> {
     db::transaction(async |tx| {
@@ -105,7 +120,11 @@ async fn attempt(
             return Ok(match (same, conversation) {
                 (true, Some(conversation)) => {
                     let reference = ConversationRef::of(&conversation).await?;
-                    let payload = MessagePayload::new(&message, author.clone(), None, None, 0, reference);
+                    let mut payload = MessagePayload::new(&message, author.clone(), None, None, 0, reference);
+                    payload.attachments = Attachment::payloads_of(&[message.id])
+                        .await?
+                        .remove(&message.id)
+                        .unwrap_or_default();
                     Ok((Published::Existing(payload), Vec::new()))
                 }
                 _ => Err(PublishError::ClientIdConflict),
@@ -134,13 +153,16 @@ async fn attempt(
             ))));
         }
 
+        let Some(mut claimed) = attachments::claim(member, attachment_ids).await? else {
+            return Ok(Err(PublishError::InvalidAttachments));
+        };
         let sequence = conversation.last_sequence + 1;
         update!(conversation {
             last_sequence: sequence,
             agent_chain: 0
         })
         .await?;
-        let message = create!(Message {
+        let mut message = create!(Message {
             channel_id: conversation.id,
             member_id: member.id,
             sequence,
@@ -148,6 +170,8 @@ async fn attempt(
             client_id,
         })
         .await?;
+        mentions::record(message.id, body).await?;
+        attachments::link(&mut message, &mut claimed).await?;
         schedule_pushes(&message).await?;
         let (member_id, channel_id, now) = (member.id, conversation.id, laravel::now());
         db::query!(
@@ -161,7 +185,8 @@ async fn attempt(
         .insert()
         .await?;
 
-        let payload = MessagePayload::new(&message, author.clone(), None, None, 0, reference);
+        let mut payload = MessagePayload::new(&message, author.clone(), None, None, 0, reference);
+        payload.attachments = claimed.iter().map(Attachment::payload).collect();
         let recipient_user_ids = recipient_user_ids(conversation.id).await?;
         let created = MessageCreated {
             workspace_id: conversation.workspace_id,
@@ -203,13 +228,22 @@ async fn attempt(
     .await?
 }
 
+/// Why a `post_message` posted nothing.
+pub(crate) enum AgentPostRefused {
+    /// The `Run` ended or the `Agent` left the conversation meanwhile.
+    Gone,
+    /// An upload is missing, is not of the `Agent`, or already has a `Message`.
+    InvalidAttachments,
+}
+
 /// A `Message` that an `Agent` posts with `post_message`. It does not reset the chain, and its mentions count in it.
-/// `None` when the `Run` ended or the `Agent` left the conversation meanwhile.
+/// `attachment_ids` are uploads of the `Agent` that no `Message` has taken, at most [`attachments::MAX_PER_MESSAGE`].
 pub(crate) async fn publish_from_agent(
     run_id: i64,
     target: PublishTarget<'_>,
     body: &str,
-) -> laravel::Result<Option<i64>> {
+    attachment_ids: &[i64],
+) -> laravel::Result<Result<i64, AgentPostRefused>> {
     let published = db::transaction(async |tx| {
         // Here `Conversation` is a root or the `Thread` of a `Task`.
         let (root, parent) = match target {
@@ -241,26 +275,32 @@ pub(crate) async fn publish_from_agent(
                 .exists()
                 .await?;
         if run.status != RunStatus::Running || run.stopping || !present {
-            return Ok(None);
+            return Ok(Err(AgentPostRefused::Gone));
         }
 
+        let agent = Agent::find_or_fail(run.agent_id).await?;
+        let Some(mut claimed) = attachments::claim_for_agent(&agent, attachment_ids).await? else {
+            return Ok(Err(AgentPostRefused::InvalidAttachments));
+        };
         let sequence = conversation.last_sequence + 1;
         update!(conversation {
             last_sequence: sequence
         })
         .await?;
-        let agent = Agent::find_or_fail(run.agent_id).await?;
-        let message = create!(Message {
+        let mut message = create!(Message {
             channel_id: conversation.id,
             agent_id: agent.id,
             sequence,
             body,
         })
         .await?;
+        mentions::record(message.id, body).await?;
+        attachments::link(&mut message, &mut claimed).await?;
         schedule_pushes(&message).await?;
 
         let reference = ConversationRef::of(&conversation).await?;
-        let payload = MessagePayload::new(&message, Author::agent(&agent), None, Some(Vec::new()), 0, reference);
+        let mut payload = MessagePayload::new(&message, Author::agent(&agent), None, Some(Vec::new()), 0, reference);
+        payload.attachments = claimed.iter().map(Attachment::payload).collect();
         let recipient_user_ids = recipient_user_ids(conversation.id).await?;
         let created = MessageCreated {
             workspace_id: conversation.workspace_id,
@@ -290,12 +330,13 @@ pub(crate) async fn publish_from_agent(
             publish_run(&agent, &run).await?;
         }
 
-        Ok(Some((message.id, devices)))
+        Ok(Ok((message.id, devices)))
     })
     .await?;
 
-    let Some((message_id, devices)) = published else {
-        return Ok(None);
+    let (message_id, devices) = match published {
+        Ok(published) => published,
+        Err(refused) => return Ok(Err(refused)),
     };
     for device_id in devices {
         if let Err(error) = dispatch(device_id).await {
@@ -303,11 +344,11 @@ pub(crate) async fn publish_from_agent(
         }
     }
 
-    Ok(Some(message_id))
+    Ok(Ok(message_id))
 }
 
 /// A `Message` of the system in `conversation`, which the caller holds locked: no author, and nothing triggers from it.
-pub(crate) async fn notice(conversation: &mut Channel, body: &str) -> laravel::Result<()> {
+pub(crate) async fn notice(conversation: &mut Channel, notice: &Notice) -> laravel::Result<()> {
     let sequence = conversation.last_sequence + 1;
     update!(conversation {
         last_sequence: sequence
@@ -316,7 +357,8 @@ pub(crate) async fn notice(conversation: &mut Channel, body: &str) -> laravel::R
     let message = create!(Message {
         channel_id: conversation.id,
         sequence,
-        body: body,
+        body: notice.text(Locale::PtBr),
+        notice: Json(notice.clone()),
     })
     .await?;
 

@@ -2,7 +2,8 @@ use laravel::event::Event;
 use laravel::time::Timestamp;
 
 use crate::models::{
-    AgentActivity, ApprovalPayload, ConversationKind, DeviceState, Kit, MessagePayload, RunPayload, ThreadSummary,
+    AgentActivity, ApprovalPayload, ConversationKind, DeviceState, Kit, MessageChange, MessagePayload, RunPayload,
+    ThreadSummary,
 };
 
 #[derive(Event)]
@@ -14,6 +15,14 @@ pub struct ExampleEvent {
 pub struct MessageCreated {
     pub workspace_id: i64,
     pub payload: MessagePayload,
+    pub recipient_user_ids: Vec<i64>,
+}
+
+/// The author edited a `Message`, or it was deleted.
+#[derive(Event)]
+pub struct MessageUpdated {
+    pub workspace_id: i64,
+    pub payload: MessageChange,
     pub recipient_user_ids: Vec<i64>,
 }
 

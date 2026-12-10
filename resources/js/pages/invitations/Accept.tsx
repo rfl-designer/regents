@@ -1,6 +1,7 @@
 import { Form, Head, Link, usePage } from '@inertiajs/react';
 
 import AuthLayout from '@/layouts/AuthLayout';
+import { useI18n } from '@/lib/i18n';
 
 type Props = { workspace: string; role: 'admin' | 'member'; signed_in: boolean };
 
@@ -31,22 +32,21 @@ function Field({
 }
 
 export default function Accept({ workspace, role, signed_in }: Props) {
+    const { t } = useI18n();
     const { url } = usePage();
 
     return (
         <AuthLayout>
-            <Head title={`Convite para ${workspace}`} />
-            <h1 className="font-display text-xl font-semibold">Entre no Workspace {workspace}</h1>
-            <p className="mt-2 mb-6 text-sm text-muted">
-                Você foi convidado como {ROLE_LABELS[role]}. Ao aceitar, você entra no canal geral.
-            </p>
+            <Head title={t('invitation_accept.title', { workspace })} />
+            <h1 className="font-display text-xl font-semibold">{t('invitation_accept.heading', { workspace })}</h1>
+            <p className="mt-2 mb-6 text-sm text-muted">{t('invitation_accept.intro', { role: ROLE_LABELS[role] })}</p>
             <Form action={url} method="post" resetOnError={['password']} className="flex flex-col gap-4">
                 {({ errors, processing }) => (
                     <>
                         {!signed_in && (
                             <>
                                 <Field
-                                    label="Seu nome"
+                                    label={t('auth.your_name')}
                                     name="name"
                                     autoComplete="name"
                                     maxLength={80}
@@ -54,20 +54,20 @@ export default function Accept({ workspace, role, signed_in }: Props) {
                                     error={errors.name}
                                 />
                                 <Field
-                                    label="E-mail (é o seu login)"
+                                    label={t('auth.email_login')}
                                     name="email"
                                     type="email"
                                     autoComplete="email"
                                     error={errors.email}
                                 />
                                 <Field
-                                    label="Senha"
+                                    label={t('auth.password')}
                                     name="password"
                                     type="password"
                                     autoComplete="new-password"
                                     minLength={8}
                                     maxLength={128}
-                                    hint="Ao menos 8 caracteres."
+                                    hint={t('auth.password_hint')}
                                     error={errors.password}
                                 />
                             </>
@@ -82,7 +82,7 @@ export default function Accept({ workspace, role, signed_in }: Props) {
                             disabled={processing}
                             className="min-h-11 rounded-lg bg-accent px-4 font-medium text-on-accent disabled:opacity-60"
                         >
-                            {signed_in ? 'Aceitar' : 'Criar conta e aceitar'}
+                            {signed_in ? t('invitation_accept.accept') : t('invitation_accept.create_and_accept')}
                         </button>
                     </>
                 )}
@@ -92,7 +92,7 @@ export default function Accept({ workspace, role, signed_in }: Props) {
                     href="/login"
                     className="mt-4 flex min-h-11 items-center justify-center text-sm font-medium text-accent hover:underline"
                 >
-                    Já tenho conta — entrar
+                    {t('invitation_accept.have_account')}
                 </Link>
             )}
         </AuthLayout>

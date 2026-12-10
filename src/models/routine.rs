@@ -1,11 +1,12 @@
 use laravel::auth::{Access, Authorizable, policy};
+use laravel::db::Json;
 use laravel::model::{BelongsTo, model};
 use laravel::time::Timestamp;
 use serde::{Deserialize, Serialize};
 
 use crate::models::{
     Agent, AgentChannelParticipant, Channel, ChannelParticipant, ChannelVisibility, ConversationKind, Member,
-    MemberRole, Run, RunCause, RunStatus,
+    MemberRole, Notice, Run, RunCause, RunStatus,
 };
 
 /// A scheduled instruction for one `Agent`, run in a new `Thread` of a `Channel` or `DirectMessage` at each hour of `cron`.
@@ -153,6 +154,8 @@ pub struct RoutineFiring {
     pub manual: bool,
     pub outcome: Option<FiringOutcome>,
     pub reason: Option<String>,
+    /// What the `reason` says as a kind and its values, when it has them: the page reads it in the language of the viewer.
+    pub notice: Option<Json<Notice>>,
     pub created_at: Timestamp,
 }
 

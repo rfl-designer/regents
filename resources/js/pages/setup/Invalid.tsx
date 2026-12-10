@@ -1,14 +1,17 @@
 import { Head } from '@inertiajs/react';
 
 import AuthLayout from '@/layouts/AuthLayout';
+import { useI18n } from '@/lib/i18n';
 
 export default function Invalid() {
+    const { t } = useI18n();
+
     return (
         <AuthLayout>
-            <Head title="Link de setup inválido" />
-            <h1 className="mb-3 font-display text-xl font-semibold">Link de setup inválido</h1>
+            <Head title={t('setup.invalid_title')} />
+            <h1 className="mb-3 font-display text-xl font-semibold">{t('setup.invalid_title')}</h1>
             <p role="alert" className="text-sm text-muted">
-                Link de setup inválido ou já usado. Gere outro link no host.
+                {t('setup.invalid_body')}
             </p>
         </AuthLayout>
     );

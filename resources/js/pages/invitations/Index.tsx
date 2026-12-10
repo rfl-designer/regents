@@ -2,6 +2,7 @@ import { Form, Head, Link, usePage } from '@inertiajs/react';
 import { type ReactNode, useState } from 'react';
 
 import ShellLayout, { BackToList } from '@/layouts/ShellLayout';
+import { type Key, useI18n } from '@/lib/i18n';
 import type { Shell } from '@/types/shell';
 
 type InvitationRole = 'admin' | 'member';
@@ -14,16 +15,17 @@ type Props = { invitations: InvitationItem[]; can_invite_admins: boolean };
 
 const ROLE_LABELS: Record<InvitationRole, string> = { admin: 'Admin', member: 'Member' };
 
-const STATUS_LABELS: Record<InvitationStatus, string> = {
-    pending: 'Pendente',
-    accepted: 'Aceito',
-    expired: 'Expirado',
-    revoked: 'Revogado',
+const STATUS_LABELS: Record<InvitationStatus, Key> = {
+    pending: 'invitations.pending',
+    accepted: 'invitations.accepted',
+    expired: 'invitations.expired',
+    revoked: 'invitations.revoked',
 };
 
 const button = 'flex min-h-11 shrink-0 items-center rounded-lg px-4 text-sm font-medium';
 
 export default function Index({ invitations, can_invite_admins }: Props) {
+    const { t } = useI18n();
     const { props, flash } = usePage<{ shell: Shell; errors: Record<string, string> }>();
     const { shell, errors } = props;
     const link = flash.invitation_link as string | undefined;
@@ -32,24 +34,27 @@ export default function Index({ invitations, can_invite_admins }: Props) {
 
     return (
         <>
-            <Head title="Convites" />
+            <Head title={t('invitations.title')} />
             <header className="flex min-h-14 items-center gap-2 border-b border-line px-2 min-[821px]:px-4">
                 <BackToList className="flex min-h-11 items-center rounded-lg px-3 text-sm text-muted hover:text-ink min-[821px]:hidden" />
                 <h1 className="truncate font-display text-lg font-semibold">{shell.workspace.name}</h1>
             </header>
-            <nav aria-label="Seções do Workspace" className="flex gap-1 border-b border-line px-2 min-[821px]:px-4">
+            <nav
+                aria-label={t('workspace_nav.label')}
+                className="flex gap-1 border-b border-line px-2 min-[821px]:px-4"
+            >
                 <Link
                     href={`${base}/members`}
                     className="flex min-h-11 items-center border-b-2 border-transparent px-3 text-sm text-muted hover:text-ink"
                 >
-                    Membros
+                    {t('common.members')}
                 </Link>
                 <Link
                     href={`${base}/invitations`}
                     aria-current="page"
                     className="flex min-h-11 items-center border-b-2 border-accent px-3 text-sm font-medium"
                 >
-                    Convites
+                    {t('invitations.title')}
                 </Link>
             </nav>
             <div className="flex flex-col gap-3 overflow-y-auto p-2 min-[821px]:p-4">
@@ -62,7 +67,7 @@ export default function Index({ invitations, can_invite_admins }: Props) {
                     {({ processing }) => (
                         <>
                             <label className="text-sm" htmlFor="invitation-role">
-                                Convidar como
+                                {t('invitations.invite_as')}
                             </label>
                             <select
                                 id="invitation-role"
@@ -78,21 +83,19 @@ export default function Index({ invitations, can_invite_admins }: Props) {
                                 disabled={processing}
                                 className={`${button} bg-accent text-on-accent disabled:opacity-60`}
                             >
-                                Criar link de convite
+                                {t('invitations.create_link')}
                             </button>
                         </>
                     )}
                 </Form>
                 {link && (
                     <div className="flex flex-col gap-2 rounded-lg border border-line bg-panel p-3">
-                        <p className="text-sm text-muted">
-                            Copie o link agora. Ele aparece só uma vez e vale por 7 dias.
-                        </p>
+                        <p className="text-sm text-muted">{t('invitations.copy_now')}</p>
                         <div className="flex flex-wrap gap-2">
                             <input
                                 readOnly
                                 value={link}
-                                aria-label="Link do convite"
+                                aria-label={t('invitations.link')}
                                 onFocus={(event) => event.currentTarget.select()}
                                 className="min-h-11 min-w-0 flex-1 rounded-lg border border-line bg-canvas px-3 text-sm"
                             />
@@ -101,7 +104,7 @@ export default function Index({ invitations, can_invite_admins }: Props) {
                                 onClick={() => navigator.clipboard.writeText(link).then(() => setCopied(true))}
                                 className={`${button} border border-line hover:bg-canvas`}
                             >
-                                {copied ? 'Copiado' : 'Copiar link'}
+                                {copied ? t('invitations.copied') : t('invitations.copy')}
                             </button>
                         </div>
                     </div>
@@ -119,14 +122,17 @@ export default function Index({ invitations, can_invite_admins }: Props) {
                         >
                             <span className="min-w-0 flex-1 truncate">
                                 {ROLE_LABELS[invitation.role]}
-                                <span className="text-muted"> · criado por {invitation.created_by}</span>
+                                <span className="text-muted">
+                                    {' '}
+                                    · {t('invitations.created_by', { name: invitation.created_by })}
+                                </span>
                             </span>
-                            <span className="text-sm text-muted">{STATUS_LABELS[invitation.status]}</span>
+                            <span className="text-sm text-muted">{t(STATUS_LABELS[invitation.status])}</span>
                             {invitation.status === 'pending' && (
                                 <Form
                                     action={`${base}/invitations/${invitation.id}`}
                                     method="delete"
-                                    onBefore={() => window.confirm('Revogar este convite?')}
+                                    onBefore={() => window.confirm(t('invitations.revoke_confirm'))}
                                 >
                                     {({ processing }) => (
                                         <button
@@ -134,7 +140,7 @@ export default function Index({ invitations, can_invite_admins }: Props) {
                                             disabled={processing}
                                             className={`${button} text-danger hover:bg-panel disabled:opacity-60`}
                                         >
-                                            Revogar
+                                            {t('invitations.revoke')}
                                         </button>
                                     )}
                                 </Form>

@@ -240,11 +240,16 @@ async fn non_participants_get_404_and_nothing_is_dispatched(app: Application) ->
         publish(&app, user, &workspace, general, "Oi", laravel::str::uuid())
             .await
             .assert_not_found();
-        app.get(messages_url(&workspace, general))
-            .acting_as(user)
-            .await
-            .assert_not_found();
     }
+    // A public `Channel` is read without joining it; another `Workspace` reads nothing.
+    app.get(messages_url(&workspace, general))
+        .acting_as(&outsider)
+        .await
+        .assert_ok();
+    app.get(messages_url(&workspace, general))
+        .acting_as(&stranger)
+        .await
+        .assert_not_found();
 
     app.assert_database_count("messages", 0).await;
     events.assert_nothing_dispatched();

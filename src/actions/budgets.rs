@@ -1,12 +1,12 @@
 use laravel::db::{self, AnyTransaction};
 use laravel::model::update;
-use laravel::time::{Dates, Timestamp};
+use laravel::time::Timestamp;
 use regents_protocol::run::Tokens;
 
 use crate::actions::{budget_alerts, messages, runs};
 use crate::models::{
-    Agent, BudgetScope, BudgetUsage, BudgetWindow, Channel, DeviceGrant, Exhaustion, FiringOutcome, Routine,
-    RoutineFiring, Run, RunStatus, Workspace, window_end, window_start,
+    self, Agent, BudgetScope, BudgetUsage, BudgetWindow, Channel, DeviceGrant, Exhaustion, FiringOutcome, Locale,
+    Notice, Routine, RoutineFiring, Run, RunStatus, Workspace, window_end, window_start, window_word,
 };
 
 /// The usage total of the `Run` arrived: saves it and, when it takes the `Budget` of the `Agent` or of its
@@ -62,14 +62,14 @@ pub(crate) async fn blocks(
     tx: &mut AnyTransaction<'_>,
     agent: &Agent,
     channel: &mut Channel,
-) -> laravel::Result<Option<String>> {
-    let Some((exhaustion, text)) = Box::pin(exhausted_notice(agent)).await? else {
+) -> laravel::Result<Option<Notice>> {
+    let Some((exhaustion, notice)) = Box::pin(exhausted_notice(agent)).await? else {
         return Ok(None);
     };
-    messages::notice(channel, &text).await?;
+    messages::notice(channel, &notice).await?;
     Box::pin(stop_queued_after_commit(tx, agent.id, exhaustion, channel.id)).await?;
 
-    Ok(Some(text))
+    Ok(Some(notice))
 }
 
 /// [`blocks`] for a `Firing` of `routine`. Only the first `Firing` the `Budget` drops in its window leaves a notice, which
@@ -79,8 +79,8 @@ pub(crate) async fn blocks_firing(
     agent: &Agent,
     channel: &mut Channel,
     routine: &Routine,
-) -> laravel::Result<Option<String>> {
-    let Some((exhaustion, text)) = Box::pin(exhausted_notice(agent)).await? else {
+) -> laravel::Result<Option<Notice>> {
+    let Some((exhaustion, notice)) = Box::pin(exhausted_notice(agent)).await? else {
         return Ok(None);
     };
     let workspace = Workspace::find_or_fail(agent.workspace_id).await?;
@@ -93,23 +93,34 @@ pub(crate) async fn blocks_firing(
         )
         .exists()
         .await?;
-    if !told {
-        messages::notice(channel, &format!("{text} (Routine {})", routine.name)).await?;
+    if !told
+        && let Notice::BudgetExhausted {
+            agent,
+            exhaustion: counted,
+            ..
+        } = notice.clone()
+    {
+        let named = Notice::BudgetExhausted {
+            agent,
+            exhaustion: counted,
+            routine: Some(routine.name.clone()),
+        };
+        messages::notice(channel, &named).await?;
     }
     Box::pin(stop_queued_after_commit(tx, agent.id, exhaustion, channel.id)).await?;
 
-    Ok(Some(text))
+    Ok(Some(notice))
 }
 
-async fn exhausted_notice(agent: &Agent) -> laravel::Result<Option<(Exhaustion, String)>> {
+async fn exhausted_notice(agent: &Agent) -> laravel::Result<Option<(Exhaustion, Notice)>> {
     let Some(exhaustion) = exhaustion(agent.id, laravel::now().timestamp()).await? else {
         return Ok(None);
     };
     let workspace = Workspace::find_or_fail(agent.workspace_id).await?;
-    let text = notice_text(&agent.name, &exhaustion, &workspace.timezone)?;
+    let notice = notice_of(&agent.name, &exhaustion, &workspace.timezone);
     budget_alerts::announce_exhausted(agent.id, &exhaustion).await?;
 
-    Ok(Some((exhaustion, text)))
+    Ok(Some((exhaustion, notice)))
 }
 
 async fn stop_queued_after_commit(
@@ -261,7 +272,7 @@ async fn stop_queued(agent_id: i64, exhaustion: &Exhaustion, trigger: Option<i64
         .order_by(Run::id)
         .get()
         .await?;
-    let text = notice_text(&agent.name, exhaustion, &workspace.timezone)?;
+    let notice = notice_of(&agent.name, exhaustion, &workspace.timezone);
 
     for run in queued {
         // Stopping one `Run` dispatches again, which can reach here and stop the next one with its notice first.
@@ -272,7 +283,7 @@ async fn stop_queued(agent_id: i64, exhaustion: &Exhaustion, trigger: Option<i64
         if stopped.status == RunStatus::Stopped && Some(stopped.channel_id) != trigger {
             db::transaction(async |_| {
                 let mut channel = messages::lock(stopped.channel_id).await?;
-                messages::notice(&mut channel, &text).await
+                messages::notice(&mut channel, &notice).await
             })
             .await?;
         }
@@ -281,67 +292,44 @@ async fn stop_queued(agent_id: i64, exhaustion: &Exhaustion, trigger: Option<i64
     Ok(())
 }
 
-/// "@nora não rodou: Budget diário esgotado (12.400 / 12.000) · volta às 00:00", in the timezone of the `Workspace`.
-/// A weekly or monthly window also says the day.
-fn notice_text(agent: &str, exhaustion: &Exhaustion, timezone: &str) -> laravel::Result<String> {
-    let window = match exhaustion.window {
-        BudgetWindow::Daily => "diário",
-        BudgetWindow::Weekly => "semanal",
-        BudgetWindow::Monthly => "mensal",
-    };
-    let scope = match exhaustion.scope {
-        BudgetScope::Agent => "",
-        BudgetScope::DeviceGrant => " do Device",
-    };
-    let back = resets_when(exhaustion.window, exhaustion.resets_at, timezone)?;
-
-    Ok(format!(
-        "@{agent} não rodou: Budget {window}{scope} esgotado ({} / {}) · volta {back}",
-        thousands(exhaustion.used),
-        thousands(exhaustion.limit)
-    ))
+/// "@nora não rodou: Budget diário esgotado (12.400 / 12.000) · volta às 00:00" in Portuguese, in the timezone of the
+/// `Workspace`. A weekly or monthly window also says the day. Each reader sees it in their own language.
+fn notice_of(agent: &str, exhaustion: &Exhaustion, timezone: &str) -> Notice {
+    Notice::BudgetExhausted {
+        agent: agent.to_owned(),
+        exhaustion: Exhaustion {
+            timezone: timezone.to_owned(),
+            ..exhaustion.clone()
+        },
+        routine: None,
+    }
 }
 
-/// Why a `Firing` of the `Agent` would be dropped now: "Budget diário esgotado: os disparos são descartados até ele voltar, às 00:00."
-pub fn firing_dropped_reason(exhaustion: &Exhaustion) -> laravel::Result<String> {
-    let window = match exhaustion.window {
-        BudgetWindow::Daily => "diário",
-        BudgetWindow::Weekly => "semanal",
-        BudgetWindow::Monthly => "mensal",
-    };
-    let scope = match exhaustion.scope {
-        BudgetScope::Agent => "do Agent",
-        BudgetScope::DeviceGrant => "do Device",
-    };
-    let back = resets_when(exhaustion.window, exhaustion.resets_at, &exhaustion.timezone)?;
+/// Why a `Firing` of the `Agent` would be dropped now: "Budget diário do Agent esgotado: os disparos são descartados até ele
+/// voltar, às 00:00."
+pub fn firing_dropped_reason(exhaustion: &Exhaustion, locale: Locale) -> String {
+    let back = models::resets_when(exhaustion.window, exhaustion.resets_at, &exhaustion.timezone, locale);
+    let (window, scope) = (window_word(exhaustion.window, locale), exhaustion.scope);
 
-    Ok(format!(
-        "Budget {window} {scope} esgotado: os disparos são descartados até ele voltar, {back}."
-    ))
+    match (locale, scope) {
+        (Locale::PtBr, BudgetScope::Agent) => {
+            format!("Budget {window} do Agent esgotado: os disparos são descartados até ele voltar, {back}.")
+        }
+        (Locale::PtBr, BudgetScope::DeviceGrant) => {
+            format!("Budget {window} do Device esgotado: os disparos são descartados até ele voltar, {back}.")
+        }
+        (Locale::En, BudgetScope::Agent) => {
+            format!("{window} Agent Budget exhausted: firings are dropped until it comes back, {back}.")
+        }
+        (Locale::En, BudgetScope::DeviceGrant) => {
+            format!("{window} Device Budget exhausted: firings are dropped until it comes back, {back}.")
+        }
+    }
 }
 
 /// "às 00:00" for a daily window; a weekly or monthly one also says the day: "em 14/12 às 00:00".
 pub(crate) fn resets_when(window: BudgetWindow, resets_at: Timestamp, timezone: &str) -> laravel::Result<String> {
-    let resets = resets_at.in_tz(timezone)?;
-
-    Ok(match window {
-        BudgetWindow::Daily => format!("às {}", resets.format("%H:%M")),
-        _ => format!("em {} às {}", resets.format("%d/%m"), resets.format("%H:%M")),
-    })
-}
-
-/// The count with a dot between groups of 3 digits, like the front.
-pub(crate) fn thousands(count: i64) -> String {
-    let digits = count.max(0).to_string();
-    let mut grouped = String::new();
-    for (index, digit) in digits.chars().enumerate() {
-        if index > 0 && (digits.len() - index).is_multiple_of(3) {
-            grouped.push('.');
-        }
-        grouped.push(digit);
-    }
-
-    grouped
+    Ok(models::resets_when(window, resets_at, timezone, Locale::PtBr))
 }
 
 /// What a `Budget` counts: `cache_read` stays out, because it dominates the count and hides the real consumption. A `Run`

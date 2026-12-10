@@ -1,25 +1,27 @@
 import { router, useForm } from '@inertiajs/react';
 import { useState } from 'react';
 
+import { formatDate, type Key, type Locale, translate, useI18n } from '@/lib/i18n';
+
 export type Manual = { until: string; forever: boolean } | null;
 export type Schedule = { from: string; to: string; days: number[] } | null;
 
 const WEEK = [
-    [1, 'Seg'],
-    [2, 'Ter'],
-    [3, 'Qua'],
-    [4, 'Qui'],
-    [5, 'Sex'],
-    [6, 'Sáb'],
-    [7, 'Dom'],
+    [1, 'dndset.mon'],
+    [2, 'dndset.tue'],
+    [3, 'dndset.wed'],
+    [4, 'dndset.thu'],
+    [5, 'dndset.fri'],
+    [6, 'dndset.sat'],
+    [7, 'dndset.sun'],
 ] as const;
 
-const PRESETS: { label: string; body: { minutes: number } | { until: 'tomorrow' | 'forever' } }[] = [
-    { label: '30 min', body: { minutes: 30 } },
-    { label: '1 h', body: { minutes: 60 } },
-    { label: '2 h', body: { minutes: 120 } },
-    { label: 'Até amanhã 08:00', body: { until: 'tomorrow' } },
-    { label: 'Até eu desligar', body: { until: 'forever' } },
+const PRESETS: { label: Key; body: { minutes: number } | { until: 'tomorrow' | 'forever' } }[] = [
+    { label: 'dndset.preset_30', body: { minutes: 30 } },
+    { label: 'dndset.preset_60', body: { minutes: 60 } },
+    { label: 'dndset.preset_120', body: { minutes: 120 } },
+    { label: 'dndset.preset_tomorrow', body: { until: 'tomorrow' } },
+    { label: 'dndset.preset_forever', body: { until: 'forever' } },
 ];
 
 const button =
@@ -29,36 +31,42 @@ const field =
     'min-h-11 rounded-lg border border-line bg-canvas px-3 text-base text-ink outline-none focus:border-accent focus:ring-2 focus:ring-accent/30';
 
 /** "15:30", "amanhã, 08:00" or "12/12, 08:00" on the clock of `timezone`. */
-function endLabel(iso: string, timezone: string, now: Date = new Date()): string {
-    const day = new Intl.DateTimeFormat('pt-BR', { dateStyle: 'short', timeZone: timezone });
-    const clock = new Intl.DateTimeFormat('pt-BR', { timeStyle: 'short', timeZone: timezone });
+function endLabel(locale: Locale, iso: string, timezone: string, now: Date = new Date()): string {
+    const day = (value: Date) => formatDate(locale, value, { dateStyle: 'short', timeZone: timezone });
     const end = new Date(iso);
+    const clock = formatDate(locale, end, { timeStyle: 'short', timeZone: timezone });
     const tomorrow = new Date(now.getTime() + 24 * 60 * 60 * 1000);
 
-    if (day.format(end) === day.format(now)) {
-        return clock.format(end);
+    if (day(end) === day(now)) {
+        return clock;
     }
-    if (day.format(end) === day.format(tomorrow)) {
-        return `amanhã, ${clock.format(end)}`;
+    if (day(end) === day(tomorrow)) {
+        return translate(locale, 'dndset.tomorrow', { time: clock });
     }
 
-    return `${new Intl.DateTimeFormat('pt-BR', { day: '2-digit', month: '2-digit', timeZone: timezone }).format(end)}, ${clock.format(end)}`;
+    return `${formatDate(locale, end, { day: '2-digit', month: '2-digit', timeZone: timezone })}, ${clock}`;
 }
 
-function status(manual: Manual, schedule: Schedule, timezone: string, scheduleUntil: string | null): string {
+function status(
+    locale: Locale,
+    manual: Manual,
+    schedule: Schedule,
+    timezone: string,
+    scheduleUntil: string | null,
+): string {
     if (manual?.forever) {
-        return 'Ligado até você desligar.';
+        return translate(locale, 'dndset.status_forever');
     }
     const dailyLasts = scheduleUntil && (!manual || Date.parse(scheduleUntil) > Date.parse(manual.until));
 
     if (schedule && dailyLasts) {
-        return `Ligado agora pelo horário diário, até ${schedule.to}.`;
+        return translate(locale, 'dndset.status_schedule', { to: schedule.to });
     }
     if (manual) {
-        return `Ligado até ${endLabel(manual.until, timezone)}.`;
+        return translate(locale, 'dndset.status_until', { end: endLabel(locale, manual.until, timezone) });
     }
 
-    return schedule ? 'Desligado agora. O horário diário abaixo liga e desliga sozinho.' : 'Desligado.';
+    return translate(locale, schedule ? 'dndset.status_off_schedule' : 'dndset.status_off');
 }
 
 export default function DoNotDisturbSettings({
@@ -73,6 +81,7 @@ export default function DoNotDisturbSettings({
     /** The end of the daily window that holds now, or null. */
     scheduleUntil: string | null;
 }) {
+    const { t, locale } = useI18n();
     const form = useForm({
         from: schedule?.from ?? '22:00',
         to: schedule?.to ?? '07:00',
@@ -97,16 +106,13 @@ export default function DoNotDisturbSettings({
         <section aria-labelledby="dnd-title" className="flex flex-col gap-4 rounded-xl border border-line bg-panel p-4">
             <div>
                 <h2 id="dnd-title" className="font-display text-base font-semibold">
-                    Não perturbe
+                    {t('dndset.title')}
                 </h2>
-                <p className="text-sm text-muted">
-                    Nenhuma notificação sai enquanto o período vale, nem pedido de aprovação. O que chegou nele não é
-                    enviado depois. Dentro do Regents, tudo continua igual.
-                </p>
+                <p className="text-sm text-muted">{t('dndset.intro')}</p>
             </div>
             <div className="flex flex-col gap-2">
                 <p role="status" className="text-sm font-medium">
-                    {status(manual, schedule, timezone, scheduleUntil)}
+                    {status(locale, manual, schedule, timezone, scheduleUntil)}
                 </p>
                 <div className="flex flex-wrap gap-2">
                     {PRESETS.map((preset) => (
@@ -118,7 +124,7 @@ export default function DoNotDisturbSettings({
                             aria-busy={busy === preset.label}
                             className={button}
                         >
-                            {preset.label}
+                            {t(preset.label)}
                         </button>
                     ))}
                     {manual && (
@@ -129,7 +135,7 @@ export default function DoNotDisturbSettings({
                             aria-busy={busy === 'off'}
                             className={`${button} text-danger`}
                         >
-                            Desligar
+                            {t('dndset.turn_off')}
                         </button>
                     )}
                 </div>
@@ -141,10 +147,10 @@ export default function DoNotDisturbSettings({
                 }}
                 className="flex flex-col gap-3 border-t border-line pt-4"
             >
-                <h3 className="text-sm font-medium">Horário diário</h3>
+                <h3 className="text-sm font-medium">{t('dndset.daily')}</h3>
                 <div className="flex flex-wrap items-end gap-3">
                     <label className="flex flex-col gap-1 text-sm text-muted">
-                        Início
+                        {t('dndset.start')}
                         <input
                             type="time"
                             value={form.data.from}
@@ -153,7 +159,7 @@ export default function DoNotDisturbSettings({
                         />
                     </label>
                     <label className="flex flex-col gap-1 text-sm text-muted">
-                        Fim
+                        {t('dndset.end')}
                         <input
                             type="time"
                             value={form.data.to}
@@ -162,11 +168,9 @@ export default function DoNotDisturbSettings({
                         />
                     </label>
                 </div>
-                <p className="text-xs text-muted">
-                    Se o fim vem antes do início, o período passa da meia-noite e vale pelo dia em que começa.
-                </p>
+                <p className="text-xs text-muted">{t('dndset.overnight')}</p>
                 <fieldset className="flex flex-wrap gap-2">
-                    <legend className="sr-only">Dias da semana</legend>
+                    <legend className="sr-only">{t('dndset.days')}</legend>
                     {WEEK.map(([day, label]) => (
                         <label
                             key={day}
@@ -178,7 +182,7 @@ export default function DoNotDisturbSettings({
                                 onChange={() => toggle(day)}
                                 className="sr-only"
                             />
-                            {label}
+                            {t(label)}
                         </label>
                     ))}
                 </fieldset>
@@ -194,7 +198,7 @@ export default function DoNotDisturbSettings({
                         aria-busy={form.processing}
                         className="flex min-h-11 items-center rounded-lg bg-accent px-4 text-sm font-medium text-on-accent transition-colors duration-200 ease-ui hover:bg-accent/85 disabled:cursor-not-allowed disabled:opacity-60 aria-busy:animate-pulse"
                     >
-                        {schedule ? 'Salvar horário' : 'Ligar horário'}
+                        {schedule ? t('dndset.save_schedule') : t('dndset.turn_on_schedule')}
                     </button>
                     {schedule && (
                         <button
@@ -204,7 +208,7 @@ export default function DoNotDisturbSettings({
                             aria-busy={busy === 'schedule'}
                             className={`${button} text-danger`}
                         >
-                            Desligar horário
+                            {t('dndset.turn_off_schedule')}
                         </button>
                     )}
                 </div>

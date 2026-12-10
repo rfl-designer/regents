@@ -5,12 +5,12 @@ import Preview from '@/components/Preview';
 import { approvalStore } from '@/hooks/useApprovals';
 import { URGENT_MINUTES, shortHost, shortRoot, specificReason } from '@/lib/approvals';
 import { useAgentCli } from '@/lib/clis';
+import { formatDate, type Locale, translate, type Translate, useI18n } from '@/lib/i18n';
 import { toolKind, toolName } from '@/lib/tools';
 import type { ApprovalAction, ApprovalPayload } from '@/types/approvals';
 import type { Shell } from '@/types/shell';
 
 const MAX_REASON = 1000;
-const FAILURE = 'Não foi possível registrar a decisão.';
 
 function asText(input: unknown): string {
     return typeof input === 'string' ? input : (JSON.stringify(input, null, 2) ?? '');
@@ -21,14 +21,17 @@ function runsOnServer(action: ApprovalAction): boolean {
     return action.kind === 'tool' && action.name.includes('__') && !action.name.startsWith('mcp__');
 }
 
-export function title(action: ApprovalAction): string {
+export function title(action: ApprovalAction, t: Translate): string {
     switch (action.kind) {
         case 'command':
-            return 'Comando';
+            return t('tool.command');
         case 'edit':
-            return 'Edição';
-        case 'tool':
-            return toolKind(action.name) ?? `Ferramenta ${toolName(action.name)}`;
+            return t('tool.edit');
+        case 'tool': {
+            const kind = toolKind(action.name);
+
+            return kind ? t(kind) : t('approval.tool', { name: toolName(action.name, t) });
+        }
     }
 }
 
@@ -69,6 +72,8 @@ export function compactDiff(diff: string, root: string): string {
 }
 
 function Content({ action, root, pending }: { action: ApprovalAction; root: string; pending: boolean }) {
+    const { t } = useI18n();
+
     switch (action.kind) {
         case 'command':
             return (
@@ -97,7 +102,7 @@ function Content({ action, root, pending }: { action: ApprovalAction; root: stri
             return path ? (
                 <p className="break-all font-mono text-xs">{fromRoot(path, root)}</p>
             ) : (
-                <Preview label="Entrada" text={asText(action.input)} />
+                <Preview label={t('approval.input')} text={asText(action.input)} />
             );
         }
     }
@@ -157,23 +162,23 @@ export function clock(seconds: number): string {
     return `${minutes}:${String(seconds % 60).padStart(2, '0')}`;
 }
 
-function time(iso: string | null): string {
-    return iso ? new Date(iso).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' }) : '';
-}
-
-function outcome(approval: ApprovalPayload): string {
-    const at = time(approval.decided_at);
-    const when = at ? ` às ${at}` : '';
+function outcome(approval: ApprovalPayload, locale: Locale): string {
+    const t: Translate = (key, params) => translate(locale, key, params);
+    const at = approval.decided_at
+        ? formatDate(locale, approval.decided_at, { hour: '2-digit', minute: '2-digit' })
+        : '';
+    const when = at ? ` ${t('approval.at', { time: at })}` : '';
+    const name = approval.decided_by ?? '';
 
     switch (approval.state) {
         case 'approved':
-            return `Aprovado por ${approval.decided_by}${approval.scope === 'run' ? ' até o fim do Run' : ''}${when}`;
+            return `${t(approval.scope === 'run' ? 'approval.approved_run' : 'approval.approved', { name })}${when}`;
         case 'rejected':
-            return `Rejeitado por ${approval.decided_by}${when}${approval.rejection_reason ? ` — ${approval.rejection_reason}` : ''}`;
+            return `${t('approval.rejected', { name })}${when}${approval.rejection_reason ? ` — ${approval.rejection_reason}` : ''}`;
         case 'expired':
-            return `Expirou sem resposta${when}`;
+            return `${t('approval.expired')}${when}`;
         default:
-            return 'Cancelado';
+            return t('approval.canceled');
     }
 }
 
@@ -203,6 +208,7 @@ export default function ApprovalCard({
     approval: ApprovalPayload;
     onDecided?: (approval: ApprovalPayload) => void;
 }) {
+    const { t, locale } = useI18n();
     const { shell } = usePage<{ shell: Shell }>().props;
     const http = useHttp<{ decision: string; reason: string | null }, { approval: ApprovalPayload }>();
     const [rejecting, setRejecting] = useState(false);
@@ -259,29 +265,29 @@ export default function ApprovalCard({
         <section
             id={`approval-${approval.id}`}
             tabIndex={-1}
-            aria-label={title(approval.action)}
+            aria-label={title(approval.action, t)}
             className={`my-1 scroll-mt-4 rounded-lg border p-3 outline-none text-sm ${pending ? 'border-(--warn-border) bg-(--warn-bg)' : 'border-line bg-panel'}`}
         >
             <div className="flex items-baseline justify-between gap-3">
-                <p className="font-medium">{title(approval.action)}</p>
+                <p className="font-medium">{title(approval.action, t)}</p>
                 {pending && (
                     <p
                         className={`shrink-0 text-xs tabular-nums ${urgent ? 'rounded-full bg-(--warn-badge-bg) px-2 py-0.5 font-medium text-(--warn-fg)' : 'text-(--warn-fg)'}`}
                     >
-                        Expira em {clock(seconds)}
+                        {t('approval.expires', { clock: clock(seconds) })}
                     </p>
                 )}
             </div>
             <p className="text-xs break-words text-muted" title={`${approval.device_name} · ${approval.root}`}>
                 {runsOnServer(approval.action)
-                    ? 'Roda pelo gateway do Regents, fora do Device'
+                    ? t('approval.gateway')
                     : `${shortHost(approval.device_name)} · ${shortRoot(approval.root)}`}
             </p>
             <Content action={approval.action} root={approval.root} pending={pending} />
             {reasonOfCli && <p className="mt-1 text-xs text-muted">{reasonOfCli}</p>}
             {!pending && (
                 <p className={`mt-2 text-xs ${approval.state === 'rejected' ? 'text-danger' : 'text-muted'}`}>
-                    {outcome(approval)}
+                    {outcome(approval, locale)}
                 </p>
             )}
             {pending && (
@@ -295,15 +301,12 @@ export default function ApprovalCard({
                                         value={reason}
                                         onChange={(event) => setReason(event.target.value)}
                                         maxLength={MAX_REASON}
-                                        aria-label="Motivo da rejeição (opcional)"
-                                        placeholder="Motivo da rejeição (opcional)"
+                                        aria-label={t('approval.reason')}
+                                        placeholder={t('approval.reason')}
                                         className="field-sizing-content min-h-11 resize-none rounded-lg border border-line bg-panel px-3 py-2.5 text-sm outline-none focus:border-accent"
                                     />
                                     {cli && cli !== 'claude' && (
-                                        <p className="text-xs text-muted">
-                                            O {cli} não recebe este motivo: ele só sabe que foi rejeitado. O motivo fica
-                                            no card.
-                                        </p>
+                                        <p className="text-xs text-muted">{t('approval.cli_no_reason', { cli })}</p>
                                     )}
                                     <div className="grid grid-cols-2 gap-2">
                                         <button
@@ -312,7 +315,7 @@ export default function ApprovalCard({
                                             disabled={http.processing}
                                             className={BUTTON}
                                         >
-                                            Cancelar
+                                            {t('common.cancel')}
                                         </button>
                                         <button
                                             type="button"
@@ -320,7 +323,7 @@ export default function ApprovalCard({
                                             disabled={http.processing}
                                             className={BUTTON}
                                         >
-                                            Confirmar rejeição
+                                            {t('approval.confirm_reject')}
                                         </button>
                                     </div>
                                 </div>
@@ -332,7 +335,7 @@ export default function ApprovalCard({
                                         disabled={http.processing}
                                         className="min-h-11 w-full rounded-lg bg-accent px-4 text-sm font-medium text-on-accent disabled:opacity-60"
                                     >
-                                        Aprovar
+                                        {t('approval.approve')}
                                     </button>
                                     <div className="grid grid-cols-2 items-start gap-2">
                                         {approval.session_rules.length > 0 && (
@@ -343,7 +346,7 @@ export default function ApprovalCard({
                                                 aria-describedby={`approval-${approval.id}-scope`}
                                                 className={BUTTON}
                                             >
-                                                Aprovar até o fim do Run
+                                                {t('approval.approve_run')}
                                             </button>
                                         )}
                                         <button
@@ -352,15 +355,18 @@ export default function ApprovalCard({
                                             disabled={http.processing}
                                             className={`${BUTTON} ${approval.session_rules.length > 0 ? '' : 'col-span-2'}`}
                                         >
-                                            Rejeitar
+                                            {t('approval.reject')}
                                         </button>
                                         {approval.session_rules.length > 0 && (
                                             <p
                                                 id={`approval-${approval.id}-scope`}
                                                 className="col-span-2 break-words text-xs text-muted"
                                             >
-                                                Permite {approval.session_rules.map(toolName).join(', ')} até o fim
-                                                deste Run
+                                                {t('approval.permits', {
+                                                    tools: approval.session_rules
+                                                        .map((rule) => toolName(rule, t))
+                                                        .join(', '),
+                                                })}
                                             </p>
                                         )}
                                     </div>
@@ -368,11 +374,13 @@ export default function ApprovalCard({
                             )}
                         </div>
                     ) : (
-                        <p className="mt-2 text-xs text-muted">Aguardando {approval.owner_name} (dono do Device)</p>
+                        <p className="mt-2 text-xs text-muted">
+                            {t('approval.waiting', { name: approval.owner_name })}
+                        </p>
                     )}
                     {failed && (
                         <p role="alert" className="mt-1 text-xs text-danger">
-                            {FAILURE}
+                            {t('approval.failed')}
                         </p>
                     )}
                 </>

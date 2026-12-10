@@ -1,6 +1,7 @@
 import { Form, Link, useForm } from '@inertiajs/react';
 
 import RiskPicker, { RISKS, type ToolRisk } from '@/components/RiskPicker';
+import { useI18n } from '@/lib/i18n';
 
 export type AgentToolsProps = {
     servers: {
@@ -33,6 +34,7 @@ export default function AgentTools({ base, workspaceId, tools }: Props) {
 type Props = { base: string; workspaceId: number; tools: AgentToolsProps };
 
 function Tools({ base, workspaceId, tools }: Props) {
+    const { t } = useI18n();
     const form = useForm({
         servers: tools.servers
             .filter((server) => server.enabled)
@@ -72,18 +74,16 @@ function Tools({ base, workspaceId, tools }: Props) {
     return (
         <section className="flex flex-col gap-2">
             <div className="flex items-center justify-between gap-2">
-                <h2 className="font-display text-base font-semibold">Ferramentas</h2>
+                <h2 className="font-display text-base font-semibold">{t('agent_tools.title')}</h2>
                 <Link
                     href={`/workspaces/${workspaceId}/mcp-servers`}
                     className="flex min-h-11 items-center rounded-lg px-3 text-sm text-muted hover:text-ink"
                 >
-                    Abrir catálogo
+                    {t('agent_tools.open_catalog')}
                 </Link>
             </div>
-            <p className="text-sm text-muted">
-                Todo Run já lê e posta Messages. O que muda aqui vale a partir do próximo Run.
-            </p>
-            {tools.servers.length === 0 && <p className="text-sm text-muted">O catálogo está vazio.</p>}
+            <p className="text-sm text-muted">{t('agent_tools.intro')}</p>
+            {tools.servers.length === 0 && <p className="text-sm text-muted">{t('agent_tools.empty')}</p>}
             {tools.servers.map((server) => {
                 const chosen = form.data.servers.find((choice) => choice.id === server.id);
 
@@ -98,10 +98,10 @@ function Tools({ base, workspaceId, tools }: Props) {
                             />
                             <span className="font-mono">{server.name}</span>
                             {server.down ? (
-                                <span className="font-normal text-danger">não respondeu na última consulta</span>
+                                <span className="font-normal text-danger">{t('agent_tools.down')}</span>
                             ) : (
                                 <span className="font-normal text-muted">
-                                    {server.tools.length === 1 ? '1 ferramenta' : `${server.tools.length} ferramentas`}
+                                    {t('agent_tools.count', { count: server.tools.length })}
                                 </span>
                             )}
                         </label>
@@ -117,12 +117,12 @@ function Tools({ base, workspaceId, tools }: Props) {
                                             </span>
                                             {tool.risk === 'blocked' ? (
                                                 <span className="flex min-h-11 items-center text-xs text-danger">
-                                                    Bloqueada no catálogo
+                                                    {t('agent_tools.blocked')}
                                                 </span>
                                             ) : (
                                                 <RiskPicker
                                                     name={`agent-risk-${server.id}-${tool.name}`}
-                                                    label={`Risco de ${tool.name} para este Agent`}
+                                                    label={t('agent_tools.risk_of', { name: tool.name })}
                                                     min={tool.risk}
                                                     value={stricter(tool.risk, own?.risk ?? null)}
                                                     onChange={(risk) => restrict(server.id, tool.name, tool.risk, risk)}
@@ -138,7 +138,9 @@ function Tools({ base, workspaceId, tools }: Props) {
             })}
             {tools.device.length > 0 && (
                 <fieldset className="rounded-xl border border-line bg-panel px-3 py-1">
-                    <legend className="px-1 text-xs font-medium tracking-wide text-muted uppercase">No Device</legend>
+                    <legend className="px-1 text-xs font-medium tracking-wide text-muted uppercase">
+                        {t('agent_tools.on_device')}
+                    </legend>
                     {tools.device.map((server) => (
                         <label key={server.name} className="flex min-h-11 items-center gap-2 text-sm">
                             <input
@@ -155,15 +157,14 @@ function Tools({ base, workspaceId, tools }: Props) {
                                 className="size-4 accent-accent"
                             />
                             <span className="font-mono">{server.name}</span>
-                            {!server.declared && <span className="text-danger">o Device não declara mais</span>}
+                            {!server.declared && <span className="text-danger">{t('agent_tools.undeclared')}</span>}
                         </label>
                     ))}
                 </fieldset>
             )}
             {tools.device.length === 0 && (
                 <p className="text-sm text-muted">
-                    Para um servidor local, rode no Device{' '}
-                    <code className="font-mono">regents-device mcp add nome -- comando</code>.
+                    {t('agent_tools.local_hint')} <code className="font-mono">{t('agent_tools.local_command')}</code>.
                 </p>
             )}
             <div className="flex items-center gap-3">
@@ -175,11 +176,11 @@ function Tools({ base, workspaceId, tools }: Props) {
                     disabled={form.processing || !form.isDirty}
                     className="min-h-11 rounded-lg bg-accent px-4 text-sm font-semibold text-on-accent disabled:opacity-60"
                 >
-                    Salvar ferramentas
+                    {t('agent_tools.save')}
                 </button>
                 {form.recentlySuccessful && (
                     <span role="status" className="text-sm text-muted">
-                        Salvo.
+                        {t('agent_tools.saved')}
                     </span>
                 )}
             </div>
@@ -188,14 +189,12 @@ function Tools({ base, workspaceId, tools }: Props) {
 }
 
 function Secrets({ base, secrets }: { base: string; secrets: AgentToolsProps['secrets'] }) {
+    const { t } = useI18n();
+
     return (
         <section className="flex flex-col gap-2">
-            <h2 className="font-display text-base font-semibold">Segredos</h2>
-            <p className="text-sm text-muted">
-                Variáveis de ambiente dos Runs deste Agent. Esta tela não mostra o valor, mas o Agent o lê: se ele o
-                imprimir, quem lê a conversa vê. O nome termina em _TOKEN, _KEY, _KEY_ID, _SECRET, PASSWORD ou _PAT, ou
-                é DATABASE_URL ou REDIS_URL.
-            </p>
+            <h2 className="font-display text-base font-semibold">{t('agent_tools.secrets')}</h2>
+            <p className="text-sm text-muted">{t('agent_tools.secrets_intro')}</p>
             {secrets.length > 0 && (
                 <ul className="flex flex-col">
                     {secrets.map((secret) => (
@@ -205,16 +204,16 @@ function Secrets({ base, secrets }: { base: string; secrets: AgentToolsProps['se
                                 action={`${base}/secrets/${secret.id}`}
                                 method="delete"
                                 options={{ preserveScroll: true }}
-                                onBefore={() => window.confirm(`Remover ${secret.name}?`)}
+                                onBefore={() => window.confirm(t('agent_tools.remove_confirm', { name: secret.name }))}
                             >
                                 {({ processing }) => (
                                     <button
                                         type="submit"
                                         disabled={processing}
-                                        aria-label={`Remover ${secret.name}`}
+                                        aria-label={t('agent_tools.remove_named', { name: secret.name })}
                                         className="min-h-11 rounded-lg px-3 text-sm text-muted hover:text-danger"
                                     >
-                                        Remover
+                                        {t('members.remove')}
                                     </button>
                                 )}
                             </Form>
@@ -231,7 +230,7 @@ function Secrets({ base, secrets }: { base: string; secrets: AgentToolsProps['se
                                 required
                                 maxLength={64}
                                 placeholder="NPM_TOKEN"
-                                aria-label="Nome da variável"
+                                aria-label={t('agent_tools.var_name')}
                                 className={`${field} flex-1 basis-40 font-mono`}
                             />
                             <input
@@ -239,8 +238,8 @@ function Secrets({ base, secrets }: { base: string; secrets: AgentToolsProps['se
                                 type="password"
                                 required
                                 autoComplete="off"
-                                placeholder="valor"
-                                aria-label="Valor"
+                                placeholder={t('agent_tools.value_placeholder')}
+                                aria-label={t('agent_tools.value')}
                                 className={`${field} flex-2 basis-48`}
                             />
                             <button
@@ -248,7 +247,7 @@ function Secrets({ base, secrets }: { base: string; secrets: AgentToolsProps['se
                                 disabled={processing}
                                 className="min-h-11 rounded-lg border border-line px-4 text-sm font-medium hover:bg-canvas disabled:opacity-60"
                             >
-                                Gravar
+                                {t('agent_tools.store')}
                             </button>
                         </div>
                         {(errors.name ?? errors.value) && (

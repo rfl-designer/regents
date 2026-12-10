@@ -208,7 +208,9 @@ async fn the_list_has_the_native_tools_and_the_namespaced_ones_without_the_block
         live.tool_names().await,
         [
             "read_messages",
+            "search_messages",
             "post_message",
+            "fetch_attachment",
             "wiki_search",
             "wiki_read",
             "wiki_write",
@@ -379,7 +381,9 @@ async fn a_server_that_is_down_leaves_the_run_with_a_warning(app: Application) -
         live.tool_names().await,
         [
             "read_messages",
+            "search_messages",
             "post_message",
+            "fetch_attachment",
             "wiki_search",
             "wiki_read",
             "wiki_write",

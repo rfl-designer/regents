@@ -1,6 +1,7 @@
 import { router, useForm } from '@inertiajs/react';
 import { type FormEvent, type ReactNode, useEffect, useRef } from 'react';
 
+import { useI18n } from '@/lib/i18n';
 import type { ChannelAgent } from '@/types/agents';
 import type { Board, BoardColumn, ColumnKind } from '@/types/board';
 
@@ -11,6 +12,7 @@ const primary = 'min-h-11 rounded-lg bg-accent px-4 text-sm font-semibold text-o
 const quiet = 'min-h-11 rounded-lg px-3 text-sm text-muted hover:text-ink';
 
 function Dialog({ title, onClose, children }: { title: string; onClose: () => void; children: ReactNode }) {
+    const { t } = useI18n();
     const dialog = useRef<HTMLDialogElement>(null);
     useEffect(() => {
         dialog.current?.showModal();
@@ -26,7 +28,7 @@ function Dialog({ title, onClose, children }: { title: string; onClose: () => vo
             <div className="flex items-center justify-between gap-2 pb-3">
                 <h2 className="font-display text-lg font-semibold">{title}</h2>
                 <button type="button" onClick={onClose} className={quiet}>
-                    Fechar
+                    {t('common.close')}
                 </button>
             </div>
             {children}
@@ -55,6 +57,7 @@ export function NewTaskDialog({
     agents: ChannelAgent[];
     onClose: () => void;
 }) {
+    const { t } = useI18n();
     const form = useForm({ column_id: columnId, title: '', description: '' });
     const column = board.columns.find((item) => item.id === form.data.column_id);
     const agent = column?.kind === 'agent' ? agents.find((item) => item.id === column.agent_id) : undefined;
@@ -64,10 +67,10 @@ export function NewTaskDialog({
     };
 
     return (
-        <Dialog title="Nova Task" onClose={onClose}>
+        <Dialog title={t('board.new_task')} onClose={onClose}>
             <form onSubmit={submit} className="flex flex-col gap-3">
                 <label className={label}>
-                    Título
+                    {t('board.title')}
                     <input
                         autoFocus
                         required
@@ -79,7 +82,7 @@ export function NewTaskDialog({
                 </label>
                 <Problem message={form.errors.title} />
                 <label className={label}>
-                    O que precisa ser feito
+                    {t('board.description')}
                     <textarea
                         rows={5}
                         maxLength={8000}
@@ -90,7 +93,7 @@ export function NewTaskDialog({
                 </label>
                 <Problem message={form.errors.description} />
                 <label className={label}>
-                    Coluna
+                    {t('board.column')}
                     <select
                         value={form.data.column_id}
                         onChange={(event) => form.setData('column_id', Number(event.target.value))}
@@ -103,9 +106,9 @@ export function NewTaskDialog({
                         ))}
                     </select>
                 </label>
-                {agent && <p className="text-sm text-muted">@{agent.name} começa assim que você criar.</p>}
+                {agent && <p className="text-sm text-muted">{t('board.starts', { name: agent.name })}</p>}
                 <button type="submit" disabled={form.processing} className={primary}>
-                    Criar Task
+                    {t('board.create_task')}
                 </button>
             </form>
         </Dialog>
@@ -125,6 +128,7 @@ export function ColumnDialog({
     column: BoardColumn | null;
     onClose: () => void;
 }) {
+    const { t } = useI18n();
     const last = board.columns.at(-1);
     const previous = board.columns.at(-2);
     // A new `Column` goes before the last one, between the one before it and the end.
@@ -150,15 +154,18 @@ export function ColumnDialog({
     };
 
     return (
-        <Dialog title={column ? `Coluna ${column.name}` : 'Nova coluna'} onClose={onClose}>
+        <Dialog
+            title={column ? t('board.column_named', { name: column.name }) : t('board.new_column')}
+            onClose={onClose}
+        >
             <form onSubmit={submit} className="flex flex-col gap-3">
                 <label className={label}>
-                    Nome
+                    {t('common.name')}
                     <input
                         autoFocus
                         required
                         maxLength={40}
-                        placeholder="Implementação"
+                        placeholder={t('board.name_placeholder')}
                         value={form.data.name}
                         onChange={(event) => form.setData('name', event.target.value)}
                         className={field}
@@ -166,20 +173,20 @@ export function ColumnDialog({
                 </label>
                 <Problem message={form.errors.name} />
                 <label className={label}>
-                    Quem responde
+                    {t('board.responsible')}
                     <select
                         value={form.data.kind}
                         onChange={(event) => form.setData('kind', event.target.value as ColumnKind)}
                         className={field}
                     >
-                        <option value="agent">Um Agent</option>
-                        <option value="review">Uma pessoa revisa</option>
-                        <option value="passive">Ninguém</option>
+                        <option value="agent">{t('board.kind_agent')}</option>
+                        <option value="review">{t('board.kind_review')}</option>
+                        <option value="passive">{t('board.kind_passive')}</option>
                     </select>
                 </label>
                 {form.data.kind === 'agent' &&
                     (agents.length === 0 ? (
-                        <p className="text-sm text-(--warn-fg)">Adicione um Agent ao canal antes (botão no topo).</p>
+                        <p className="text-sm text-(--warn-fg)">{t('board.add_agent_first')}</p>
                     ) : (
                         <>
                             <label className={label}>
@@ -197,11 +204,11 @@ export function ColumnDialog({
                                 </select>
                             </label>
                             <label className={label}>
-                                Instrução da etapa
+                                {t('board.step_instruction')}
                                 <textarea
                                     rows={4}
                                     maxLength={4000}
-                                    placeholder="O que fazer aqui e quando a etapa está pronta."
+                                    placeholder={t('board.step_placeholder')}
                                     value={form.data.instruction}
                                     onChange={(event) => form.setData('instruction', event.target.value)}
                                     className={`${field} py-2`}
@@ -212,13 +219,13 @@ export function ColumnDialog({
                 <Problem message={form.errors.agent_id ?? form.errors.instruction} />
                 {form.data.kind !== 'passive' && (
                     <label className={label}>
-                        {form.data.kind === 'review' ? 'Ao aprovar, vai para' : 'Ao concluir, vai para'}
+                        {form.data.kind === 'review' ? t('board.next_review') : t('board.next_done')}
                         <select
                             value={form.data.next_column_id ?? ''}
                             onChange={(event) => form.setData('next_column_id', Number(event.target.value) || null)}
                             className={field}
                         >
-                            <option value="">Esperar uma pessoa</option>
+                            <option value="">{t('board.wait_person')}</option>
                             {board.columns
                                 .filter((item) => item.id !== column?.id)
                                 .map((item) => (
@@ -240,12 +247,12 @@ export function ColumnDialog({
                             }
                             className="accent-accent"
                         />
-                        Receber as Tasks que {chain.name} concluir
+                        {t('board.chain', { name: chain.name })}
                     </label>
                 )}
                 {column && (
                     <label className={label}>
-                        Posição
+                        {t('board.position')}
                         <select
                             value={form.data.position}
                             onChange={(event) => form.setData('position', Number(event.target.value))}
@@ -253,7 +260,7 @@ export function ColumnDialog({
                         >
                             {board.columns.map((item, index) => (
                                 <option key={item.id} value={index}>
-                                    {index + 1}º
+                                    {t('board.position_n', { n: index + 1 })}
                                 </option>
                             ))}
                         </select>
@@ -272,13 +279,13 @@ export function ColumnDialog({
                             }
                             className="min-h-11 rounded-lg px-3 text-sm text-danger"
                         >
-                            Remover coluna
+                            {t('board.remove_column')}
                         </button>
                     ) : (
                         <span />
                     )}
                     <button type="submit" disabled={form.processing} className={primary}>
-                        Salvar coluna
+                        {t('board.save_column')}
                     </button>
                 </div>
             </form>
@@ -288,6 +295,7 @@ export function ColumnDialog({
 
 /** The ready line: who implements and who reviews. A person approves at the end. */
 export function LineDialog({ url, agents, onClose }: { url: string; agents: ChannelAgent[]; onClose: () => void }) {
+    const { t } = useI18n();
     const form = useForm({
         implementer_id: agents[0]?.id ?? null,
         reviewer_id: (agents[1] ?? agents[0])?.id ?? null,
@@ -315,17 +323,17 @@ export function LineDialog({ url, agents, onClose }: { url: string; agents: Chan
     );
 
     return (
-        <Dialog title="Esteira pronta" onClose={onClose}>
+        <Dialog title={t('board.line_title')} onClose={onClose}>
             {agents.length === 0 ? (
-                <p className="text-sm text-(--warn-fg)">Adicione um Agent ao canal antes (botão no topo).</p>
+                <p className="text-sm text-(--warn-fg)">{t('board.add_agent_first')}</p>
             ) : (
                 <form onSubmit={submit} className="flex flex-col gap-3">
-                    <p className="text-sm text-muted">Implementação → Revisão → Aprovação (sua) → Done.</p>
-                    {pick('implementer_id', 'Quem implementa')}
-                    {pick('reviewer_id', 'Quem revisa')}
+                    <p className="text-sm text-muted">{t('board.line_steps')}</p>
+                    {pick('implementer_id', t('board.implements'))}
+                    {pick('reviewer_id', t('board.reviews'))}
                     <Problem message={errors.line ?? errors.agent_id} />
                     <button type="submit" disabled={form.processing} className={primary}>
-                        Montar esteira
+                        {t('board.build')}
                     </button>
                 </form>
             )}

@@ -18,6 +18,12 @@ const TOKEN: &str = "token-secreto-do-device";
 
 struct Shared {
     inbox: Mutex<Vec<Value>>,
+    /// Os bytes que o servidor falso entrega a um `attachment.request`, por id.
+    files: Mutex<std::collections::HashMap<i64, Vec<u8>>>,
+    /// Com `true`, o servidor falso responde `tools/list` com nenhuma ferramenta, como o servidor de verdade sem tools.
+    mcp_is_empty: std::sync::atomic::AtomicBool,
+    /// Com `true`, o servidor falso recusa todo envio de arquivo.
+    refuse_uploads: std::sync::atomic::AtomicBool,
     outbox: tokio::sync::Mutex<UnboundedReceiver<Value>>,
 }
 
@@ -32,6 +38,9 @@ impl Instance {
         let (push, outbox) = unbounded_channel();
         let shared = Arc::new(Shared {
             inbox: Mutex::default(),
+            files: Mutex::default(),
+            mcp_is_empty: std::sync::atomic::AtomicBool::default(),
+            refuse_uploads: std::sync::atomic::AtomicBool::default(),
             outbox: tokio::sync::Mutex::new(outbox),
         });
         let listener = TcpListener::bind("127.0.0.1:0").unwrap();
@@ -53,8 +62,28 @@ impl Instance {
         self.push.send(message).unwrap();
     }
 
+    fn answer_tools_with_none(&self) {
+        self.shared
+            .mcp_is_empty
+            .store(true, std::sync::atomic::Ordering::Relaxed);
+    }
+
+    fn refuse_uploads(&self) {
+        self.shared
+            .refuse_uploads
+            .store(true, std::sync::atomic::Ordering::Relaxed);
+    }
+
+    fn serve_file(&self, id: i64, bytes: &[u8]) {
+        self.shared.files.lock().unwrap().insert(id, bytes.to_vec());
+    }
+
     fn wait_until(&self, what: &str, found: impl Fn(&[Value]) -> bool) -> Vec<Value> {
-        let deadline = Instant::now() + Duration::from_secs(20);
+        self.wait_until_within(Duration::from_secs(20), what, found)
+    }
+
+    fn wait_until_within(&self, limit: Duration, what: &str, found: impl Fn(&[Value]) -> bool) -> Vec<Value> {
+        let deadline = Instant::now() + limit;
         loop {
             let inbox = self.shared.inbox.lock().unwrap().clone();
             if found(&inbox) {
@@ -153,7 +182,42 @@ async fn serve(shared: Arc<Shared>, socket: WebSocket) {
                 Some(Ok(Message::Text(text))) => {
                     let message: Value = serde_json::from_str(&text).unwrap();
                     let is_hello = message["type"] == "hello";
+                    let requested = (message["type"] == "attachment.request")
+                        .then(|| (message["run_id"].clone(), message["attachment_id"].clone()));
+                    let mcp_answer = (shared.mcp_is_empty.load(std::sync::atomic::Ordering::Relaxed)
+                        && message["type"] == "mcp.request")
+                        .then(|| {
+                            json!({
+                                "type": "mcp.response", "run_id": message["run_id"],
+                                "request_id": message["request_id"], "result": { "tools": [] },
+                            })
+                        });
+                    let stored = (message["type"] == "attachment.upload" && message["last"] == true).then(|| {
+                        let refused = shared.refuse_uploads.load(std::sync::atomic::Ordering::Relaxed);
+                        match refused {
+                            true => json!({
+                                "type": "attachment.upload_failed", "run_id": message["run_id"],
+                                "upload_id": message["upload_id"], "reason": "no room",
+                            }),
+                            false => json!({
+                                "type": "attachment.stored", "run_id": message["run_id"],
+                                "upload_id": message["upload_id"],
+                                "attachment_id": 900 + message["upload_id"].as_i64().unwrap(),
+                            }),
+                        }
+                    });
                     shared.inbox.lock().unwrap().push(message);
+                    if let Some(stored) = stored {
+                        tx.send(Message::text(stored.to_string())).await.unwrap();
+                    }
+                    if let Some(answer) = mcp_answer {
+                        tx.send(Message::text(answer.to_string())).await.unwrap();
+                    }
+                    if let Some((run_id, attachment_id)) = requested {
+                        for reply in attachment_replies(&shared, run_id, &attachment_id) {
+                            tx.send(Message::text(reply.to_string())).await.unwrap();
+                        }
+                    }
                     if is_hello {
                         let welcome = json!({ "type": "welcome", "device": { "id": 7, "name": "Mac" }, "runs": [] });
                         tx.send(Message::text(welcome.to_string())).await.unwrap();
@@ -172,8 +236,37 @@ async fn serve(shared: Arc<Shared>, socket: WebSocket) {
     }
 }
 
+/// Os quadros que o servidor responde a um pedido: os pedaços de 4 bytes do arquivo, ou a falha.
+fn attachment_replies(shared: &Shared, run_id: Value, attachment_id: &Value) -> Vec<Value> {
+    use base64::Engine as _;
+    let files = shared.files.lock().unwrap();
+    let Some(bytes) = attachment_id.as_i64().and_then(|id| files.get(&id)) else {
+        return vec![json!({ "type": "attachment.failed", "run_id": run_id, "attachment_id": attachment_id })];
+    };
+    let pieces: Vec<&[u8]> = bytes.chunks(4).collect();
+    pieces
+        .iter()
+        .enumerate()
+        .map(|(index, piece)| {
+            json!({
+                "type": "attachment.chunk", "run_id": run_id, "attachment_id": attachment_id,
+                "index": index, "last": index + 1 == pieces.len(),
+                "data": base64::engine::general_purpose::STANDARD.encode(piece),
+            })
+        })
+        .collect()
+}
+
 struct Daemon {
     child: Child,
+}
+
+impl Daemon {
+    /// O `SIGTERM` que o launchd ou o systemd mandam.
+    fn terminate(&mut self) {
+        Command::new("kill").arg(self.child.id().to_string()).status().unwrap();
+        self.child.wait().unwrap();
+    }
 }
 
 impl Drop for Daemon {
@@ -189,6 +282,10 @@ struct Setup {
     tools: TempDir,
     logs: TempDir,
     roots: TempDir,
+    /// O `TMPDIR` do daemon: a pasta dos anexos de cada `Run` nasce aqui.
+    scratch: TempDir,
+    /// O pid do último daemon que `spawn` iniciou.
+    daemon_pid: std::cell::Cell<u32>,
     claude: PathBuf,
 }
 
@@ -200,6 +297,8 @@ impl Setup {
             tools: TempDir::new().unwrap(),
             logs: TempDir::new().unwrap(),
             roots: TempDir::new().unwrap(),
+            scratch: TempDir::new().unwrap(),
+            daemon_pid: std::cell::Cell::default(),
             claude: example("fake_claude"),
         };
         let root = real(setup.roots.path());
@@ -270,6 +369,11 @@ impl Setup {
             .collect()
     }
 
+    /// A pasta dos anexos do `Run`: no `TMPDIR` do daemon, com o pid dele e o id do `Run`.
+    fn run_folder(&self, run_id: i64) -> PathBuf {
+        PathBuf::from(real(self.scratch.path())).join(format!("regents-run-{}-{run_id}", self.daemon_pid.get()))
+    }
+
     fn dir(&self, name: &str) -> PathBuf {
         let dir = self.roots.path().join(name);
         std::fs::create_dir_all(&dir).unwrap();
@@ -291,10 +395,12 @@ impl Setup {
             .env("REGENTS_CLAUDE_BIN", claude)
             .env("REGENTS_CODEX_BIN", claude)
             .env("REGENTS_AGY_BIN", claude)
+            .env("TMPDIR", self.scratch.path())
             .env("SHELL", self.tools.path().join("shell"))
             .stderr(Stdio::inherit())
             .spawn()
             .unwrap();
+        self.daemon_pid.set(child.id());
         Daemon { child }
     }
 
@@ -974,7 +1080,17 @@ fn passes_model_resume_cwd_environment_and_input_to_claude() {
     let with_extra = |extra: [&str; 2], run_id: i64| {
         let config = setup.home.path().join(format!("run-{run_id}.mcp.json"));
         let mcp = ["--mcp-config", config.to_str().unwrap()];
-        json!([common.as_slice(), extra.as_slice(), mcp.as_slice()].concat())
+        let folder = setup.run_folder(run_id).display().to_string();
+        let attachments = ["--add-dir", folder.as_str()];
+        json!(
+            [
+                common.as_slice(),
+                extra.as_slice(),
+                mcp.as_slice(),
+                attachments.as_slice()
+            ]
+            .concat()
+        )
     };
     let invocations = setup.invocations();
     assert_eq!(invocations[0]["args"], with_extra(["--model", "haiku"], 1));
@@ -1662,4 +1778,625 @@ fn a_codex_run_reports_its_accumulated_total_after_every_token_update() {
         ]
     );
     assert_eq!(&finished(&events)["tokens"], totals.last().unwrap());
+}
+
+fn png(name: &str) -> Value {
+    json!({ "id": 6, "name": name, "size": 4, "content_type": "image/png" })
+}
+
+fn file(id: i64, name: &str, content_type: &str, size: usize) -> Value {
+    json!({ "id": id, "name": name, "size": size, "content_type": content_type })
+}
+
+/// O `content` da primeira mensagem que o daemon escreveu no `stdin` do `claude`.
+fn first_content(setup: &Setup) -> Value {
+    written(setup)[0]["message"]["content"].clone()
+}
+
+fn add_dir(setup: &Setup) -> PathBuf {
+    let args = setup.invocations()[0]["args"].clone();
+    let args: Vec<&str> = args
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|arg| arg.as_str().unwrap())
+        .collect();
+    let at = args
+        .iter()
+        .position(|arg| *arg == "--add-dir")
+        .expect("o `--add-dir` do Run");
+    PathBuf::from(args[at + 1])
+}
+
+fn attachment_start(root: &Path, files: Vec<Value>) -> Value {
+    with(run_start(1, root), "attachments", Value::Array(files))
+}
+
+#[test]
+fn the_attachments_are_downloaded_outside_the_root_named_in_the_prompt_and_removed_at_the_end() {
+    let instance = Instance::start();
+    instance.serve_file(5, "olá anexo".as_bytes());
+    instance.serve_file(7, b"ruim");
+    let setup = Setup::new(&instance);
+    setup.play_lines(&[init("s-1"), success([0, 0, 0, 0])]);
+    let _daemon = setup.spawn();
+    instance.wait_for_hello();
+    let root = setup.dir("projeto");
+    let files = vec![
+        file(5, "nota fiscal.txt", "text/plain", 10),
+        file(7, "../../evil.txt", "text/plain", 4),
+    ];
+
+    instance.send(attachment_start(&root, files));
+    instance.run_events(1);
+
+    let folder = add_dir(&setup);
+    assert_eq!(folder, setup.run_folder(1));
+    assert!(!folder.starts_with(real(&root)), "a pasta fica fora da raiz");
+    assert_eq!(
+        setup.log().iter().find_map(|entry| entry.get("add_dir")).unwrap(),
+        &json!({ "5-nota_fiscal.txt": "olá anexo", "7-evil.txt": "ruim" }),
+        "os bytes já estavam lá quando a CLI abriu"
+    );
+    let prompt = first_content(&setup);
+    let prompt = prompt.as_str().expect("sem imagem o conteúdo é só texto");
+    assert!(prompt.starts_with("faça o resumo\n\n## Attachments\n"), "{prompt}");
+    assert!(prompt.contains(&format!(
+        "- nota fiscal.txt: {}",
+        folder.join("5-nota_fiscal.txt").display()
+    )));
+    assert!(prompt.contains(&format!("- ../../evil.txt: {}", folder.join("7-evil.txt").display())));
+    assert!(!folder.exists(), "a pasta some no fim do Run");
+    assert_eq!(std::fs::read_dir(&root).unwrap().count(), 0, "nada entra na raiz");
+}
+
+#[test]
+fn an_attachment_the_server_refuses_is_named_in_the_prompt_and_the_run_goes_on() {
+    let instance = Instance::start();
+    let setup = Setup::new(&instance);
+    setup.play_lines(&[init("s-1"), success([0, 0, 0, 0])]);
+    let _daemon = setup.spawn();
+    instance.wait_for_hello();
+
+    instance.send(attachment_start(
+        &setup.dir("projeto"),
+        vec![file(9, "sumiu.pdf", "application/pdf", 10)],
+    ));
+    let events = instance.run_events(1);
+
+    assert_eq!(finished(&events)["result"], "completed");
+    assert!(
+        first_content(&setup)
+            .as_str()
+            .unwrap()
+            .contains("- sumiu.pdf: (could not be downloaded)")
+    );
+}
+
+#[test]
+fn the_folder_goes_when_the_run_is_stopped_fails_or_the_daemon_is_terminated() {
+    let instance = Instance::start();
+    instance.serve_file(5, b"dados");
+    let setup = Setup::new(&instance);
+    setup.play(&fixture("approval"));
+    let mut daemon = setup.spawn();
+    instance.wait_for_hello();
+    let start = |run_id: i64, root: &Path| {
+        with(
+            attachment_start(root, vec![file(5, "a.txt", "text/plain", 5)]),
+            "run_id",
+            json!(run_id),
+        )
+    };
+
+    instance.send(start(1, &setup.dir("um")));
+    instance.approvals(1, 1);
+    let folder = setup.run_folder(1);
+    assert!(folder.join("5-a.txt").exists(), "a pasta vive enquanto o Run espera");
+    instance.send(json!({ "type": "run.stop", "run_id": 1 }));
+    let events = instance.run_events(1);
+    assert_eq!(finished(&events)["result"], "stopped");
+    assert!(!folder.exists(), "parado");
+
+    setup.play_lines(&[json!({ "stderr": "quebrou" }), json!({ "exit": 3 })]);
+    instance.send(start(2, &setup.dir("dois")));
+    let events = instance.run_events(2);
+    assert_eq!(finished(&events)["result"], "failed");
+    assert!(!setup.run_folder(2).exists(), "falhou");
+
+    setup.play(&fixture("approval"));
+    instance.send(start(3, &setup.dir("tres")));
+    instance.approvals(3, 1);
+    let folder = setup.run_folder(3);
+    assert!(folder.exists());
+    daemon.terminate();
+    assert!(!folder.exists(), "o SIGTERM do daemon leva a pasta");
+}
+
+#[test]
+fn a_new_daemon_removes_the_folders_of_daemons_that_died_and_keeps_those_of_live_ones() {
+    let instance = Instance::start();
+    let setup = Setup::new(&instance);
+    let mut dead = Command::new("true").spawn().unwrap();
+    dead.wait().unwrap();
+    let orphan = setup.scratch.path().join(format!("regents-run-{}-4", dead.id()));
+    let alive = setup
+        .scratch
+        .path()
+        .join(format!("regents-run-{}-5", std::process::id()));
+    let stranger = setup.scratch.path().join("outra-pasta");
+    for folder in [&orphan, &alive, &stranger] {
+        std::fs::create_dir_all(folder).unwrap();
+        std::fs::write(folder.join("x"), "x").unwrap();
+    }
+
+    let _daemon = setup.spawn();
+    instance.wait_for_hello();
+
+    assert!(!orphan.exists(), "a pasta de um daemon morto sai na subida");
+    assert!(alive.exists(), "a de um daemon vivo fica");
+    assert!(stranger.exists(), "o que não tem o prefixo fica");
+}
+
+#[test]
+fn an_image_goes_in_the_input_of_claude_as_a_base64_block_and_the_other_files_stay_paths() {
+    let instance = Instance::start();
+    instance.serve_file(6, b"\x89PNG");
+    instance.serve_file(5, b"texto");
+    let setup = Setup::new(&instance);
+    setup.play_lines(&[init("s-1"), success([0, 0, 0, 0])]);
+    let _daemon = setup.spawn();
+    instance.wait_for_hello();
+
+    instance.send(attachment_start(
+        &setup.dir("projeto"),
+        vec![file(5, "a.txt", "text/plain", 5), png("print.png")],
+    ));
+    instance.run_events(1);
+
+    let content = first_content(&setup);
+    let blocks = content.as_array().expect("com imagem o conteúdo é uma lista de blocos");
+    assert_eq!(blocks.len(), 3);
+    assert_eq!(blocks[0]["type"], "text");
+    let prompt = blocks[0]["text"].as_str().unwrap();
+    let listed = prompt
+        .lines()
+        .find_map(|line| line.strip_prefix("- print.png: "))
+        .expect("the prompt lists the image with its path");
+    // The image comes right after its path, so the CLI ties each image to its file.
+    assert_eq!(blocks[1], json!({ "type": "text", "text": format!("Image: {listed}") }));
+    assert_eq!(
+        blocks[2],
+        json!({ "type": "image", "source": { "type": "base64", "media_type": "image/png", "data": "iVBORw==" } })
+    );
+}
+
+/// A prova com o `claude` de verdade (gasta tokens do login do dono): `REGENTS_REAL_IMAGE` é um PNG com um texto,
+/// `REGENTS_REAL_TEXT` é o texto que ele traz. Roda com `cargo test -p regents-device --test runner -- --ignored real_claude`.
+#[test]
+#[ignore = "usa o claude real e gasta tokens"]
+fn real_claude_reads_the_image_that_the_adapter_puts_in_its_input() {
+    let (Ok(image), Ok(text)) = (std::env::var("REGENTS_REAL_IMAGE"), std::env::var("REGENTS_REAL_TEXT")) else {
+        panic!("defina REGENTS_REAL_IMAGE e REGENTS_REAL_TEXT");
+    };
+    let bytes = std::fs::read(image).unwrap();
+    let instance = Instance::start();
+    instance.serve_file(5, &bytes);
+    instance.answer_tools_with_none();
+    let setup = Setup::new(&instance);
+    setup.script("shell", "exec /usr/bin/env -0");
+    let claude = PathBuf::from(
+        String::from_utf8(Command::new("which").arg("claude").output().unwrap().stdout)
+            .unwrap()
+            .trim(),
+    );
+    let path = std::env::var("PATH").unwrap();
+    let child = Command::new(env!("CARGO_BIN_EXE_regents-device"))
+        .arg("run")
+        .env("REGENTS_DEVICE_HOME", setup.home.path())
+        .env("XDG_STATE_HOME", setup.state.path())
+        .env("PATH", path)
+        .env("TMPDIR", setup.scratch.path())
+        .env("REGENTS_CLAUDE_BIN", claude)
+        .env("SHELL", setup.tools.path().join("shell"))
+        .stderr(Stdio::inherit())
+        .spawn()
+        .unwrap();
+    setup.daemon_pid.set(child.id());
+    let _daemon = Daemon { child };
+    instance.wait_for_hello();
+    let mut start = attachment_start(
+        &setup.dir("projeto"),
+        vec![file(5, "print.png", "image/png", bytes.len())],
+    );
+    start["model"] = json!("haiku");
+    start["autonomy"] = json!("supervised");
+    start["input"] = json!("What text is written in the attached image? Answer with the exact text only.");
+
+    instance.send(start);
+    instance.wait_until_within(Duration::from_secs(180), "o fim do run real", |inbox| {
+        inbox.iter().any(|m| ends(m, 1))
+    });
+    let events = instance.events(1);
+
+    assert_eq!(finished(&events)["result"], "completed", "{events:#?}");
+    let answer: String = events
+        .iter()
+        .filter(|(_, event)| event["kind"] == "part.closed")
+        .filter_map(|(_, event)| event["part"]["text"].as_str())
+        .collect();
+    println!("resposta do claude: {answer}");
+    let tools: Vec<&Value> = events
+        .iter()
+        .map(|(_, event)| event)
+        .filter(|event| event["kind"] == "part.opened" && event["part"]["name"].is_string())
+        .collect();
+    assert!(
+        tools.is_empty(),
+        "o claude leu o arquivo com uma ferramenta em vez de ver a imagem: {tools:?}"
+    );
+    assert!(answer.contains(&text), "o claude respondeu {answer:?}");
+    assert!(!setup.run_folder(1).exists());
+}
+
+/// Um `Run` que só chama `post_message` com `attachments`; cada chamada espera a resposta antes da próxima.
+fn post_with(setup: &Setup, calls: &[Value]) {
+    let messages: Vec<Value> = calls
+        .iter()
+        .enumerate()
+        .map(|(at, arguments)| {
+            json!({ "jsonrpc": "2.0", "id": at + 2, "method": "tools/call",
+                    "params": { "name": "post_message", "arguments": arguments } })
+        })
+        .collect();
+    let init =
+        json!({ "jsonrpc": "2.0", "id": 1, "method": "initialize", "params": { "protocolVersion": "2025-06-18" } });
+    let all = [vec![init], messages].concat();
+    let talk = json!({ "mcp": all });
+    setup.play_lines(&[self::init("sessao-1"), talk, success([1, 0, 0, 1])]);
+}
+
+fn replies(setup: &Setup) -> Vec<Value> {
+    let log = setup.log();
+    log.iter()
+        .find_map(|entry| entry.get("mcp_replies"))
+        .unwrap()
+        .as_array()
+        .unwrap()
+        .iter()
+        .skip(1)
+        .map(|reply| reply["result"].clone())
+        .collect()
+}
+
+fn uploads(instance: &Instance) -> Vec<Value> {
+    instance
+        .shared
+        .inbox
+        .lock()
+        .unwrap()
+        .iter()
+        .filter(|m| m["type"] == "attachment.upload")
+        .cloned()
+        .collect()
+}
+
+fn posts(instance: &Instance) -> Vec<Value> {
+    instance
+        .shared
+        .inbox
+        .lock()
+        .unwrap()
+        .iter()
+        .filter(|m| m["type"] == "mcp.request" && m["params"]["name"] == "post_message")
+        .cloned()
+        .collect()
+}
+
+fn answer_posts(instance: &Instance, count: usize) {
+    for at in 0..count {
+        let inbox = instance.wait_until("o post_message", |inbox| {
+            inbox
+                .iter()
+                .filter(|m| m["type"] == "mcp.request" && m["params"]["name"] == "post_message")
+                .count()
+                > at
+        });
+        let request = inbox
+            .iter()
+            .filter(|m| m["type"] == "mcp.request" && m["params"]["name"] == "post_message")
+            .nth(at)
+            .unwrap();
+        instance.send(json!({
+            "type": "mcp.response", "run_id": request["run_id"], "request_id": request["request_id"],
+            "result": { "content": [{ "type": "text", "text": "Posted as message 1." }] },
+        }));
+    }
+}
+
+fn sent_bytes(upload: &[Value], name: &str) -> Vec<u8> {
+    use base64::Engine as _;
+    upload
+        .iter()
+        .filter(|piece| piece["name"] == name)
+        .flat_map(|piece| {
+            base64::engine::general_purpose::STANDARD
+                .decode(piece["data"].as_str().unwrap())
+                .unwrap()
+        })
+        .collect()
+}
+
+#[test]
+fn a_file_of_the_root_and_one_of_the_run_folder_go_up_and_the_post_carries_their_ids() {
+    let instance = Instance::start();
+    instance.serve_file(5, "do anexo".as_bytes());
+    let setup = Setup::new(&instance);
+    let root = setup.dir("projeto");
+    std::fs::write(root.join("saida.txt"), "da raiz").unwrap();
+    let big: Vec<u8> = (0..(256 * 1024 + 10))
+        .map(|at| u8::try_from(at % 251).unwrap())
+        .collect();
+    std::fs::create_dir(root.join("sub")).unwrap();
+    std::fs::write(root.join("sub/grande.bin"), &big).unwrap();
+    post_with(
+        &setup,
+        &[json!({
+            "text": "feito",
+            "attachments": ["saida.txt", "sub/../sub/grande.bin", "$ADD_DIR/5-nota.txt"],
+            "attachment_ids": [1, 2, 3],
+        })],
+    );
+    let _daemon = setup.spawn();
+    instance.wait_for_hello();
+
+    instance.send(attachment_start(&root, vec![file(5, "nota.txt", "text/plain", 8)]));
+    answer_posts(&instance, 1);
+    instance.run_events(1);
+
+    let post = &posts(&instance)[0];
+    assert_eq!(
+        post["params"]["arguments"],
+        json!({ "text": "feito", "attachment_ids": [901, 902, 903] }),
+        "o servidor vê os ids do daemon, nunca os caminhos nem os ids do `Agent`"
+    );
+    let sent = uploads(&instance);
+    assert_eq!(sent_bytes(&sent, "saida.txt"), b"da raiz");
+    assert_eq!(sent_bytes(&sent, "grande.bin"), big);
+    assert_eq!(sent_bytes(&sent, "5-nota.txt"), "do anexo".as_bytes());
+    let pieces: Vec<(u64, u64, bool)> = sent
+        .iter()
+        .filter(|piece| piece["name"] == "grande.bin")
+        .map(|piece| {
+            (
+                piece["index"].as_u64().unwrap(),
+                piece["upload_id"].as_u64().unwrap(),
+                piece["last"] == true,
+            )
+        })
+        .collect();
+    assert_eq!(pieces, [(0, 2, false), (1, 2, true)], "pedaços de 256 KiB");
+    assert_eq!(replies(&setup)[0]["content"][0]["text"], "Posted as message 1.");
+}
+
+#[test]
+fn a_path_outside_the_root_and_the_run_folder_is_denied_and_nothing_goes_up() {
+    let instance = Instance::start();
+    let setup = Setup::new(&instance);
+    let root = setup.dir("projeto");
+    let outside = TempDir::new().unwrap();
+    let secret = outside.path().join("id_rsa");
+    std::fs::write(&secret, "CHAVE PRIVADA").unwrap();
+    std::fs::write(root.join("ok.txt"), "ok").unwrap();
+    std::os::unix::fs::symlink(&secret, root.join("atalho.txt")).unwrap();
+    std::os::unix::fs::symlink(outside.path(), root.join("pasta-fora")).unwrap();
+    let secret = secret.to_str().unwrap();
+    let denied = [
+        json!({ "text": "a", "attachments": [secret] }),
+        json!({ "text": "b", "attachments": ["../../../../../../../../../../etc/hosts"] }),
+        json!({ "text": "c", "attachments": ["atalho.txt"] }),
+        json!({ "text": "d", "attachments": ["pasta-fora/id_rsa"] }),
+        json!({ "text": "e", "attachments": ["~/.ssh/id_rsa"] }),
+        json!({ "text": "f", "attachments": ["ok.txt", "atalho.txt"] }),
+        json!({ "text": "g", "attachments": ["ausente.txt"] }),
+        json!({ "text": "h", "attachments": ["."] }),
+        json!({ "text": "i", "attachments": [42] }),
+    ];
+    post_with(&setup, &denied);
+    let _daemon = setup.spawn();
+    instance.wait_for_hello();
+
+    instance.send(run_start(1, &root));
+    instance.run_events(1);
+
+    let replies = replies(&setup);
+    assert_eq!(replies.len(), denied.len());
+    for (at, reply) in replies.iter().enumerate() {
+        assert_eq!(reply["isError"], true, "{}: {reply}", denied[at]);
+        let text = reply["content"][0]["text"].as_str().unwrap();
+        assert!(text.starts_with("Nothing was posted."), "{text}");
+        assert!(!text.contains("CHAVE"), "{text}");
+    }
+    assert!(uploads(&instance).is_empty(), "nenhum byte sobe");
+    assert!(posts(&instance).is_empty(), "nenhum post chega ao servidor");
+}
+
+#[test]
+fn more_than_ten_files_or_one_over_25_mb_are_denied_before_any_upload() {
+    let instance = Instance::start();
+    let setup = Setup::new(&instance);
+    let root = setup.dir("projeto");
+    for at in 0..11 {
+        std::fs::write(root.join(format!("{at}.txt")), "x").unwrap();
+    }
+    let huge = std::fs::File::create(root.join("enorme.bin")).unwrap();
+    huge.set_len(25 * 1024 * 1024 + 1).unwrap();
+    let exact = std::fs::File::create(root.join("exato.bin")).unwrap();
+    exact.set_len(25 * 1024 * 1024).unwrap();
+    let eleven: Vec<String> = (0..11).map(|at| format!("{at}.txt")).collect();
+    let ten: Vec<String> = (0..10).map(|at| format!("{at}.txt")).collect();
+    post_with(
+        &setup,
+        &[
+            json!({ "text": "a", "attachments": eleven }),
+            json!({ "text": "b", "attachments": ["0.txt", "enorme.bin"] }),
+            json!({ "text": "c", "attachments": ten }),
+            json!({ "text": "d", "attachments": ["exato.bin"] }),
+        ],
+    );
+    let _daemon = setup.spawn();
+    instance.wait_for_hello();
+
+    instance.send(run_start(1, &root));
+    answer_posts(&instance, 2);
+    instance.run_events(1);
+
+    let replies = replies(&setup);
+    assert_eq!(replies[0]["isError"], true);
+    assert!(
+        replies[0]["content"][0]["text"]
+            .as_str()
+            .unwrap()
+            .contains("at most 10")
+    );
+    assert_eq!(replies[1]["isError"], true);
+    assert!(
+        replies[1]["content"][0]["text"]
+            .as_str()
+            .unwrap()
+            .contains("over 25 MB")
+    );
+    assert_eq!(replies[2]["isError"], Value::Null, "dez arquivos passam");
+    assert_eq!(replies[3]["isError"], Value::Null, "25 MB passam");
+    let names: Vec<String> = uploads(&instance)
+        .iter()
+        .filter(|piece| piece["index"] == 0)
+        .map(|piece| piece["name"].as_str().unwrap().to_owned())
+        .collect();
+    assert_eq!(names.len(), 11, "só as duas chamadas válidas subiram: {names:?}");
+}
+
+#[test]
+fn a_file_the_server_refuses_leaves_the_post_unsent() {
+    let instance = Instance::start();
+    instance.refuse_uploads();
+    let setup = Setup::new(&instance);
+    let root = setup.dir("projeto");
+    std::fs::write(root.join("a.txt"), "a").unwrap();
+    post_with(&setup, &[json!({ "text": "a", "attachments": ["a.txt"] })]);
+    let _daemon = setup.spawn();
+    instance.wait_for_hello();
+
+    instance.send(run_start(1, &root));
+    instance.run_events(1);
+
+    let reply = &replies(&setup)[0];
+    assert_eq!(reply["isError"], true);
+    assert!(
+        reply["content"][0]["text"]
+            .as_str()
+            .unwrap()
+            .contains("a.txt was refused: no room")
+    );
+    assert!(posts(&instance).is_empty());
+}
+
+#[test]
+fn a_post_without_files_goes_as_it_is_but_loses_the_ids_the_agent_made_up() {
+    let instance = Instance::start();
+    let setup = Setup::new(&instance);
+    let root = setup.dir("projeto");
+    post_with(&setup, &[json!({ "text": "oi", "attachment_ids": [7] })]);
+    let _daemon = setup.spawn();
+    instance.wait_for_hello();
+
+    instance.send(run_start(1, &root));
+    answer_posts(&instance, 1);
+    instance.run_events(1);
+
+    assert_eq!(posts(&instance)[0]["params"]["arguments"], json!({ "text": "oi" }));
+    assert!(uploads(&instance).is_empty());
+}
+
+#[test]
+fn fetch_attachment_saves_the_file_in_the_run_folder_once_and_a_refusal_of_the_server_stands() {
+    let instance = Instance::start();
+    instance.serve_file(7, "já veio".as_bytes());
+    instance.serve_file(8, "buscado".as_bytes());
+    let setup = Setup::new(&instance);
+    let root = setup.dir("projeto");
+    let call = |id: i64| {
+        json!({ "jsonrpc": "2.0", "id": id + 10, "method": "tools/call",
+                "params": { "name": "fetch_attachment", "arguments": { "id": id } } })
+    };
+    let talk = json!({ "mcp": [
+        { "jsonrpc": "2.0", "id": 1, "method": "initialize", "params": { "protocolVersion": "2025-06-18" } },
+        call(7), call(8), call(9), call(10),
+    ] });
+    setup.play_lines(&[init("sessao-1"), talk, success([1, 0, 0, 1])]);
+    let _daemon = setup.spawn();
+    instance.wait_for_hello();
+    let reference = |id: i64, name: &str, size: usize| {
+        json!({ "content": [{ "type": "text", "text": "on the server" }],
+                "attachment": { "id": id, "name": name, "size": size, "content_type": "text/plain" } })
+    };
+    let results = [
+        reference(7, "antigo.txt", 10),
+        reference(8, "novo.txt", 7),
+        json!({ "isError": true, "content": [{ "type": "text", "text": "There is no file with that id" }] }),
+        reference(10, "sumiu.txt", 3),
+    ];
+
+    instance.send(attachment_start(&root, vec![file(7, "antigo.txt", "text/plain", 10)]));
+    for (at, result) in results.into_iter().enumerate() {
+        let inbox = instance.wait_until("o fetch_attachment", |inbox| {
+            inbox
+                .iter()
+                .filter(|m| m["params"]["name"] == "fetch_attachment")
+                .count()
+                > at
+        });
+        let request = inbox
+            .iter()
+            .filter(|m| m["params"]["name"] == "fetch_attachment")
+            .nth(at)
+            .unwrap();
+        instance.send(json!({
+            "type": "mcp.response", "run_id": 1, "request_id": request["request_id"], "result": result,
+        }));
+    }
+    instance.run_events(1);
+
+    let replies = replies(&setup);
+    let folder = setup.run_folder(1);
+    let text = |at: usize| replies[at]["content"][0]["text"].as_str().unwrap().to_owned();
+    assert!(
+        text(0).contains(&folder.join("7-antigo.txt").display().to_string()),
+        "{}",
+        text(0)
+    );
+    assert!(
+        text(1).contains(&folder.join("8-novo.txt").display().to_string()),
+        "{}",
+        text(1)
+    );
+    assert_eq!(replies[2]["isError"], true);
+    assert_eq!(text(2), "There is no file with that id");
+    assert_eq!(replies[3]["isError"], true, "o servidor não entregou os bytes");
+    assert_eq!(
+        replies[1]["attachment"],
+        Value::Null,
+        "o `Agent` não vê o campo do daemon"
+    );
+    let requested: Vec<i64> = instance
+        .shared
+        .inbox
+        .lock()
+        .unwrap()
+        .iter()
+        .filter(|m| m["type"] == "attachment.request")
+        .map(|m| m["attachment_id"].as_i64().unwrap())
+        .collect();
+    assert_eq!(requested, [7, 8, 10], "o 7 já estava na pasta e não baixa de novo");
+    assert!(!folder.exists(), "a pasta some no fim do Run");
 }

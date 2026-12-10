@@ -1,12 +1,12 @@
 import { router, useHttp } from '@inertiajs/react';
 import { useEffect, useState } from 'react';
 
+import { useI18n } from '@/lib/i18n';
 import { leaveHere, pushState, saveId, savedId, subscribeHere } from '@/lib/push';
 
 export type BrowserItem = { id: number; browser: string; created_at: string; last_success_at: string | null };
 
-const day = new Intl.DateTimeFormat('pt-BR', { dateStyle: 'short' });
-const moment = new Intl.DateTimeFormat('pt-BR', { dateStyle: 'short', timeStyle: 'short' });
+const DAY: Intl.DateTimeFormatOptions = { dateStyle: 'short' };
 
 /** The first subscription of a browser profile can take long; past this the person hears that it failed. */
 const ACTIVATE_TIMEOUT_MS = 15_000;
@@ -21,6 +21,7 @@ const button =
     'flex min-h-11 shrink-0 items-center justify-center rounded-lg px-4 text-sm font-medium transition-colors duration-200 ease-ui disabled:cursor-not-allowed disabled:opacity-60 aria-busy:animate-pulse';
 
 export default function NotificationBrowsers({ browsers }: { browsers: BrowserItem[] }) {
+    const { t, date } = useI18n();
     const http = useHttp<object, { subscription: BrowserItem }>();
     const [state, setState] = useState(pushState);
     const [failed, setFailed] = useState(false);
@@ -73,10 +74,10 @@ export default function NotificationBrowsers({ browsers }: { browsers: BrowserIt
             className="flex flex-col gap-3 rounded-xl border border-line bg-panel p-4"
         >
             <h2 id="browsers-title" className="font-display text-base font-semibold">
-                Navegadores com notificação
+                {t('browsers.title')}
             </h2>
             {browsers.length === 0 ? (
-                <p className="text-sm text-muted">Nenhum navegador recebe notificação ainda.</p>
+                <p className="text-sm text-muted">{t('browsers.none')}</p>
             ) : (
                 <ul className="flex flex-col">
                     {browsers.map((browser) => (
@@ -87,13 +88,15 @@ export default function NotificationBrowsers({ browsers }: { browsers: BrowserIt
                             <span className="min-w-0 flex-1">
                                 <span className="block truncate">
                                     {browser.browser}
-                                    {browser.id === here && <span className="text-muted"> (este)</span>}
+                                    {browser.id === here && <span className="text-muted"> {t('browsers.this')}</span>}
                                 </span>
                                 <span className="block text-xs text-muted">
-                                    Desde {day.format(new Date(browser.created_at))} · Último envio:{' '}
-                                    {browser.last_success_at
-                                        ? moment.format(new Date(browser.last_success_at))
-                                        : 'Nenhum envio ainda'}
+                                    {t('browsers.since', {
+                                        since: date(browser.created_at, DAY),
+                                        last: browser.last_success_at
+                                            ? date(browser.last_success_at)
+                                            : t('browsers.never_sent'),
+                                    })}
                                 </span>
                             </span>
                             <button
@@ -101,10 +104,10 @@ export default function NotificationBrowsers({ browsers }: { browsers: BrowserIt
                                 onClick={() => void revoke(browser)}
                                 disabled={http.processing}
                                 aria-busy={revoking === browser.id}
-                                aria-label={`Revogar ${browser.browser}`}
+                                aria-label={t('browsers.revoke_named', { name: browser.browser })}
                                 className={`${button} text-danger hover:bg-canvas`}
                             >
-                                {revoking === browser.id ? 'Revogando…' : 'Revogar'}
+                                {revoking === browser.id ? t('browsers.revoking') : t('browsers.revoke')}
                             </button>
                         </li>
                     ))}
@@ -112,26 +115,23 @@ export default function NotificationBrowsers({ browsers }: { browsers: BrowserIt
             )}
             {state === 'needs-install' && (
                 <div className="rounded-lg border border-(--warn-border) bg-(--warn-bg) p-3 text-sm">
-                    <p className="font-medium text-(--warn-fg)">No iPhone, instale o Regents antes.</p>
+                    <p className="font-medium text-(--warn-fg)">{t('browsers.ios_title')}</p>
                     <ol className="mt-1 list-decimal pl-5 text-muted">
-                        <li>Toque em Compartilhar, na barra do Safari.</li>
-                        <li>Toque em &quot;Adicionar à Tela de Início&quot;.</li>
-                        <li>Abra o Regents pelo ícone novo e volte a esta tela.</li>
+                        <li>{t('browsers.ios_share')}</li>
+                        <li>{t('browsers.ios_add')}</li>
+                        <li>{t('browsers.ios_open')}</li>
                     </ol>
                 </div>
             )}
             {state === 'denied' && (
                 <p role="alert" className="text-sm text-(--warn-fg)">
-                    O navegador bloqueou as notificações do Regents. Libere-as nas configurações do site e tente de
-                    novo.
+                    {t('browsers.denied')}
                 </p>
             )}
-            {state === 'unsupported' && (
-                <p className="text-sm text-muted">Este navegador não recebe notificações push.</p>
-            )}
+            {state === 'unsupported' && <p className="text-sm text-muted">{t('browsers.unsupported')}</p>}
             {failed && state === 'ready' && (
                 <p role="alert" className="text-sm text-danger">
-                    Não foi possível ativar. Tente de novo.
+                    {t('browsers.failed')}
                 </p>
             )}
             {!listed && (
@@ -142,7 +142,7 @@ export default function NotificationBrowsers({ browsers }: { browsers: BrowserIt
                     aria-busy={activating}
                     className={`${button} self-start bg-accent text-on-accent hover:bg-accent/85`}
                 >
-                    {activating ? 'Ativando…' : 'Ativar neste navegador'}
+                    {activating ? t('browsers.activating') : t('browsers.activate')}
                 </button>
             )}
         </section>

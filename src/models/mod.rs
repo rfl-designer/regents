@@ -1,6 +1,7 @@
 mod agent;
 mod agent_session;
 mod approval_request;
+mod attachment;
 mod board;
 mod budget;
 mod channel;
@@ -11,6 +12,7 @@ mod invitation;
 mod mcp_server;
 mod member;
 mod message;
+mod notice;
 mod notification_level;
 mod pairing_request;
 mod push_subscription;
@@ -31,6 +33,7 @@ pub use approval_request::{
     ApprovalAgent, ApprovalChannel, ApprovalContext, ApprovalKind, ApprovalPayload, ApprovalRequest, ApprovalScope,
     ApprovalState,
 };
+pub use attachment::{Attachment, AttachmentPayload};
 pub use board::{Board, BoardColumn, ColumnKind, Facts, Held, Signal, Task, TaskMove, can_configure, handoff};
 pub use budget::{BudgetScope, BudgetUsage, BudgetWindow, Exhaustion, window_end, window_start};
 pub use channel::{
@@ -43,7 +46,8 @@ pub use do_not_disturb::{DoNotDisturb, EndedPeriod, Recurring, Weekdays, forever
 pub use invitation::{Invitation, InvitationFactory, InvitationRole, InvitationStatus};
 pub use mcp_server::{AgentMcpServer, AgentSecret, McpServer, McpTool, ToolRisk};
 pub use member::{Member, MemberFactory, MemberRole};
-pub use message::{Author, Message, MessageFactory, MessagePage, MessagePayload, ThreadSummary};
+pub use message::{Author, Message, MessageChange, MessageFactory, MessagePage, MessagePayload, ThreadSummary};
+pub use notice::{Notice, resets_when, thousands, window_word};
 pub use notification_level::{NotificationChoice, NotificationLevel};
 pub use pairing_request::{PairingRequest, PairingState};
 pub use push_subscription::{PushSubscription, VapidSecret};
@@ -54,6 +58,6 @@ pub use run::{
     SessionStart, WaitReason,
 };
 pub use setup_token::{SetupToken, SetupTokenFactory};
-pub use user::{User, UserFactory};
+pub use user::{Locale, User, UserFactory};
 pub use wiki::{AgentMemory, AgentMemoryRevision, WikiPage, WikiPageRevision};
 pub use workspace::{Workspace, WorkspaceFactory, is_known_timezone};

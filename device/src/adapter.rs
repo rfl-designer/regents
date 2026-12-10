@@ -1,6 +1,7 @@
 //! O que o supervisor (`runner.rs`) pede a cada CLI: as linhas de abertura, a tradução do fio nativo para
 //! `RunEvent`, a resposta a uma decisão e o pedido de parada.
 
+use crate::attachments::Delivery;
 use crate::claude::cut_output;
 use crate::{agy, claude, codex};
 use regents_protocol::channel::{Autonomy, Decision};
@@ -55,11 +56,13 @@ pub struct Launch<'a> {
     pub mcp_config: &'a Path,
     pub mcp_servers: &'a serde_json::Map<String, Value>,
     pub home: &'a Path,
+    /// Os anexos do `Run`: a pasta que a CLI lê e as imagens da entrada. Sem pasta, a CLI roda sem eles.
+    pub delivery: Option<&'a Delivery>,
 }
 
 pub fn launch(launch: &Launch) -> std::io::Result<(Command, Box<dyn Adapter>)> {
     Ok(match launch.cli {
-        "claude" => (claude::command(launch), Box::new(claude::Translator::new(launch.input))),
+        "claude" => (claude::command(launch), Box::new(claude::Translator::new(launch))),
         "codex" => (codex::command(launch)?, Box::new(codex::Translator::new(launch))),
         "agy" => (agy::command(launch)?, Box::new(agy::Translator::new(launch))),
         other => return Err(std::io::Error::other(format!("a CLI `{other}` não existe"))),

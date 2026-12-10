@@ -13,8 +13,8 @@ use crate::actions::run_alerts::origin_user_id;
 use crate::features::Features;
 use crate::jobs::PushApproval;
 use crate::models::{
-    ApprovalContext, ApprovalPayload, ApprovalRequest, ApprovalState, Member, PushSubscription, Run, User, VapidSecret,
-    Workspace,
+    ApprovalContext, ApprovalPayload, ApprovalRequest, ApprovalState, Locale, Member, PushSubscription, Run, User,
+    VapidSecret, Workspace,
 };
 use crate::services::web_push::{Delivery, Push, Receiver, VapidKey, send};
 
@@ -177,7 +177,11 @@ pub async fn confirm_subscription(subscription_id: i64) -> laravel::Result<()> {
     let outgoing = Outgoing {
         notice: Notice {
             title: "Regents".to_owned(),
-            body: "As notificações estão ligadas neste navegador.".to_owned(),
+            body: match user.language() {
+                Locale::PtBr => "As notificações estão ligadas neste navegador.",
+                Locale::En => "Notifications are on in this browser.",
+            }
+            .to_owned(),
             tag: "push-enabled".to_owned(),
             url: "/".to_owned(),
             urgent: false,
@@ -295,8 +299,8 @@ pub async fn notify_approval(approval_id: i64) -> laravel::Result<()> {
         let participates = participants.contains(&user_id);
         let payload = ApprovalPayload::for_viewer(&approval, &context, user_id, member.id, participates);
         if payload.can_decide {
-            let hide_preview = User::find_or_fail(user_id).await?.hide_preview;
-            let outgoing = approval_outgoing(&payload, &workspace, participates, hide_preview);
+            let user = User::find_or_fail(user_id).await?;
+            let outgoing = approval_outgoing(&payload, &workspace, participates, user.hide_preview, user.language());
             notify_user(user_id, &outgoing).await?;
         }
     }
@@ -313,13 +317,19 @@ fn approval_outgoing(
     workspace: &Workspace,
     participates: bool,
     hide_preview: bool,
+    locale: Locale,
 ) -> Outgoing {
     let minutes = ((payload.expires_at.as_second() - laravel::now().timestamp().as_second() + 59) / 60).max(1);
+    let pt = locale == Locale::PtBr;
     let doing = match &payload.action {
-        ApprovalAction::Command { command } => format!("rodar {}", first_line(command)),
-        ApprovalAction::Edit { path, .. } => format!("editar {path}"),
-        ApprovalAction::Tool { name, .. } => format!("rodar {name}"),
-        ApprovalAction::Unknown => "usar uma ferramenta".to_owned(),
+        ApprovalAction::Command { command } if pt => format!("rodar {}", first_line(command)),
+        ApprovalAction::Command { command } => format!("run {}", first_line(command)),
+        ApprovalAction::Edit { path, .. } if pt => format!("editar {path}"),
+        ApprovalAction::Edit { path, .. } => format!("edit {path}"),
+        ApprovalAction::Tool { name, .. } if pt => format!("rodar {name}"),
+        ApprovalAction::Tool { name, .. } => format!("run {name}"),
+        ApprovalAction::Unknown if pt => "usar uma ferramenta".to_owned(),
+        ApprovalAction::Unknown => "use a tool".to_owned(),
     };
     let place = ellipsize(
         &format!("{} · {}", workspace.name, payload.conversation_label),
@@ -339,14 +349,26 @@ fn approval_outgoing(
         _ => format!("{base}#approval-{}", payload.id),
     };
 
-    let (title, body) = match hide_preview {
-        true => (
+    let (title, body) = match (hide_preview, pt) {
+        (true, true) => (
             format!("Pedido de aprovação de @{}", payload.agent.name),
             format!("Expira em {minutes} min"),
         ),
-        false => (
+        (true, false) => (
+            format!("Approval request from @{}", payload.agent.name),
+            format!("Expires in {minutes} min"),
+        ),
+        (false, true) => (
             format!("@{} quer {}", payload.agent.name, ellipsize(&doing, PREVIEW_LETTERS)),
             format!("{place} · expira em {minutes} min"),
+        ),
+        (false, false) => (
+            format!(
+                "@{} wants to {}",
+                payload.agent.name,
+                ellipsize(&doing, PREVIEW_LETTERS)
+            ),
+            format!("{place} · expires in {minutes} min"),
         ),
     };
 
@@ -359,11 +381,11 @@ fn approval_outgoing(
             vec![
                 NoticeAction {
                     action: "approve",
-                    title: "Aprovar",
+                    title: if pt { "Aprovar" } else { "Approve" },
                 },
                 NoticeAction {
                     action: "reject",
-                    title: "Rejeitar",
+                    title: if pt { "Rejeitar" } else { "Reject" },
                 },
             ],
             Some(format!("{base}/approvals/{}/decision", payload.id)),
@@ -391,15 +413,20 @@ fn approval_outgoing(
 /// letters. With `hide_preview` it only says that a message came.
 pub fn message_preview(
     hide_preview: bool,
+    locale: Locale,
     workspace: &str,
     conversation: &str,
     author: &str,
     text: &str,
 ) -> (String, String) {
+    let (hidden_title, in_word) = match locale {
+        Locale::PtBr => ("Nova mensagem em", "em"),
+        Locale::En => ("New message in", "in"),
+    };
     match hide_preview {
-        true => (format!("Nova mensagem em {conversation}"), String::new()),
+        true => (format!("{hidden_title} {conversation}"), String::new()),
         false => (
-            ellipsize(&format!("{author} em {conversation}"), WHERE_LETTERS),
+            ellipsize(&format!("{author} {in_word} {conversation}"), WHERE_LETTERS),
             format!("{workspace}: {}", ellipsize(first_line(text), PREVIEW_LETTERS)),
         ),
     }
@@ -443,6 +470,7 @@ pub async fn remind_due() -> laravel::Result<()> {
 #[cfg(test)]
 mod tests {
     use super::{ellipsize, message_preview};
+    use crate::models::Locale;
 
     #[test]
     fn a_long_preview_is_cut_in_letters_not_in_bytes() {
@@ -455,18 +483,18 @@ mod tests {
         let text = "primeira linha\nsegunda linha";
 
         assert_eq!(
-            message_preview(false, "Orquestra", "#geral", "Ana", text),
+            message_preview(false, Locale::PtBr, "Orquestra", "#geral", "Ana", text),
             ("Ana em #geral".to_owned(), "Orquestra: primeira linha".to_owned())
         );
         assert_eq!(
-            message_preview(true, "Orquestra", "#geral", "Ana", text),
+            message_preview(true, Locale::PtBr, "Orquestra", "#geral", "Ana", text),
             ("Nova mensagem em #geral".to_owned(), String::new())
         );
     }
 
     #[test]
     fn the_text_of_a_message_stops_at_100_letters() {
-        let (_, body) = message_preview(false, "O", "#g", "Ana", &"a".repeat(300));
+        let (_, body) = message_preview(false, Locale::PtBr, "O", "#g", "Ana", &"a".repeat(300));
 
         assert_eq!(body.chars().count(), "O: ".len() + 100);
     }

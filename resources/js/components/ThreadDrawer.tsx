@@ -9,7 +9,9 @@ import NotificationBell from '@/components/NotificationBell';
 import { useReadMarker } from '@/hooks/useReadMarker';
 import { useStreamEvent } from '@/hooks/useWorkspaceStream';
 import type { ChannelAgent } from '@/types/agents';
-import type { MessagePayload, PendingMessage, ThreadSummary } from '@/types/messages';
+import { useI18n } from '@/lib/i18n';
+import { applyChange } from '@/lib/messageChanges';
+import type { MessageChange, MessagePayload, OutgoingMessage, PendingMessage, ThreadSummary } from '@/types/messages';
 import type { RunPayload } from '@/types/runs';
 import type { EffectiveLevel, Shell } from '@/types/shell';
 
@@ -38,8 +40,8 @@ type Props = {
     agents: ChannelAgent[];
     /** The `Member`s the `@` autocomplete offers. */
     members: MemberMention[];
-    /** `@` autocomplete and the hint under the field, by the kind of the root. */
-    composer: { mentions: boolean; hint: string | null };
+    /** `@` autocomplete and the hint under the field, by the kind of the root. `null` for a `Member` who only reads. */
+    composer: { mentions: boolean; hint: string | null } | null;
     /** Shown above the field while the `Agent` of a `DirectMessage` is paused. */
     pausedNotice: string | null;
     onClose: () => void;
@@ -54,10 +56,20 @@ type DrawerMessages = {
     /** Whether a `Message` of the stream belongs to this drawer. */
     mine: (message: MessagePayload) => boolean;
     onSent?: () => void;
+    /** A `Member` who reads without joining has no read marker. */
+    reading?: boolean;
 };
 
 /** The `Message`s of a conversation open in a drawer: what the page loaded, what the stream brought and what is being sent. */
-export function useDrawerMessages({ data, threadId, threadUrl, postUrl, mine, onSent }: DrawerMessages) {
+export function useDrawerMessages({
+    data,
+    threadId,
+    threadUrl,
+    postUrl,
+    mine,
+    onSent,
+    reading = false,
+}: DrawerMessages) {
     const dialog = useRef<HTMLDialogElement>(null);
     const [sent, setSent] = useState<MessagePayload[]>([]);
     const [pending, setPending] = useState<PendingMessage[]>([]);
@@ -99,13 +111,13 @@ export function useDrawerMessages({ data, threadId, threadUrl, postUrl, mine, on
         }
     });
 
-    const publish = ({ client_id, body }: { client_id: string; body: string }) => {
+    const publish = ({ client_id, body, attachment_ids }: OutgoingMessage) => {
         const mark = (failed: boolean) =>
             setPending((current) =>
                 current.map((message) => (message.client_id === client_id ? { ...message, failed } : message)),
             );
         mark(false);
-        http.transform(() => ({ body, client_id }));
+        http.transform(() => ({ ...(body.trim() === '' ? {} : { body }), client_id, attachment_ids }));
         http.post(postUrl).then(
             (response) => {
                 if (!response) {
@@ -125,11 +137,11 @@ export function useDrawerMessages({ data, threadId, threadUrl, postUrl, mine, on
     const readMarker = useReadMarker(
         threadUrl,
         threadId ?? 0,
-        threadId === null ? undefined : messages.at(-1)?.id,
+        threadId === null || reading ? undefined : messages.at(-1)?.id,
         data.read_marker,
     );
 
-    const send = (message: { client_id: string; body: string }) => {
+    const send = (message: OutgoingMessage) => {
         readMarker.resume();
         setPending((current) => [...current, { ...message, failed: false }]);
         publish(message);
@@ -169,10 +181,12 @@ export default function ThreadDrawer({
     pausedNotice,
     onClose,
 }: Props) {
+    const { t } = useI18n();
     const { shell } = usePage<{ shell: Shell }>().props;
     const parentId = thread.parent.id;
     const threadUrl = thread.id === null ? '' : `/workspaces/${shell.workspace.id}/channels/${thread.id}`;
     const { dialog, positioned, messages, pending, send, retry, updateRun, readMarker } = useDrawerMessages({
+        reading: composer === null,
         data: thread,
         threadId: thread.id,
         threadUrl,
@@ -211,7 +225,7 @@ export default function ThreadDrawer({
                     onClick={onClose}
                     className="flex min-h-11 items-center rounded-lg px-3 text-sm text-muted hover:text-ink"
                 >
-                    Fechar
+                    {t('common.close')}
                 </button>
             </header>
             <div className="max-h-[40%] shrink-0 overflow-y-auto border-b border-line [@media(max-height:480px)]:max-h-[20%]">
@@ -237,29 +251,47 @@ export default function ThreadDrawer({
             {closedNotice ? (
                 <p className="border-t border-line p-4 text-center text-sm text-muted">{closedNotice}</p>
             ) : (
-                <>
-                    {pausedNotice && (
-                        <p role="status" className="border-t border-line bg-canvas px-4 py-2 text-sm text-muted">
-                            {pausedNotice}
-                        </p>
-                    )}
-                    <Composer
-                        draftKey={`regents:draft:thread:${parentId}`}
-                        placeholder="Responder nesta Thread…"
-                        agents={agents}
-                        members={members}
-                        mentions={composer.mentions}
-                        hint={composer.hint}
-                        onSend={send}
-                    />
-                </>
+                composer && (
+                    <>
+                        {pausedNotice && (
+                            <p role="status" className="border-t border-line bg-canvas px-4 py-2 text-sm text-muted">
+                                {pausedNotice}
+                            </p>
+                        )}
+                        <Composer
+                            draftKey={`regents:draft:thread:${parentId}`}
+                            placeholder={t('thread.reply_placeholder')}
+                            agents={agents}
+                            members={members}
+                            mentions={composer.mentions}
+                            hint={composer.hint}
+                            uploadUrl={`${rootUrl}/attachments`}
+                            onSend={send}
+                        />
+                    </>
+                )
             )}
         </dialog>
     );
 }
 
 /** The `Message` that the `Thread` answers, read-only: who wrote it and its text. */
-function ParentMessage({ message }: { message: MessagePayload }) {
+function ParentMessage({ message: loaded }: { message: MessagePayload }) {
+    const { date, t } = useI18n();
+    const [change, setChange] = useState<MessageChange>();
+    useStreamEvent<MessageChange>('message.updated', (next) => next.id === loaded.id && setChange(next));
+    const message = applyChange(loaded, change);
+    if (message.deleted_at) {
+        return (
+            <li className="px-2 py-1.5 text-sm text-muted">
+                <span className="italic">{t('message.deleted')}</span> ·{' '}
+                {message.author.type === 'system' ? 'Regents' : message.author.name} ·{' '}
+                <time dateTime={message.deleted_at}>
+                    {date(message.deleted_at, { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })}
+                </time>
+            </li>
+        );
+    }
     const streamed = (message.parts ?? []).flatMap((part) => (part.type === 'text' ? [part.text] : [])).join('\n\n');
 
     return (

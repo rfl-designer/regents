@@ -6,10 +6,12 @@ import { fieldClass, Problem } from '@/components/AgentFormParts';
 import RoutineDrawer from '@/components/RoutineDrawer';
 import { useStreamEvent } from '@/hooks/useWorkspaceStream';
 import ShellLayout, { BackToList } from '@/layouts/ShellLayout';
+import { type Translate, useI18n } from '@/lib/i18n';
 import { relativeIn, STATUS_CLASS, STATUS_LABEL, whenIn } from '@/lib/routines';
 import type { RunPayload } from '@/types/runs';
 import type { RoutineAgentOption, RoutineDestinationOption, RoutineItem } from '@/types/routines';
 import type { Shell } from '@/types/shell';
+import { queryParam } from '@/lib/query';
 
 type Props = {
     timezone: string;
@@ -23,17 +25,20 @@ type Props = {
 const badge = 'rounded-full border px-2 py-0.5 text-xs';
 
 /** "Pausada por Ana" already says it is paused; an automatic reason gets the word in front. */
-function pauseText(reason: string | null): string {
+function pauseText(reason: string | null, t: Translate): string {
     const text = reason?.replace(/\.$/, '');
+    const paused = t('routines.paused');
 
-    return !text ? 'Pausada' : text.startsWith('Pausada') ? text : `Pausada · ${text}`;
+    return !text ? paused : text.startsWith(paused) ? text : t('routines.paused_reason', { reason: text });
 }
 
 export function PauseBadge({ routine }: { routine: RoutineItem }) {
+    const { t } = useI18n();
+
     return (
         routine.paused && (
             <span className={`${badge} border-(--warn-border) bg-(--warn-badge-bg) text-(--warn-fg)`}>
-                {pauseText(routine.pause_reason)}
+                {pauseText(routine.pause_reason, t)}
             </span>
         )
     );
@@ -49,9 +54,10 @@ function TimezoneForm({
     timezone: string;
     canChange: boolean;
 }) {
+    const { t } = useI18n();
     const form = useForm({ timezone });
     if (!canChange) {
-        return <p className="text-xs text-muted">Horários no fuso {timezone}.</p>;
+        return <p className="text-xs text-muted">{t('routines.tz_in', { timezone })}</p>;
     }
     const zones = Intl.supportedValuesOf('timeZone');
 
@@ -66,7 +72,7 @@ function TimezoneForm({
             className="flex flex-col gap-1.5 text-sm"
         >
             <label htmlFor="workspace-timezone" className="font-medium">
-                Fuso do Workspace
+                {t('routines.tz_label')}
             </label>
             <div className="flex flex-wrap items-center gap-2">
                 <select
@@ -88,21 +94,22 @@ function TimezoneForm({
                     disabled={form.processing || form.data.timezone === timezone}
                     className="flex min-h-11 shrink-0 items-center rounded-lg border border-line px-4 font-medium hover:bg-canvas disabled:opacity-60"
                 >
-                    Salvar fuso
+                    {t('routines.tz_save')}
                 </button>
             </div>
             <Problem text={form.errors.timezone} />
-            <p className="text-xs text-muted">Vale para as agendas das Routines e para a virada dos Budgets.</p>
+            <p className="text-xs text-muted">{t('routines.tz_hint')}</p>
         </form>
     );
 }
 
 export default function Index({ timezone, can_change_timezone, routines, agents, destinations }: Props) {
+    const { t, locale } = useI18n();
     const page = usePage<{ shell: Shell }>();
     const { shell } = page.props;
     const base = `/workspaces/${shell.workspace.id}/routines`;
     const [creating, setCreating] = useState(false);
-    const filter = Number(new URLSearchParams(page.url.split('?')[1] ?? '').get('channel')) || null;
+    const filter = Number(queryParam(page.url, 'channel')) || null;
     const chosen = destinations.find((destination) => destination.id === filter);
     const shown = filter ? routines.filter((routine) => routine.destination.id === filter) : routines;
     useStreamEvent<RunPayload>('run.updated', (run) => {
@@ -132,36 +139,30 @@ export default function Index({ timezone, can_change_timezone, routines, agents,
                     onClick={() => setCreating(true)}
                     className="ml-auto flex min-h-11 shrink-0 items-center rounded-lg border border-line px-4 text-sm font-medium hover:bg-canvas"
                 >
-                    Nova Routine
+                    {t('routines.new')}
                 </button>
             </header>
             <div className="flex max-w-3xl flex-col gap-4 overflow-y-auto p-4">
-                <p className="max-w-prose text-sm text-muted">
-                    Uma Routine manda uma instrução a um Agent num horário fixo. Cada disparo abre uma Thread nova.
-                </p>
+                <p className="max-w-prose text-sm text-muted">{t('routines.intro')}</p>
                 {chosen && (
                     <p className="flex flex-wrap items-center gap-2 text-sm">
                         <span>
-                            Só as de <span className="font-medium">{chosen.label}</span>.
+                            {t('routines.only_of')} <span className="font-medium">{chosen.label}</span>.
                         </span>
                         <Link href={base} className="flex min-h-11 items-center rounded-lg px-2 text-accent underline">
-                            Ver todas
+                            {t('routines.see_all')}
                         </Link>
                     </p>
                 )}
                 {shown.length === 0 ? (
                     <div className="flex flex-col items-center gap-3 rounded-xl border border-dashed border-line p-6 text-center text-sm text-muted">
-                        <p>
-                            {chosen
-                                ? 'Nenhuma Routine neste destino.'
-                                : 'Nenhuma Routine ainda. Crie a primeira para um Agent rodar sozinho.'}
-                        </p>
+                        <p>{chosen ? t('routines.none_destination') : t('routines.none')}</p>
                         <button
                             type="button"
                             onClick={() => setCreating(true)}
                             className="min-h-11 rounded-lg bg-accent px-4 font-medium text-on-accent"
                         >
-                            Nova Routine
+                            {t('routines.new')}
                         </button>
                     </div>
                 ) : (
@@ -186,15 +187,15 @@ export default function Index({ timezone, can_change_timezone, routines, agents,
                                         <span className="text-xs text-muted">
                                             {routine.schedule}
                                             {routine.next_at &&
-                                                ` · próximo ${whenIn(routine.next_at, timezone)} (${relativeIn(routine.next_at)})`}
+                                                ` · ${t('routines.next', { when: whenIn(routine.next_at, timezone, locale), relative: relativeIn(routine.next_at, new Date(), locale) })}`}
                                         </span>
                                         <span className="flex flex-wrap gap-1.5">
                                             <PauseBadge routine={routine} />
                                             {routine.last_status && (
                                                 <span className="flex items-center gap-1 text-xs text-muted">
-                                                    Último disparo:
+                                                    {t('routines.last_firing')}
                                                     <span className={`${badge} ${STATUS_CLASS[routine.last_status]}`}>
-                                                        {STATUS_LABEL[routine.last_status]}
+                                                        {t(STATUS_LABEL[routine.last_status])}
                                                     </span>
                                                 </span>
                                             )}

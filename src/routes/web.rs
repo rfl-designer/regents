@@ -1,6 +1,8 @@
 use laravel::auth::Authenticate;
+use laravel::http::middleware::LimitUploads;
 use laravel::prelude::*;
 
+use crate::http::handlers::attachments;
 use crate::http::handlers::messages;
 use crate::http::handlers::setup;
 use crate::http::handlers::{
@@ -18,7 +20,7 @@ use crate::http::handlers::{do_not_disturb, do_not_disturb_schedules, notificati
 use crate::http::handlers::{invitation_acceptances, invitations};
 use crate::http::handlers::{mcp_server_checks, mcp_server_tools, mcp_servers};
 use crate::http::handlers::{push_keys, push_subscriptions, read_markers, unread_marks};
-use crate::http::handlers::{routine_firings, routine_pauses, routine_schedules, routines};
+use crate::http::handlers::{routine_firings, routine_pauses, routine_schedules, routines, searches};
 
 pub fn routes(route: &mut Router) {
     route.get("/sw.js", service_workers::show);
@@ -187,6 +189,26 @@ pub fn routes(route: &mut Router) {
         );
         route.get("/workspaces/{workspace}/channels/{channel}/messages", messages::index);
         route.post("/workspaces/{workspace}/channels/{channel}/messages", messages::store);
+        route.patch(
+            "/workspaces/{workspace}/channels/{channel}/messages/{message}",
+            messages::update,
+        );
+        route.delete(
+            "/workspaces/{workspace}/channels/{channel}/messages/{message}",
+            messages::destroy,
+        );
+        // A file may be 25 MB; the rest of the form takes the other megabyte.
+        route
+            .post(
+                "/workspaces/{workspace}/channels/{channel}/attachments",
+                attachments::store,
+            )
+            .middleware(LimitUploads::megabytes(26));
+        route.get(
+            "/workspaces/{workspace}/channels/{channel}/attachments",
+            attachments::index,
+        );
+        route.get("/workspaces/{workspace}/attachments/{attachment}", attachments::show);
         route.post(
             "/workspaces/{workspace}/channels/{channel}/messages/{message}/replies",
             thread_replies::store,
@@ -222,6 +244,7 @@ pub fn routes(route: &mut Router) {
             "/workspaces/{workspace}/routines/{routine}/firings",
             routine_firings::store,
         );
+        route.get("/workspaces/{workspace}/search", searches::index);
         route.get("/workspaces/{workspace}/wiki", wiki_pages::index);
         route.get("/workspaces/{workspace}/wiki/create", wiki_pages::create);
         route.get("/workspaces/{workspace}/wiki/links", wiki_links::show);

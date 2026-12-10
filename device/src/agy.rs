@@ -2,6 +2,7 @@
 
 use crate::adapter::{self, Adapter, Launch, Outcome, Parts, Step, cut_message, inside};
 use crate::approval::capped;
+use crate::attachments::{self, Image};
 use crate::claude::cut_output;
 use regents_protocol::channel::{Autonomy, Decision};
 use regents_protocol::run::{ApprovalAction, ApprovalAsk, Part, PlanItem, PlanState, RunEvent, Tokens, ToolState};
@@ -32,6 +33,9 @@ pub fn command(launch: &Launch) -> std::io::Result<Command> {
         .args(["acp", "--process-per-session", "--disable-telemetry"])
         .arg("--gemini-dir")
         .arg(&home);
+    if let Some(delivery) = launch.delivery {
+        command.arg("--add-dir").arg(&delivery.dir);
+    }
     Ok(command)
 }
 
@@ -48,7 +52,13 @@ pub enum Verdict {
 /// Leitura e busca dentro da raiz rodam sem pedir; edição dentro da raiz só com `EditsAllowed`; comando, rede,
 /// leitura fora da raiz e MCP do `Device` pedem, exceto em `Autonomous`. Um MCP que o `Run` não declarou é sempre
 /// recusado.
-pub fn verdict(autonomy: Autonomy, tool: &Value, servers: &[String], root: &std::path::Path) -> Verdict {
+pub fn verdict(
+    autonomy: Autonomy,
+    tool: &Value,
+    servers: &[String],
+    root: &std::path::Path,
+    attachments: Option<&std::path::Path>,
+) -> Verdict {
     if let Some(rest) = mcp_call(tool) {
         return match servers.iter().find(|server| rest.starts_with(&format!("{server}_"))) {
             Some(server) if server == "regents" => Verdict::Allow,
@@ -58,14 +68,20 @@ pub fn verdict(autonomy: Autonomy, tool: &Value, servers: &[String], root: &std:
         };
     }
     let kind = tool["kind"].as_str().unwrap_or_default();
-    let within = || {
+    let within = |folders: &[&std::path::Path]| {
         let paths = paths(tool);
-        !paths.is_empty() && paths.iter().all(|path| inside(root, path))
+        !paths.is_empty()
+            && paths
+                .iter()
+                .all(|path| folders.iter().any(|folder| inside(folder, path)))
     };
+    // Os anexos do `Run` são para ler: só a leitura entra na pasta deles.
+    let readable: Vec<&std::path::Path> = std::iter::once(root).chain(attachments).collect();
     match (autonomy, kind) {
         (Autonomy::Autonomous, _) | (_, "think") => Verdict::Allow,
+        (_, "read" | "search") if within(&readable) => Verdict::Allow,
         // Um `move` tem um destino que estes campos não mostram: pede sempre.
-        (_, "read" | "search") | (Autonomy::EditsAllowed, "edit" | "delete") if within() => Verdict::Allow,
+        (Autonomy::EditsAllowed, "edit" | "delete") if within(&[root]) => Verdict::Allow,
         _ => Verdict::Ask,
     }
 }
@@ -94,6 +110,9 @@ struct Tool {
 #[derive(Default)]
 pub struct Translator {
     input: String,
+    /// A pasta dos anexos: o `agy` a recebe como diretório extra da sessão, e a leitura dela não pede aprovação.
+    attachments: Option<PathBuf>,
+    images: Vec<Image>,
     model: Option<String>,
     resume: Option<String>,
     autonomy: Autonomy,
@@ -116,6 +135,10 @@ impl Translator {
     pub fn new(launch: &Launch) -> Self {
         Self {
             input: launch.input.to_owned(),
+            attachments: launch.delivery.map(|delivery| delivery.dir.clone()),
+            images: launch
+                .delivery
+                .map_or_else(Vec::new, |delivery| delivery.images.clone()),
             model: launch.model.map(str::to_owned),
             resume: launch.resume.map(str::to_owned),
             autonomy: launch.autonomy,
@@ -140,6 +163,9 @@ impl Translator {
             })
             .collect();
         let mut params = json!({ "cwd": self.root, "mcpServers": servers });
+        if let Some(dir) = &self.attachments {
+            params["additionalDirectories"] = json!([dir]);
+        }
         if let Some(session) = &self.resume {
             params["sessionId"] = json!(session);
         }
@@ -148,7 +174,13 @@ impl Translator {
 
     fn prompt(&mut self, steps: &mut Vec<Step>) {
         self.prompting = true;
-        let prompt = json!([{ "type": "text", "text": self.input }]);
+        let mut prompt = vec![json!({ "type": "text", "text": self.input })];
+        prompt.extend(self.images.iter().flat_map(|image| {
+            [
+                json!({ "type": "text", "text": attachments::label(&image.path) }),
+                json!({ "type": "image", "data": image.data, "mimeType": image.media_type }),
+            ]
+        }));
         let params = json!({ "sessionId": self.session, "prompt": prompt });
         steps.push(Step::Write(request(PROMPT, "session/prompt", params)));
     }
@@ -231,7 +263,7 @@ impl Translator {
     fn permission(&mut self, message: &Value, steps: &mut Vec<Step>) {
         let tool = &message["params"]["toolCall"];
         let servers: Vec<String> = self.servers.keys().cloned().collect();
-        match verdict(self.autonomy, tool, &servers, &self.root) {
+        match verdict(self.autonomy, tool, &servers, &self.root, self.attachments.as_deref()) {
             Verdict::Allow => steps.push(Step::Write(answer(message, Decision::ApproveOnce))),
             Verdict::Reject => steps.push(Step::Write(answer(message, Decision::Reject))),
             Verdict::Ask => {
@@ -612,11 +644,12 @@ fn contents(content: &Value) -> String {
 mod tests {
     use super::{Launch, Translator, Verdict, action, command, verdict};
     use crate::adapter::{Adapter, Step};
+    use crate::attachments::{Delivery, Image};
     use regents_protocol::channel::Autonomy;
     use regents_protocol::run::{ApprovalAction, Part, PlanState, RunEvent};
     use serde_json::{Map, Value, json};
     use std::collections::HashMap;
-    use std::path::Path;
+    use std::path::{Path, PathBuf};
 
     /// A gravação real de um `agy` 1.5.19: um plano de 2 passos que cria `um.txt` e `dois.txt`.
     fn recorded(autonomy: Autonomy) -> (Vec<ApprovalAction>, Vec<String>) {
@@ -638,6 +671,7 @@ mod tests {
             mcp_config: Path::new("/nada"),
             mcp_servers: &servers,
             home: Path::new("/nada"),
+            delivery: None,
         };
         let mut translator = Translator::new(&launch);
         let (mut asks, mut writes, mut events) = (Vec::new(), Vec::new(), Vec::new());
@@ -725,6 +759,94 @@ mod tests {
         );
     }
 
+    fn delivered() -> Delivery {
+        Delivery {
+            dir: PathBuf::from("/tmp/regents-run-7-3"),
+            images: vec![Image {
+                media_type: "image/png".to_owned(),
+                data: "iVBORw==".to_owned(),
+                path: PathBuf::from("/tmp/regents-run-7-3/5-print.png"),
+            }],
+        }
+    }
+
+    #[test]
+    fn the_session_gets_the_attachments_folder_and_the_prompt_carries_the_image_block() {
+        let (env, servers, delivery) = (HashMap::new(), Map::new(), delivered());
+        for resume in [None, Some("sessao-1")] {
+            let launch = Launch {
+                cli: "agy",
+                model: None,
+                resume,
+                autonomy: Autonomy::Supervised,
+                root: Path::new("/w/proj"),
+                input: "veja",
+                env: &env,
+                mcp_config: Path::new("/nada"),
+                mcp_servers: &servers,
+                home: Path::new("/nada"),
+                delivery: Some(&delivery),
+            };
+            let mut translator = Translator::new(&launch);
+            let writes = |steps: Vec<Step>| -> Vec<Value> {
+                steps
+                    .into_iter()
+                    .filter_map(|step| match step {
+                        Step::Write(line) => serde_json::from_str(&line).ok(),
+                        _ => None,
+                    })
+                    .collect()
+            };
+
+            let session = writes(translator.feed(&json!({ "id": 1, "result": {} })));
+            let prompt = writes(translator.feed(&json!({ "id": 2, "result": { "sessionId": "s-1" } })));
+
+            let method = if resume.is_some() {
+                "session/load"
+            } else {
+                "session/new"
+            };
+            assert_eq!(session[0]["method"], method);
+            assert_eq!(
+                session[0]["params"]["additionalDirectories"],
+                json!(["/tmp/regents-run-7-3"])
+            );
+            assert_eq!(prompt.last().unwrap()["method"], "session/prompt");
+            assert_eq!(
+                prompt.last().unwrap()["params"]["prompt"],
+                json!([
+                    { "type": "text", "text": "veja" },
+                    { "type": "text", "text": "Image: /tmp/regents-run-7-3/5-print.png" },
+                    { "type": "image", "data": "iVBORw==", "mimeType": "image/png" },
+                ])
+            );
+        }
+    }
+
+    #[test]
+    fn the_attachments_folder_is_readable_without_asking_and_never_writable() {
+        let (root, folder) = (Path::new("/w/proj"), Path::new("/tmp/regents-run-7-3"));
+        let read = json!({ "name": "view_file", "kind": "read", "locations": [{ "path": "/tmp/regents-run-7-3/5-print.png" }] });
+        let write =
+            json!({ "name": "write_file", "kind": "edit", "locations": [{ "path": "/tmp/regents-run-7-3/x" }] });
+        let elsewhere =
+            json!({ "name": "view_file", "kind": "read", "locations": [{ "path": "/tmp/regents-run-8-1/a" }] });
+
+        assert_eq!(
+            verdict(Autonomy::Supervised, &read, &[], root, Some(folder)),
+            Verdict::Allow
+        );
+        assert_eq!(verdict(Autonomy::Supervised, &read, &[], root, None), Verdict::Ask);
+        assert_eq!(
+            verdict(Autonomy::EditsAllowed, &write, &[], root, Some(folder)),
+            Verdict::Ask
+        );
+        assert_eq!(
+            verdict(Autonomy::Supervised, &elsewhere, &[], root, Some(folder)),
+            Verdict::Ask
+        );
+    }
+
     #[test]
     fn the_agy_dir_of_the_daemon_holds_only_the_login_of_the_user() {
         let dir = tempfile::tempdir().unwrap();
@@ -746,9 +868,11 @@ mod tests {
             mcp_config: Path::new("/nada"),
             mcp_servers: &servers,
             home: &home,
+            delivery: None,
         };
         let command = command(&launch).unwrap();
         let args: Vec<_> = command.as_std().get_args().collect();
+        assert!(!args.iter().any(|arg| *arg == "--add-dir"));
         let ours = home.join("agy");
         assert!(
             args.windows(2)
@@ -785,15 +909,18 @@ mod tests {
             Autonomy::Unknown,
             Autonomy::Autonomous,
         ] {
-            assert_eq!(verdict(autonomy, &call("regents"), &servers, root), Verdict::Allow);
-            assert_eq!(verdict(autonomy, &call("herdr"), &servers, root), Verdict::Reject);
+            assert_eq!(
+                verdict(autonomy, &call("regents"), &servers, root, None),
+                Verdict::Allow
+            );
+            assert_eq!(verdict(autonomy, &call("herdr"), &servers, root, None), Verdict::Reject);
         }
         assert_eq!(
-            verdict(Autonomy::Supervised, &call("github"), &servers, root),
+            verdict(Autonomy::Supervised, &call("github"), &servers, root, None),
             Verdict::Ask
         );
         assert_eq!(
-            verdict(Autonomy::Autonomous, &call("github"), &servers, root),
+            verdict(Autonomy::Autonomous, &call("github"), &servers, root, None),
             Verdict::Allow
         );
         let shown = action(&call("github"));
@@ -872,7 +999,11 @@ mod tests {
                 &foreign,
             ];
             for (tool, expected) in tools.into_iter().zip(expected) {
-                assert_eq!(verdict(autonomy, tool, &servers, root), expected, "{autonomy:?} {tool}");
+                assert_eq!(
+                    verdict(autonomy, tool, &servers, root, None),
+                    expected,
+                    "{autonomy:?} {tool}"
+                );
             }
         }
     }
@@ -881,15 +1012,15 @@ mod tests {
     fn a_move_always_asks_below_autonomous_and_the_path_field_of_agy_counts() {
         let root = Path::new("/w/proj");
         let moved = json!({ "name": "move_file", "kind": "move", "locations": [{ "path": "/w/proj/a.txt" }] });
-        assert_eq!(verdict(Autonomy::EditsAllowed, &moved, &[], root), Verdict::Ask);
-        assert_eq!(verdict(Autonomy::Autonomous, &moved, &[], root), Verdict::Allow);
+        assert_eq!(verdict(Autonomy::EditsAllowed, &moved, &[], root, None), Verdict::Ask);
+        assert_eq!(verdict(Autonomy::Autonomous, &moved, &[], root, None), Verdict::Allow);
         let read = |path: &str| json!({ "name": "view_file", "kind": "read", "rawInput": { "Path": path } });
         assert_eq!(
-            verdict(Autonomy::Supervised, &read("/w/proj/a.txt"), &[], root),
+            verdict(Autonomy::Supervised, &read("/w/proj/a.txt"), &[], root, None),
             Verdict::Allow
         );
         assert_eq!(
-            verdict(Autonomy::Supervised, &read("/etc/hosts"), &[], root),
+            verdict(Autonomy::Supervised, &read("/etc/hosts"), &[], root, None),
             Verdict::Ask
         );
     }
@@ -901,9 +1032,13 @@ mod tests {
         let unknown = json!({ "name": "grep_search", "kind": "search" });
         for tool in [&outside, &unknown] {
             for autonomy in [Autonomy::Supervised, Autonomy::EditsAllowed, Autonomy::Unknown] {
-                assert_eq!(verdict(autonomy, tool, &[], root), Verdict::Ask, "{autonomy:?} {tool}");
+                assert_eq!(
+                    verdict(autonomy, tool, &[], root, None),
+                    Verdict::Ask,
+                    "{autonomy:?} {tool}"
+                );
             }
-            assert_eq!(verdict(Autonomy::Autonomous, tool, &[], root), Verdict::Allow);
+            assert_eq!(verdict(Autonomy::Autonomous, tool, &[], root, None), Verdict::Allow);
         }
     }
 }

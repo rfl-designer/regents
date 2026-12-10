@@ -3,6 +3,8 @@ import type { ReactNode } from 'react';
 import Markdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 
+import { useI18n } from '@/lib/i18n';
+
 export type WikiLink = {
     title: string;
     id: number | null;
@@ -121,6 +123,7 @@ export default function WikiBody({
     workspaceId: number;
     channelId: number | null;
 }) {
+    const { t } = useI18n();
     const base = `/workspaces/${workspaceId}/wiki`;
     const found = new Map(links.map((link) => [link.title.toLowerCase(), link]));
     const href = (title: string) => {
@@ -133,7 +136,7 @@ export default function WikiBody({
 
         return `${base}/create?title=${encodeURIComponent(title)}${scope}`;
     };
-    const missing = `Nenhuma página com este título ${channelId ? 'neste canal, no Workspace ou em outro canal que você vê' : 'no Workspace ou num canal que você vê'}. Abrir para criar.`;
+    const missing = t(channelId ? 'wiki_body.missing_channel' : 'wiki_body.missing_workspace');
 
     return (
         <div className="max-w-prose break-words leading-relaxed [&_a]:underline [&_blockquote]:border-l-2 [&_blockquote]:border-line [&_blockquote]:pl-3 [&_blockquote]:text-muted [&_code]:font-mono [&_code]:text-[0.9em] [&_h1]:mt-4 [&_h1]:font-display [&_h1]:text-xl [&_h1]:font-semibold [&_h2]:mt-4 [&_h2]:font-display [&_h2]:text-lg [&_h2]:font-semibold [&_h3]:mt-3 [&_h3]:font-semibold [&_h4]:mt-3 [&_h4]:font-semibold [&_hr]:my-4 [&_hr]:border-line [&_li:has(>input)]:list-none [&_ol]:list-decimal [&_ol]:pl-5 [&_p]:my-2 [&_pre]:my-2 [&_pre]:overflow-x-auto [&_pre]:rounded-md [&_pre]:border [&_pre]:border-line [&_pre]:p-2 [&_table]:block [&_table]:max-w-full [&_table]:overflow-x-auto [&_table]:border-collapse [&_td]:border [&_td]:border-line [&_td]:px-2 [&_th]:border [&_th]:border-line [&_th]:px-2 [&_ul]:list-disc [&_ul]:pl-5">
@@ -144,7 +147,7 @@ export default function WikiBody({
                     img: ({ src, alt }) =>
                         typeof src === 'string' ? (
                             <a href={src} className="text-accent" target="_blank" rel="noreferrer">
-                                {alt || 'Imagem'}
+                                {alt || t('wiki_body.image')}
                             </a>
                         ) : null,
                     a: ({ href: target, children }) => {
@@ -174,7 +177,10 @@ export default function WikiBody({
                                         <PageTitle>{children}</PageTitle>
                                     </Link>
                                     {elsewhere && (
-                                        <span className="text-sm text-muted"> (em #{elsewhere.channel_name})</span>
+                                        <span className="text-sm text-muted">
+                                            {' '}
+                                            {t('wiki_body.in_channel', { name: elsewhere.channel_name })}
+                                        </span>
                                     )}
                                 </>
                             );

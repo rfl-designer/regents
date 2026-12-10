@@ -3,8 +3,9 @@ import { type FormEvent, type ReactNode, useState } from 'react';
 
 import { useStreamEvent } from '@/hooks/useWorkspaceStream';
 import ShellLayout, { BackToList, LockIcon } from '@/layouts/ShellLayout';
+import { useI18n } from '@/lib/i18n';
 import type { Shell } from '@/types/shell';
-import { authorName, WHEN, type WikiEntry, type WikiListed, type WikiScope } from '@/types/wiki';
+import { authorName, type WikiEntry, type WikiListed, type WikiScope } from '@/types/wiki';
 
 type Props = {
     pages: WikiListed[];
@@ -26,6 +27,7 @@ function ScopeMark({ scope }: { scope: WikiScope | undefined }) {
 }
 
 export default function Index({ pages, scopes, channel, q, results }: Props) {
+    const { t, date } = useI18n();
     const { shell } = usePage<{ shell: Shell }>().props;
     const base = `/workspaces/${shell.workspace.id}/wiki`;
     const [query, setQuery] = useState(q);
@@ -74,13 +76,11 @@ export default function Index({ pages, scopes, channel, q, results }: Props) {
                     href={`${base}/create${channel ? `?channel=${channel}` : ''}`}
                     className="ml-auto flex min-h-11 shrink-0 items-center rounded-lg border border-line px-4 text-sm font-medium hover:bg-canvas"
                 >
-                    Nova página
+                    {t('wiki.new_page')}
                 </Link>
             </header>
             <div className="flex max-w-3xl flex-col gap-6 overflow-y-auto p-4">
-                <p className="max-w-prose text-sm text-muted">
-                    O que o time e os Agents aprenderam. Uma página de canal fica só com quem vê o canal.
-                </p>
+                <p className="max-w-prose text-sm text-muted">{t('wiki.intro')}</p>
                 <div className="flex flex-wrap items-end gap-3">
                     <form
                         onSubmit={search}
@@ -88,7 +88,7 @@ export default function Index({ pages, scopes, channel, q, results }: Props) {
                         className="flex min-w-0 flex-1 basis-64 flex-col gap-1 text-sm"
                     >
                         <label htmlFor="wiki-search" className="font-medium">
-                            Buscar
+                            {t('wiki.search')}
                         </label>
                         <div className="flex gap-2">
                             <input
@@ -96,19 +96,19 @@ export default function Index({ pages, scopes, channel, q, results }: Props) {
                                 type="search"
                                 value={query}
                                 onChange={(event) => setQuery(event.target.value)}
-                                placeholder="Palavras do título, do resumo ou do texto"
+                                placeholder={t('wiki.search_placeholder')}
                                 className="min-h-11 w-full min-w-0 rounded-lg border border-line bg-canvas px-3 text-base text-ink outline-none focus:border-accent focus:ring-2 focus:ring-accent/30"
                             />
                             <button
                                 type="submit"
                                 className="flex min-h-11 shrink-0 items-center rounded-lg border border-line px-4 font-medium hover:bg-canvas"
                             >
-                                Buscar
+                                {t('wiki.search')}
                             </button>
                         </div>
                     </form>
                     <label className="flex min-w-0 flex-1 basis-48 flex-col gap-1 text-sm">
-                        <span className="font-medium">Escopo</span>
+                        <span className="font-medium">{t('wiki.scope')}</span>
                         <select
                             value={channel ?? ''}
                             onChange={(event) =>
@@ -116,11 +116,15 @@ export default function Index({ pages, scopes, channel, q, results }: Props) {
                             }
                             className="min-h-11 rounded-lg border border-line bg-canvas px-3 text-base text-ink"
                         >
-                            <option value="">Todos os escopos</option>
+                            <option value="">{t('wiki.all_scopes')}</option>
                             {scopes.map((scope) => (
                                 <option key={scope.id} value={scope.id}>
-                                    Workspace e{' '}
-                                    {scope.visibility === 'private' ? `${scope.name} (privado)` : `#${scope.name}`}
+                                    {t('wiki.workspace_and', {
+                                        scope:
+                                            scope.visibility === 'private'
+                                                ? t('wiki.scope_private', { name: scope.name })
+                                                : `#${scope.name}`,
+                                    })}
                                 </option>
                             ))}
                         </select>
@@ -134,10 +138,10 @@ export default function Index({ pages, scopes, channel, q, results }: Props) {
                                 className="min-w-0 flex-1 break-words font-display text-base font-semibold"
                             >
                                 {results.length === 0
-                                    ? `Nenhuma página com “${q}”`
+                                    ? t('wiki.none_for', { q })
                                     : results.length >= 20
-                                      ? `As 20 páginas que mais combinam com “${q}”`
-                                      : `${results.length} ${results.length === 1 ? 'página' : 'páginas'} com “${q}”`}
+                                      ? t('wiki.top_20', { q })
+                                      : t('wiki.found', { count: results.length, q })}
                             </h2>
                             <button
                                 type="button"
@@ -147,7 +151,7 @@ export default function Index({ pages, scopes, channel, q, results }: Props) {
                                 }}
                                 className="flex min-h-11 items-center rounded-lg px-3 text-sm text-muted hover:text-ink"
                             >
-                                Limpar a busca
+                                {t('wiki.clear_search')}
                             </button>
                         </div>
                         <ul className="flex flex-col">
@@ -167,7 +171,7 @@ export default function Index({ pages, scopes, channel, q, results }: Props) {
                 )}
                 {results ? null : pages.length === 0 && !chosen ? (
                     <p className="rounded-xl border border-dashed border-line p-6 text-center text-sm text-muted">
-                        Nenhuma página ainda. Crie a primeira, ou peça a um Agent que registre aqui o que descobriu.
+                        {t('wiki.no_pages')}
                     </p>
                 ) : (
                     sorted.map(([id, entries]) => {
@@ -187,9 +191,9 @@ export default function Index({ pages, scopes, channel, q, results }: Props) {
                                 </h2>
                                 {entries.length === 0 ? (
                                     <p className="px-2 text-sm text-muted">
-                                        Este canal ainda não tem página.{' '}
+                                        {t('wiki.channel_empty')}{' '}
                                         <Link href={`${base}/create?channel=${id}`} className="text-accent underline">
-                                            Criar a primeira
+                                            {t('wiki.create_first')}
                                         </Link>
                                     </p>
                                 ) : (
@@ -204,8 +208,8 @@ export default function Index({ pages, scopes, channel, q, results }: Props) {
                                                         {entry.summary}
                                                     </span>
                                                     <span className="text-xs text-muted">
-                                                        {authorName(entry.author, entry.by_agent)} ·{' '}
-                                                        {WHEN.format(new Date(entry.updated_at))}
+                                                        {authorName(entry.author, entry.by_agent, t('wiki.someone'))} ·{' '}
+                                                        {date(entry.updated_at)}
                                                     </span>
                                                 </Link>
                                             </li>

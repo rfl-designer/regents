@@ -1,32 +1,33 @@
+import type { Key } from '@/lib/i18n';
 import type { AgentColor, AgentEyes, AgentShape, Kit } from '@/types/agents';
 
-export const SHAPES: { value: AgentShape; label: string }[] = [
-    { value: 'square', label: 'quadrado' },
-    { value: 'wide', label: 'retângulo largo' },
-    { value: 'tall', label: 'retângulo alto' },
-    { value: 'hexagon', label: 'hexágono' },
-    { value: 'screen', label: 'tela' },
-    { value: 'shield', label: 'escudo' },
-    { value: 'diamond', label: 'losango' },
+export const SHAPES: { value: AgentShape; label: Key }[] = [
+    { value: 'square', label: 'kit.shape_square' },
+    { value: 'wide', label: 'kit.shape_wide' },
+    { value: 'tall', label: 'kit.shape_tall' },
+    { value: 'hexagon', label: 'kit.shape_hexagon' },
+    { value: 'screen', label: 'kit.shape_screen' },
+    { value: 'shield', label: 'kit.shape_shield' },
+    { value: 'diamond', label: 'kit.shape_diamond' },
 ];
 
 /** `hue` is the head color: the `--pa0`…`--pa5` tokens, the same in both themes. */
-export const COLORS: { value: AgentColor; label: string; hue: string }[] = [
-    { value: 'pink', label: 'rosa', hue: '#f7c4d9' },
-    { value: 'lilac', label: 'lilás', hue: '#d8ccfa' },
-    { value: 'indigo', label: 'índigo', hue: '#c4cdfa' },
-    { value: 'mint', label: 'menta', hue: '#b4ebd3' },
-    { value: 'lime', label: 'lima', hue: '#dcf2a2' },
-    { value: 'orchid', label: 'orquídea', hue: '#efc8f7' },
+export const COLORS: { value: AgentColor; label: Key; hue: string }[] = [
+    { value: 'pink', label: 'kit.color_pink', hue: '#f7c4d9' },
+    { value: 'lilac', label: 'kit.color_lilac', hue: '#d8ccfa' },
+    { value: 'indigo', label: 'kit.color_indigo', hue: '#c4cdfa' },
+    { value: 'mint', label: 'kit.color_mint', hue: '#b4ebd3' },
+    { value: 'lime', label: 'kit.color_lime', hue: '#dcf2a2' },
+    { value: 'orchid', label: 'kit.color_orchid', hue: '#efc8f7' },
 ];
 
-export const EYES: { value: AgentEyes; label: string }[] = [
-    { value: 'grain', label: 'grão' },
-    { value: 'bean', label: 'feijão' },
-    { value: 'pill', label: 'pílula' },
-    { value: 'moon', label: 'lua' },
-    { value: 'pixel', label: 'pixel' },
-    { value: 'cyclops', label: 'ciclope' },
+export const EYES: { value: AgentEyes; label: Key }[] = [
+    { value: 'grain', label: 'kit.eyes_grain' },
+    { value: 'bean', label: 'kit.eyes_bean' },
+    { value: 'pill', label: 'kit.eyes_pill' },
+    { value: 'moon', label: 'kit.eyes_moon' },
+    { value: 'pixel', label: 'kit.eyes_pixel' },
+    { value: 'cyclops', label: 'kit.eyes_cyclops' },
 ];
 
 export function colorIndex(color: AgentColor): number {

@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 
 import { describeCounts, dismissKey, periodLabel } from '@/lib/dndSummary';
+import { useI18n } from '@/lib/i18n';
 import type { DndSummary } from '@/types/shell';
 
 /**
@@ -8,6 +9,7 @@ import type { DndSummary } from '@/types/shell';
  * choice of this browser alone, kept by the end of the period.
  */
 export default function DndSummaryNotice({ summary }: { summary: DndSummary }) {
+    const { locale, t } = useI18n();
     const key = dismissKey(summary);
     const [closed, setClosed] = useState<boolean | null>(null);
     useEffect(() => {
@@ -47,13 +49,16 @@ export default function DndSummaryNotice({ summary }: { summary: DndSummary }) {
             </svg>
             <div className="min-w-0 flex-1 py-2 leading-snug">
                 <p>
-                    Enquanto o Não perturbe valia ({periodLabel(summary)}): {describeCounts(summary.totals)}
+                    {t('dnd.while', {
+                        period: periodLabel(summary, locale),
+                        counts: describeCounts(summary.totals, locale),
+                    })}
                 </p>
                 {several && (
                     <ul className="mt-1 flex flex-col gap-0.5">
                         {summary.workspaces.map((workspace) => (
                             <li key={workspace.workspace_id} className="truncate">
-                                {workspace.name}: {describeCounts(workspace)}
+                                {workspace.name}: {describeCounts(workspace, locale)}
                             </li>
                         ))}
                     </ul>
@@ -62,7 +67,7 @@ export default function DndSummaryNotice({ summary }: { summary: DndSummary }) {
             <button
                 type="button"
                 onClick={close}
-                aria-label="Fechar aviso do Não perturbe"
+                aria-label={t('dnd.close')}
                 className="flex size-11 shrink-0 items-center justify-center rounded-lg text-muted hover:text-ink"
             >
                 <svg

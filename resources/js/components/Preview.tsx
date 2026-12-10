@@ -1,5 +1,7 @@
 import { useState } from 'react';
 
+import { useI18n } from '@/lib/i18n';
+
 const PREVIEW = 2000;
 
 /** Shows the first 2 000 characters of a long text; "Mostrar tudo" shows the rest. */
@@ -12,6 +14,7 @@ export default function Preview({
     text: string;
     className?: string;
 }) {
+    const { t } = useI18n();
     const [all, setAll] = useState(false);
     const cut = !all && text.length > PREVIEW;
 
@@ -27,7 +30,7 @@ export default function Preview({
                     onClick={() => setAll(true)}
                     className="min-h-11 rounded-lg px-2 text-xs text-accent hover:underline"
                 >
-                    Mostrar tudo
+                    {t('common.show_all')}
                 </button>
             )}
         </div>

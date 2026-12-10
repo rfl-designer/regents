@@ -208,6 +208,7 @@ fn translator(cli: &Cli, autonomy: Autonomy) -> Box<dyn Adapter> {
         mcp_config: Path::new("/nada"),
         mcp_servers: &servers,
         home: Path::new("/nada"),
+        delivery: None,
     };
     match cli.name {
         "codex" => Box::new(codex::Translator::new(&launch)),

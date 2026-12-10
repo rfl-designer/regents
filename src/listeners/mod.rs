@@ -5,7 +5,7 @@ use serde_json::{Value, json};
 
 use crate::events::{
     AgentUpdated, ApprovalUpdated, BoardUpdated, DeviceUpdated, ExampleEvent, MembershipChanged, MessageCreated,
-    ReadMarkerUpdated, RunUpdated, SessionReset, ThreadUpdated, WikiUpdated,
+    MessageUpdated, ReadMarkerUpdated, RunUpdated, SessionReset, ThreadUpdated, WikiUpdated,
 };
 use crate::services::workspace_stream::{StreamEnvelope, WorkspaceStream};
 
@@ -22,6 +22,18 @@ async fn stream_message_created(event: Event<MessageCreated>, stream: Inject<Wor
         event.workspace_id,
         "message.created",
         data,
+        event.recipient_user_ids.clone(),
+    )
+    .await;
+}
+
+#[listener]
+async fn stream_message_updated(event: Event<MessageUpdated>, stream: Inject<WorkspaceStream>) {
+    publish(
+        &stream,
+        event.workspace_id,
+        "message.updated",
+        json!(event.payload),
         event.recipient_user_ids.clone(),
     )
     .await;

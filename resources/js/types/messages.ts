@@ -37,14 +37,30 @@ export type ThreadSummary = {
     unread_count: number | null;
 };
 
+/** A file of a `Message`. `url` is the authenticated route that serves the bytes. */
+export type AttachmentPayload = {
+    id: number;
+    name: string;
+    size: number;
+    content_type: string;
+    width: number | null;
+    height: number | null;
+    url: string;
+};
+
 export type MessagePayload = {
     id: number;
     channel_id: number;
     sequence: number;
     author: MemberAuthor | AgentAuthor | SystemAuthor | RoutineAuthor;
     body: string;
+    attachments: AttachmentPayload[];
     client_id: string | null;
     created_at: string;
+    /** When the author last changed the text: the `Message` shows "(editada)". */
+    edited_at: string | null;
+    /** With a value, the `Message` shows only "Mensagem apagada", with its author and this date. */
+    deleted_at: string | null;
     run: RunPayload | null;
     /** The projection of the `Run`, only in a `Message` of an `Agent`. */
     parts: ProjectedPart[] | null;
@@ -55,9 +71,16 @@ export type MessagePayload = {
     thread: ThreadSummary | null;
 };
 
+/** What `message.updated` carries after an edit or a deletion: the page merges it into the `Message` it holds. */
+export type MessageChange = Pick<
+    MessagePayload,
+    'id' | 'channel_id' | 'body' | 'edited_at' | 'deleted_at' | 'attachments'
+>;
+
+/** What the `Composer` hands over to publish: `attachment_ids` are uploads already on the server. */
+export type OutgoingMessage = { client_id: string; body: string; attachment_ids: number[] };
+
 /** A `Message` the server hasn't confirmed yet. */
-export type PendingMessage = {
-    client_id: string;
-    body: string;
+export type PendingMessage = OutgoingMessage & {
     failed: boolean;
 };

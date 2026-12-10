@@ -11,6 +11,7 @@ import { AUTONOMY_LABEL } from '@/components/AgentFormParts';
 import EditAgentDrawer from '@/components/EditAgentDrawer';
 import { useStreamEvent } from '@/hooks/useWorkspaceStream';
 import ShellLayout, { BackToList, LockIcon, ringOf } from '@/layouts/ShellLayout';
+import { type Key, useI18n } from '@/lib/i18n';
 import type { BudgetUsage } from '@/types/budgets';
 import type { AgentActivity, AgentUpdate, AutonomyLevel, Kit } from '@/types/agents';
 import type { RunPayload } from '@/types/runs';
@@ -42,29 +43,24 @@ type QueueRun = RunPayload & {
     task_id: number | null;
 };
 
-const WAITING: Record<NonNullable<RunPayload['wait_reason']>, string> = {
-    device_offline: 'Aguardando o Device',
-    agent_busy: 'Aguardando o Agent ficar livre',
-    root_busy: 'Aguardando a pasta ficar livre',
+const WAITING: Record<NonNullable<RunPayload['wait_reason']>, Key> = {
+    device_offline: 'agent.wait_device',
+    agent_busy: 'agent.wait_agent',
+    root_busy: 'agent.wait_root',
 };
 
-function runState(run: QueueRun): string {
+function runState(run: QueueRun): Key {
     if (run.status === 'running') {
-        return run.stopping ? 'Parando…' : run.pending_approvals > 0 ? 'Aguardando aprovação' : 'Em execução';
+        return run.stopping ? 'run.stopping' : run.pending_approvals > 0 ? 'run.awaiting_approval' : 'run.running';
     }
 
-    return run.wait_reason ? WAITING[run.wait_reason] : 'Na fila';
+    return run.wait_reason ? WAITING[run.wait_reason] : 'run.queued';
 }
 
-const TRIGGERED = new Intl.DateTimeFormat('pt-BR', {
-    dateStyle: 'short',
-    timeStyle: 'short',
-});
-
-const DEVICE_STATES: Record<DeviceState, string> = {
-    online: 'Online',
-    offline: 'Offline',
-    revoked: 'Revogado',
+const DEVICE_STATES: Record<DeviceState, Key> = {
+    online: 'agent.device_online',
+    offline: 'agent.device_offline',
+    revoked: 'agent.device_revoked',
 };
 
 type Props = {
@@ -93,6 +89,7 @@ export default function Show({
     queue,
     hidden_count,
 }: Props) {
+    const { t, date } = useI18n();
     const { shell } = usePage<{ shell: Shell }>().props;
     const http = useHttp<object, unknown>();
     const canStopAll = shell.member.role !== 'member';
@@ -137,23 +134,30 @@ export default function Show({
                             @{agent.name}
                             {paused && (
                                 <span className="ml-2 rounded-full border border-line px-2 py-0.5 align-middle font-sans text-xs font-medium text-muted">
-                                    Pausado
+                                    {t('agent.paused')}
                                 </span>
                             )}
                         </h2>
                         <p className="text-sm text-muted">
-                            <CliChip cli={agent.cli} /> {agent.model ? `modelo ${agent.model}` : 'modelo padrão'}
+                            <CliChip cli={agent.cli} />{' '}
+                            {agent.model ? t('agent.model_named', { model: agent.model }) : t('agent.model_default')}
                         </p>
                         <p className="text-sm text-muted">
-                            Device {agent.device.name} · {DEVICE_STATES[agent.device.state]}
+                            {t('agent.device_line', {
+                                name: agent.device.name,
+                                state: t(DEVICE_STATES[agent.device.state]),
+                            })}
                         </p>
                         <p className="text-sm text-muted">
-                            {AUTONOMY_LABEL[agent.autonomy]}
-                            {agent.effective !== agent.autonomy &&
-                                ` (limitado a ${AUTONOMY_LABEL[agent.effective]} pelo DeviceGrant)`}
+                            {agent.effective !== agent.autonomy
+                                ? t('agent.limited', {
+                                      level: t(AUTONOMY_LABEL[agent.autonomy]),
+                                      cap: t(AUTONOMY_LABEL[agent.effective]),
+                                  })
+                                : t(AUTONOMY_LABEL[agent.autonomy])}
                         </p>
                         {agent.effective === 'supervised' && (
-                            <p className="text-sm text-muted">{APPROVAL_NOTE[agent.cli]}</p>
+                            <p className="text-sm text-muted">{t(APPROVAL_NOTE[agent.cli])}</p>
                         )}
                         <p className="break-all font-mono text-sm text-muted">{agent.root}</p>
                         {paused && agent.paused_reason && <p className="text-sm">{agent.paused_reason}</p>}
@@ -179,36 +183,38 @@ export default function Show({
                                 onClick={() => setEditingBudget((open) => !open)}
                                 className="flex min-h-11 items-center rounded-lg px-3 text-sm font-medium hover:bg-canvas"
                             >
-                                {editingBudget ? 'Fechar' : budget ? 'Editar teto' : 'Definir Budget'}
+                                {editingBudget
+                                    ? t('agent.budget_close')
+                                    : budget
+                                      ? t('agent.budget_edit')
+                                      : t('agent.budget_set')}
                             </button>
                         )}
                     </div>
                     {budget ? (
                         <BudgetBar budget={budget} label={`@${agent.name}`} />
                     ) : (
-                        <p className="text-sm text-muted">Sem Budget: @{agent.name} roda sem teto de tokens.</p>
+                        <p className="text-sm text-muted">{t('agent.no_budget', { name: agent.name })}</p>
                     )}
                     {grant_budget && <BudgetBar budget={grant_budget} label="DeviceGrant" />}
                     {edit && editingBudget && (
                         <BudgetForm
                             url={`/workspaces/${shell.workspace.id}/agents/${agent.id}/budget`}
                             budget={budget}
-                            title={`Teto de @${agent.name}`}
+                            title={t('agent.budget_title', { name: agent.name })}
                             onDone={() => setEditingBudget(false)}
                         />
                     )}
                 </section>
                 <section className="flex flex-col gap-1">
                     <div className="flex items-center justify-between gap-2">
-                        <h2 className="font-display text-base font-semibold">Fila</h2>
+                        <h2 className="font-display text-base font-semibold">{t('agent.queue')}</h2>
                         {canStopAll && (queue.length > 0 || (hidden_count ?? 0) > 0) && (
                             <Form
                                 action={`/workspaces/${shell.workspace.id}/agents/${agent.id}/runs`}
                                 method="delete"
                                 options={{ preserveScroll: true }}
-                                onBefore={() =>
-                                    window.confirm(`Parar todos os Runs de @${agent.name}, em todos os Channels?`)
-                                }
+                                onBefore={() => window.confirm(t('agent.stop_all_confirm', { name: agent.name }))}
                             >
                                 {({ processing }) => (
                                     <button
@@ -216,14 +222,14 @@ export default function Show({
                                         disabled={processing}
                                         className="flex min-h-11 items-center rounded-lg px-3 text-sm font-medium text-danger hover:bg-canvas disabled:opacity-60"
                                     >
-                                        Parar tudo
+                                        {t('agent.stop_all')}
                                     </button>
                                 )}
                             </Form>
                         )}
                     </div>
                     {queue.length === 0 ? (
-                        <p className="text-sm text-muted">Nenhum Run na fila nem em execução.</p>
+                        <p className="text-sm text-muted">{t('agent.queue_empty')}</p>
                     ) : (
                         <ul className="flex flex-col">
                             {queue.map((run) => (
@@ -236,28 +242,24 @@ export default function Show({
                                             {run.conversation_label}
                                         </Link>
                                         <span className="text-xs text-muted">
-                                            {TRIGGERED.format(new Date(run.triggered_at))} · {runState(run)}
+                                            {date(run.triggered_at)} · {t(runState(run))}
                                         </span>
                                     </div>
                                     <button
                                         type="button"
                                         onClick={() => stop(run)}
                                         disabled={http.processing || run.stopping}
-                                        aria-label={`Parar o Run em ${run.conversation_label}`}
+                                        aria-label={t('agent.stop_in', { label: run.conversation_label })}
                                         className="min-h-11 shrink-0 rounded-lg px-3 text-sm text-muted hover:text-ink disabled:opacity-60"
                                     >
-                                        Parar
+                                        {t('run.stop')}
                                     </button>
                                 </li>
                             ))}
                         </ul>
                     )}
                     {hidden_count !== null && hidden_count > 0 && (
-                        <p className="text-sm text-muted">
-                            {hidden_count === 1
-                                ? 'Mais 1 Run em um Channel de que você não participa.'
-                                : `Mais ${hidden_count} Runs em Channels de que você não participa.`}
-                        </p>
+                        <p className="text-sm text-muted">{t('agent.hidden', { count: hidden_count })}</p>
                     )}
                 </section>
                 {memory && (
@@ -280,7 +282,7 @@ export default function Show({
                 <section className="flex flex-col gap-1">
                     <h2 className="font-display text-base font-semibold">Channels</h2>
                     {channels.length === 0 ? (
-                        <p className="text-sm text-muted">Nenhum Channel que você veja.</p>
+                        <p className="text-sm text-muted">{t('agent.no_channels')}</p>
                     ) : (
                         <ul className="flex flex-col">
                             {channels.map((channel) => (

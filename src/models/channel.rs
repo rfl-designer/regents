@@ -6,7 +6,7 @@ use serde::{Deserialize, Serialize};
 use unicode_normalization::UnicodeNormalization;
 use unicode_normalization::char::is_combining_mark;
 
-use crate::models::{Agent, Device, DeviceGrant, Kit, Member, Workspace};
+use crate::models::{Agent, Device, DeviceGrant, Kit, Member, Task, Workspace};
 
 #[model]
 pub struct Channel {
@@ -44,6 +44,21 @@ impl Channel {
     /// The id of the conversation that holds this one: itself, except in a `Thread`.
     pub fn root_id(&self) -> i64 {
         self.root_channel_id.unwrap_or(self.id)
+    }
+
+    /// Where `message_id` of this conversation opens in its context: the `Thread` open on it, the `Task` of a `Task`
+    /// `Thread`, or the conversation scrolled to it.
+    pub async fn message_href(&self, message_id: i64) -> laravel::Result<String> {
+        let channels = format!("/workspaces/{}/channels/{}", self.workspace_id, self.root_id());
+
+        Ok(match (self.parent_message_id, self.is_task_thread()) {
+            (Some(parent), _) => format!("{channels}?thread={parent}&message={message_id}#message-{message_id}"),
+            (None, true) => match Task::query().filter(Task::channel_id.eq(self.id)).first().await? {
+                Some(task) => format!("{channels}?view=board&task={}", task.id),
+                None => channels,
+            },
+            (None, false) => format!("{channels}?message={message_id}#message-{message_id}"),
+        })
     }
 }
 

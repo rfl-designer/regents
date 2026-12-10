@@ -42,6 +42,11 @@ impl Member {
         matches!(self.role, MemberRole::Owner | MemberRole::Admin)
     }
 
+    /// Moderation: an `Owner` or `Admin` deletes the `Message` of any author.
+    pub fn can_moderate_messages(&self) -> bool {
+        matches!(self.role, MemberRole::Owner | MemberRole::Admin)
+    }
+
     pub fn can_manage_agents(&self) -> bool {
         matches!(self.role, MemberRole::Owner | MemberRole::Admin)
     }

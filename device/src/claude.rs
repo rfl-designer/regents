@@ -1,5 +1,6 @@
 use crate::adapter::{self, Adapter, Launch, Outcome, Parts, Step, cut_message};
 use crate::approval;
+use crate::attachments::{self, Image};
 use regents_protocol::channel::{Autonomy, Decision};
 use regents_protocol::run::{Part, PlanItem, PlanState, RunEvent, Tokens, ToolState};
 use serde_json::{Value, json};
@@ -19,6 +20,10 @@ pub fn command(launch: &Launch) -> Command {
         .arg("--mcp-config")
         .arg(launch.mcp_config)
         .env("MCP_TOOL_TIMEOUT", MCP_TOOL_TIMEOUT_MS);
+    // A leitura da pasta dos anexos vale só para o processo: precisa ir em todo início e em todo `--resume`.
+    if let Some(delivery) = launch.delivery {
+        command.arg("--add-dir").arg(&delivery.dir);
+    }
     command
 }
 
@@ -80,6 +85,7 @@ struct OpenPlan {
 #[derive(Default)]
 pub struct Translator {
     input: String,
+    images: Vec<Image>,
     parts: Parts,
     blocks: HashMap<u64, Block>,
     tools: HashMap<String, OpenTool>,
@@ -94,7 +100,20 @@ pub struct Translator {
 
 impl Adapter for Translator {
     fn opening(&mut self) -> Vec<String> {
-        vec![json!({ "type": "user", "message": { "role": "user", "content": self.input } }).to_string()]
+        let content = match self.images.is_empty() {
+            true => json!(self.input),
+            false => {
+                let mut blocks = vec![json!({ "type": "text", "text": self.input })];
+                blocks.extend(self.images.iter().flat_map(|image| {
+                    [
+                        json!({ "type": "text", "text": attachments::label(&image.path) }),
+                        json!({ "type": "image", "source": { "type": "base64", "media_type": image.media_type, "data": image.data } }),
+                    ]
+                }));
+                json!(blocks)
+            }
+        };
+        vec![json!({ "type": "user", "message": { "role": "user", "content": content } }).to_string()]
     }
 
     fn reply(&mut self, request: &Value, decision: Decision, message: Option<&str>) -> Vec<String> {
@@ -174,9 +193,12 @@ impl Adapter for Translator {
 }
 
 impl Translator {
-    pub fn new(input: &str) -> Self {
+    pub fn new(launch: &Launch) -> Self {
         Self {
-            input: input.to_owned(),
+            input: launch.input.to_owned(),
+            images: launch
+                .delivery
+                .map_or_else(Vec::new, |delivery| delivery.images.clone()),
             ..Self::default()
         }
     }
@@ -463,7 +485,79 @@ pub(crate) fn cut_output(text: &str) -> String {
 
 #[cfg(test)]
 mod tests {
-    use super::cut_output;
+    use super::{Translator, command, cut_output};
+    use crate::adapter::{Adapter, Launch};
+    use crate::attachments::{Delivery, Image};
+    use regents_protocol::channel::Autonomy;
+    use serde_json::{Value, json};
+    use std::collections::HashMap;
+    use std::path::{Path, PathBuf};
+
+    fn delivery() -> Delivery {
+        Delivery {
+            dir: PathBuf::from("/tmp/regents-run-7-3"),
+            images: vec![Image {
+                media_type: "image/png".to_owned(),
+                data: "iVBORw==".to_owned(),
+                path: PathBuf::from("/tmp/regents-run-7-3/5-print.png"),
+            }],
+        }
+    }
+
+    fn launch<'a>(
+        env: &'a HashMap<String, String>,
+        servers: &'a serde_json::Map<String, Value>,
+        resume: Option<&'a str>,
+        delivery: Option<&'a Delivery>,
+    ) -> Launch<'a> {
+        Launch {
+            cli: "claude",
+            model: None,
+            resume,
+            autonomy: Autonomy::Supervised,
+            root: Path::new("/w/proj"),
+            input: "veja",
+            env,
+            mcp_config: Path::new("/nada"),
+            mcp_servers: servers,
+            home: Path::new("/nada"),
+            delivery,
+        }
+    }
+
+    #[test]
+    fn the_attachments_folder_is_added_on_every_start_and_every_resume() {
+        let (env, servers, delivery) = (HashMap::new(), serde_json::Map::new(), delivery());
+        for resume in [None, Some("sessao-1")] {
+            let command = command(&launch(&env, &servers, resume, Some(&delivery)));
+            let args: Vec<_> = command.as_std().get_args().map(|arg| arg.to_str().unwrap()).collect();
+            let at = args.iter().position(|arg| *arg == "--add-dir").expect("--add-dir");
+            assert_eq!(args[at + 1], "/tmp/regents-run-7-3", "{resume:?}");
+            assert_eq!(args.contains(&"--resume"), resume.is_some());
+        }
+        let without = command(&launch(&env, &servers, None, None));
+        assert!(!without.as_std().get_args().any(|arg| arg == "--add-dir"));
+    }
+
+    #[test]
+    fn an_image_goes_in_the_first_user_message_as_a_base64_block() {
+        let (env, servers, delivery) = (HashMap::new(), serde_json::Map::new(), delivery());
+
+        let lines = Translator::new(&launch(&env, &servers, None, Some(&delivery))).opening();
+
+        let message: Value = serde_json::from_str(&lines[0]).unwrap();
+        assert_eq!(
+            message,
+            json!({ "type": "user", "message": { "role": "user", "content": [
+                { "type": "text", "text": "veja" },
+                { "type": "text", "text": "Image: /tmp/regents-run-7-3/5-print.png" },
+                { "type": "image", "source": { "type": "base64", "media_type": "image/png", "data": "iVBORw==" } },
+            ] } })
+        );
+        let plain = Translator::new(&launch(&env, &servers, None, None)).opening();
+        let plain: Value = serde_json::from_str(&plain[0]).unwrap();
+        assert_eq!(plain["message"]["content"], "veja");
+    }
 
     #[test]
     fn output_at_the_limit_is_kept_and_one_byte_more_is_cut() {

@@ -1,5 +1,6 @@
 use std::collections::HashMap;
 
+use laravel::db::Json;
 use laravel::model::{BelongsTo, Faker, HasOne, IntoCreate, Relation as _, create, factory, model};
 use laravel::str::Uuid;
 use laravel::time::Timestamp;
@@ -7,11 +8,16 @@ use serde::Serialize;
 
 use crate::actions::threads::summaries;
 use crate::models::{
-    Agent, ApprovalContext, ApprovalPayload, ApprovalRequest, ApprovalState, Channel, ConversationKind,
-    ConversationRef, Kit, Member, ProjectedPart, Routine, Run, RunPayload,
+    Agent, ApprovalContext, ApprovalPayload, ApprovalRequest, ApprovalState, Attachment, AttachmentPayload, Channel,
+    ConversationKind, ConversationRef, Kit, Locale, Member, Notice, ProjectedPart, Routine, Run, RunPayload,
 };
+use crate::support::i18n::tr;
 
 const PAGE_SIZE: u64 = 50;
+/// The most `Message`s of the page that opens a search result: from the one found to the newest.
+const AROUND_LIMIT: u64 = 300;
+/// The `Message`s before the one found that its page also holds, for context.
+const AROUND_LEAD: i64 = 5;
 
 #[model]
 pub struct Message {
@@ -25,7 +31,18 @@ pub struct Message {
     pub routine_name: Option<String>,
     pub sequence: i64,
     pub body: String,
+    /// The names of its `Attachment`s, for the search. `attachments::link` keeps it.
+    #[default]
+    pub file_names: String,
     pub client_id: Option<Uuid>,
+    /// What Regents says in this `Message`, when it wrote the text: `body` keeps it in Portuguese.
+    pub notice: Option<Json<Notice>>,
+    /// When the author last changed the text. An `Agent` never has one.
+    pub edited_at: Option<Timestamp>,
+    /// When the `Message` was deleted: `body` and `file_names` are empty from then on.
+    pub deleted_at: Option<Timestamp>,
+    /// The `Member` who deleted it: the author, or an `Owner` or `Admin` moderating.
+    pub deleted_by: Option<i64>,
     pub created_at: Timestamp,
     pub updated_at: Timestamp,
 
@@ -48,8 +65,14 @@ pub struct MessagePayload {
     pub sequence: i64,
     pub author: Author,
     pub body: String,
+    /// What Regents says here, when it wrote the text: `body` is its reading in the language of the viewer.
+    pub notice: Option<Notice>,
+    pub attachments: Vec<AttachmentPayload>,
     pub client_id: Option<Uuid>,
     pub created_at: Timestamp,
+    pub edited_at: Option<Timestamp>,
+    /// With a value, the `Message` shows only "Mensagem apagada", with its author and this date.
+    pub deleted_at: Option<Timestamp>,
     pub run: Option<RunPayload>,
     /// The projection of the `Run`, only in a `Message` of an `Agent`.
     pub parts: Option<Vec<ProjectedPart>>,
@@ -59,6 +82,31 @@ pub struct MessagePayload {
     pub conversation: ConversationRef,
     /// The `Thread` of the `Message`, only in a root `Message` that has one.
     pub thread: Option<ThreadSummary>,
+}
+
+/// What the author's edit or a deletion changes in a `Message`: the stream and the response carry it, and the page
+/// merges it into the `Message` it holds.
+#[derive(Clone, Debug, Serialize)]
+pub struct MessageChange {
+    pub id: i64,
+    pub channel_id: i64,
+    pub body: String,
+    pub edited_at: Option<Timestamp>,
+    pub deleted_at: Option<Timestamp>,
+    pub attachments: Vec<AttachmentPayload>,
+}
+
+impl MessageChange {
+    pub fn of(message: &Message, attachments: Vec<AttachmentPayload>) -> Self {
+        Self {
+            id: message.id,
+            channel_id: message.channel_id,
+            body: message.body.clone(),
+            edited_at: message.edited_at,
+            deleted_at: message.deleted_at,
+            attachments,
+        }
+    }
 }
 
 /// The `Thread` of a `Message` as the link under it shows it. `unread_count` is the viewer's: `None` without a
@@ -146,6 +194,20 @@ impl Author {
 }
 
 impl MessagePayload {
+    /// The payload as a reader of `locale` sees it: what Regents wrote is in their language.
+    pub fn localized(mut self, locale: Locale) -> Self {
+        if let Some(notice) = &self.notice
+            && self.deleted_at.is_none()
+        {
+            self.body = notice.text(locale);
+        }
+        if let Some(run) = &mut self.run {
+            run.error = run.error.take().map(|error| tr(locale, &error).into_owned());
+        }
+
+        self
+    }
+
     pub fn new(
         message: &Message,
         author: Author,
@@ -160,8 +222,12 @@ impl MessagePayload {
             sequence: message.sequence,
             author,
             body: message.body.clone(),
+            notice: message.notice.as_ref().map(|notice| notice.0.clone()),
+            attachments: Vec::new(),
             client_id: message.client_id,
             created_at: message.created_at,
+            edited_at: message.edited_at,
+            deleted_at: message.deleted_at,
             run: run.map(|run| RunPayload::new(run, pending_approvals)),
             parts: run.map(|run| run.parts.0.clone()),
             last_event_sequence: run.map(|run| run.last_event_sequence),
@@ -174,7 +240,12 @@ impl MessagePayload {
 
 impl MessagePayload {
     /// The `Message` `id` of `conversation` as `viewer` reads it, with its `Thread` link, for the drawer of a `Thread`.
-    pub async fn find(conversation: &Channel, id: i64, viewer: &Member) -> laravel::Result<Option<Self>> {
+    pub async fn find(
+        conversation: &Channel,
+        id: i64,
+        viewer: &Member,
+        locale: Locale,
+    ) -> laravel::Result<Option<Self>> {
         let Some(message) = Message::query()
             .with((
                 Message::member.with(Member::user),
@@ -195,8 +266,12 @@ impl MessagePayload {
             ConversationRef::of(conversation).await?,
         );
         payload.thread = summaries(&[message.id], viewer).await?.remove(&message.id);
+        payload.attachments = Attachment::payloads_of(&[message.id])
+            .await?
+            .remove(&message.id)
+            .unwrap_or_default();
 
-        Ok(Some(payload))
+        Ok(Some(payload.localized(locale)))
     }
 }
 
@@ -209,7 +284,42 @@ pub struct MessagePage {
 
 impl MessagePage {
     /// The `ApprovalRequest`s are the ones `viewer` sees, who participates in the `Channel`.
-    pub async fn before(conversation: &Channel, before: Option<i64>, viewer: &Member) -> laravel::Result<Self> {
+    pub async fn before(
+        conversation: &Channel,
+        before: Option<i64>,
+        viewer: &Member,
+        locale: Locale,
+    ) -> laravel::Result<Self> {
+        Self::load(conversation, before.unwrap_or(i64::MAX), 0, PAGE_SIZE, viewer, locale).await
+    }
+
+    /// The page that holds the `Message` of `sequence` with the ones after it up to the newest, so it has no gap with
+    /// the stream. A `Message` more than [`AROUND_LIMIT`] back is not in it.
+    pub async fn around(
+        conversation: &Channel,
+        sequence: i64,
+        viewer: &Member,
+        locale: Locale,
+    ) -> laravel::Result<Self> {
+        Self::load(
+            conversation,
+            i64::MAX,
+            sequence - AROUND_LEAD,
+            AROUND_LIMIT,
+            viewer,
+            locale,
+        )
+        .await
+    }
+
+    async fn load(
+        conversation: &Channel,
+        before: i64,
+        from: i64,
+        size: u64,
+        viewer: &Member,
+        locale: Locale,
+    ) -> laravel::Result<Self> {
         let channel_id = conversation.id;
         let reference = ConversationRef::of(conversation).await?;
         let mut messages = Message::query()
@@ -219,16 +329,17 @@ impl MessagePage {
                 Message::run,
                 Message::routine.with(Routine::creator.with(Member::user)),
             ))
-            .filter(Message::channel_id.eq(channel_id) & Message::sequence.lt(before.unwrap_or(i64::MAX)))
+            .filter(Message::channel_id.eq(channel_id) & Message::sequence.lt(before) & Message::sequence.ge(from))
             .order_by(Message::sequence.desc())
-            .limit(PAGE_SIZE + 1)
+            .limit(size + 1)
             .get()
             .await?;
-        let has_older = messages.len() as u64 > PAGE_SIZE;
-        messages.truncate(PAGE_SIZE as usize);
+        let has_older = messages.len() as u64 > size || from > 1;
+        messages.truncate(size as usize);
 
         let mut approvals = approvals_of(&messages, viewer).await?;
         let parent_ids: Vec<i64> = messages.iter().map(|message| message.id).collect();
+        let mut attachments = Attachment::payloads_of(&parent_ids).await?;
         let mut threads = match conversation.kind {
             ConversationKind::Thread => HashMap::new(),
             ConversationKind::Channel | ConversationKind::Direct => summaries(&parent_ids, viewer).await?,
@@ -241,7 +352,8 @@ impl MessagePage {
                 .map(|message| {
                     let mut payload = loaded_payload(message, approvals.remove(&message.id), reference.clone());
                     payload.thread = threads.remove(&message.id);
-                    payload
+                    payload.attachments = attachments.remove(&message.id).unwrap_or_default();
+                    payload.localized(locale)
                 })
                 .collect(),
             has_older,

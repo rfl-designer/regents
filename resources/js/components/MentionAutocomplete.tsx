@@ -2,6 +2,7 @@ import CliChip from '@/components/CliChip';
 import AgentAvatar from '@/components/AgentAvatar';
 import MemberAvatar from '@/components/MemberAvatar';
 import { ringOf, STATUS } from '@/layouts/ShellLayout';
+import { useI18n } from '@/lib/i18n';
 import type { ChannelAgent } from '@/types/agents';
 
 export type Mention = { start: number; query: string };
@@ -60,11 +61,13 @@ export function optionId(option: MentionOption): string {
 type Props = { matches: MentionOption[]; active: number; onPick: (option: MentionOption) => void };
 
 export default function MentionAutocomplete({ matches, active, onPick }: Props) {
+    const { t } = useI18n();
+
     return (
         <ul
             id={MENTION_LIST_ID}
             role="listbox"
-            aria-label="Agents e Members do canal"
+            aria-label={t('mention.list')}
             className="absolute inset-x-2 bottom-full mb-1 max-h-60 overflow-y-auto rounded-xl border border-line bg-panel p-1 text-ink shadow-lg min-[821px]:inset-x-4"
         >
             {matches.map((option, index) => (
@@ -88,14 +91,16 @@ export default function MentionAutocomplete({ matches, active, onPick }: Props) 
                             />
                             <span className="truncate font-medium">{option.agent.name}</span>
                             <CliChip cli={option.agent.cli} />
-                            <span className="ml-auto shrink-0 text-xs text-muted">{STATUS[ringOf(option.agent)]}</span>
+                            <span className="ml-auto shrink-0 text-xs text-muted">
+                                {t(STATUS[ringOf(option.agent)])}
+                            </span>
                         </>
                     ) : (
                         <>
                             <MemberAvatar memberId={option.member.id} name={option.member.name} size={24} />
                             <span className="truncate font-medium">{option.member.name}</span>
                             <span className="truncate text-xs text-muted">@{option.member.handle}</span>
-                            <span className="ml-auto shrink-0 text-xs text-muted">Membro</span>
+                            <span className="ml-auto shrink-0 text-xs text-muted">{t('mention.member')}</span>
                         </>
                     )}
                 </li>

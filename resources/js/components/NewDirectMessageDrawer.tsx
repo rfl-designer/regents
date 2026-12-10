@@ -5,6 +5,7 @@ import AgentAvatar from '@/components/AgentAvatar';
 
 import { drawerClass, fieldClass } from '@/components/AgentFormParts';
 import MemberAvatar from '@/components/MemberAvatar';
+import { useI18n } from '@/lib/i18n';
 import type { Kit } from '@/types/agents';
 
 type AgentChoice = {
@@ -31,6 +32,7 @@ type Props = {
 
 /** The "+" of the `DirectMessage`s section and its drawer: on the right, and a bottom sheet up to 430 px. */
 export default function NewDirectMessageDrawer({ workspaceId, agentId = null, onClose }: Props) {
+    const { t } = useI18n();
     const dialog = useRef<HTMLDialogElement>(null);
     const [choices, setChoices] = useState<Choices | null>(null);
     const [loadFailed, setLoadFailed] = useState(false);
@@ -83,7 +85,7 @@ export default function NewDirectMessageDrawer({ workspaceId, agentId = null, on
         setProcessing(true);
         router.post(`/workspaces/${workspaceId}/direct-messages`, target, {
             onSuccess: () => dialog.current?.close(),
-            onError: (errors) => setError(errors.target ?? 'Não foi possível abrir a conversa.'),
+            onError: (errors) => setError(errors.target ?? t('dm.open_failed')),
             onFinish: () => setProcessing(false),
         });
     };
@@ -97,8 +99,8 @@ export default function NewDirectMessageDrawer({ workspaceId, agentId = null, on
             <button
                 type="button"
                 onClick={() => open()}
-                aria-label="Nova DirectMessage"
-                title="Nova DirectMessage"
+                aria-label={t('dm.new')}
+                title={t('dm.new')}
                 className="ml-auto flex size-11 items-center justify-center rounded-lg text-lg text-muted hover:bg-canvas hover:text-ink"
             >
                 +
@@ -106,29 +108,29 @@ export default function NewDirectMessageDrawer({ workspaceId, agentId = null, on
             <dialog ref={dialog} aria-labelledby="new-direct-message-title" onClose={onClose} className={drawerClass}>
                 <div className="flex items-center justify-between gap-2 pb-4">
                     <h2 id="new-direct-message-title" className="font-display text-lg font-semibold">
-                        Nova DirectMessage
+                        {t('dm.new')}
                     </h2>
                     <button
                         type="button"
                         onClick={() => dialog.current?.close()}
                         className="flex min-h-11 items-center rounded-lg px-3 text-sm text-muted hover:text-ink"
                     >
-                        Fechar
+                        {t('common.close')}
                     </button>
                 </div>
                 {loadFailed && (
                     <p role="alert" className="text-sm text-danger">
-                        Não foi possível abrir a lista. Feche e tente de novo.
+                        {t('dm.list_failed')}
                     </p>
                 )}
-                {choices === null && !loadFailed && <p className="text-sm text-muted">Carregando…</p>}
+                {choices === null && !loadFailed && <p className="text-sm text-muted">{t('messages.loading')}</p>}
                 {warned !== null && (
                     <div className="flex flex-col gap-3">
                         <p className="flex items-center gap-2 text-sm font-medium">
                             <AgentAvatar kit={warned.kit} size={24} ring="idle" agentId={warned.id} />@{warned.name}
                         </p>
                         <p className="rounded-lg border border-line p-3 text-sm">
-                            As Messages desta conversa vão para o Device {warned.device_name} de {warned.owner_name}.
+                            {t('dm.warning', { device: warned.device_name, owner: warned.owner_name })}
                         </p>
                         {error && (
                             <p role="alert" className="text-sm text-danger">
@@ -141,7 +143,7 @@ export default function NewDirectMessageDrawer({ workspaceId, agentId = null, on
                                 onClick={() => setWarned(null)}
                                 className="min-h-11 rounded-lg px-4 text-sm text-muted hover:text-ink"
                             >
-                                Voltar
+                                {t('common.back')}
                             </button>
                             <button
                                 type="button"
@@ -149,7 +151,7 @@ export default function NewDirectMessageDrawer({ workspaceId, agentId = null, on
                                 onClick={() => post({ agent_id: warned.id })}
                                 className="min-h-11 rounded-lg bg-accent px-4 text-sm font-semibold text-on-accent disabled:opacity-50"
                             >
-                                Abrir
+                                {t('dm.open')}
                             </button>
                         </div>
                     </div>
@@ -160,8 +162,8 @@ export default function NewDirectMessageDrawer({ workspaceId, agentId = null, on
                             type="search"
                             value={search}
                             onChange={(event) => setSearch(event.target.value)}
-                            aria-label="Buscar"
-                            placeholder="Buscar por nome"
+                            aria-label={t('wiki.search')}
+                            placeholder={t('dm.search_placeholder')}
                             className={fieldClass}
                         />
                         {error && (
@@ -176,9 +178,7 @@ export default function NewDirectMessageDrawer({ workspaceId, agentId = null, on
                             >
                                 Members
                             </h3>
-                            {members.length === 0 && (
-                                <p className="px-2 py-2 text-sm text-muted">Ninguém encontrado.</p>
-                            )}
+                            {members.length === 0 && <p className="px-2 py-2 text-sm text-muted">{t('dm.nobody')}</p>}
                             {members.map((member) => (
                                 <button
                                     key={member.id}
@@ -199,7 +199,9 @@ export default function NewDirectMessageDrawer({ workspaceId, agentId = null, on
                             >
                                 Agents
                             </h3>
-                            {agents.length === 0 && <p className="px-2 py-2 text-sm text-muted">Nenhum Agent.</p>}
+                            {agents.length === 0 && (
+                                <p className="px-2 py-2 text-sm text-muted">{t('dm.none_agents')}</p>
+                            )}
                             {agents.map((agent) => (
                                 <button
                                     key={agent.id}
@@ -210,7 +212,7 @@ export default function NewDirectMessageDrawer({ workspaceId, agentId = null, on
                                 >
                                     <AgentAvatar kit={agent.kit} size={24} ring="idle" agentId={agent.id} />
                                     <span className="truncate">{agent.name}</span>
-                                    {agent.paused && <span className="text-xs text-muted">pausado</span>}
+                                    {agent.paused && <span className="text-xs text-muted">{t('shell.paused')}</span>}
                                 </button>
                             ))}
                         </section>
