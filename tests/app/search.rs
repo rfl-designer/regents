@@ -777,3 +777,62 @@ async fn a_deleted_message_leaves_the_search_of_the_member_and_of_the_agent(app:
 
     Ok(())
 }
+
+/// Ask 17 of M11: the same image and the same search, for whoever reads the private `Channel` and for the three who
+/// do not. The `Agent` side is in `search_messages_finds_only_the_conversations_where_the_agent_is` and in
+/// `mcp_attachments::fetch_attachment_names_the_file_for_the_daemon_inside_the_scope_and_refuses_outside_it`.
+#[laravel::test]
+async fn the_image_and_its_search_reach_only_who_reads_the_private_channel_now(
+    app: Application,
+) -> laravel::Result<()> {
+    let disk = storage::fake("attachments")?;
+    let world = world().await?;
+    let private = private_channel(&world).await?;
+    let (inside, outside) = world.other_members().await?;
+    let removed = User::factory().create().await?;
+    let removed_member = Member::factory()
+        .for_(Member::workspace, &world.workspace)
+        .for_(Member::user, &removed)
+        .create()
+        .await?;
+    for member in [member_of(&inside).await?, removed_member.clone()] {
+        db::transaction(async |tx| app::actions::channels::join_channel(tx, &member, &private).await).await?;
+    }
+    let stranger = User::factory().create().await?;
+    db::transaction(async |tx| create_workspace(tx, &stranger, "Outra").await).await?;
+    let path = format!("{}/{}", world.workspace.id, laravel::str::uuid());
+    disk.put(&path, "png").await?;
+    let file = create!(Attachment {
+        workspace_id: world.workspace.id,
+        member_id: world.member.id,
+        name: "print-erro.png",
+        size: 3,
+        content_type: "image/png",
+        path: path,
+    })
+    .await?;
+    app.post(format!("{}/messages", world.channel_url(&private)))
+        .acting_as(&world.owner)
+        .json(
+            json!({ "body": "o que diz esta imagem?", "client_id": laravel::str::uuid(), "attachment_ids": [file.id] }),
+        )
+        .await
+        .assert_status(201);
+    app::actions::members::remove_member(&removed_member).await?;
+    let url = format!("/workspaces/{}/attachments/{}", world.workspace.id, file.id);
+
+    let mut counts = Vec::new();
+    for user in [&inside, &outside, &removed, &stranger] {
+        let image = app.get(&url).acting_as(user).await.status().as_u16();
+        let page = search(&app, &world, user, "print-erro").await;
+        let results = match page.status().as_u16() {
+            200 => ids_of(&page).len(),
+            _ => 0,
+        };
+        counts.push((image, page.status().as_u16(), results));
+    }
+
+    assert_eq!(counts, [(200, 200, 1), (404, 200, 0), (404, 404, 0), (404, 404, 0)]);
+
+    Ok(())
+}
