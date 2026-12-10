@@ -24,3 +24,9 @@ export function refusalOf(failure: unknown, fallback: string): string {
         return fallback;
     }
 }
+
+/** The name of the `Agent` that a "não rodou: Budget … esgotado" notice is about, in either language; `null` for any
+ * other notice. The notice is only text, so its first word names the `Agent`. */
+export function budgetNoticeAgent(body: string): string | null {
+    return /^@(\S+) (?:não rodou|did not run): .*Budget/.exec(body)?.[1] ?? null;
+}

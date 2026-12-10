@@ -100,6 +100,7 @@ export default function RunDetailsDrawer({ url, timeZone, agentHref, onClose }: 
     const when = (moment: string) =>
         formatDate(locale, moment, { dateStyle: 'short', timeStyle: 'medium', timeZone: zone });
     const seconds = run ? durationSeconds(run) : null;
+    const budgetStop = run?.cause === 'budget' && agentHref !== undefined;
 
     const copyDetails = async () => {
         if (!run) {
@@ -151,7 +152,13 @@ export default function RunDetailsDrawer({ url, timeZone, agentHref, onClose }: 
                             ) : (
                                 run.cause === 'budget' && (
                                     <p className="rounded-lg border border-danger/30 bg-danger/10 px-3 py-2 text-sm font-medium text-danger">
-                                        {t('run.budget_exhausted')}
+                                        {t('run.footer_tokens', {
+                                            end: t('run.budget_exhausted'),
+                                            total: formatNumber(
+                                                locale,
+                                                run.tokens.input + run.tokens.cache_write + run.tokens.output,
+                                            ),
+                                        })}
                                     </p>
                                 )
                             )}
@@ -191,10 +198,15 @@ export default function RunDetailsDrawer({ url, timeZone, agentHref, onClose }: 
                         {(RETRYABLE.includes(run.status) || shell.run_copy || agentHref) && (
                             <div className="sticky -bottom-5 -mx-5 flex flex-col gap-2 border-t border-line bg-panel px-5 py-3">
                                 <div className="flex flex-wrap items-center gap-2">
+                                    {budgetStop && (
+                                        <Link href={`${agentHref}#budget`} className={PRIMARY}>
+                                            {t('run.adjust_budget')}
+                                        </Link>
+                                    )}
                                     {RETRYABLE.includes(run.status) && (
                                         <RunRetryButton
                                             url={`${url}/retries`}
-                                            className={PRIMARY}
+                                            className={budgetStop ? SECONDARY : PRIMARY}
                                             onQueued={() => dialog.current?.close()}
                                         />
                                     )}
@@ -204,12 +216,12 @@ export default function RunDetailsDrawer({ url, timeZone, agentHref, onClose }: 
                                             {copy === 'copied' ? t('run.copied') : t('run.copy')}
                                         </button>
                                     )}
-                                    {agentHref && (
+                                    {agentHref && !budgetStop && (
                                         <Link
-                                            href={run.cause === 'budget' ? `${agentHref}#budget` : agentHref}
+                                            href={agentHref}
                                             className="flex min-h-11 items-center text-sm text-accent underline decoration-accent/40 transition-colors duration-200 ease-ui hover:decoration-accent"
                                         >
-                                            {t(run.cause === 'budget' ? 'run.adjust_budget' : 'run.edit_agent')}
+                                            {t('run.edit_agent')}
                                         </Link>
                                     )}
                                 </div>

@@ -418,7 +418,7 @@ function AgentMessage({ message, author, runsUrl, onRun, onMarkUnread, onDelete,
                         </p>
                     ) : run?.cause === 'budget' ? (
                         <p
-                            className="mt-1 rounded-lg border border-danger/30 bg-danger/10 px-3 py-2 text-sm font-medium text-danger tabular-nums"
+                            className="mt-1 rounded-lg border border-danger/30 bg-[color-mix(in_oklab,var(--color-danger)_10%,var(--color-panel))] px-3 py-2 text-sm font-medium text-danger tabular-nums"
                             title={tokensDetail(run, locale)}
                         >
                             {end}
@@ -440,14 +440,18 @@ function AgentMessage({ message, author, runsUrl, onRun, onMarkUnread, onDelete,
                         {run.cause === 'budget' && (
                             <Link
                                 href={`/workspaces/${shell.workspace.id}/agents/${author.agent_id}#budget`}
-                                className="flex min-h-11 items-center text-sm text-accent underline decoration-accent/40 transition-colors duration-200 ease-ui hover:decoration-accent"
+                                className="flex min-h-11 items-center rounded-lg border border-accent/40 px-3 text-sm font-medium text-accent transition-colors duration-200 ease-ui hover:bg-canvas disabled:cursor-progress disabled:opacity-60"
                             >
                                 {t('run.adjust_budget')}
                             </Link>
                         )}
                         <RunRetryButton
                             url={`${runsUrl}/${run.id}/retries`}
-                            className="flex min-h-11 items-center rounded-lg border border-accent/40 px-3 text-sm font-medium text-accent transition-colors duration-200 ease-ui hover:bg-canvas disabled:cursor-progress disabled:opacity-60"
+                            className={
+                                run.cause === 'budget'
+                                    ? 'flex min-h-11 items-center text-sm text-accent underline decoration-accent/40 transition-colors duration-200 ease-ui hover:decoration-accent disabled:cursor-progress disabled:opacity-60'
+                                    : 'flex min-h-11 items-center rounded-lg border border-accent/40 px-3 text-sm font-medium text-accent transition-colors duration-200 ease-ui hover:bg-canvas disabled:cursor-progress disabled:opacity-60'
+                            }
                         />
                     </div>
                 )}

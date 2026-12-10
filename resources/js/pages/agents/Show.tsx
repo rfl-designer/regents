@@ -122,6 +122,8 @@ export default function Show({
         const section = budgetSection.current;
         if (box && section) {
             box.scrollTop += section.getBoundingClientRect().top - box.getBoundingClientRect().top - 16;
+            // The form renders on the next frame; its first field takes the focus without moving the shell.
+            requestAnimationFrame(() => section.querySelector('input')?.focus({ preventScroll: true }));
         }
     }, [canEdit]);
     const [tab, setTab] = useState<'overview' | 'runs'>('overview');

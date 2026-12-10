@@ -1,4 +1,4 @@
-import { useHttp, usePage } from '@inertiajs/react';
+import { Link, useHttp, usePage } from '@inertiajs/react';
 import {
     Fragment,
     memo,
@@ -27,6 +27,7 @@ import type { AttachmentPayload, MessageChange, MessagePayload, PendingMessage, 
 import type { RunPayload } from '@/types/runs';
 import type { Shell } from '@/types/shell';
 import { queryParam } from '@/lib/query';
+import { budgetNoticeAgent } from '@/lib/runs';
 
 const NOTICE_TIME: Intl.DateTimeFormatOptions = {
     day: '2-digit',
@@ -203,7 +204,7 @@ export default function MessageList({
                             />
                         ) : message.author.type === 'system' ? (
                             <li id={`message-${message.id}`} className="px-2 py-1 text-center text-sm text-(--warn-fg)">
-                                {message.body}{' '}
+                                {message.body} <BudgetLink body={message.body} />
                                 {/* A notice stays after its window turns: the date says which day it was about. */}
                                 <time dateTime={message.created_at} className="text-xs whitespace-nowrap text-muted">
                                     · {date(message.created_at, NOTICE_TIME)}
@@ -469,3 +470,25 @@ const MessageItem = memo(function MessageItem({
         </li>
     );
 });
+
+/** "Ajustar o Budget" after a notice that the `Budget` of an `Agent` kept it from running. */
+function BudgetLink({ body }: { body: string }) {
+    const { t } = useI18n();
+    const { shell } = usePage<{ shell: Shell }>().props;
+    const name = budgetNoticeAgent(body);
+    const agent = name === null ? undefined : shell.agents.find((candidate) => candidate.name === name);
+    if (!agent) {
+        return null;
+    }
+
+    return (
+        <>
+            <Link
+                href={`/workspaces/${shell.workspace.id}/agents/${agent.id}#budget`}
+                className="inline-flex min-h-11 items-center font-medium text-accent underline decoration-accent/40 transition-colors duration-200 ease-ui hover:decoration-accent"
+            >
+                {t('run.adjust_budget')}
+            </Link>{' '}
+        </>
+    );
+}
