@@ -19,4 +19,7 @@ pub struct Features {
     /// The search field of the shell offers the last searches and the `from:me` and `in:aqui` shortcuts.
     #[env("FEATURE_RECENT_SEARCHES", default = true)]
     pub recent_searches: bool,
+    /// The "Detalhes do Run" panel offers "Copiar detalhes": the text to paste in an issue.
+    #[env("FEATURE_RUN_COPY", default = true)]
+    pub run_copy: bool,
 }

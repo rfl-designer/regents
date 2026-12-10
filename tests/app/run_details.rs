@@ -243,3 +243,29 @@ async fn the_details_name_the_trigger_of_a_firing_and_of_a_task(app: Application
 
     Ok(())
 }
+
+#[laravel::test]
+async fn the_shell_offers_the_copy_of_the_details_by_default(app: Application) -> laravel::Result<()> {
+    let world = world().await?;
+
+    app.get(world.channel_url(&world.general))
+        .acting_as(&world.owner)
+        .await
+        .assert_inertia()
+        .equals("shell.run_copy", true);
+
+    Ok(())
+}
+
+#[laravel::test(app = app::testing::without_run_copy)]
+async fn with_the_run_copy_flag_off_the_shell_says_so(app: Application) -> laravel::Result<()> {
+    let world = world().await?;
+
+    app.get(world.channel_url(&world.general))
+        .acting_as(&world.owner)
+        .await
+        .assert_inertia()
+        .equals("shell.run_copy", false);
+
+    Ok(())
+}

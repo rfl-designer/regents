@@ -71,3 +71,7 @@ pub fn without_channel_mute() -> Application {
 pub fn without_dnd_summary() -> Application {
     configure().with_envs([("FEATURE_DND_SUMMARY", "false")]).create()
 }
+
+pub fn without_run_copy() -> Application {
+    configure().with_envs([("FEATURE_RUN_COPY", "false")]).create()
+}
