@@ -1,0 +1,22 @@
+FAIL i18n-invariant: defeito plantado no repositório e desfeito: o envelope do stream não traduz para en (src/services/workspace_stream.rs, StreamEnvelope::localize volta cedo também para Locale::En)
+comando: DATABASE_URL=postgres://postgres@127.0.0.1/regents_m11_test CARGO_INCREMENTAL=0 cargo test -q --test app i18n::
+exit 101
+
+warning: linker stderr: ld: __eh_frame section too large (max 16MB) to encode dwarf unwind offsets in compact unwind table, performance of exception handling might be affected
+  |
+  = note: `#[warn(linker_messages)]` on by default
+running 13 tests
+...... 6/13
+i18n::the_stream_translates_the_notice_and_the_error_of_a_run_for_each_connection --- FAILED
+......
+failures:
+---- i18n::the_stream_translates_the_notice_and_the_error_of_a_run_for_each_connection stdout ----
+thread 'i18n::the_stream_translates_the_notice_and_the_error_of_a_run_for_each_connection' (5399612) panicked at tests/app/i18n.rs:343:5:
+assertion `left == right` failed
+  left: String("Moveu para **Revisão**.")
+ right: "Moved to **Revisão**."
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+failures:
+    i18n::the_stream_translates_the_notice_and_the_error_of_a_run_for_each_connection
+test result: FAILED. 12 passed; 1 failed; 0 ignored; 0 measured; 747 filtered out; finished in 1.08s
+error: test failed, to rerun pass `--test app`
