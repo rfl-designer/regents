@@ -22,7 +22,7 @@ import ShellLayout, { BackToList, LockIcon, ringOf } from '@/layouts/ShellLayout
 import type { AddableAgent, AgentUpdate, ChannelAgent } from '@/types/agents';
 import type { ApprovalPayload } from '@/types/approvals';
 import type { Board, OpenTask } from '@/types/board';
-import type { MessagePayload, PendingMessage, ThreadSummary } from '@/types/messages';
+import type { MessagePayload, OutgoingMessage, PendingMessage, ThreadSummary } from '@/types/messages';
 import type { RunPayload } from '@/types/runs';
 import type { ChannelVisibility, ConversationKind, DirectInfo, EffectiveLevel, Shell } from '@/types/shell';
 
@@ -746,13 +746,13 @@ function Messages({ conversation, agents }: { conversation: Conversation; agents
     );
 
     const publish = useCallback(
-        ({ client_id, body }: { client_id: string; body: string }) => {
+        ({ client_id, body, attachment_ids }: OutgoingMessage) => {
             const mark = (failed: boolean) =>
                 setPending((current) =>
                     current.map((message) => (message.client_id === client_id ? { ...message, failed } : message)),
                 );
             mark(false);
-            http.transform(() => ({ body, client_id }));
+            http.transform(() => ({ ...(body.trim() === '' ? {} : { body }), client_id, attachment_ids }));
             http.post(url).then(
                 (response) => {
                     if (!response) {
@@ -774,7 +774,7 @@ function Messages({ conversation, agents }: { conversation: Conversation; agents
     );
     const positioned = useRef(false);
 
-    const send = (message: { client_id: string; body: string }) => {
+    const send = (message: OutgoingMessage) => {
         readMarker.resume();
         setPending((current) => [...current, { ...message, failed: false }]);
         publish(message);
@@ -871,6 +871,7 @@ function Messages({ conversation, agents }: { conversation: Conversation; agents
                             members={conversation.members}
                             mentions={channel.kind === 'channel'}
                             hint={directAgent && !paused ? `Toda Message aciona @${directAgent.name}` : null}
+                            uploadUrl={`${channelUrl}/attachments`}
                             onSend={send}
                         />
                     </>

@@ -170,6 +170,7 @@ export default function TaskDrawer({ task, open, board, url, agents, members, on
                           ? `Responde para @${agent.name} sem precisar de @`
                           : 'Use @ para chamar um Agent'
                 }
+                uploadUrl={`${threadUrl}/attachments`}
                 onSend={send}
             />
         </dialog>

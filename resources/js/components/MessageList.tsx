@@ -11,6 +11,7 @@ import {
 } from 'react';
 
 import AgentMessage from '@/components/AgentMessage';
+import Attachments from '@/components/Attachments';
 import MemberAvatar from '@/components/MemberAvatar';
 import MessageBody from '@/components/MessageBody';
 import MessageMenu, { hoverAction } from '@/components/MessageMenu';
@@ -20,7 +21,7 @@ import { approvalStore } from '@/hooks/useApprovals';
 import { useMessageChange } from '@/hooks/useMessageChange';
 import { useStreamEvent } from '@/hooks/useWorkspaceStream';
 import { applyChange } from '@/lib/messageChanges';
-import type { MessageChange, MessagePayload, PendingMessage, ThreadSummary } from '@/types/messages';
+import type { AttachmentPayload, MessageChange, MessagePayload, PendingMessage, ThreadSummary } from '@/types/messages';
 import type { RunPayload } from '@/types/runs';
 import type { Shell } from '@/types/shell';
 
@@ -223,6 +224,7 @@ export default function MessageList({
                             <MessageItem
                                 author={message.author}
                                 body={message.body}
+                                attachments={message.attachments}
                                 messageId={message.id}
                                 createdAt={message.created_at}
                                 editedAt={message.edited_at}
@@ -286,6 +288,7 @@ function DeletedMessage({
 type ItemProps = {
     author: { member_id: number; name: string };
     body: string;
+    attachments?: AttachmentPayload[];
     createdAt?: string;
     editedAt?: string | null;
     /** Present for the author: saves the new text; `true` when the server took it. */
@@ -303,6 +306,7 @@ type ItemProps = {
 const MessageItem = memo(function MessageItem({
     author,
     body,
+    attachments = [],
     createdAt,
     editedAt,
     onEdit,
@@ -397,10 +401,13 @@ const MessageItem = memo(function MessageItem({
                         </p>
                     </div>
                 ) : (
-                    <div className={clientId && !failed ? 'text-muted' : undefined}>
-                        <MessageBody body={body} />
-                    </div>
+                    body !== '' && (
+                        <div className={clientId && !failed ? 'text-muted' : undefined}>
+                            <MessageBody body={body} />
+                        </div>
+                    )
                 )}
+                {!editing && <Attachments attachments={attachments} />}
                 {messageId !== undefined && thread && onOpenThread && (
                     <ThreadLink messageId={messageId} thread={thread} onOpen={onOpenThread} />
                 )}

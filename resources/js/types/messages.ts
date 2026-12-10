@@ -77,9 +77,10 @@ export type MessageChange = Pick<
     'id' | 'channel_id' | 'body' | 'edited_at' | 'deleted_at' | 'attachments'
 >;
 
+/** What the `Composer` hands over to publish: `attachment_ids` are uploads already on the server. */
+export type OutgoingMessage = { client_id: string; body: string; attachment_ids: number[] };
+
 /** A `Message` the server hasn't confirmed yet. */
-export type PendingMessage = {
-    client_id: string;
-    body: string;
+export type PendingMessage = OutgoingMessage & {
     failed: boolean;
 };

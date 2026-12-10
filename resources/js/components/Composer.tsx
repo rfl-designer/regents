@@ -1,4 +1,6 @@
-import { type KeyboardEvent, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { type ClipboardEvent, type KeyboardEvent, useEffect, useLayoutEffect, useRef, useState } from 'react';
+
+import { PaperclipIcon } from '@/components/Icons';
 
 import MentionAutocomplete, {
     applyMention,
@@ -9,7 +11,10 @@ import MentionAutocomplete, {
     mentionMatches,
     optionId,
 } from '@/components/MentionAutocomplete';
+import { type Upload, useAttachments } from '@/hooks/useAttachments';
+import { formatSize } from '@/lib/attachments';
 import type { ChannelAgent } from '@/types/agents';
+import type { OutgoingMessage } from '@/types/messages';
 
 type Props = {
     draftKey: string;
@@ -20,7 +25,9 @@ type Props = {
     /** Turns on the `@` autocomplete: off in a `DirectMessage`, where no mention is read. */
     mentions?: boolean;
     hint?: string | null;
-    onSend: (message: { client_id: string; body: string }) => void;
+    /** The upload route of the conversation; without it the `Composer` takes no files. */
+    uploadUrl?: string;
+    onSend: (message: OutgoingMessage) => void;
 };
 
 export default function Composer({
@@ -30,6 +37,7 @@ export default function Composer({
     members = [],
     mentions = true,
     hint = null,
+    uploadUrl,
     onSend,
 }: Props) {
     const [text, setText] = useState('');
@@ -38,6 +46,10 @@ export default function Composer({
     const [active, setActive] = useState(0);
     const [closedAt, setClosedAt] = useState<number | null>(null);
     const nextCursor = useRef<number | null>(null);
+    const form = useRef<HTMLFormElement>(null);
+    const picker = useRef<HTMLInputElement>(null);
+    const files = useAttachments(uploadUrl ?? null, draftKey);
+    const [dragging, setDragging] = useState(false);
 
     const mention = mentions ? findMention(text, cursor) : null;
     const matches = mention && mention.start !== closedAt ? mentionMatches(agents, members, mention) : [];
@@ -70,13 +82,61 @@ export default function Composer({
         writeDraft(draftKey, value);
     };
 
-    // Reads the textarea itself: a fast second Enter sees it already empty and sends nothing.
-    const send = (value: string) => {
-        if (value.trim() === '') {
+    // The whole conversation takes a drop: the area around the form, not only the form.
+    useEffect(() => {
+        const area = form.current?.parentElement;
+        if (!area || !files.enabled) {
             return;
         }
+        const hasFiles = (event: DragEvent) => event.dataTransfer?.types.includes('Files') ?? false;
+        const over = (event: DragEvent) => {
+            if (hasFiles(event)) {
+                event.preventDefault();
+                setDragging(true);
+            }
+        };
+        const leave = (event: DragEvent) => {
+            if (!area.contains(event.relatedTarget as Node | null)) {
+                setDragging(false);
+            }
+        };
+        const drop = (event: DragEvent) => {
+            if (hasFiles(event)) {
+                event.preventDefault();
+                setDragging(false);
+                files.add([...(event.dataTransfer?.files ?? [])]);
+            }
+        };
+        area.addEventListener('dragenter', over);
+        area.addEventListener('dragover', over);
+        area.addEventListener('dragleave', leave);
+        area.addEventListener('drop', drop);
+
+        return () => {
+            area.removeEventListener('dragenter', over);
+            area.removeEventListener('dragover', over);
+            area.removeEventListener('dragleave', leave);
+            area.removeEventListener('drop', drop);
+        };
+    }, [files.add, files.enabled]);
+
+    const paste = (event: ClipboardEvent<HTMLTextAreaElement>) => {
+        const pasted = [...event.clipboardData.files];
+        if (files.enabled && pasted.length > 0) {
+            event.preventDefault();
+            files.add(pasted);
+        }
+    };
+
+    // Reads the textarea itself: a fast second Enter sees it already empty and sends nothing.
+    const send = (value: string) => {
+        if (files.busy || (value.trim() === '' && files.ids.length === 0)) {
+            return;
+        }
+        const attachment_ids = files.ids;
         change('');
-        onSend({ client_id: crypto.randomUUID(), body: value });
+        files.reset();
+        onSend({ client_id: crypto.randomUUID(), body: value, attachment_ids });
     };
 
     const keyDown = (event: KeyboardEvent<HTMLTextAreaElement>) => {
@@ -110,9 +170,45 @@ export default function Composer({
                 event.preventDefault();
                 send(text);
             }}
-            className="relative flex flex-col gap-1.5 border-t border-line p-2 min-[821px]:p-4"
+            ref={form}
+            className={`relative flex flex-col gap-1.5 border-t border-line p-2 min-[821px]:p-4 ${dragging ? 'bg-accent/10 outline-2 -outline-offset-2 outline-accent outline-dashed' : ''}`}
         >
+            {dragging && <p className="px-1 text-sm font-semibold text-accent">Solte os arquivos para anexar</p>}
+            {files.uploads.length > 0 && (
+                <ul aria-label="Arquivos a enviar" className="flex flex-col gap-1">
+                    {files.uploads.map((upload) => (
+                        <UploadRow key={upload.key} upload={upload} onRemove={() => files.remove(upload.key)} />
+                    ))}
+                </ul>
+            )}
+            {files.notice && (
+                <p role="status" className="px-1 text-xs text-danger">
+                    {files.notice}
+                </p>
+            )}
             <div className="flex items-end gap-2">
+                {files.enabled && (
+                    <>
+                        <input
+                            ref={picker}
+                            type="file"
+                            multiple
+                            hidden
+                            onChange={(event) => {
+                                files.add([...(event.target.files ?? [])]);
+                                event.target.value = '';
+                            }}
+                        />
+                        <button
+                            type="button"
+                            aria-label="Anexar arquivos"
+                            onClick={() => picker.current?.click()}
+                            className="flex size-11 shrink-0 items-center justify-center rounded-lg border border-line bg-panel text-muted transition-colors duration-200 ease-ui hover:text-ink"
+                        >
+                            <PaperclipIcon />
+                        </button>
+                    </>
+                )}
                 {selected && <MentionAutocomplete matches={matches} active={matches.indexOf(selected)} onPick={pick} />}
                 <textarea
                     ref={field}
@@ -124,6 +220,7 @@ export default function Composer({
                     }}
                     onSelect={(event) => setCursor(event.currentTarget.selectionStart)}
                     onKeyDown={keyDown}
+                    onPaste={paste}
                     role="combobox"
                     aria-expanded={selected !== undefined}
                     aria-controls={selected ? MENTION_LIST_ID : undefined}
@@ -138,13 +235,55 @@ export default function Composer({
                 <button
                     type="submit"
                     className="min-h-11 rounded-lg bg-accent px-4 text-sm font-semibold text-on-accent disabled:opacity-50"
-                    disabled={text.trim() === ''}
+                    disabled={files.busy || (text.trim() === '' && files.ids.length === 0)}
                 >
-                    Enviar
+                    {files.busy ? 'Enviando arquivos…' : 'Enviar'}
                 </button>
             </div>
             {hint && <p className="px-1 text-xs text-muted">{hint}</p>}
         </form>
+    );
+}
+
+function UploadRow({ upload, onRemove }: { upload: Upload; onRemove: () => void }) {
+    const percent = Math.round(upload.progress * 100);
+
+    return (
+        <li className="flex items-center gap-2 rounded-lg border border-line bg-panel pl-3 text-sm">
+            <div className="min-w-0 flex-1 py-1.5">
+                <p className="flex items-baseline gap-2">
+                    <span className="min-w-0 truncate font-medium">{upload.name}</span>
+                    <span className="shrink-0 text-xs text-muted">{formatSize(upload.size)}</span>
+                </p>
+                {upload.error ? (
+                    <p role="alert" className="text-xs text-danger">
+                        {upload.error}
+                    </p>
+                ) : (
+                    <div
+                        role="progressbar"
+                        aria-label={`Enviando ${upload.name}`}
+                        aria-valuemin={0}
+                        aria-valuemax={100}
+                        aria-valuenow={upload.id === null ? percent : 100}
+                        className="mt-1 h-1.5 overflow-hidden rounded-full bg-line"
+                    >
+                        <div
+                            className="h-full bg-accent transition-[width] duration-200 ease-ui"
+                            style={{ width: `${upload.id === null ? percent : 100}%` }}
+                        />
+                    </div>
+                )}
+            </div>
+            <button
+                type="button"
+                onClick={onRemove}
+                aria-label={`Remover ${upload.name}`}
+                className="flex size-11 shrink-0 items-center justify-center text-lg text-muted hover:text-ink"
+            >
+                ×
+            </button>
+        </li>
     );
 }
 

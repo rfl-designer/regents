@@ -5,6 +5,7 @@ import CliChip from '@/components/CliChip';
 import MessageMenu, { hoverAction } from '@/components/MessageMenu';
 import AgentAvatar, { type AvatarRing } from '@/components/AgentAvatar';
 import ApprovalCard from '@/components/ApprovalCard';
+import Attachments from '@/components/Attachments';
 import MessageBody, { useWikiHref } from '@/components/MessageBody';
 import Preview from '@/components/Preview';
 import { PageTitle } from '@/components/WikiBody';
@@ -355,6 +356,7 @@ function AgentMessage({ message, author, runsUrl, onRun, onMarkUnread, onDelete,
                           </Fragment>
                       ))
                     : message.body !== '' && <MessageBody body={message.body} />}
+                <Attachments attachments={message.attachments} />
                 {approvals
                     .filter((approval) => approval.part_index === null || approval.part_index >= parts.length)
                     .map((approval) => (

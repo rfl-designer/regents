@@ -10,7 +10,7 @@ import { useReadMarker } from '@/hooks/useReadMarker';
 import { useStreamEvent } from '@/hooks/useWorkspaceStream';
 import type { ChannelAgent } from '@/types/agents';
 import { applyChange } from '@/lib/messageChanges';
-import type { MessageChange, MessagePayload, PendingMessage, ThreadSummary } from '@/types/messages';
+import type { MessageChange, MessagePayload, OutgoingMessage, PendingMessage, ThreadSummary } from '@/types/messages';
 import type { RunPayload } from '@/types/runs';
 import type { EffectiveLevel, Shell } from '@/types/shell';
 
@@ -110,13 +110,13 @@ export function useDrawerMessages({
         }
     });
 
-    const publish = ({ client_id, body }: { client_id: string; body: string }) => {
+    const publish = ({ client_id, body, attachment_ids }: OutgoingMessage) => {
         const mark = (failed: boolean) =>
             setPending((current) =>
                 current.map((message) => (message.client_id === client_id ? { ...message, failed } : message)),
             );
         mark(false);
-        http.transform(() => ({ body, client_id }));
+        http.transform(() => ({ ...(body.trim() === '' ? {} : { body }), client_id, attachment_ids }));
         http.post(postUrl).then(
             (response) => {
                 if (!response) {
@@ -140,7 +140,7 @@ export function useDrawerMessages({
         data.read_marker,
     );
 
-    const send = (message: { client_id: string; body: string }) => {
+    const send = (message: OutgoingMessage) => {
         readMarker.resume();
         setPending((current) => [...current, { ...message, failed: false }]);
         publish(message);
@@ -263,6 +263,7 @@ export default function ThreadDrawer({
                             members={members}
                             mentions={composer.mentions}
                             hint={composer.hint}
+                            uploadUrl={`${rootUrl}/attachments`}
                             onSend={send}
                         />
                     </>
