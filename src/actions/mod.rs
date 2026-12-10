@@ -33,6 +33,7 @@ pub mod read_markers;
 pub mod routines;
 pub mod run_alerts;
 pub mod run_input;
+pub mod run_retries;
 pub mod runs;
 pub mod search;
 pub mod setup;

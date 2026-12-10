@@ -50,6 +50,7 @@ mod run_events;
 mod run_footer;
 mod run_input;
 mod run_recovery;
+mod run_retries;
 mod runs;
 mod search;
 mod setup;

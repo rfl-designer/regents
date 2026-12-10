@@ -9,7 +9,7 @@ use crate::actions::wiki::{self, Reach};
 use crate::actions::{agent_memory, tasks};
 use crate::models::{
     AgentSession, Attachment, Channel, ColumnKind, ConversationKind, DirectInfo, Member, Message, Routine, Run,
-    RunTrigger,
+    RunCause, RunStatus, RunTrigger,
 };
 
 const DELTA_LIMIT: u64 = 50;
@@ -38,6 +38,7 @@ pub struct RunInput {
 /// only when its revision moved. The `Attachment`s of those `Message`s go in the list that the daemon downloads.
 pub async fn build(run: &Run, session: &AgentSession) -> laravel::Result<RunInput> {
     let channel = Channel::find_or_fail(run.channel_id).await?;
+    let framing = retry_framing(run, session).await?;
     let trigger_ids: Vec<i64> = RunTrigger::query()
         .filter(RunTrigger::run_id.eq(run.id))
         .get()
@@ -108,7 +109,7 @@ pub async fn build(run: &Run, session: &AgentSession) -> laravel::Result<RunInpu
         Some(_) => routines::run_header(run, &root, direct_member.as_deref()).await?,
         None => None,
     };
-    let (mut text, earlier, triggers_title) = match (channel.kind, &direct_member) {
+    let (header, earlier, triggers_title) = match (channel.kind, &direct_member) {
         (ConversationKind::Thread, _) if routine.is_some() => (
             routine.clone().unwrap_or_default(),
             "## Earlier messages".to_owned(),
@@ -168,6 +169,7 @@ pub async fn build(run: &Run, session: &AgentSession) -> laravel::Result<RunInpu
             )
         }
     };
+    let mut text = framing.as_ref().map_or(header, |framing| format!("{framing}\n\n"));
     let earlier = if session.reseed { TRANSCRIPT.to_owned() } else { earlier };
     let fresh = session.reseed || session.native_session_id.is_none();
     // A session with no memory on record never got this context: a resume the CLI turned into a new session.
@@ -196,7 +198,7 @@ pub async fn build(run: &Run, session: &AgentSession) -> laravel::Result<RunInpu
     }
     let parent = match channel
         .parent_message_id
-        .filter(|_| routine.is_none() && (session.reseed || session.last_sequence == 0))
+        .filter(|_| routine.is_none() && framing.is_none() && (session.reseed || session.last_sequence == 0))
     {
         Some(parent_id) => {
             Message::query()
@@ -212,7 +214,9 @@ pub async fn build(run: &Run, session: &AgentSession) -> laravel::Result<RunInpu
         }
         None => None,
     };
-    let (attached, attachments) = attached(triggers.iter().chain(parent.iter()).chain(delta.iter().rev())).await?;
+    // A framed attempt does not send its triggers again: the native session already holds them.
+    let sent_triggers: &[Message] = if framing.is_some() { &[] } else { &triggers };
+    let (attached, attachments) = attached(sent_triggers.iter().chain(parent.iter()).chain(delta.iter().rev())).await?;
     if let Some(parent) = &parent {
         text.push_str(&format!(
             "## The message this thread replies to\n\n{}\n\n",
@@ -227,8 +231,10 @@ pub async fn build(run: &Run, session: &AgentSession) -> laravel::Result<RunInpu
         let entries: Vec<String> = delta.iter().map(|message| entry(message, &attached)).collect();
         text.push_str(&format!("\n{}\n\n", entries.join("\n\n")));
     }
-    let sections: Vec<String> = triggers.iter().map(|message| entry(message, &attached)).collect();
-    text.push_str(&format!("{triggers_title}\n\n{}", sections.join("\n\n")));
+    if framing.is_none() {
+        let sections: Vec<String> = triggers.iter().map(|message| entry(message, &attached)).collect();
+        text.push_str(&format!("{triggers_title}\n\n{}", sections.join("\n\n")));
+    }
 
     let sequence = triggers
         .iter()
@@ -321,4 +327,46 @@ fn entry(message: &Message, attached: &HashMap<i64, Vec<Attachment>>) -> String 
     .flatten()
     .collect::<Vec<_>>()
     .join("\n")
+}
+
+/// The opening of a `Run` that retries one which began in this `Session`. The native session already holds that `Run`'s
+/// trigger, so the new attempt says why the last one ended and gets the new `Message`s, not the trigger again.
+async fn retry_framing(run: &Run, session: &AgentSession) -> laravel::Result<Option<String>> {
+    let Some(previous_id) = run.retry_of_id else {
+        return Ok(None);
+    };
+    let previous = Run::find_or_fail(previous_id).await?;
+    let began_here = previous.started_at.is_some()
+        && previous.session_version == Some(session.version)
+        && session.native_session_id.is_some()
+        && !session.reseed;
+
+    Ok(began_here.then(|| framing(&previous)))
+}
+
+fn framing(previous: &Run) -> String {
+    let status = match previous.status {
+        RunStatus::Interrupted => "Interrupted",
+        RunStatus::Stopped => "Stopped",
+        _ => "Failed",
+    };
+    let reason = match (&previous.error, previous.cause) {
+        (Some(error), _) => error.clone(),
+        (None, Some(cause)) => cause_words(cause).to_owned(),
+        (None, None) => "no reason was recorded".to_owned(),
+    };
+
+    format!("Your previous run ended {status} ({reason}). Try again.")
+}
+
+fn cause_words(cause: RunCause) -> &'static str {
+    match cause {
+        RunCause::Member => "a person stopped it",
+        RunCause::DeviceAway => "the Device went away",
+        RunCause::ProcessLost => "the CLI process was lost",
+        RunCause::TaskMoved => "the Task moved",
+        RunCause::ColumnChanged => "the Task changed column",
+        RunCause::TaskPaused => "the Task was paused",
+        RunCause::Budget => "the Budget ran out",
+    }
 }

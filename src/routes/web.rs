@@ -4,6 +4,7 @@ use laravel::prelude::*;
 
 use crate::http::handlers::attachments;
 use crate::http::handlers::messages;
+use crate::http::handlers::run_retries;
 use crate::http::handlers::setup;
 use crate::http::handlers::{
     agent_budgets, agent_runs, agent_secrets, agent_sessions, agent_tools, agents, approval_decisions, channel_agents,
@@ -158,6 +159,10 @@ pub fn routes(route: &mut Router) {
         route.delete(
             "/workspaces/{workspace}/channels/{channel}/runs/{run}",
             channel_runs::destroy,
+        );
+        route.post(
+            "/workspaces/{workspace}/channels/{channel}/runs/{run}/retries",
+            run_retries::store,
         );
         route.post("/workspaces/{workspace}/channels/{channel}/board", boards::store);
         route.put("/workspaces/{workspace}/channels/{channel}/board", boards::update);

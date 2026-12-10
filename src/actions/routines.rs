@@ -649,11 +649,7 @@ pub(crate) async fn run_header(
     root: &Channel,
     direct_member: Option<&str>,
 ) -> laravel::Result<Option<String>> {
-    let Some(firing) = RoutineFiring::query()
-        .filter(RoutineFiring::run_id.eq(run.id))
-        .first()
-        .await?
-    else {
+    let Some(firing) = firing_of(run).await? else {
         return Ok(None);
     };
     let routine = Routine::find_or_fail(firing.routine_id).await?;
@@ -691,6 +687,25 @@ pub(crate) async fn run_header(
         scheduled = local(firing.scheduled_at, timezone)?,
         manual = if firing.manual { "yes" } else { "no" },
     )))
+}
+
+/// The `Firing` that opened `run`, or the one that opened the `Run` it retries, so a retry keeps the header of its `Routine`.
+async fn firing_of(run: &Run) -> laravel::Result<Option<RoutineFiring>> {
+    let (mut run_id, mut retry_of) = (run.id, run.retry_of_id);
+    loop {
+        if let Some(firing) = RoutineFiring::query()
+            .filter(RoutineFiring::run_id.eq(run_id))
+            .first()
+            .await?
+        {
+            return Ok(Some(firing));
+        }
+        let Some(previous) = retry_of else {
+            return Ok(None);
+        };
+        let previous = Run::find_or_fail(previous).await?;
+        (run_id, retry_of) = (previous.id, previous.retry_of_id);
+    }
 }
 
 async fn last_completed(run_id: i64, workspace: &Workspace, root: &Channel) -> laravel::Result<String> {

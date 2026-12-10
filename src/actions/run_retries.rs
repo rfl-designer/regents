@@ -1,0 +1,155 @@
+use laravel::db::{self, AnyTransaction};
+use laravel::model::update;
+use laravel::prelude::*;
+
+use crate::actions::budgets;
+use crate::actions::messages::lock;
+use crate::actions::routines;
+use crate::actions::runs::{add_trigger, create_run, dispatch};
+use crate::actions::tasks;
+use crate::models::{Agent, AgentChannelParticipant, Channel, Message, Run, RunStatus, RunTrigger};
+
+/// Why a `Run` does not retry. The text is what the `Member` reads in the response.
+#[derive(Debug, thiserror::Error)]
+pub enum RetryError {
+    #[error("Só dá para reexecutar um Run que falhou, foi interrompido ou foi parado.")]
+    NotEnded,
+    #[error("@{0} está pausado.")]
+    Paused(String),
+    #[error("@{0} não participa mais desta conversa.")]
+    NotPresent(String),
+    #[error("A Task saiu da Column deste Run; ele não roda de novo.")]
+    TaskLeft,
+    #[error("A Task está pausada.")]
+    TaskPaused,
+    #[error("A Routine já tem um Run em aberto.")]
+    RoutineOpen,
+    #[error("@{0} já tem um Run esperando nesta conversa.")]
+    Waiting(String),
+    #[error("O Budget de @{0} está esgotado; o aviso está na conversa.")]
+    BudgetExhausted(String),
+}
+
+/// Queues a new `Run` that retries `run`, with its own reply `Message` and the same triggers. `run` and its `Message` stay
+/// as they are. The handler checks that the `Member` may mention the `Agent` in the conversation of `run`.
+pub async fn retry(run: &Run) -> laravel::Result<Result<Run, RetryError>> {
+    if !matches!(
+        run.status,
+        RunStatus::Failed | RunStatus::Interrupted | RunStatus::Stopped
+    ) {
+        return Ok(Err(RetryError::NotEnded));
+    }
+    let triggers = triggers_of(run).await?;
+    let (created, device_id) = match db::transaction(async |tx| queue(tx, run, &triggers).await).await? {
+        Ok(queued) => queued,
+        Err(refusal) => return Ok(Err(refusal)),
+    };
+    if let Err(error) = dispatch(device_id).await {
+        tracing::error!(%error, device_id, "couldn't dispatch the Runs of the Device");
+    }
+
+    Ok(Ok(created))
+}
+
+/// Checks the state under the locks of the conversation and the `Agent`, then queues the retry. A refusal is `Ok`, so the
+/// notice of an exhausted `Budget` still commits.
+async fn queue(
+    tx: &mut AnyTransaction<'_>,
+    run: &Run,
+    triggers: &[Message],
+) -> laravel::Result<Result<(Run, i64), RetryError>> {
+    let first = triggers.first().or_abort(500)?;
+    let conversation = Channel::find_or_fail(run.channel_id).await?;
+    let root = lock(conversation.root_id()).await?;
+    let mut conversation = match conversation.id == root.id {
+        true => root.clone(),
+        false => lock(conversation.id).await?,
+    };
+    let agent = Agent::query()
+        .filter(Agent::id.eq(run.agent_id))
+        .lock_for_update()
+        .first_or_fail()
+        .await?;
+
+    if let Some(refusal) = refusal_of(run, &root, &conversation, &agent).await? {
+        return Ok(Err(refusal));
+    }
+    if budgets::blocks(tx, &agent, &mut conversation).await?.is_some() {
+        return Ok(Err(RetryError::BudgetExhausted(agent.name.clone())));
+    }
+
+    let (mut created, device_id) = Box::pin(create_run(
+        tx,
+        first,
+        &agent,
+        &mut conversation,
+        run.cascade_id,
+        run.task_entry,
+        run.routine_id,
+    ))
+    .await?;
+    for trigger in &triggers[1..] {
+        add_trigger(tx, &created, trigger).await?;
+    }
+    update!(created {
+        retry_of_id: Some(run.id),
+    })
+    .await?;
+
+    Ok(Ok((created, device_id)))
+}
+
+/// The reason that `run` may not retry in `conversation`, if any. The checks write nothing.
+async fn refusal_of(
+    run: &Run,
+    root: &Channel,
+    conversation: &Channel,
+    agent: &Agent,
+) -> laravel::Result<Option<RetryError>> {
+    if agent.is_paused() {
+        return Ok(Some(RetryError::Paused(agent.name.clone())));
+    }
+    let present = root.direct_agent_id == Some(agent.id)
+        || AgentChannelParticipant::query()
+            .filter(AgentChannelParticipant::channel_id.eq(root.id) & AgentChannelParticipant::agent_id.eq(agent.id))
+            .exists()
+            .await?;
+    if !present {
+        return Ok(Some(RetryError::NotPresent(agent.name.clone())));
+    }
+    if run.task_entry.is_some() {
+        match tasks::of_thread(conversation).await? {
+            Some((task, _)) if task.paused_at.is_some() => return Ok(Some(RetryError::TaskPaused)),
+            Some((task, _)) if Some(task.entry) == run.task_entry => {}
+            _ => return Ok(Some(RetryError::TaskLeft)),
+        }
+    }
+    if let Some(routine_id) = run.routine_id
+        && routines::has_open_run(routine_id).await?
+    {
+        return Ok(Some(RetryError::RoutineOpen));
+    }
+    let waiting = Run::query()
+        .filter(Run::agent_id.eq(agent.id) & Run::channel_id.eq(conversation.id) & Run::status.eq(RunStatus::Queued))
+        .exists()
+        .await?;
+
+    Ok(waiting.then(|| RetryError::Waiting(agent.name.clone())))
+}
+
+async fn triggers_of(run: &Run) -> laravel::Result<Vec<Message>> {
+    let ids: Vec<i64> = RunTrigger::query()
+        .filter(RunTrigger::run_id.eq(run.id))
+        .order_by(RunTrigger::message_id)
+        .get()
+        .await?
+        .into_iter()
+        .map(|trigger| trigger.message_id)
+        .collect();
+
+    Message::query()
+        .filter(Message::id.is_in(&ids))
+        .order_by(Message::id)
+        .get()
+        .await
+}

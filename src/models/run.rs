@@ -51,6 +51,8 @@ pub struct Run {
     pub task_entry: Option<i32>,
     /// The `Routine` whose `Firing` opened this `Run`. The database keeps at most one of its `Run`s open.
     pub routine_id: Option<i64>,
+    /// The `Run` that this one retries. Its input frames the new attempt when that `Run` started in the same `Session`.
+    pub retry_of_id: Option<i64>,
     pub signal: Option<Signal>,
     pub signal_note: Option<String>,
     /// The `version` of the `Session` when the `Run` started.

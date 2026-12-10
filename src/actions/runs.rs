@@ -899,7 +899,7 @@ async fn ensure_session(tx: &mut AnyTransaction<'_>, agent: &Agent, channel: &Ch
     Ok(())
 }
 
-async fn add_trigger(tx: &mut AnyTransaction<'_>, run: &Run, trigger: &Message) -> laravel::Result<()> {
+pub(crate) async fn add_trigger(tx: &mut AnyTransaction<'_>, run: &Run, trigger: &Message) -> laravel::Result<()> {
     let (run_id, message_id, now) = (run.id, trigger.id, laravel::now());
     db::query!(
         tx,
