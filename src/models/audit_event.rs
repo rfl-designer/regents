@@ -38,6 +38,24 @@ pub enum AuditSubject {
     Routine,
 }
 
+impl AuditSubject {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Agent => "agent",
+            Self::AgentBudget => "agent_budget",
+            Self::AgentSecret => "agent_secret",
+            Self::Device => "device",
+            Self::DeviceGrant => "device_grant",
+            Self::DeviceGrantBudget => "device_grant_budget",
+            Self::Invitation => "invitation",
+            Self::McpServer => "mcp_server",
+            Self::Member => "member",
+            Self::Message => "message",
+            Self::Routine => "routine",
+        }
+    }
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, laravel::Enum)]
 #[serde(rename_all = "snake_case")]
 pub enum AuditAction {

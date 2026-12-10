@@ -11,6 +11,7 @@ mod attachment_delivery;
 mod attachments;
 mod attention;
 mod audit_events;
+mod audit_trail;
 mod auth;
 mod boards;
 mod budget;

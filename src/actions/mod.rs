@@ -5,6 +5,7 @@ pub mod approvals;
 pub mod attachments;
 pub mod attention;
 pub mod audit_events;
+pub mod audit_trail;
 pub mod boards;
 pub mod budget_alerts;
 pub mod budgets;

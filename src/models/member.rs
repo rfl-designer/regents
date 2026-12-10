@@ -51,6 +51,11 @@ impl Member {
         matches!(self.role, MemberRole::Owner | MemberRole::Admin)
     }
 
+    /// The "Auditoria" of the `Workspace`: every `AuditEvent` of it, for the `Owner` and the `Admin`.
+    pub fn can_read_audit(&self) -> bool {
+        matches!(self.role, MemberRole::Owner | MemberRole::Admin)
+    }
+
     pub fn can_invite_as(&self, role: InvitationRole) -> bool {
         match self.role {
             MemberRole::Owner => true,

@@ -94,7 +94,7 @@ pub async fn of_device(
     rows(found).await
 }
 
-fn offset_of(page: i64) -> i64 {
+pub(crate) fn offset_of(page: i64) -> i64 {
     (page.clamp(1, MAX_PAGE) - 1) * PAGE
 }
 

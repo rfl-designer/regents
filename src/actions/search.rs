@@ -137,7 +137,7 @@ fn tokens(input: &str) -> Vec<String> {
 }
 
 /// `YYYY-MM-DD` of a day that exists.
-fn date(value: &str) -> Option<String> {
+pub(crate) fn date(value: &str) -> Option<String> {
     let mut parts = value.split('-');
     let (year, month, day) = (parts.next()?, parts.next()?, parts.next()?);
     if parts.next().is_some() || year.len() != 4 || month.len() != 2 || day.len() != 2 {

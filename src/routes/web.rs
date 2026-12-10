@@ -8,10 +8,10 @@ use crate::http::handlers::run_retries;
 use crate::http::handlers::setup;
 use crate::http::handlers::{
     agent_archives, agent_budgets, agent_runs, agent_secrets, agent_sessions, agent_tools, agents, approval_decisions,
-    channel_agents, channel_notification_levels, channel_participants, channel_participations, channel_runs, channels,
-    device_approvals, device_grant_budgets, device_grants, device_runs, devices, direct_messages, home,
-    inventory_checks, members, memberships, service_workers, sessions, streams, thread_replies, workspace_timezones,
-    workspaces,
+    audit_events, channel_agents, channel_notification_levels, channel_participants, channel_participations,
+    channel_runs, channels, device_approvals, device_audit_events, device_grant_budgets, device_grants, device_runs,
+    devices, direct_messages, home, inventory_checks, members, memberships, service_workers, sessions, streams,
+    thread_replies, workspace_timezones, workspaces,
 };
 use crate::http::handlers::{
     agent_memories, agent_memory_restorations, agent_memory_revisions, wiki_links, wiki_page_restorations, wiki_pages,
@@ -59,6 +59,7 @@ pub fn routes(route: &mut Router) {
         route.get("/workspaces/{workspace}/membership", memberships::show);
         route.get("/workspaces/{workspace}/notifications", notifications::show);
         route.get("/workspaces/{workspace}/members", members::index);
+        route.get("/workspaces/{workspace}/audit-events", audit_events::index);
         route.put("/workspaces/{workspace}/members/{member}", members::update);
         route.delete("/workspaces/{workspace}/members/{member}", members::destroy);
         route.get("/workspaces/{workspace}/invitations", invitations::index);
@@ -67,6 +68,10 @@ pub fn routes(route: &mut Router) {
         route.get("/workspaces/{workspace}/devices", devices::index);
         route.get("/workspaces/{workspace}/devices/{device}", devices::show);
         route.get("/workspaces/{workspace}/devices/{device}/runs", device_runs::index);
+        route.get(
+            "/workspaces/{workspace}/devices/{device}/audit-events",
+            device_audit_events::index,
+        );
         route.put("/workspaces/{workspace}/devices/{device}", devices::update);
         route.delete("/workspaces/{workspace}/devices/{device}", devices::destroy);
         route.post("/workspaces/{workspace}/devices/{device}/grants", device_grants::store);
