@@ -429,7 +429,11 @@ function AgentMessage({ message, author, runsUrl, onRun, onMarkUnread, onDelete,
                         </p>
                     ))}
                 {run && end && run.status !== 'completed' && (
-                    <div className="-mt-1 flex items-center gap-3">
+                    <div className="flex flex-wrap items-center gap-x-3">
+                        <RunRetryButton
+                            url={`${runsUrl}/${run.id}/retries`}
+                            className="flex min-h-11 items-center rounded-lg border border-line px-3 text-sm font-medium text-accent transition-colors duration-200 ease-ui hover:bg-canvas disabled:cursor-progress disabled:opacity-60"
+                        />
                         <button
                             type="button"
                             onClick={() => setDetailsOpen(true)}
@@ -437,7 +441,6 @@ function AgentMessage({ message, author, runsUrl, onRun, onMarkUnread, onDelete,
                         >
                             {t('run.details')}
                         </button>
-                        <RunRetryButton url={`${runsUrl}/${run.id}/retries`} />
                     </div>
                 )}
                 {run && detailsOpen && (

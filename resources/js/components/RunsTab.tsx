@@ -1,10 +1,12 @@
 import { Link, useHttp } from '@inertiajs/react';
 import { useEffect, useState } from 'react';
 
+import RunStatusChip from '@/components/RunStatusChip';
 import { useStreamEvent } from '@/hooks/useWorkspaceStream';
 import { formatDate, formatNumber, type Key, useI18n } from '@/lib/i18n';
+import { durationSeconds, STATUS_KEY, TRIGGER_KEY } from '@/lib/runDetails';
 import { knownZone } from '@/lib/routines';
-import type { RunRow, RunsPage, RunStatus, RunTotals, RunTriggerKind } from '@/types/runs';
+import type { RunRow, RunsPage, RunStatus, RunTotals } from '@/types/runs';
 
 type Props = {
     /** The JSON of the tab: the `Runs` of the `Agent` or of the `Device`. */
@@ -16,21 +18,6 @@ type Props = {
 };
 
 const STATUSES: RunStatus[] = ['queued', 'running', 'completed', 'failed', 'interrupted', 'stopped'];
-
-const STATUS: Record<RunStatus, Key> = {
-    queued: 'run.queued',
-    running: 'run.running',
-    completed: 'run.status_completed',
-    failed: 'run.failed',
-    interrupted: 'run.status_interrupted',
-    stopped: 'run.status_stopped',
-};
-
-const TRIGGER: Record<RunTriggerKind, Key> = {
-    message: 'run.trigger_message',
-    task: 'run.trigger_task',
-    firing: 'run.trigger_firing',
-};
 
 const WINDOW: Record<RunTotals['window'], Key> = {
     daily: 'runs_tab.totals_daily',
@@ -84,7 +71,7 @@ export default function RunsTab({ url, timeZone, showAgent }: Props) {
                     <option value="">{t('runs_tab.all')}</option>
                     {STATUSES.map((value) => (
                         <option key={value} value={value}>
-                            {t(STATUS[value])}
+                            {t(STATUS_KEY[value])}
                         </option>
                     ))}
                 </select>
@@ -131,54 +118,62 @@ function Totals({ totals }: { totals: RunTotals }) {
     const { t, locale } = useI18n();
 
     return (
-        <div className="flex flex-col gap-2 rounded-lg border border-line p-3 text-sm">
-            <p className="font-medium">{t(WINDOW[totals.window])}</p>
+        <div className="flex flex-col gap-2 rounded-lg border border-line bg-panel p-3 text-sm">
+            <div className="flex flex-wrap items-baseline justify-between gap-x-3">
+                <p className="font-medium">{t(WINDOW[totals.window])}</p>
+                <p className="text-muted tabular-nums">
+                    {t('run.tokens', { total: formatNumber(locale, totals.tokens) })}
+                </p>
+            </div>
             {totals.statuses.length === 0 ? (
                 <p className="text-muted">{t('runs_tab.totals_empty')}</p>
             ) : (
-                <ul className="flex flex-wrap gap-x-4 gap-y-1 tabular-nums">
+                <ul className="flex flex-wrap gap-2">
                     {totals.statuses.map(({ status, count }) => (
                         <li key={status}>
-                            {t(STATUS[status])}: {formatNumber(locale, count)}
+                            <RunStatusChip status={status} count={formatNumber(locale, count)} />
                         </li>
                     ))}
                 </ul>
             )}
-            <p className="text-muted tabular-nums">{t('run.tokens', { total: formatNumber(locale, totals.tokens) })}</p>
         </div>
     );
 }
 
 function Entry({ run, showAgent, when }: { run: RunRow; showAgent: boolean; when: (moment: string) => string }) {
     const { t, locale } = useI18n();
-    const seconds =
-        run.started_at && run.finished_at
-            ? Math.round((Date.parse(run.finished_at) - Date.parse(run.started_at)) / 1000)
-            : null;
+    const seconds = durationSeconds(run);
 
     return (
-        <article className="flex flex-col gap-1 py-3 text-sm">
-            <div className="flex flex-wrap items-baseline justify-between gap-x-3">
-                <span className="font-medium">{t(STATUS[run.status])}</span>
-                <time dateTime={run.triggered_at} className="text-xs text-muted tabular-nums">
+        <article className="flex flex-col gap-1 pt-3 text-sm">
+            <div className="flex items-baseline justify-between gap-3">
+                <p className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
+                    <RunStatusChip status={run.status} />
+                    <span className="min-w-0 break-words">
+                        {showAgent && `@${run.agent_name} · `}
+                        {run.scope} · {t(TRIGGER_KEY[run.trigger])}
+                    </span>
+                </p>
+                <time dateTime={run.triggered_at} className="shrink-0 text-xs text-muted tabular-nums">
                     {when(run.triggered_at)}
                 </time>
             </div>
-            <p className="break-words text-muted">
-                {showAgent && `@${run.agent_name} · `}
-                {run.scope} · {t(TRIGGER[run.trigger])}
-            </p>
-            <p className="text-muted tabular-nums">
-                {seconds === null ? '—' : t('run.duration_seconds', { seconds })} ·{' '}
-                {run.tokens === null ? '—' : t('run.tokens', { total: formatNumber(locale, run.tokens) })}
-            </p>
-            {run.href ? (
-                <Link href={run.href} className="flex min-h-11 items-center font-medium text-accent hover:underline">
-                    {t('runs_tab.open')}
-                </Link>
-            ) : (
-                <p className="text-xs text-muted">{t('runs_tab.no_access')}</p>
-            )}
+            <div className="flex flex-wrap items-center justify-between gap-x-3">
+                <p className="text-muted tabular-nums">
+                    {seconds === null ? '—' : t('run.duration_seconds', { seconds })} ·{' '}
+                    {run.tokens === null ? '—' : t('run.tokens', { total: formatNumber(locale, run.tokens) })}
+                </p>
+                {run.href ? (
+                    <Link
+                        href={run.href}
+                        className="flex min-h-11 items-center font-medium text-accent hover:underline"
+                    >
+                        {t('runs_tab.open')}
+                    </Link>
+                ) : (
+                    <p className="flex min-h-11 items-center text-xs text-muted">{t('runs_tab.no_access')}</p>
+                )}
+            </div>
         </article>
     );
 }

@@ -21,11 +21,9 @@ export default function AuditEntries({ rows, timeZone }: Props) {
         <ul className="flex flex-col divide-y divide-line">
             {rows.map((row) => (
                 <li key={row.id} className="flex flex-col gap-1 py-3 text-sm">
-                    <div className="flex flex-wrap items-baseline justify-between gap-x-3">
-                        <p className="min-w-0 break-words font-medium">
-                            <AuditSentence row={row} />
-                        </p>
-                        <time dateTime={row.created_at} className="text-xs text-muted tabular-nums">
+                    <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between sm:gap-x-3">
+                        <AuditSentence row={row} />
+                        <time dateTime={row.created_at} className="shrink-0 text-xs text-muted tabular-nums">
                             {formatDate(locale, row.created_at, {
                                 dateStyle: 'short',
                                 timeStyle: 'short',
@@ -42,22 +40,22 @@ export default function AuditEntries({ rows, timeZone }: Props) {
     );
 }
 
-/** The sentence of a row. With a `href`, its name is a link to the page of the subject. */
+/** The sentence of a row. With a `href`, the whole sentence links to the page of the subject, its name in the link color. */
 function AuditSentence({ row }: { row: AuditRow }) {
     const { t } = useI18n();
     if (!row.href) {
-        return auditSentence(t, row);
+        return <p className="min-w-0 break-words font-medium">{auditSentence(t, row)}</p>;
     }
     const { before, after } = auditSentenceParts(t, row);
 
     return (
-        <>
-            {before}
-            <Link href={row.href} className="text-accent hover:underline">
-                {row.subject_name}
-            </Link>
-            {after}
-        </>
+        <Link href={row.href} className="group flex min-h-11 min-w-0 items-center break-words font-medium">
+            <span>
+                {before}
+                <span className="text-accent group-hover:underline">{row.subject_name}</span>
+                {after}
+            </span>
+        </Link>
     );
 }
 
@@ -68,21 +66,18 @@ function CutLine({ text }: { text: string }) {
     const { head, cut } = cutText(text);
 
     return (
-        <p className="break-words text-muted">
-            {cut && !open ? `${head}…` : text}
+        <div className="flex flex-col items-start">
+            <p className="break-words text-muted">{cut && !open ? `${head}…` : text}</p>
             {cut && (
-                <>
-                    {' '}
-                    <button
-                        type="button"
-                        aria-expanded={open}
-                        onClick={() => setOpen(!open)}
-                        className="font-medium text-accent hover:underline"
-                    >
-                        {open ? t('audit.see_less') : t('audit.see_all')}
-                    </button>
-                </>
+                <button
+                    type="button"
+                    aria-expanded={open}
+                    onClick={() => setOpen(!open)}
+                    className="min-h-11 font-medium text-accent hover:underline"
+                >
+                    {open ? t('audit.see_less') : t('audit.see_all')}
+                </button>
             )}
-        </p>
+        </div>
     );
 }
