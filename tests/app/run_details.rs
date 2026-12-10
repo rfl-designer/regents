@@ -1,14 +1,16 @@
 use crate::support;
 
 use app::actions::channels::join_channel;
+use app::actions::device_channel::Presence;
 use app::actions::workspaces::create_workspace;
 use app::models::{
     Agent, Channel, ChannelVisibility, Member, Message, Notice, Run, RunPayload, RunStatus, RunTrigger, User, Workspace,
 };
 use laravel::db::{self, Json};
-use laravel::model::create;
+use laravel::model::{create, update};
 use laravel::testing::prelude::*;
-use support::world::{World, world};
+use support::fake_daemon::FakeDaemon;
+use support::world::{World, runs_of, world};
 
 const STDERR: &str = "apiKeyHelper falhou: token fim-do-stderr-marca vencido";
 
@@ -137,6 +139,52 @@ async fn a_member_who_reads_a_public_channel_without_joining_gets_the_details(ap
         .await
         .assert_ok()
         .assert_json_path("run.stderr", STDERR);
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn the_run_of_a_private_channel_does_not_open_by_the_link_of_a_public_one(
+    app: Application,
+) -> laravel::Result<()> {
+    let world = world().await?;
+    let agent = world.agent("nora", "/r").await?;
+    let public = channel_of(&world, ChannelVisibility::Public).await?;
+    let private = channel_of(&world, ChannelVisibility::Private).await?;
+    let run = failed(&agent, &private, 100).await?;
+    let visitor = member_in(&world.workspace, "Bia").await?;
+
+    app.get(run_url(&world, &public, &run))
+        .acting_as(&visitor)
+        .await
+        .assert_not_found();
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn a_run_keeps_the_cli_and_the_model_of_its_start(app: Application) -> laravel::Result<()> {
+    let world = world().await?;
+    let mut agent = world.agent("nora", "/r").await?;
+    update!(agent {
+        model: Some("claude-haiku-5-5".to_owned()),
+    })
+    .await?;
+    let mut daemon = FakeDaemon::connect(&world.device, Presence::default());
+    daemon.send(FakeDaemon::default_hello()).await;
+    daemon.recv().await.expect("the server welcomes the daemon");
+    world.say(&app, &world.general, "@nora oi").await.assert_status(201);
+    daemon.recv().await.expect("the Run starts");
+
+    update!(agent {
+        model: Some("claude-opus-5-5".to_owned()),
+    })
+    .await?;
+
+    let run = runs_of(&agent).await?.pop().or_abort(500)?;
+    assert_eq!(run.status, RunStatus::Running);
+    assert_eq!(run.cli, agent.cli);
+    assert_eq!(run.model.as_deref(), Some("claude-haiku-5-5"));
 
     Ok(())
 }

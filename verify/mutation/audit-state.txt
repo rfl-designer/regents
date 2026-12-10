@@ -1,0 +1,8 @@
+comando: DATABASE_URL=postgres://postgres@127.0.0.1/regents_m12_test CARGO_INCREMENTAL=0 cargo test -q --test app -- audit_events:: audit_trail:: run_details:: run_footer:: run_retries:: run_tabs:: agent_archives:: run_recovery:: stderr && CARGO_INCREMENTAL=0 DATABASE_URL=postgres://postgres@127.0.0.1/regents_m12_test cargo build -q -p regents-device --example fake_claude && CARGO_INCREMENTAL=0 DATABASE_URL=postgres://postgres@127.0.0.1/regents_m12_test cargo test -q -p regents-device -- secret redact stderr strip_ansi
+killed  src/actions/audit_events.rs  o AuditEvent perde o valor de antes
+killed  src/actions/audit_events.rs  o AuditEvent não guarda o nome do autor
+killed  src/actions/runs.rs  o finished não grava o stderr no Run
+killed  src/actions/runs.rs  o Run não guarda o modelo ao começar
+killed  src/actions/agents.rs  arquivar não grava a data
+
+5 de 5 defeitos válidos pegos (5 plantados)

@@ -1,0 +1,8 @@
+FAIL audit-precondition: defeito plantado no repositório e desfeito: o painel abre um Run de outra conversa pelo endereço de uma que a pessoa lê (src/http/handlers/channel_runs.rs)
+comando: DATABASE_URL=postgres://postgres@127.0.0.1/regents_m12_test CARGO_INCREMENTAL=0 cargo test -q --test app -- audit_events:: audit_trail:: run_details:: run_footer:: run_retries:: run_tabs:: agent_archives:: run_recovery:: stderr && CARGO_INCREMENTAL=0 DATABASE_URL=postgres://postgres@127.0.0.1/regents_m12_test cargo build -q -p regents-device --example fake_claude && CARGO_INCREMENTAL=0 DATABASE_URL=postgres://postgres@127.0.0.1/regents_m12_test cargo test -q -p regents-device -- secret redact stderr strip_ansi
+
+failures:
+---- run_details::the_run_of_a_private_channel_does_not_open_by_the_link_of_a_public_one stdout ----
+thread 'run_details::the_run_of_a_private_channel_does_not_open_by_the_link_of_a_public_one' (6979915) panicked at tests/app/run_details.rs:160:10:
+failures:
+test result: FAILED. 113 passed; 1 failed; 0 ignored; 0 measured; 740 filtered out; finished in 4.66s

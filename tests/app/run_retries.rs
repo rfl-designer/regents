@@ -1,6 +1,7 @@
 use crate::support;
 
 use app::actions::channels::join_channel;
+use app::actions::device_channel::Presence;
 use app::actions::run_input;
 use app::models::{
     Agent, AgentSession, BoardColumn, BudgetWindow, Channel, ChannelVisibility, ConversationKind, Member, Message,
@@ -12,12 +13,14 @@ use laravel::testing::TestResponse;
 use laravel::testing::prelude::*;
 use laravel::time::ToSpan;
 use serde_json::json;
+use support::fake_daemon::FakeDaemon;
 use support::world::{World, runs_of, world};
 
 const ENDED: &str = "Só dá para reexecutar um Run que falhou, foi interrompido ou foi parado.";
 const TASK_LEFT: &str = "A Task saiu da Column deste Run; ele não roda de novo.";
 const PAUSED: &str = "@nora está pausado.";
 const OPEN: &str = "@nora já tem um Run em aberto nesta conversa.";
+const NOT_PRESENT: &str = "@nora não participa mais desta conversa.";
 const TRIGGER_DELETED: &str = "A Message que pediu este Run foi apagada.";
 const ROUTINE_OPEN: &str = "A Routine já tem um Run em aberto.";
 const NOT_PARTICIPANT: &str = "Só quem participa da conversa pode reexecutar.";
@@ -188,6 +191,60 @@ async fn a_failed_run_is_retried_as_a_new_run_with_the_same_triggers(app: Applic
         "the old Message keeps its body"
     );
     assert_eq!(old_reply_after.sequence, old_reply[0].sequence);
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn a_retry_keeps_every_trigger_of_the_old_run(app: Application) -> laravel::Result<()> {
+    let world = world().await?;
+    let agent = world.agent("nora", "/r").await?;
+    let first = trigger_of(&world, &world.general, 100).await?;
+    let second = trigger_of(&world, &world.general, 101).await?;
+    let old = ended(&agent, &world.general, &first, RunStatus::Failed, true, 102).await?;
+    create!(RunTrigger {
+        run_id: old.id,
+        message_id: second.id,
+    })
+    .await?;
+
+    retry(&app, &world, &world.general, &old).await.assert_status(201);
+
+    assert_eq!(trigger_ids(&newest(&agent).await?).await?, [first.id, second.id]);
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn a_retry_starts_at_once_on_a_connected_device(app: Application) -> laravel::Result<()> {
+    let world = world().await?;
+    let agent = world.agent("nora", "/r").await?;
+    let trigger = trigger_of(&world, &world.general, 100).await?;
+    let old = ended(&agent, &world.general, &trigger, RunStatus::Failed, true, 101).await?;
+    let mut daemon = FakeDaemon::connect(&world.device, Presence::default());
+    daemon.send(FakeDaemon::default_hello()).await;
+    daemon.recv().await.expect("the server welcomes the daemon");
+
+    retry(&app, &world, &world.general, &old).await.assert_status(201);
+
+    assert_eq!(newest(&agent).await?.status, RunStatus::Running);
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn an_agent_that_left_the_conversation_is_not_retried(app: Application) -> laravel::Result<()> {
+    let world = world().await?;
+    let agent = world.agent_outside("nora", "/r").await?;
+    let trigger = trigger_of(&world, &world.general, 100).await?;
+    let old = ended(&agent, &world.general, &trigger, RunStatus::Failed, true, 101).await?;
+
+    retry(&app, &world, &world.general, &old)
+        .await
+        .assert_status(409)
+        .assert_json_path("error", NOT_PRESENT);
+
+    assert_eq!(runs_of(&agent).await?.len(), 1, "no new Run");
 
     Ok(())
 }

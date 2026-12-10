@@ -1455,6 +1455,26 @@ fn the_stderr_of_a_failed_run_has_no_ansi_escape_sequences() {
 }
 
 #[test]
+fn a_secret_with_a_color_in_the_middle_is_masked_even_where_the_stderr_is_cut() {
+    let instance = Instance::start();
+    let setup = Setup::new(&instance);
+    // O corte de 8 KB cai logo depois do `demo-tok-`.
+    let noise = "x".repeat(8192 - "AMORA-93\n".len());
+    setup.play_lines(&[
+        init("s-1"),
+        json!({ "stderr": format!("demo-tok-\u{1b}[31mAMORA-93\u{1b}[0m{noise}") }),
+        json!({ "exit": 2 }),
+    ]);
+    let _daemon = setup.spawn();
+    instance.wait_for_hello();
+
+    instance.send(with_vault_token(4, &setup.dir("projeto")));
+    let events = instance.run_events(4);
+
+    assert_eq!(finished(&events)["stderr"], format!("***{noise}"));
+}
+
+#[test]
 fn a_byte_that_is_not_utf_8_does_not_end_the_stderr() {
     let instance = Instance::start();
     let setup = Setup::new(&instance);

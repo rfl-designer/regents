@@ -1,0 +1,12 @@
+comando: DATABASE_URL=postgres://postgres@127.0.0.1/regents_m12_test CARGO_INCREMENTAL=0 cargo test -q --test app -- audit_events:: audit_trail:: run_details:: run_footer:: run_retries:: run_tabs:: agent_archives:: run_recovery:: stderr && CARGO_INCREMENTAL=0 DATABASE_URL=postgres://postgres@127.0.0.1/regents_m12_test cargo build -q -p regents-device --example fake_claude && CARGO_INCREMENTAL=0 DATABASE_URL=postgres://postgres@127.0.0.1/regents_m12_test cargo test -q -p regents-device -- secret redact stderr strip_ansi
+killed  src/http/handlers/audit_events.rs  um Member comum abre a Auditoria
+killed  src/http/handlers/channel_runs.rs  quem não lê a conversa abre o painel com o stderr
+killed  src/http/handlers/channel_runs.rs  o painel abre um Run de outra conversa pelo endereço de uma que a pessoa lê
+killed  src/http/handlers/devices.rs  quem não é o dono abre as abas do Device
+killed  src/http/handlers/run_retries.rs  quem só lê a conversa reexecuta
+killed  src/actions/run_retries.rs  um Run concluído roda de novo
+killed  src/actions/run_retries.rs  a Task que mudou de Column roda de novo
+killed  src/actions/run_retries.rs  um Agent que saiu da conversa roda de novo
+killed  src/http/handlers/agent_archives.rs  um Member comum arquiva um Agent
+
+9 de 9 defeitos válidos pegos (9 plantados)

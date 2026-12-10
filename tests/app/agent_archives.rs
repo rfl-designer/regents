@@ -2,8 +2,8 @@ use crate::support;
 
 use app::actions::routines::fire_now;
 use app::models::{
-    Agent, AgentChannelParticipant, AuditAction, AuditEvent, AuditSubject, BoardColumn, Channel, FiringOutcome,
-    Message, Run, RunStatus, RunTrigger,
+    Agent, AgentChannelParticipant, AuditAction, AuditEvent, AuditSubject, BoardColumn, Channel, FiringOutcome, Member,
+    Message, Run, RunStatus, RunTrigger, User,
 };
 use laravel::model::create;
 use laravel::testing::TestResponse;
@@ -96,6 +96,29 @@ async fn archiving_keeps_the_row_and_writes_one_audit_event(app: Application) ->
 
     archive(&app, &world, &agent).await.assert_redirect();
     assert_eq!(archive_events(&agent).await?.len(), 1, "archiving again writes nothing");
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn a_common_member_cannot_archive_an_agent(app: Application) -> laravel::Result<()> {
+    let world = world().await?;
+    let agent = world.agent("nora", "/r").await?;
+    let visitor = User::factory().create().await?;
+    Member::factory()
+        .for_(Member::workspace, &world.workspace)
+        .for_(Member::user, &visitor)
+        .create()
+        .await?;
+
+    app.post(archive_url(&world, &agent))
+        .acting_as(&visitor)
+        .json(json!({}))
+        .await
+        .assert_status(403);
+
+    assert!(Agent::find_or_fail(agent.id).await?.archived_at.is_none());
+    assert!(archive_events(&agent).await?.is_empty(), "no AuditEvent");
 
     Ok(())
 }
