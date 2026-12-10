@@ -1,6 +1,6 @@
 import { expect, test } from 'vite-plus/test';
 
-import { runDetailsText } from '@/lib/runDetails';
+import { durationSeconds, runDetailsText } from '@/lib/runDetails';
 import type { RunDetails } from '@/types/runs';
 
 const failed: RunDetails = {
@@ -19,6 +19,7 @@ const failed: RunDetails = {
     triggered_at: '2026-12-10T14:03:00Z',
     started_at: '2026-12-10T14:03:02Z',
     finished_at: '2026-12-10T14:03:12Z',
+    retry_block: null,
 };
 
 const SAO_PAULO = 'America/Sao_Paulo';
@@ -88,4 +89,10 @@ test('a stderr that holds a fence gets a longer fence, so the block does not clo
     const lines = runDetailsText('pt-BR', fenced, SAO_PAULO).split('\n');
 
     expect(lines.slice(-3)).toEqual(['````', 'saída com ``` dentro', '````']);
+});
+
+test('the duration is the difference of the two clocks that the panel shows', () => {
+    expect(durationSeconds({ started_at: '2026-12-10T14:03:02.900Z', finished_at: '2026-12-10T14:03:12.100Z' })).toBe(
+        10,
+    );
 });

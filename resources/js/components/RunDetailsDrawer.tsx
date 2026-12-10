@@ -1,15 +1,18 @@
 import { Link, useHttp, usePage } from '@inertiajs/react';
-import { type ReactNode, useEffect, useRef, useState } from 'react';
+import { type MouseEvent, type ReactNode, useEffect, useRef, useState } from 'react';
 
+import BudgetAdvice from '@/components/BudgetAdvice';
 import { drawerClass } from '@/components/AgentFormParts';
 import CliChip from '@/components/CliChip';
 import { CheckIcon, CopyIcon } from '@/components/Icons';
+import ReadFailure from '@/components/ReadFailure';
 import RunRetryButton from '@/components/RunRetryButton';
 import RunStatusChip from '@/components/RunStatusChip';
 import { formatDate, formatNumber, useI18n } from '@/lib/i18n';
 import { durationSeconds, runDetailsText, TRIGGER_KEY } from '@/lib/runDetails';
 import { knownZone } from '@/lib/routines';
-import type { RunDetails, RunStatus } from '@/types/runs';
+import { RETRYABLE } from '@/lib/runs';
+import type { RunDetails } from '@/types/runs';
 import type { Shell } from '@/types/shell';
 
 type Props = {
@@ -19,11 +22,11 @@ type Props = {
     timeZone: string;
     /** The page of the `Agent`, where its `Budget` and its model change. */
     agentHref?: string;
+    /** The `Message` of the `Run`, when the panel opens outside its conversation. */
+    messageHref?: string;
+    onRetried?: () => void;
     onClose: () => void;
 };
-
-/** The `Run`s that "Reexecutar" retries: the ones that did not complete. */
-const RETRYABLE: RunStatus[] = ['failed', 'interrupted', 'stopped'];
 
 /** "Copiado" lasts this long, in milliseconds, before the button says "Copiar detalhes" again. */
 const COPIED_FOR = 2000;
@@ -32,6 +35,25 @@ const PRIMARY =
     'flex min-h-11 items-center rounded-lg bg-accent px-4 text-sm font-medium text-on-accent transition-colors duration-200 ease-ui hover:bg-accent/85 disabled:cursor-progress disabled:opacity-60';
 const SECONDARY =
     'flex min-h-11 items-center gap-1.5 rounded-lg border border-line px-4 text-sm font-medium transition-colors duration-200 ease-ui hover:bg-canvas';
+
+const LINK =
+    'flex min-h-11 items-center text-sm text-accent underline decoration-accent/40 transition-colors duration-200 ease-ui hover:decoration-accent';
+
+/** The reason is at the end of the `stderr`: the box opens there. */
+const scrollToEnd = (box: HTMLElement | null) => {
+    if (box) {
+        box.scrollTop = box.scrollHeight;
+    }
+};
+
+/** The drawer is the dialog itself, so a click on its own surface is outside only past its edges. */
+const closeFromBackdrop = (event: MouseEvent<HTMLDialogElement>) => {
+    const { left, right, top, bottom } = event.currentTarget.getBoundingClientRect();
+    const inside = event.clientX >= left && event.clientX <= right && event.clientY >= top && event.clientY <= bottom;
+    if (event.target === event.currentTarget && !inside) {
+        event.currentTarget.close();
+    }
+};
 
 function Group({ title, children }: { title: string; children: ReactNode }) {
     return (
@@ -67,22 +89,27 @@ function Row({ label, children }: { label: string; children: ReactNode }) {
 
 /** The "Detalhes do `Run`" panel of a `Message` of an `Agent`: the trigger, the `Device`, the CLI, the times, the tokens and
  * the end of the `stderr`, which only the readers of the conversation get. */
-export default function RunDetailsDrawer({ url, timeZone, agentHref, onClose }: Props) {
+export default function RunDetailsDrawer({ url, timeZone, agentHref, messageHref, onRetried, onClose }: Props) {
     const { t, locale } = useI18n();
     const { shell } = usePage<{ shell: Shell }>().props;
     const dialog = useRef<HTMLDialogElement>(null);
     const http = useHttp<object, { run: RunDetails }>();
     const [run, setRun] = useState<RunDetails | null>(null);
     const [unavailable, setUnavailable] = useState(false);
+    const [attempt, setAttempt] = useState(0);
     const [copy, setCopy] = useState<'idle' | 'copied' | 'failed'>('idle');
 
     useEffect(() => {
         dialog.current?.showModal();
+    }, []);
+
+    useEffect(() => {
+        setUnavailable(false);
         http.get(url).then(
             (response) => setRun(response.run),
             () => setUnavailable(true),
         );
-    }, [url]);
+    }, [url, attempt]);
 
     useEffect(() => {
         if (copy !== 'copied') {
@@ -98,6 +125,8 @@ export default function RunDetailsDrawer({ url, timeZone, agentHref, onClose }: 
         formatDate(locale, moment, { dateStyle: 'short', timeStyle: 'medium', timeZone: zone });
     const seconds = run ? durationSeconds(run) : null;
     const budgetStop = run?.cause === 'budget' && agentHref !== undefined;
+    const block = run?.retry_block ?? null;
+    const retryable = run !== null && RETRYABLE.includes(run.status) && block === null;
 
     const copyDetails = async () => {
         if (!run) {
@@ -112,7 +141,13 @@ export default function RunDetailsDrawer({ url, timeZone, agentHref, onClose }: 
     };
 
     return (
-        <dialog ref={dialog} aria-labelledby="run-details-title" onClose={onClose} className={drawerClass}>
+        <dialog
+            ref={dialog}
+            aria-labelledby="run-details-title"
+            onClose={onClose}
+            onClick={closeFromBackdrop}
+            className={drawerClass}
+        >
             <div className="flex flex-col gap-5">
                 <div className="flex items-center justify-between gap-2">
                     <h2 id="run-details-title" className="min-w-0 font-display text-lg font-semibold">
@@ -128,9 +163,7 @@ export default function RunDetailsDrawer({ url, timeZone, agentHref, onClose }: 
                 </div>
                 {run === null ? (
                     unavailable ? (
-                        <p role="alert" className="text-sm text-danger">
-                            {t('run.details_unavailable')}
-                        </p>
+                        <ReadFailure text={t('run.details_unavailable')} onRetry={() => setAttempt(attempt + 1)} />
                     ) : (
                         <Skeleton />
                     )
@@ -162,7 +195,13 @@ export default function RunDetailsDrawer({ url, timeZone, agentHref, onClose }: 
                             <div className="flex flex-col gap-1">
                                 <h3 className="text-sm font-medium">{t('run.stderr')}</h3>
                                 {run.stderr ? (
-                                    <pre className="max-h-80 overflow-auto rounded-lg border border-line bg-canvas p-3 font-mono text-xs break-words whitespace-pre-wrap">
+                                    <pre
+                                        ref={scrollToEnd}
+                                        role="region"
+                                        tabIndex={0}
+                                        aria-label={t('run.stderr')}
+                                        className="max-h-80 overflow-auto rounded-lg border border-line bg-canvas p-3 font-mono text-xs break-words whitespace-pre-wrap"
+                                    >
                                         {run.stderr}
                                     </pre>
                                 ) : (
@@ -192,41 +231,55 @@ export default function RunDetailsDrawer({ url, timeZone, agentHref, onClose }: 
                             </Row>
                             <Row label={t('run.tokens_cache_read')}>{formatNumber(locale, run.tokens.cache_read)}</Row>
                         </Group>
-                        {(RETRYABLE.includes(run.status) || shell.run_copy || agentHref) && (
-                            <div className="sticky -bottom-5 -mx-5 flex flex-col gap-2 border-t border-line bg-panel px-5 py-3">
+                        {block && <p className="text-sm text-muted">{t(`run.retry_block.${block}`)}</p>}
+                        {(messageHref || (agentHref && !budgetStop)) && (
+                            <div className="-my-2 flex flex-wrap gap-x-4">
+                                {messageHref && (
+                                    <Link href={messageHref} className={LINK}>
+                                        {t('runs_tab.open')}
+                                    </Link>
+                                )}
+                                {agentHref && !budgetStop && (
+                                    <Link href={agentHref} className={LINK}>
+                                        {t('run.edit_agent')}
+                                    </Link>
+                                )}
+                            </div>
+                        )}
+                        {/* On a small screen the group dissolves: its main action stays fixed and the copy ends the text. */}
+                        {(budgetStop || retryable || shell.run_copy) && (
+                            <div className="sticky -bottom-5 -mx-5 flex flex-wrap items-center gap-2 border-t border-line bg-panel px-5 py-3 slim:contents">
+                                {(budgetStop || retryable) && (
+                                    <div className="flex flex-wrap items-center gap-2 slim:sticky slim:-bottom-5 slim:order-last slim:-mx-5 slim:border-t slim:border-line slim:bg-panel slim:px-5 slim:py-3">
+                                        {budgetStop && <BudgetAdvice agentHref={agentHref} className={PRIMARY} />}
+                                        {retryable && (
+                                            <RunRetryButton
+                                                url={`${url}/retries`}
+                                                agentHref={agentHref}
+                                                className={budgetStop ? SECONDARY : PRIMARY}
+                                                onQueued={() => {
+                                                    onRetried?.();
+                                                    dialog.current?.close();
+                                                }}
+                                            />
+                                        )}
+                                    </div>
+                                )}
                                 <div className="flex flex-wrap items-center gap-2">
-                                    {budgetStop && (
-                                        <Link href={`${agentHref}#budget`} className={PRIMARY}>
-                                            {t('run.adjust_budget')}
-                                        </Link>
-                                    )}
-                                    {RETRYABLE.includes(run.status) && (
-                                        <RunRetryButton
-                                            url={`${url}/retries`}
-                                            className={budgetStop ? SECONDARY : PRIMARY}
-                                            onQueued={() => dialog.current?.close()}
-                                        />
-                                    )}
                                     {shell.run_copy && (
                                         <button type="button" onClick={copyDetails} className={SECONDARY}>
                                             {copy === 'copied' ? <CheckIcon /> : <CopyIcon />}
-                                            {copy === 'copied' ? t('run.copied') : t('run.copy')}
+                                            <span aria-live="polite">
+                                                {copy === 'copied' ? t('run.copied') : t('run.copy')}
+                                            </span>
                                         </button>
                                     )}
-                                    {agentHref && !budgetStop && (
-                                        <Link
-                                            href={agentHref}
-                                            className="flex min-h-11 items-center text-sm text-accent underline decoration-accent/40 transition-colors duration-200 ease-ui hover:decoration-accent"
-                                        >
-                                            {t('run.edit_agent')}
-                                        </Link>
+                                    {copy === 'failed' && (
+                                        <p role="status" className="basis-full text-sm break-words text-danger">
+                                            {t('run.copy_failed')}
+                                        </p>
                                     )}
                                 </div>
-                                {copy === 'failed' && (
-                                    <p role="status" className="text-sm break-words text-danger">
-                                        {t('run.copy_failed')}
-                                    </p>
-                                )}
                             </div>
                         )}
                     </>

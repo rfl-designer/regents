@@ -119,7 +119,7 @@ function Card({ device }: { device: DeviceCard }) {
             </Form>
             <Link
                 href={base}
-                className="flex min-h-11 items-center self-start rounded-lg px-3 text-sm font-medium hover:bg-canvas"
+                className="flex min-h-11 items-center self-start text-sm font-medium text-accent underline decoration-accent/40 transition-colors duration-200 ease-ui hover:decoration-accent"
             >
                 {t('devices.open')}
             </Link>

@@ -1,5 +1,6 @@
+use std::collections::HashMap;
+
 use laravel::db::{self, AnyTransaction};
-use laravel::model::update;
 use laravel::prelude::*;
 
 use crate::actions::budgets;
@@ -7,7 +8,9 @@ use crate::actions::messages::lock;
 use crate::actions::routines;
 use crate::actions::runs::{add_trigger, create_run, dispatch};
 use crate::actions::tasks;
-use crate::models::{Agent, AgentChannelParticipant, Channel, Message, Run, RunStatus, RunTrigger};
+use crate::models::{
+    Agent, AgentChannelParticipant, Channel, Message, RetryBlock, RetryOutlook, Run, RunPayload, RunStatus, RunTrigger,
+};
 
 /// Why a `Run` does not retry. The text is what the `Member` reads in the response.
 #[derive(Debug, thiserror::Error)]
@@ -37,10 +40,7 @@ pub enum RetryError {
 /// Queues a new `Run` that retries `run`, with its own reply `Message` and the same triggers. `run` and its `Message` stay
 /// as they are. The handler checks that the `Member` may mention the `Agent` in the conversation of `run`.
 pub async fn retry(run: &Run) -> laravel::Result<Result<Run, RetryError>> {
-    if !matches!(
-        run.status,
-        RunStatus::Failed | RunStatus::Interrupted | RunStatus::Stopped
-    ) {
+    if !retryable(run) {
         return Ok(Err(RetryError::NotEnded));
     }
     let triggers = triggers_of(run).await?;
@@ -85,7 +85,7 @@ async fn queue(
         return Ok(Err(RetryError::BudgetExhausted(agent.name.clone())));
     }
 
-    let (mut created, device_id) = Box::pin(create_run(
+    let (created, device_id) = Box::pin(create_run(
         tx,
         first,
         &agent,
@@ -93,15 +93,12 @@ async fn queue(
         run.cascade_id,
         run.task_entry,
         run.routine_id,
+        Some(run),
     ))
     .await?;
     for trigger in &triggers[1..] {
         add_trigger(tx, &created, trigger).await?;
     }
-    update!(created {
-        retry_of_id: Some(run.id),
-    })
-    .await?;
 
     Ok(Ok((created, device_id)))
 }
@@ -169,4 +166,74 @@ async fn triggers_of(run: &Run) -> laravel::Result<Vec<Message>> {
         .order_by(Message::id)
         .get()
         .await
+}
+
+/// A `Run` that ended without completing.
+fn retryable(run: &Run) -> bool {
+    matches!(
+        run.status,
+        RunStatus::Failed | RunStatus::Interrupted | RunStatus::Stopped
+    )
+}
+
+/// The payload of one `Run` with its retry, for the stream and the responses.
+pub async fn payload_of(run: &Run, pending_approvals: i64) -> laravel::Result<RunPayload> {
+    let outlooks = retry_outlooks(&[run]).await?;
+
+    Ok(RunPayload::new(run, pending_approvals).with_retry(outlooks.get(&run.id)))
+}
+
+/// The [`RetryOutlook`] of each `Run` that retries another or that "Reexecutar" could retry, in one query. The order of the
+/// blocks is the one of [`retry`], so the page and the refusal say the same reason.
+pub async fn retry_outlooks(runs: &[&Run]) -> laravel::Result<HashMap<i64, RetryOutlook>> {
+    let ids: Vec<i64> = runs
+        .iter()
+        .filter(|run| run.retry_of_id.is_some() || retryable(run))
+        .map(|run| run.id)
+        .collect();
+    if ids.is_empty() {
+        return Ok(HashMap::new());
+    }
+    let found: Vec<(i64, Option<i64>, bool, bool, bool, bool)> = db::query!(
+        "SELECT ru.id,
+                o.message_id,
+                NOT EXISTS (SELECT 1 FROM run_triggers t JOIN messages m ON m.id = t.message_id
+                            WHERE t.run_id = ru.id AND m.deleted_at IS NULL),
+                a.archived_at IS NOT NULL,
+                NOT (coalesce(r.direct_agent_id = a.id, FALSE)
+                     OR EXISTS (SELECT 1 FROM agent_channel_participants p
+                                WHERE p.channel_id = r.id AND p.agent_id = a.id)),
+                ru.task_entry IS NOT NULL
+                    AND NOT EXISTS (SELECT 1 FROM tasks k WHERE k.channel_id = ru.channel_id AND k.entry = ru.task_entry)
+         FROM runs ru
+         JOIN agents a ON a.id = ru.agent_id
+         JOIN channels c ON c.id = ru.channel_id
+         JOIN channels r ON r.id = coalesce(c.root_channel_id, c.id)
+         LEFT JOIN runs o ON o.id = ru.retry_of_id
+         WHERE ru.id IN ({...ids})"
+    )
+    .select_as::<(i64, Option<i64>, bool, bool, bool, bool)>()
+    .await?;
+    let mut outlooks: HashMap<i64, RetryOutlook> = found
+        .into_iter()
+        .map(|(id, of_message_id, deleted, archived, absent, left)| {
+            let block = [
+                (deleted, RetryBlock::TriggerDeleted),
+                (archived, RetryBlock::Archived),
+                (absent, RetryBlock::NotPresent),
+                (left, RetryBlock::TaskLeft),
+            ]
+            .into_iter()
+            .find_map(|(blocked, block)| blocked.then_some(block));
+
+            (id, RetryOutlook { of_message_id, block })
+        })
+        .collect();
+    for run in runs.iter().filter(|run| !retryable(run)) {
+        if let Some(outlook) = outlooks.get_mut(&run.id) {
+            outlook.block = None;
+        }
+    }
+
+    Ok(outlooks)
 }

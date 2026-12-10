@@ -465,6 +465,50 @@ async fn hidden_previews_and_the_first_push_also_follow_the_language(app: Applic
 }
 
 #[laravel::test]
+async fn a_refused_retry_says_its_reason_in_english(app: Application) -> laravel::Result<()> {
+    let world = world().await?;
+    let (en, _, _) = reader(&world, "Bia", Locale::En).await?;
+    let agent = world.agent("revisor", "/r").await?;
+    world.say(&app, &world.general, "@revisor oi").await.assert_status(201);
+    let mut run = Run::query().order_by(Run::id.desc()).first_or_fail().await?;
+    update!(run {
+        status: RunStatus::Failed
+    })
+    .await?;
+    let url = format!("{}/runs/{}/retries", world.channel_url(&world.general), run.id);
+
+    let mut paused = agent.clone();
+    update!(paused {
+        paused_at: laravel::now()
+    })
+    .await?;
+    app.post(url.clone())
+        .acting_as(&en)
+        .json(json!({}))
+        .await
+        .assert_status(409)
+        .assert_json_path("error", "@revisor is paused.");
+
+    let outsider = User::factory()
+        .state(|user, _| user.name("Caio").locale(Locale::En))
+        .create()
+        .await?;
+    Member::factory()
+        .for_(Member::workspace, &world.workspace)
+        .for_(Member::user, &outsider)
+        .create()
+        .await?;
+    app.post(url)
+        .acting_as(&outsider)
+        .json(json!({}))
+        .await
+        .assert_status(403)
+        .assert_json_path("error", "Only participants of the conversation can retry.");
+
+    Ok(())
+}
+
+#[laravel::test]
 async fn the_error_of_a_refused_run_reads_in_the_language_of_the_page(app: Application) -> laravel::Result<()> {
     let world = world().await?;
     let (en, _, _) = reader(&world, "Bia", Locale::En).await?;
@@ -496,6 +540,22 @@ async fn the_error_of_a_refused_run_reads_in_the_language_of_the_page(app: Appli
 
     assert_eq!(error(&world.owner).await, "a pasta /x não existe no Device");
     assert_eq!(error(&en).await, "the folder /x does not exist on the Device");
+    for (url, path) in [
+        (
+            format!("{}/runs/{}", world.channel_url(&world.general), run.id),
+            "run.error",
+        ),
+        (
+            format!("/workspaces/{}/agents/{}/runs", world.workspace.id, run.agent_id),
+            "runs.0.error",
+        ),
+    ] {
+        app.get(url)
+            .acting_as(&en)
+            .await
+            .assert_ok()
+            .assert_json_path(path, "the folder /x does not exist on the Device");
+    }
 
     Ok(())
 }

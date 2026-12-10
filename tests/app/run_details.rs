@@ -138,7 +138,8 @@ async fn a_member_who_reads_a_public_channel_without_joining_gets_the_details(ap
         .acting_as(&visitor)
         .await
         .assert_ok()
-        .assert_json_path("run.stderr", STDERR);
+        .assert_json_path("run.stderr", STDERR)
+        .assert_json_path("run.retry_block", "not_participant");
 
     Ok(())
 }

@@ -622,7 +622,17 @@ async fn fire(
     .await?;
 
     let mut thread = lock(find_or_create(tx, &root, &instruction).await?.id).await?;
-    let (run, device_id) = create_run(tx, &instruction, &agent, &mut thread, None, None, Some(routine.id)).await?;
+    let (run, device_id) = create_run(
+        tx,
+        &instruction,
+        &agent,
+        &mut thread,
+        None,
+        None,
+        Some(routine.id),
+        None,
+    )
+    .await?;
     create!(RoutineFiring {
         routine_id: routine.id,
         run_id: run.id,

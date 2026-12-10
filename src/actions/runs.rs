@@ -18,13 +18,14 @@ use crate::actions::message_pushes::schedule_pushes;
 use crate::actions::messages::{lock, lock_chain, recipient_user_ids, trigger_from_agent};
 use crate::actions::run_alerts;
 use crate::actions::run_input;
+use crate::actions::run_retries::{payload_of, retry_outlooks};
 use crate::actions::tasks;
 use crate::actions::threads::summary;
 use crate::events::{AgentUpdated, MessageCreated, RunUpdated, ThreadUpdated};
 use crate::models::{
     Agent, AgentActivity, AgentCli, AgentSecret, AgentSession, Author, Channel, ConversationRef, Device, DeviceGrant,
-    DeviceState, Exhaustion, Message, MessagePayload, ProjectedPart, Run, RunCause, RunDetails, RunPayload, RunStatus,
-    RunTrigger, RunTriggerKind, SessionStart, WaitReason,
+    DeviceState, Exhaustion, Message, MessagePayload, ProjectedPart, Run, RunCause, RunDetails, RunStatus, RunTrigger,
+    RunTriggerKind, SessionStart, WaitReason,
 };
 use crate::services::device_hub::DeviceHub;
 
@@ -74,7 +75,7 @@ pub async fn enqueue(
 
     let entry = task.as_ref().map(|(task, _)| task.entry);
     // Boxed: the future of `create_run` would grow every trigger until a debug build overflows the stack of a test thread.
-    let (_, device_id) = Box::pin(create_run(tx, trigger, &agent, channel, cascade_id, entry, None)).await?;
+    let (_, device_id) = Box::pin(create_run(tx, trigger, &agent, channel, cascade_id, entry, None, None)).await?;
 
     Ok(Some(device_id))
 }
@@ -89,6 +90,7 @@ pub(crate) async fn create_run(
     cascade_id: Option<i64>,
     task_entry: Option<i32>,
     routine_id: Option<i64>,
+    retry_of: Option<&Run>,
 ) -> laravel::Result<(Run, i64)> {
     let before = activity(agent.id).await?;
     let sequence = channel.last_sequence + 1;
@@ -117,22 +119,27 @@ pub(crate) async fn create_run(
         cascade_id: cascade_id,
         task_entry: task_entry,
         routine_id: routine_id,
+        retry_of_id: retry_of.map(|run| run.id),
     })
     .await?;
     add_trigger(tx, &run, trigger).await?;
     ensure_session(tx, agent, channel).await?;
 
     let recipient_user_ids = recipient_user_ids(channel.id).await?;
+    let mut payload = MessagePayload::new(
+        &reply,
+        Author::agent(agent),
+        Some(&run),
+        Some(Vec::new()),
+        0,
+        ConversationRef::of(channel).await?,
+    );
+    if let Some(shown) = &mut payload.run {
+        shown.retry_of_message_id = retry_of.map(|run| run.message_id);
+    }
     MessageCreated {
         workspace_id: channel.workspace_id,
-        payload: MessagePayload::new(
-            &reply,
-            Author::agent(agent),
-            Some(&run),
-            Some(Vec::new()),
-            0,
-            ConversationRef::of(channel).await?,
-        ),
+        payload,
         recipient_user_ids: recipient_user_ids.clone(),
     }
     .dispatch()
@@ -1079,7 +1086,7 @@ pub(crate) async fn publish_run(agent: &Agent, run: &Run) -> laravel::Result<()>
     }
     RunUpdated {
         workspace_id: agent.workspace_id,
-        payload: RunPayload::new(run, pending_count(run.id).await?),
+        payload: payload_of(run, pending_count(run.id).await?).await?,
         recipient_user_ids: recipient_user_ids(run.channel_id).await?,
     }
     .dispatch()
@@ -1301,7 +1308,12 @@ pub async fn details(run: &Run) -> laravel::Result<RunDetails> {
         .remove(&run.id)
         .unwrap_or(RunTriggerKind::Message);
 
-    Ok(RunDetails::new(run, trigger))
+    let block = retry_outlooks(&[run])
+        .await?
+        .remove(&run.id)
+        .and_then(|outlook| outlook.block);
+
+    Ok(RunDetails::new(run, trigger, block))
 }
 
 /// What started each `Run`, read in two queries for all of them.

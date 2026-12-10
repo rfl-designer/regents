@@ -2,6 +2,7 @@ import { expect, test } from 'vite-plus/test';
 
 import {
     auditChangeText,
+    auditChangeTexts,
     auditChanges,
     auditQuery,
     auditSentence,
@@ -53,10 +54,10 @@ test('a budget change reads each value before and after, with the words of the l
     const texts = (locale: Locale) => auditChanges(budget).map((change) => auditChangeText(t(locale), locale, change));
 
     expect(texts('pt-BR')).toEqual([
-        'Limite de tokens: 50.000 tokens → 200.000 tokens',
-        'Janela do Budget: diária → semanal',
+        'Teto de tokens: 50.000 tokens → 200.000 tokens',
+        'Janela do Budget: diário → semanal',
     ]);
-    expect(texts('en')).toEqual(['Token limit: 50,000 tokens → 200,000 tokens', 'Budget window: daily → weekly']);
+    expect(texts('en')).toEqual(['Token ceiling: 50,000 tokens → 200,000 tokens', 'Budget window: daily → weekly']);
 });
 
 test('a pairing has no before, so each field shows only its value after', () => {
@@ -69,7 +70,6 @@ test('a pairing has no before, so each field shows only its value after', () => 
 
     expect(auditSentence(t('pt-BR'), paired)).toBe('Ana pareou Device mac-da-ana');
     expect(auditChanges(paired).map((change) => auditChangeText(t('pt-BR'), 'pt-BR', change))).toEqual([
-        'Nome: mac-da-ana',
         'Estado: online',
     ]);
 });
@@ -96,7 +96,7 @@ test('a field that stays the same shows once, and a field that was empty reads a
     ]);
 });
 
-test('a revoked invitation shows the flag that changed and keeps the role', () => {
+test('a row does not repeat what its sentence says: the name and the flag of its action', () => {
     const revoked = row({
         subject_type: 'invitation',
         action: 'revoked',
@@ -106,10 +106,16 @@ test('a revoked invitation shows the flag that changed and keeps the role', () =
     });
 
     expect(auditSentence(t('en'), revoked)).toBe('Ana revoked Invitation Member');
-    expect(auditChanges(revoked).map((change) => auditChangeText(t('en'), 'en', change))).toEqual([
-        'Role: Member',
-        'Revoked: no → yes',
-    ]);
+    expect(auditChanges(revoked)).toEqual([]);
+});
+
+test('a new flag shows only when it is on, and a rename keeps both names', () => {
+    const fields = (before: AuditRow['before'], after: AuditRow['after']) =>
+        auditChanges(row({ subject_type: 'agent', action: 'updated', before, after })).map(({ field }) => field);
+
+    expect(fields(null, { archived: false, default: true })).toEqual(['default']);
+    expect(fields({ name: 'lia' }, { name: 'nora' })).toEqual(['name']);
+    expect(fields({ paused: true }, { paused: false })).toEqual(['paused']);
 });
 
 test('a deleted message says its channel and its date in the zone, and a hidden conversation says so', () => {
@@ -133,12 +139,32 @@ test('a field the interface does not name shows its key, not a property of the o
     );
 });
 
-test('a text over 160 characters reads cut, and a short one reads whole', () => {
-    const long = cutText('a'.repeat(200));
+test('a text over 160 characters loses its middle, so its start and its end read', () => {
+    const { short, cut } = cutText(`início${'a'.repeat(200)}fim`);
 
-    expect(long.cut).toBe(true);
-    expect(long.head).toHaveLength(160);
-    expect(cutText('abc')).toEqual({ head: 'abc', cut: false });
+    expect(cut).toBe(true);
+    expect(short).toHaveLength(159);
+    expect(short).toMatch(/^início.*…a*fim$/);
+    expect(cutText('abc')).toEqual({ short: 'abc', cut: false });
+});
+
+test('a change that does not fit has one line for each value, and the new one is never cut away', () => {
+    const texts = (after: string) =>
+        auditChangeTexts(t('pt-BR'), 'pt-BR', { field: 'nova_coisa', before: 'a'.repeat(150), after });
+
+    expect(texts('b'.repeat(150))).toEqual([
+        `nova_coisa, antes: ${'a'.repeat(150)}`,
+        `nova_coisa, depois: ${'b'.repeat(150)}`,
+    ]);
+    expect(auditChangeTexts(t('pt-BR'), 'pt-BR', { field: 'nova_coisa', before: 1, after: 2 })).toEqual([
+        'nova_coisa: 1 → 2',
+    ]);
+});
+
+test('a deleted Message reads as the Message of its author', () => {
+    const removed = row({ subject_type: 'message', action: 'removed' });
+
+    expect(auditSentence(t('pt-BR'), removed)).toBe('Ana apagou uma Message de nora');
 });
 
 test('the query of the audit keeps the filters and adds the page only past the first', () => {

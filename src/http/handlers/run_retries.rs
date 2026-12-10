@@ -1,9 +1,9 @@
 use laravel::prelude::*;
 use serde_json::json;
 
-use crate::actions::run_retries::retry;
+use crate::actions::run_retries::{RetryError, payload_of, retry};
 use crate::http::current_member::CurrentMember;
-use crate::models::{Run, RunPayload};
+use crate::models::Run;
 
 /// "Reexecutar": a new `Run` in the same conversation. Only a participant may mention the `Agent`, so a reader who does
 /// not participate gets a 403, and a user who cannot read the conversation gets a 404.
@@ -28,9 +28,14 @@ pub async fn store(
     Ok(match retry(&run).await? {
         Ok(created) => (
             StatusCode::CREATED,
-            Json(json!({ "run": RunPayload::new(&created, 0) })),
+            Json(json!({ "run": payload_of(&created, 0).await? })),
         )
             .into_response(),
-        Err(refusal) => (StatusCode::CONFLICT, Json(json!({ "error": refusal.to_string() }))).into_response(),
+        Err(refusal) => {
+            let budget = matches!(refusal, RetryError::BudgetExhausted(_));
+            let refused = json!({ "error": refusal.to_string(), "budget_exhausted": budget });
+
+            (StatusCode::CONFLICT, Json(refused)).into_response()
+        }
     })
 }

@@ -558,6 +558,10 @@ pub static TEXTS: &[(&str, &str)] = &[
         "Só dá para reexecutar um Run que falhou, foi interrompido ou foi parado.",
         "You can only retry a Run that failed, was interrupted or was stopped.",
     ),
+    (
+        "Só quem participa da conversa pode reexecutar.",
+        "Only participants of the conversation can retry.",
+    ),
     ("@{} está pausado.", "@{} is paused."),
     (
         "@{} não participa mais desta conversa.",

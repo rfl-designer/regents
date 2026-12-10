@@ -12,7 +12,7 @@ use laravel::model::{create, update};
 use laravel::testing::TestResponse;
 use laravel::testing::prelude::*;
 use laravel::time::ToSpan;
-use serde_json::json;
+use serde_json::{Value, json};
 use support::fake_daemon::FakeDaemon;
 use support::world::{World, runs_of, world};
 
@@ -24,6 +24,24 @@ const NOT_PRESENT: &str = "@nora não participa mais desta conversa.";
 const TRIGGER_DELETED: &str = "A Message que pediu este Run foi apagada.";
 const ROUTINE_OPEN: &str = "A Routine já tem um Run em aberto.";
 const NOT_PARTICIPANT: &str = "Só quem participa da conversa pode reexecutar.";
+/// The `retry_block` of `run` in the conversation page and in its panel, which must say the same.
+async fn block_of(app: &Application, world: &World, channel: &Channel, run: &Run) -> laravel::Result<Value> {
+    let page = app.get(world.channel_url(channel)).acting_as(&world.owner).await;
+    let messages = page.assert_inertia().page().props["conversation"]["messages"].clone();
+    let message = messages
+        .as_array()
+        .and_then(|all| all.iter().find(|message| message["run"]["id"] == run.id))
+        .or_abort(500)?;
+    let block = message["run"]["retry_block"].clone();
+    app.get(format!("{}/runs/{}", world.channel_url(channel), run.id))
+        .acting_as(&world.owner)
+        .await
+        .assert_ok()
+        .assert_json_path("run.retry_block", block.clone());
+
+    Ok(block)
+}
+
 const TRIGGER: &str = "Crie o arquivo ola.txt.";
 
 /// A `Run` of `agent` in `channel` that ended `status`, triggered by `trigger`. It started in the `Session` of version 0
@@ -163,7 +181,13 @@ async fn a_failed_run_is_retried_as_a_new_run_with_the_same_triggers(app: Applic
     let old_before = Run::find_or_fail(old.id).await?;
     let old_reply = replies_of(&agent, &world.general).await?;
 
-    retry(&app, &world, &world.general, &old).await.assert_status(201);
+    assert_eq!(block_of(&app, &world, &world.general, &old).await?, Value::Null);
+
+    retry(&app, &world, &world.general, &old)
+        .await
+        .assert_status(201)
+        .assert_json_path("run.retry_of_id", old.id)
+        .assert_json_path("run.retry_of_message_id", old.message_id);
 
     let runs = runs_of(&agent).await?;
     assert_eq!(runs.len(), 2, "one new Run");
@@ -243,8 +267,39 @@ async fn an_agent_that_left_the_conversation_is_not_retried(app: Application) ->
         .await
         .assert_status(409)
         .assert_json_path("error", NOT_PRESENT);
+    assert_eq!(block_of(&app, &world, &world.general, &old).await?, "not_present");
 
     assert_eq!(runs_of(&agent).await?.len(), 1, "no new Run");
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn an_archived_agent_is_not_retried_and_a_paused_one_has_no_block(app: Application) -> laravel::Result<()> {
+    let world = world().await?;
+    let mut agent = world.agent("nora", "/r").await?;
+    let trigger = trigger_of(&world, &world.general, 100).await?;
+    let old = ended(&agent, &world.general, &trigger, RunStatus::Failed, true, 101).await?;
+
+    update!(agent {
+        paused_at: laravel::now()
+    })
+    .await?;
+    assert_eq!(
+        block_of(&app, &world, &world.general, &old).await?,
+        Value::Null,
+        "a pause passes"
+    );
+
+    update!(agent {
+        archived_at: laravel::now()
+    })
+    .await?;
+    assert_eq!(block_of(&app, &world, &world.general, &old).await?, "archived");
+    retry(&app, &world, &world.general, &old)
+        .await
+        .assert_status(409)
+        .assert_json_path("error", "Este Agent está arquivado.");
 
     Ok(())
 }
@@ -556,6 +611,11 @@ async fn a_task_run_is_refused_when_the_task_left_its_column(app: Application) -
         .await
         .assert_status(409)
         .assert_json_path("error", TASK_LEFT);
+    app.get(format!("{}/runs/{}", world.channel_url(&channel), old.id))
+        .acting_as(&world.owner)
+        .await
+        .assert_ok()
+        .assert_json_path("run.retry_block", "task_left");
 
     assert_eq!(runs_in(&channel).await?, 1, "no new Run");
 
@@ -570,7 +630,10 @@ async fn a_budget_exhausted_discards_the_retry_with_a_notice(app: Application) -
     let old = ended(&agent, &world.general, &trigger, RunStatus::Failed, true, 101).await?;
     set_budget(&agent, 1_000, 1_200).await?;
 
-    retry(&app, &world, &world.general, &old).await.assert_status(409);
+    retry(&app, &world, &world.general, &old)
+        .await
+        .assert_status(409)
+        .assert_json_path("budget_exhausted", true);
 
     assert_eq!(runs_in(&world.general).await?, 1, "no new Run");
     let notice = notices(&world.general).await?;
@@ -670,6 +733,7 @@ async fn a_run_whose_trigger_was_deleted_is_not_retried(app: Application) -> lar
         .await
         .assert_status(409)
         .assert_json_path("error", TRIGGER_DELETED);
+    assert_eq!(block_of(&app, &world, &world.general, &old).await?, "trigger_deleted");
 
     assert_eq!(runs_of(&agent).await?.len(), 1, "no new Run");
 

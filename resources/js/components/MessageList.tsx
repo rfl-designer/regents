@@ -1,7 +1,8 @@
-import { Link, useHttp, usePage } from '@inertiajs/react';
+import { useHttp, usePage } from '@inertiajs/react';
 import {
     Fragment,
     memo,
+    type ReactNode,
     type RefObject,
     useCallback,
     useLayoutEffect,
@@ -12,6 +13,7 @@ import {
 
 import AgentMessage from '@/components/AgentMessage';
 import Attachments from '@/components/Attachments';
+import BudgetAdvice from '@/components/BudgetAdvice';
 import MemberAvatar from '@/components/MemberAvatar';
 import MessageBody from '@/components/MessageBody';
 import { PaperclipIcon } from '@/components/Icons';
@@ -26,8 +28,9 @@ import { applyChange } from '@/lib/messageChanges';
 import type { AttachmentPayload, MessageChange, MessagePayload, PendingMessage, ThreadSummary } from '@/types/messages';
 import type { RunPayload } from '@/types/runs';
 import type { Shell } from '@/types/shell';
+import { focusMessage } from '@/lib/focusMessage';
 import { queryParam } from '@/lib/query';
-import { budgetNoticeAgent } from '@/lib/runs';
+import { budgetNoticeAgent, retriesOf } from '@/lib/runs';
 
 const NOTICE_TIME: Intl.DateTimeFormatOptions = {
     day: '2-digit',
@@ -94,6 +97,7 @@ export default function MessageList({
     const { edit, remove } = useMessageChange(url, keep);
     const moderates = shell.member.role !== 'member';
     const loaded = [...older, ...messages].map((message) => applyChange(message, changes[message.id]));
+    const retries = retriesOf(loaded);
     const top = useRef<HTMLOListElement>(null);
     const divider = useRef<HTMLLIElement>(null);
     // A search result opens as `?message=<id>`; a link from a push, as `#message-<id>`.
@@ -110,18 +114,7 @@ export default function MessageList({
         }
         positioned.current = true;
         // A link from a push ends in `#message-<id>`: that `Message` opens in view.
-        const linked = document.getElementById(
-            focused
-                ? `message-${focused}`
-                : window.location.hash.startsWith('#message-')
-                  ? window.location.hash.slice(1)
-                  : '',
-        );
-        if (linked) {
-            linked.scrollIntoView({ block: 'center' });
-            linked.dataset.focused = 'true';
-            window.setTimeout(() => delete linked.dataset.focused, 3000);
-
+        if (focusMessage(focused ?? /^#message-(\d+)$/.exec(window.location.hash)?.[1] ?? '')) {
             return;
         }
         // Without unread `Message`s, `flex-col-reverse` already opens at the end.
@@ -157,7 +150,7 @@ export default function MessageList({
             aria-label={t('messages.label')}
             className="flex flex-1 flex-col-reverse overflow-y-auto bg-canvas"
         >
-            <ol ref={top} className="flex flex-col gap-1 p-2 min-[821px]:p-4">
+            <ol ref={top} className="flex flex-col gap-1 p-2 min-[821px]:p-4 lg:pointer-fine:pt-10">
                 {manyNew && hasOlder ? (
                     <li className="sticky top-0 z-10 flex justify-center">
                         <button
@@ -204,11 +197,16 @@ export default function MessageList({
                             />
                         ) : message.author.type === 'system' ? (
                             <li id={`message-${message.id}`} className="px-2 py-1 text-center text-sm text-(--warn-fg)">
-                                {message.body} <BudgetLink body={message.body} />
+                                {message.body}{' '}
                                 {/* A notice stays after its window turns: the date says which day it was about. */}
-                                <time dateTime={message.created_at} className="text-xs whitespace-nowrap text-muted">
-                                    · {date(message.created_at, NOTICE_TIME)}
-                                </time>
+                                <BudgetLine body={message.body}>
+                                    <time
+                                        dateTime={message.created_at}
+                                        className="text-xs whitespace-nowrap text-muted"
+                                    >
+                                        · {date(message.created_at, NOTICE_TIME)}
+                                    </time>
+                                </BudgetLine>
                             </li>
                         ) : message.author.type === 'routine' ? (
                             <RoutineRoot
@@ -221,6 +219,7 @@ export default function MessageList({
                             <AgentMessage
                                 message={message}
                                 author={message.author}
+                                retry={message.run ? retries.get(message.run.id) : undefined}
                                 runsUrl={runsUrl}
                                 onRun={onRun}
                                 onMarkUnread={onMarkUnread}
@@ -363,7 +362,7 @@ const MessageItem = memo(function MessageItem({
     return (
         <li
             id={messageId === undefined ? undefined : `message-${messageId}`}
-            className="group relative grid scroll-mt-4 grid-cols-[auto_minmax(0,1fr)] gap-x-3 rounded-lg px-2 py-1.5 transition-colors lg:pointer-fine:not-data-[focused=true]:hover:bg-panel duration-500 data-[focused=true]:bg-accent/15 data-[focused=true]:ring-2 data-[focused=true]:ring-accent/50 lg:grid-cols-[auto_minmax(0,1fr)_auto]"
+            className="group relative grid scroll-mt-10 grid-cols-[auto_minmax(0,1fr)] gap-x-3 rounded-lg px-2 py-1.5 transition-colors lg:pointer-fine:not-data-[focused=true]:hover:bg-panel duration-500 data-[focused=true]:bg-accent/15 data-[focused=true]:ring-2 data-[focused=true]:ring-accent/50 lg:grid-cols-[auto_minmax(0,1fr)_auto]"
         >
             <MemberAvatar memberId={author.member_id} name={author.name} size={36} />
             <div className="min-w-0 flex-1">
@@ -471,24 +470,23 @@ const MessageItem = memo(function MessageItem({
     );
 });
 
-/** "Ajustar o Budget" after a notice that the `Budget` of an `Agent` kept it from running. */
-function BudgetLink({ body }: { body: string }) {
-    const { t } = useI18n();
+/** The time of a notice. When the notice says that the `Budget` of an `Agent` kept it from running, the time shares a line of
+ * its own with "Ajustar o Budget". */
+function BudgetLine({ body, children }: { body: string; children: ReactNode }) {
     const { shell } = usePage<{ shell: Shell }>().props;
     const name = budgetNoticeAgent(body);
     const agent = name === null ? undefined : shell.agents.find((candidate) => candidate.name === name);
     if (!agent) {
-        return null;
+        return children;
     }
 
     return (
-        <>
-            <Link
-                href={`/workspaces/${shell.workspace.id}/agents/${agent.id}#budget`}
+        <span className="flex flex-wrap items-center justify-center gap-x-1.5">
+            <BudgetAdvice
+                agentHref={`/workspaces/${shell.workspace.id}/agents/${agent.id}`}
                 className="inline-flex min-h-11 items-center font-medium text-accent underline decoration-accent/40 transition-colors duration-200 ease-ui hover:decoration-accent"
-            >
-                {t('run.adjust_budget')}
-            </Link>{' '}
-        </>
+            />
+            {children}
+        </span>
     );
 }

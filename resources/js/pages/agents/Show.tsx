@@ -10,7 +10,8 @@ import AgentTools, { type AgentToolsProps } from '@/components/AgentTools';
 import { AUTONOMY_LABEL } from '@/components/AgentFormParts';
 import EditAgentDrawer from '@/components/EditAgentDrawer';
 import RunsTab from '@/components/RunsTab';
-import TabBar from '@/components/TabBar';
+import TabBar, { tabPanel } from '@/components/TabBar';
+import { useQuery } from '@/hooks/useQuery';
 import { useStreamEvent } from '@/hooks/useWorkspaceStream';
 import ShellLayout, { BackToList, LockIcon, ringOf } from '@/layouts/ShellLayout';
 import { type Key, useI18n } from '@/lib/i18n';
@@ -126,7 +127,8 @@ export default function Show({
             requestAnimationFrame(() => section.querySelector('input')?.focus({ preventScroll: true }));
         }
     }, [canEdit]);
-    const [tab, setTab] = useState<'overview' | 'runs'>('overview');
+    const { param, setParams } = useQuery();
+    const tab = param('tab') === 'runs' ? 'runs' : 'overview';
     const [source, setSource] = useState(agent);
     if (source !== agent) {
         setSource(agent);
@@ -156,21 +158,23 @@ export default function Show({
                 <TabBar
                     label={t('agent.tabs_label')}
                     value={tab}
-                    onChange={setTab}
+                    onChange={(id) => setParams({ tab: id === 'overview' ? null : id, status: null, page: null })}
                     tabs={[
                         { id: 'overview', label: t('agent.tab_overview') },
                         { id: 'runs', label: t('agent.tab_runs') },
                     ]}
                 />
                 {tab === 'runs' && (
-                    <RunsTab
-                        url={`/workspaces/${shell.workspace.id}/agents/${agent.id}/runs`}
-                        timeZone={shell.workspace.timezone}
-                        showAgent={false}
-                    />
+                    <div {...tabPanel('runs')}>
+                        <RunsTab
+                            url={`/workspaces/${shell.workspace.id}/agents/${agent.id}/runs`}
+                            timeZone={shell.workspace.timezone}
+                            showAgent={false}
+                        />
+                    </div>
                 )}
                 {tab === 'overview' && (
-                    <>
+                    <div {...tabPanel('overview')} className="flex flex-col gap-6">
                         {/* On a phone the text keeps the width and "Editar" goes below it. */}
                         <section className="flex flex-wrap items-center gap-4">
                             <AgentAvatar kit={agent.kit} size={64} ring={ring} agentId={agent.id} />
@@ -369,7 +373,7 @@ export default function Show({
                                 </ul>
                             )}
                         </section>
-                    </>
+                    </div>
                 )}
             </div>
         </>

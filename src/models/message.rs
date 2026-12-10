@@ -6,6 +6,7 @@ use laravel::str::Uuid;
 use laravel::time::Timestamp;
 use serde::Serialize;
 
+use crate::actions::run_retries::retry_outlooks;
 use crate::actions::threads::summaries;
 use crate::models::{
     Agent, ApprovalContext, ApprovalPayload, ApprovalRequest, ApprovalState, Attachment, AttachmentPayload, Channel,
@@ -267,6 +268,9 @@ impl MessagePayload {
             approvals.remove(&message.id),
             ConversationRef::of(conversation).await?,
         );
+        if let (Some(shown), Some(run)) = (payload.run.take(), message.run.as_ref()) {
+            payload.run = Some(shown.with_retry(retry_outlooks(&[run]).await?.get(&run.id)));
+        }
         payload.thread = summaries(&[message.id], viewer).await?.remove(&message.id);
         payload.attachments = Attachment::payloads_of(&[message.id])
             .await?
@@ -342,6 +346,8 @@ impl MessagePage {
         let mut approvals = approvals_of(&messages, viewer).await?;
         let parent_ids: Vec<i64> = messages.iter().map(|message| message.id).collect();
         let mut attachments = Attachment::payloads_of(&parent_ids).await?;
+        let runs: Vec<&Run> = messages.iter().filter_map(|message| message.run.as_ref()).collect();
+        let retries = retry_outlooks(&runs).await?;
         let mut threads = match conversation.kind {
             ConversationKind::Thread => HashMap::new(),
             ConversationKind::Channel | ConversationKind::Direct => summaries(&parent_ids, viewer).await?,
@@ -353,6 +359,10 @@ impl MessagePage {
                 .rev()
                 .map(|message| {
                     let mut payload = loaded_payload(message, approvals.remove(&message.id), reference.clone());
+                    payload.run = payload.run.take().map(|run| {
+                        let outlook = retries.get(&run.id);
+                        run.with_retry(outlook)
+                    });
                     payload.thread = threads.remove(&message.id);
                     payload.attachments = attachments.remove(&message.id).unwrap_or_default();
                     payload.localized(locale)

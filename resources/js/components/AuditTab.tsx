@@ -2,6 +2,8 @@ import { useHttp } from '@inertiajs/react';
 import { useEffect, useState } from 'react';
 
 import AuditEntries from '@/components/AuditEntries';
+import ReadFailure from '@/components/ReadFailure';
+import { useQuery } from '@/hooks/useQuery';
 import { useI18n } from '@/lib/i18n';
 import type { AuditPage } from '@/types/audit';
 
@@ -16,7 +18,10 @@ type Props = {
 export default function AuditTab({ url, timeZone }: Props) {
     const { t } = useI18n();
     const http = useHttp<object, AuditPage>();
-    const [page, setPage] = useState(1);
+    const { param, setParams } = useQuery();
+    const page = Math.max(1, Math.trunc(Number(param('page'))) || 1);
+    const setPage = (next: number) => setParams({ page: next === 1 ? null : String(next) });
+    const [attempt, setAttempt] = useState(0);
     const [data, setData] = useState<AuditPage | null>(null);
     const [unavailable, setUnavailable] = useState(false);
 
@@ -41,15 +46,11 @@ export default function AuditTab({ url, timeZone }: Props) {
         return () => {
             stale = true;
         };
-    }, [url, page]);
+    }, [url, page, attempt]);
 
     return (
-        <section className="flex flex-col gap-3">
-            {unavailable && (
-                <p role="alert" className="text-sm text-danger">
-                    {t('audit.unavailable')}
-                </p>
-            )}
+        <section className="flex max-w-4xl flex-col gap-3">
+            {unavailable && <ReadFailure text={t('audit.unavailable')} onRetry={() => setAttempt(attempt + 1)} />}
             {data !== null && data.rows.length === 0 && <p className="text-sm text-muted">{t('audit.empty')}</p>}
             {data !== null && data.rows.length > 0 && <AuditEntries rows={data.rows} timeZone={timeZone} />}
             <nav className="flex items-center justify-between gap-2 text-sm">

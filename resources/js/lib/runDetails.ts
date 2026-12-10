@@ -16,10 +16,10 @@ export const TRIGGER_KEY: Record<RunTriggerKind, Key> = {
     firing: 'run.trigger_firing',
 };
 
-/** Whole seconds from the start to the end of a `Run`; null while either one is missing. */
+/** Seconds from the start to the end of a `Run`, between the two clocks that the panel shows; null while either is missing. */
 export function durationSeconds(run: Pick<RunDetails, 'started_at' | 'finished_at'>): number | null {
     return run.started_at && run.finished_at
-        ? Math.round((Date.parse(run.finished_at) - Date.parse(run.started_at)) / 1000)
+        ? Math.floor(Date.parse(run.finished_at) / 1000) - Math.floor(Date.parse(run.started_at) / 1000)
         : null;
 }
 

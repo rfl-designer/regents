@@ -21,6 +21,7 @@ pub async fn index(
             query.status,
             query.page.unwrap_or(1),
         )
-        .await?,
+        .await?
+        .localized(current.user.language()),
     ))
 }

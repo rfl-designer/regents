@@ -1,4 +1,4 @@
-import { Head, Link, usePage } from '@inertiajs/react';
+import { Head, Link, router, usePage } from '@inertiajs/react';
 import type { ReactNode } from 'react';
 
 import AuditEntries from '@/components/AuditEntries';
@@ -22,6 +22,20 @@ export default function Index({ audit, authors, filters, page }: Props) {
     const { t } = useI18n();
     const { shell } = usePage<{ shell: Shell }>().props;
     const base = `/workspaces/${shell.workspace.id}/audit-events`;
+    const filtered = auditQuery(filters, 1) !== '';
+    const filter = (form: HTMLFormElement) => {
+        const fields: Record<string, string> = {};
+        for (const [name, value] of new FormData(form)) {
+            if (typeof value === 'string' && value !== '') {
+                fields[name] = value;
+            }
+        }
+        // A date field changes at each digit of the year: "0020" is a year that the person is still writing.
+        if ([fields.after, fields.before].some((date) => date?.startsWith('0'))) {
+            return;
+        }
+        router.get(base, fields, { preserveState: true, preserveScroll: true, replace: true });
+    };
 
     return (
         <>
@@ -54,13 +68,17 @@ export default function Index({ audit, authors, filters, page }: Props) {
                     {t('audit.title')}
                 </Link>
             </nav>
-            <form method="get" action={base} className="flex flex-wrap items-end gap-3 p-2 min-[821px]:p-4">
-                <label className="flex flex-col gap-1 text-sm">
+            <form
+                onChange={(event) => filter(event.currentTarget)}
+                onSubmit={(event) => event.preventDefault()}
+                className="grid grid-cols-2 items-end gap-3 p-2 min-[821px]:p-4 sm:flex sm:flex-wrap"
+            >
+                <label className="flex min-w-0 flex-col gap-1 text-sm">
                     <span className="text-muted">{t('audit.filter_type')}</span>
                     <select
                         name="subject"
                         defaultValue={filters.subject ?? ''}
-                        className="min-h-11 rounded-lg border border-line bg-canvas px-2"
+                        className="min-h-11 w-full rounded-lg border border-line bg-canvas px-2"
                     >
                         <option value="">{t('audit.all')}</option>
                         {AUDIT_SUBJECTS.map((subject) => (
@@ -70,12 +88,12 @@ export default function Index({ audit, authors, filters, page }: Props) {
                         ))}
                     </select>
                 </label>
-                <label className="flex flex-col gap-1 text-sm">
+                <label className="flex min-w-0 flex-col gap-1 text-sm">
                     <span className="text-muted">{t('audit.filter_author')}</span>
                     <select
                         name="author"
                         defaultValue={filters.author ?? ''}
-                        className="min-h-11 rounded-lg border border-line bg-canvas px-2"
+                        className="min-h-11 w-full rounded-lg border border-line bg-canvas px-2"
                     >
                         <option value="">{t('audit.all')}</option>
                         {authors.map((author) => (
@@ -85,35 +103,41 @@ export default function Index({ audit, authors, filters, page }: Props) {
                         ))}
                     </select>
                 </label>
-                <label className="flex flex-col gap-1 text-sm">
+                <label className="flex min-w-0 flex-col gap-1 text-sm">
                     <span className="text-muted">{t('audit.filter_after')}</span>
                     <input
                         type="date"
                         name="after"
                         defaultValue={filters.after ?? ''}
-                        className="min-h-11 rounded-lg border border-line bg-canvas px-2"
+                        className="min-h-11 w-full rounded-lg border border-line bg-canvas px-2"
                     />
                 </label>
-                <label className="flex flex-col gap-1 text-sm">
+                <label className="flex min-w-0 flex-col gap-1 text-sm">
                     <span className="text-muted">{t('audit.filter_before')}</span>
                     <input
                         type="date"
                         name="before"
                         defaultValue={filters.before ?? ''}
-                        className="min-h-11 rounded-lg border border-line bg-canvas px-2"
+                        className="min-h-11 w-full rounded-lg border border-line bg-canvas px-2"
                     />
                 </label>
-                <button type="submit" className={`${button} border border-line hover:bg-panel`}>
-                    {t('audit.filter_apply')}
-                </button>
+                {filtered && (
+                    // Without `preserveState` the page mounts again, so the fields go back to empty.
+                    <button type="button" onClick={() => router.get(base)} className={`${button} text-accent`}>
+                        {t('audit.filter_clear')}
+                    </button>
+                )}
             </form>
             <div className="flex flex-col gap-3 px-2 pb-4 min-[821px]:px-4">
                 {audit.rows.length === 0 ? (
-                    <p className="text-sm text-muted">{t('audit.empty')}</p>
+                    <p className="text-sm text-muted">{t(filtered ? 'audit.empty_filtered' : 'audit.empty')}</p>
                 ) : (
                     <AuditEntries rows={audit.rows} timeZone={shell.workspace.timezone} />
                 )}
-                <nav aria-label={t('audit.title')} className="flex items-center justify-between gap-2 text-sm">
+                <nav
+                    aria-label={t('audit.title')}
+                    className="flex max-w-4xl items-center justify-between gap-2 text-sm"
+                >
                     {page > 1 ? (
                         <Link href={`${base}${auditQuery(filters, page - 1)}`} className={`${button} hover:bg-panel`}>
                             {t('audit.previous')}

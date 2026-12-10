@@ -7,8 +7,10 @@ use serde::Serialize;
 use crate::actions::runs::trigger_kinds;
 use crate::features::Features;
 use crate::models::{
-    Agent, BudgetWindow, Channel, Device, Member, Run, RunStatus, RunTriggerKind, queue_label, window_end, window_start,
+    Agent, BudgetWindow, Channel, Device, Locale, Member, Run, RunStatus, RunTriggerKind, queue_label, window_end,
+    window_start,
 };
+use crate::support::i18n::tr;
 
 pub const PAGE: i64 = 50;
 const MAX_PAGE: i64 = 10_000;
@@ -19,6 +21,17 @@ pub struct RunsPage {
     pub has_more: bool,
     /// The totals of the window, whatever the filter and the page; `null` with `FEATURE_RUN_TOTALS` off.
     pub totals: Option<RunTotals>,
+}
+
+impl RunsPage {
+    /// The page as a reader of `locale` sees it: the errors that Regents wrote are in their language.
+    pub fn localized(mut self, locale: Locale) -> Self {
+        for run in &mut self.runs {
+            run.error = run.error.take().map(|error| tr(locale, &error).into_owned());
+        }
+
+        self
+    }
 }
 
 /// What the "Runs" tab sums over its window: every `Run` it lists, not only the ones of the page.
@@ -45,12 +58,18 @@ pub struct RunRow {
     pub status: RunStatus,
     pub trigger: RunTriggerKind,
     pub scope: String,
+    /// When the `Run` was queued: a retry comes after the request it repeats, which is its `triggered_at`.
+    pub created_at: Timestamp,
     pub triggered_at: Timestamp,
+    pub retry: bool,
     pub started_at: Option<Timestamp>,
     pub finished_at: Option<Timestamp>,
     /// Input, cache write and output: what the `Budget` counts. Only in a terminal status.
     pub tokens: Option<i64>,
     pub href: Option<String>,
+    /// The JSON of the "Detalhes do `Run`" panel and the error, only for a reader of the conversation.
+    pub details_url: Option<String>,
+    pub error: Option<String>,
 }
 
 /// The `Run`s of `agent` in the conversations `member` reads now. The reading filter runs before the page is cut.
@@ -75,7 +94,7 @@ pub async fn of_agent(
            AND ((r.kind = 'channel' AND r.visibility = 'public')
                 OR EXISTS (SELECT 1 FROM channel_participants p
                            WHERE p.channel_id = r.id AND p.member_id = {member_id}))
-         ORDER BY ru.triggered_at DESC, ru.id DESC
+         ORDER BY ru.id DESC
          LIMIT {limit} OFFSET {offset}"
     )
     .select_as::<(i64, bool)>()
@@ -114,7 +133,7 @@ pub async fn of_device(
          WHERE g.device_id = {device_id}
            AND g.workspace_id = {workspace_id}
            AND ({status} = '' OR ru.status = {status})
-         ORDER BY ru.triggered_at DESC, ru.id DESC
+         ORDER BY ru.id DESC
          LIMIT {limit} OFFSET {offset}"
     )
     .select_as::<(i64, bool)>()
@@ -252,7 +271,9 @@ async fn rows(found: Vec<(i64, bool)>) -> laravel::Result<RunsPage> {
             status: run.status,
             trigger: kinds.get(&run.id).copied().unwrap_or(RunTriggerKind::Message),
             scope,
+            created_at: run.created_at,
             triggered_at: run.triggered_at,
+            retry: run.retry_of_id.is_some(),
             started_at: run.started_at,
             finished_at: run.finished_at,
             tokens: run
@@ -260,6 +281,13 @@ async fn rows(found: Vec<(i64, bool)>) -> laravel::Result<RunsPage> {
                 .is_terminal()
                 .then_some(run.input_tokens + run.cache_write_tokens + run.output_tokens),
             href,
+            details_url: readable.then(|| {
+                format!(
+                    "/workspaces/{}/channels/{}/runs/{}",
+                    run.channel.workspace_id, run.channel_id, run.id
+                )
+            }),
+            error: run.error.clone().filter(|_| readable),
         });
     }
 

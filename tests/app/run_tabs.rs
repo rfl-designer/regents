@@ -9,7 +9,7 @@ use app::models::{
     RunStatus, User, Workspace, window_start,
 };
 use laravel::db;
-use laravel::model::create;
+use laravel::model::{create, update};
 use laravel::testing::prelude::*;
 use laravel::time::{Timestamp, ToSpan};
 use serde_json::Value;
@@ -22,11 +22,15 @@ const DEVICE_ROW_KEYS: &[&str] = &[
     "status",
     "trigger",
     "scope",
+    "created_at",
+    "retry",
     "started_at",
     "finished_at",
     "triggered_at",
     "tokens",
     "href",
+    "details_url",
+    "error",
 ];
 
 /// A `Run` of `agent` in `channel` that ended with `status`, with its reply `Message` and its token counts.
@@ -168,7 +172,13 @@ async fn a_row_of_a_conversation_the_member_reads_links_to_its_message(app: Appl
                 "/workspaces/{workspace}/channels/{channel}?message={message}#message-{message}",
                 message = run.message_id
             ),
-        );
+        )
+        .assert_json_path(
+            "runs.0.details_url",
+            format!("/workspaces/{workspace}/channels/{channel}/runs/{}", run.id),
+        )
+        .assert_json_path("runs.0.error", "token vencido")
+        .assert_json_path("runs.0.retry", false);
 
     Ok(())
 }
@@ -245,6 +255,30 @@ async fn the_runs_come_fifty_to_a_page_with_a_flag_for_the_next(app: Application
 }
 
 #[laravel::test]
+async fn a_retry_comes_first_and_says_it_is_one_although_its_request_is_older(app: Application) -> laravel::Result<()> {
+    let world = world().await?;
+    let agent = world.agent("nora", "/r").await?;
+    let yesterday: Timestamp = laravel::now().minus(24.hours()).into();
+    let old = run_triggered(&agent, &world.general, RunStatus::Failed, 100, Some(yesterday)).await?;
+    let other = run_in(&agent, &world.general, RunStatus::Completed, 101).await?;
+    let mut retry = run_triggered(&agent, &world.general, RunStatus::Completed, 102, Some(yesterday)).await?;
+    update!(retry { retry_of_id: old.id }).await?;
+
+    for url in [runs_url(&world, &agent), device_runs_url(&world)] {
+        app.get(url)
+            .acting_as(&world.owner)
+            .await
+            .assert_ok()
+            .assert_json_path("runs.0.id", retry.id)
+            .assert_json_path("runs.0.retry", true)
+            .assert_json_path("runs.1.id", other.id)
+            .assert_json_path("runs.2.id", old.id);
+    }
+
+    Ok(())
+}
+
+#[laravel::test]
 async fn the_device_owner_sees_every_run_of_the_device_as_metadata_only(app: Application) -> laravel::Result<()> {
     let world = world().await?;
     let agent = world.agent("nora", "/r").await?;
@@ -286,7 +320,9 @@ async fn the_device_owner_sees_every_run_of_the_device_as_metadata_only(app: App
             })
         })
         .assert_json_path_where::<Vec<Value>>("runs", |rows| {
-            rows.iter().filter(|row| row["href"].is_null()).count() == 1
+            let unread: Vec<_> = rows.iter().filter(|row| row["href"].is_null()).collect();
+
+            unread.len() == 1 && unread[0]["error"].is_null() && unread[0]["details_url"].is_null()
         });
 
     Ok(())

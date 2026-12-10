@@ -1,7 +1,7 @@
 import { Link } from '@inertiajs/react';
 import { useState } from 'react';
 
-import { auditChangeText, auditChanges, auditSentence, auditSentenceParts, cutText } from '@/lib/audit';
+import { auditChanges, auditChangeTexts, auditSentence, auditSentenceParts, cutText } from '@/lib/audit';
 import { formatDate, useI18n } from '@/lib/i18n';
 import { knownZone } from '@/lib/routines';
 import type { AuditRow } from '@/types/audit';
@@ -31,9 +31,11 @@ export default function AuditEntries({ rows, timeZone }: Props) {
                             })}
                         </time>
                     </div>
-                    {auditChanges(row).map((change) => (
-                        <CutLine key={change.field} text={auditChangeText(t, locale, change, zone)} />
-                    ))}
+                    {auditChanges(row).flatMap((change) =>
+                        auditChangeTexts(t, locale, change, zone).map((text, side) => (
+                            <CutLine key={`${change.field}-${side}`} text={text} />
+                        )),
+                    )}
                 </li>
             ))}
         </ul>
@@ -59,15 +61,15 @@ function AuditSentence({ row }: { row: AuditRow }) {
     );
 }
 
-/** One change. A long one reads cut, and "ver tudo" shows it whole. */
+/** One change. A long one reads cut in the middle, and "ver tudo" shows it whole. */
 function CutLine({ text }: { text: string }) {
     const { t } = useI18n();
     const [open, setOpen] = useState(false);
-    const { head, cut } = cutText(text);
+    const { short, cut } = cutText(text);
 
     return (
         <div className="flex flex-col items-start">
-            <p className="break-words text-muted">{cut && !open ? `${head}…` : text}</p>
+            <p className="break-words text-muted">{open ? text : short}</p>
             {cut && (
                 <button
                     type="button"

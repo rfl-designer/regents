@@ -62,10 +62,10 @@ async fn remember(mut user: User, browser: Option<Locale>) -> laravel::Result<()
 }
 
 /// A `422` that answers with JSON (a request that expects it, with no session to carry the errors) holds the messages
-/// of the validation in Portuguese: they leave in English.
+/// of the validation in Portuguese, and a `403` or `409` the reason of a refusal: they leave in English.
 async fn translated_errors(response: Response) -> Response {
     let (mut parts, body) = response.into_http().into_parts();
-    if parts.status != StatusCode::UNPROCESSABLE_ENTITY {
+    if !TRANSLATED.contains(&parts.status) {
         return Response::new(http::Response::from_parts(parts, body));
     }
     let Ok(bytes) = to_bytes(body, LIMIT).await else {
@@ -82,5 +82,11 @@ async fn translated_errors(response: Response) -> Response {
 
     Response::new(http::Response::from_parts(parts, body))
 }
+
+const TRANSLATED: [StatusCode; 3] = [
+    StatusCode::UNPROCESSABLE_ENTITY,
+    StatusCode::FORBIDDEN,
+    StatusCode::CONFLICT,
+];
 
 const LIMIT: usize = 1024 * 1024;

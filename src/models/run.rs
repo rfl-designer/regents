@@ -196,6 +196,12 @@ pub struct RunPayload {
     pub budget: Option<Box<Exhaustion>>,
     pub triggered_at: Timestamp,
     pub started_at: Option<Timestamp>,
+    pub finished_at: Option<Timestamp>,
+    /// The `Run` that this one retries, and its `Message` once [`RunPayload::with_retry`] read it.
+    pub retry_of_id: Option<i64>,
+    pub retry_of_message_id: Option<i64>,
+    /// Why "Reexecutar" can never work for this `Run` again, for a `Run` that did not complete.
+    pub retry_block: Option<RetryBlock>,
     pub pending_approvals: i64,
     pub blocked_mentions: Vec<BlockedMention>,
     pub warnings: Vec<String>,
@@ -225,6 +231,10 @@ impl RunPayload {
             budget: run.budget_cut.as_ref().map(|cut| cut.0.clone()),
             triggered_at: run.triggered_at,
             started_at: run.started_at,
+            finished_at: run.finished_at,
+            retry_of_id: run.retry_of_id,
+            retry_of_message_id: None,
+            retry_block: None,
             pending_approvals,
             blocked_mentions: run.blocked_mentions.0.clone(),
             warnings: run.warnings.0.clone(),
@@ -232,6 +242,36 @@ impl RunPayload {
             first_in_session: run.first_in_session,
         }
     }
+
+    /// The same `Run` with what [`retry_outlooks`](crate::actions::run_retries::retry_outlooks) read about its retry.
+    pub fn with_retry(mut self, outlook: Option<&RetryOutlook>) -> Self {
+        if let Some(outlook) = outlook {
+            self.retry_of_message_id = outlook.of_message_id;
+            self.retry_block = outlook.block;
+        }
+
+        self
+    }
+}
+
+/// What the database says about the retry of a `Run`: the `Message` of the one it retries, and what blocks a new retry.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct RetryOutlook {
+    pub of_message_id: Option<i64>,
+    pub block: Option<RetryBlock>,
+}
+
+/// Why a `Run` can no longer retry. It holds only what does not pass with time: a paused `Agent`, an open `Run` or a used up
+/// `Budget` are refusals of the click.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum RetryBlock {
+    /// Only in the panel: the conversation page knows whether its reader participates.
+    NotParticipant,
+    Archived,
+    NotPresent,
+    TaskLeft,
+    TriggerDeleted,
 }
 
 /// The `Run` as its "Detalhes do `Run`" panel reads it. Only here does the `stderr` leave the database: `RunPayload` has
@@ -253,10 +293,11 @@ pub struct RunDetails {
     pub triggered_at: Timestamp,
     pub started_at: Option<Timestamp>,
     pub finished_at: Option<Timestamp>,
+    pub retry_block: Option<RetryBlock>,
 }
 
 impl RunDetails {
-    pub fn new(run: &Run, trigger: RunTriggerKind) -> Self {
+    pub fn new(run: &Run, trigger: RunTriggerKind, retry_block: Option<RetryBlock>) -> Self {
         Self {
             id: run.id,
             trigger,
@@ -278,6 +319,7 @@ impl RunDetails {
             triggered_at: run.triggered_at,
             started_at: run.started_at,
             finished_at: run.finished_at,
+            retry_block,
         }
     }
 }

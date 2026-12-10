@@ -111,6 +111,11 @@ const NAME_MARK = '\uE000';
 
 /** The sentence of a row in words: "Ana editou Agent nora". The author and the name come from the row. */
 export function auditSentence(t: Translate, row: AuditRow, name = row.subject_name): string {
+    // A `Message` has no name: the row carries the name of its author.
+    if (row.subject_type === 'message' && row.action === 'removed') {
+        return t('audit.sentence_message_removed', { author: row.author, name });
+    }
+
     return t('audit.sentence', {
         author: row.author,
         action: t(ACTIONS[row.action]),
@@ -126,16 +131,38 @@ export function auditSentenceParts(t: Translate, row: AuditRow): { before: strin
     return { before, after };
 }
 
-/** The fields of the event, each with its values before and after. An event with no values has no changes. */
+/** The flag that an action turns: its sentence already says it. */
+const FLAGS: Partial<Record<AuditAction, string>> = {
+    archived: 'archived',
+    paused: 'paused',
+    resumed: 'paused',
+    removed: 'removed',
+    revoked: 'revoked',
+};
+
+/** What the sentence of the row already says: the name, the flag of its action, and a flag that nobody turned on. */
+function repeats(row: AuditRow, { field, before, after }: Change): boolean {
+    if (FLAGS[row.action] === field) {
+        return true;
+    }
+    const same = before === undefined || after === undefined || before === after;
+    const value = before ?? after;
+
+    return same && (value === false || String(value).toLowerCase() === row.subject_name.toLowerCase());
+}
+
+/** The fields of the event that its sentence does not say, each with its values before and after. */
 export function auditChanges(row: AuditRow): Change[] {
     const before = fieldsOf(row.before);
     const after = fieldsOf(row.after);
     const names = new Set([...Object.keys(before), ...Object.keys(after)]);
 
-    return [...names].map((field) => ({ field, before: before[field], after: after[field] }));
+    return [...names]
+        .map((field) => ({ field, before: before[field], after: after[field] }))
+        .filter((change) => !repeats(row, change));
 }
 
-/** One change in words: "Limite de tokens: 50.000 → 200.000". A value that is the same on both sides shows once. */
+/** One change in words: "Teto de tokens: 50.000 → 200.000". A value that is the same on both sides shows once. */
 export function auditChangeText(t: Translate, locale: Locale, change: Change, timeZone = 'UTC'): string {
     const field = fieldLabel(t, change.field);
     const { before, after } = change;
@@ -150,6 +177,21 @@ export function auditChangeText(t: Translate, locale: Locale, change: Change, ti
         before: valueText(t, locale, change.field, before, timeZone),
         after: valueText(t, locale, change.field, after, timeZone),
     });
+}
+
+/** The lines of one change: the two values on one line when they fit, else one line for each. */
+export function auditChangeTexts(t: Translate, locale: Locale, change: Change, timeZone = 'UTC'): string[] {
+    const whole = auditChangeText(t, locale, change, timeZone);
+    const { before, after } = change;
+    if (!cutText(whole).cut || before === undefined || after === undefined || before === after) {
+        return [whole];
+    }
+    const field = fieldLabel(t, change.field);
+
+    return [
+        t('audit.change_before', { field, value: valueText(t, locale, change.field, before, timeZone) }),
+        t('audit.change_after', { field, value: valueText(t, locale, change.field, after, timeZone) }),
+    ];
 }
 
 /** A value in words for the language: booleans, choices, counts, lists. A field with no name shows as its key. */
@@ -183,13 +225,15 @@ export function valueText(t: Translate, locale: Locale, field: string, value: un
     return JSON.stringify(value) ?? '';
 }
 
-/** The text cut at `limit` characters, with whether it was cut. */
-export function cutText(text: string, limit = CUT_AT): { head: string; cut: boolean } {
+/** The text at `limit` characters, with whether it was cut. The cut takes the middle: the end of a path is its news. */
+export function cutText(text: string, limit = CUT_AT): { short: string; cut: boolean } {
     const characters = Array.from(text);
+    if (characters.length <= limit) {
+        return { short: text, cut: false };
+    }
+    const half = Math.floor((limit - 1) / 2);
 
-    return characters.length > limit
-        ? { head: characters.slice(0, limit).join(''), cut: true }
-        : { head: text, cut: false };
+    return { short: `${characters.slice(0, half).join('')}…${characters.slice(-half).join('')}`, cut: true };
 }
 
 /** The name of a type in the language, for the filter and the sentence. */

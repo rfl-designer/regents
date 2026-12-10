@@ -1,11 +1,13 @@
-import { Link, useHttp, usePage } from '@inertiajs/react';
+import { Link, router, useHttp, usePage } from '@inertiajs/react';
 import { Fragment, memo, useState } from 'react';
 
 import CliChip from '@/components/CliChip';
+import { CheckIcon } from '@/components/Icons';
 import MessageMenu, { hoverAction, hoverBar } from '@/components/MessageMenu';
 import AgentAvatar, { type AvatarRing } from '@/components/AgentAvatar';
 import ApprovalCard from '@/components/ApprovalCard';
 import Attachments from '@/components/Attachments';
+import BudgetAdvice from '@/components/BudgetAdvice';
 import MessageBody, { useWikiHref } from '@/components/MessageBody';
 import Preview from '@/components/Preview';
 import RunDetailsDrawer from '@/components/RunDetailsDrawer';
@@ -17,16 +19,22 @@ import { useRunParts } from '@/hooks/useRunParts';
 import { WINDOW_LABEL } from '@/components/BudgetBar';
 import { formatDate, type Key, type Locale, translate, type Translate, useI18n } from '@/lib/i18n';
 import { knownZone } from '@/lib/routines';
-import { briefError } from '@/lib/runs';
+import { focusMessage } from '@/lib/focusMessage';
+import { withQuery } from '@/lib/query';
+import { briefError, clockOf, RETRYABLE, retryEnding } from '@/lib/runs';
 import { toolKind, toolName } from '@/lib/tools';
 import type { Shell } from '@/types/shell';
 import type { ApprovalPayload, ApprovalState } from '@/types/approvals';
 import type { AgentAuthor, MessagePayload, ThreadSummary } from '@/types/messages';
 import type { PlanItem, ProjectedPart, RunBudget, RunPayload, ToolState } from '@/types/runs';
 
+type PageProps = { shell: Shell; conversation?: { channel: { is_participant: boolean } } };
+
 type Props = {
     message: MessagePayload;
     author: AgentAuthor;
+    /** The last `Run` that retries this one, when the conversation still has its reply. */
+    retry?: RunPayload;
     /** The `runs` URL of the `Channel`; "Stop" deletes `<runsUrl>/<run id>`. */
     runsUrl: string;
     onRun: (run: RunPayload) => void;
@@ -308,15 +316,75 @@ function PartView({
     }
 }
 
+const textLink =
+    'min-h-11 text-sm text-accent underline decoration-accent/40 transition-colors duration-200 ease-ui hover:decoration-accent';
+
+/** In the place of "Reexecutar": how the new attempt goes and the way to its reply, so nobody retries twice by mistake. */
+function RetryLine({ retry }: { retry: RunPayload }) {
+    const { t, date } = useI18n();
+    const when = retry.finished_at ? clockOf(date, retry.finished_at, new Date().toISOString()) : '';
+    const ending = retryEnding(t, retry, when);
+
+    return (
+        <>
+            <p
+                role="status"
+                className={`flex items-center gap-1.5 text-sm ${ending === null ? 'animate-pulse text-muted' : ''}`}
+            >
+                {retry.status === 'completed' && <CheckIcon />}
+                {ending ?? t('run.retry_running')}
+            </p>
+            <button type="button" onClick={() => focusMessage(retry.message_id)} className={textLink}>
+                {t(retry.status === 'completed' ? 'run.see_reply' : 'run.see_retry')}
+            </button>
+        </>
+    );
+}
+
+/** On the reply of a retry: which request it answers, with the way back to the attempt before it. */
+function RetryOrigin({ run, messageId }: { run: RunPayload; messageId: number }) {
+    const { t, date } = useI18n();
+    const { url } = usePage();
+    // The old attempt may be in a page that the list did not load: then the conversation opens at it.
+    const back = () => {
+        if (!focusMessage(messageId)) {
+            router.visit(withQuery(url, { message: String(messageId) }));
+        }
+    };
+
+    return (
+        <button
+            type="button"
+            onClick={back}
+            className="flex min-h-6 items-center text-left text-xs text-muted underline decoration-muted/40 transition-colors duration-200 ease-ui hover:text-ink hover:decoration-ink pointer-coarse:min-h-11"
+        >
+            {t('run.retry_of', { when: clockOf(date, run.triggered_at, new Date().toISOString()) })}
+        </button>
+    );
+}
+
 /** A `Message` of an `Agent`: the avatar with the ring of its `Run`, the status line and, once it ends, the footer. */
-function AgentMessage({ message, author, runsUrl, onRun, onMarkUnread, onDelete, thread = null, onOpenThread }: Props) {
+function AgentMessage({
+    message,
+    author,
+    retry,
+    runsUrl,
+    onRun,
+    onMarkUnread,
+    onDelete,
+    thread = null,
+    onOpenThread,
+}: Props) {
     const { t, locale } = useI18n();
     const run = message.run;
     const parts = useRunParts(run?.id, message.parts ?? []);
     const approvals = useApprovals(message.id, message.approvals ?? []);
     const http = useHttp<object, { run: RunPayload }>();
     const cli = run?.cli ?? null;
-    const { shell } = usePage<{ shell: Shell }>().props;
+    const { shell, conversation } = usePage<PageProps>().props;
+    const agentHref = `/workspaces/${shell.workspace.id}/agents/${author.agent_id}`;
+    const block =
+        conversation?.channel.is_participant === false ? ('not_participant' as const) : (run?.retry_block ?? null);
     const status = run && statusLine(run, t);
     const active = !!run && (run.status === 'queued' || run.status === 'running');
     const end = run && footer(run, locale, shell.workspace.timezone);
@@ -332,7 +400,7 @@ function AgentMessage({ message, author, runsUrl, onRun, onMarkUnread, onDelete,
     return (
         <li
             id={`message-${message.id}`}
-            className="group relative flex scroll-mt-4 gap-3 rounded-lg px-2 py-1.5 transition-colors lg:pointer-fine:not-data-[focused=true]:hover:bg-panel duration-500 data-[focused=true]:bg-accent/15 data-[focused=true]:ring-2 data-[focused=true]:ring-accent/50"
+            className="group relative flex scroll-mt-10 gap-3 rounded-lg px-2 py-1.5 transition-colors lg:pointer-fine:not-data-[focused=true]:hover:bg-panel duration-500 data-[focused=true]:bg-accent/15 data-[focused=true]:ring-2 data-[focused=true]:ring-accent/50"
         >
             <span className={author.archived ? 'shrink-0 grayscale opacity-60' : 'shrink-0'}>
                 <AgentAvatar kit={author.kit} size={32} ring={run ? ringOf(run) : 'idle'} agentId={author.agent_id} />
@@ -354,6 +422,7 @@ function AgentMessage({ message, author, runsUrl, onRun, onMarkUnread, onDelete,
                         onDelete={onDelete ? () => onDelete(message.id) : undefined}
                     />
                 </div>
+                {run?.retry_of_message_id && <RetryOrigin run={run} messageId={run.retry_of_message_id} />}
                 {parts.length > 0
                     ? parts.map((part, index) => (
                           <Fragment key={index}>
@@ -407,10 +476,7 @@ function AgentMessage({ message, author, runsUrl, onRun, onMarkUnread, onDelete,
                             {/model/i.test(run.error ?? '') && (
                                 <>
                                     {' '}
-                                    <Link
-                                        href={`/workspaces/${shell.workspace.id}/agents/${author.agent_id}`}
-                                        className="underline"
-                                    >
+                                    <Link href={agentHref} className="underline">
                                         {t('run.edit_agent')}
                                     </Link>
                                 </>
@@ -423,6 +489,16 @@ function AgentMessage({ message, author, runsUrl, onRun, onMarkUnread, onDelete,
                         >
                             {end}
                         </p>
+                    ) : run?.status === 'completed' ? (
+                        <button
+                            type="button"
+                            onClick={() => setDetailsOpen(true)}
+                            title={tokensDetail(run, locale)}
+                            aria-label={`${end} · ${t('run.details_title')}`}
+                            className="flex min-h-6 items-center text-xs text-muted underline decoration-muted/40 transition-colors duration-200 ease-ui hover:text-ink hover:decoration-ink pointer-coarse:min-h-11"
+                        >
+                            {end}
+                        </button>
                     ) : (
                         <p className="text-xs text-muted" title={run ? tokensDetail(run, locale) : undefined}>
                             {end}
@@ -437,29 +513,34 @@ function AgentMessage({ message, author, runsUrl, onRun, onMarkUnread, onDelete,
                         >
                             {t('run.details')}
                         </button>
-                        {run.cause === 'budget' && (
-                            <Link
-                                href={`/workspaces/${shell.workspace.id}/agents/${author.agent_id}#budget`}
-                                className="flex min-h-11 items-center rounded-lg border border-accent/40 px-3 text-sm font-medium text-accent transition-colors duration-200 ease-ui hover:bg-canvas disabled:cursor-progress disabled:opacity-60"
-                            >
-                                {t('run.adjust_budget')}
-                            </Link>
+                        {run.cause === 'budget' && (!retry || RETRYABLE.includes(retry.status)) && (
+                            <BudgetAdvice
+                                agentHref={agentHref}
+                                className="flex min-h-11 items-center rounded-lg border border-accent/40 px-3 text-sm font-medium text-accent transition-colors duration-200 ease-ui hover:bg-canvas"
+                            />
                         )}
-                        <RunRetryButton
-                            url={`${runsUrl}/${run.id}/retries`}
-                            className={
-                                run.cause === 'budget'
-                                    ? 'flex min-h-11 items-center text-sm text-accent underline decoration-accent/40 transition-colors duration-200 ease-ui hover:decoration-accent disabled:cursor-progress disabled:opacity-60'
-                                    : 'flex min-h-11 items-center rounded-lg border border-accent/40 px-3 text-sm font-medium text-accent transition-colors duration-200 ease-ui hover:bg-canvas disabled:cursor-progress disabled:opacity-60'
-                            }
-                        />
+                        {retry ? (
+                            <RetryLine retry={retry} />
+                        ) : block ? (
+                            <p className="text-sm text-muted">{t(`run.retry_block.${block}`)}</p>
+                        ) : (
+                            <RunRetryButton
+                                url={`${runsUrl}/${run.id}/retries`}
+                                agentHref={agentHref}
+                                className={
+                                    run.cause === 'budget'
+                                        ? 'flex min-h-11 items-center text-sm text-accent underline decoration-accent/40 transition-colors duration-200 ease-ui hover:decoration-accent disabled:cursor-progress disabled:opacity-60'
+                                        : 'flex min-h-11 items-center rounded-lg border border-accent/40 px-3 text-sm font-medium text-accent transition-colors duration-200 ease-ui hover:bg-canvas disabled:cursor-progress disabled:opacity-60'
+                                }
+                            />
+                        )}
                     </div>
                 )}
                 {run && detailsOpen && (
                     <RunDetailsDrawer
                         url={`/workspaces/${shell.workspace.id}/channels/${run.channel_id}/runs/${run.id}`}
                         timeZone={shell.workspace.timezone}
-                        agentHref={`/workspaces/${shell.workspace.id}/agents/${author.agent_id}`}
+                        agentHref={agentHref}
                         onClose={() => setDetailsOpen(false)}
                     />
                 )}

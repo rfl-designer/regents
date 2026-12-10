@@ -56,8 +56,8 @@ pub use push_subscription::{PushSubscription, VapidSecret};
 pub use read_marker::ReadMarker;
 pub use routine::{FiringOutcome, FiringStatus, Routine, RoutineFiring, RoutinePolicy};
 pub use run::{
-    BlockedMention, ProjectedPart, Run, RunCause, RunDetails, RunFactory, RunPayload, RunStatus, RunTokens, RunTrigger,
-    RunTriggerKind, SessionStart, WaitReason,
+    BlockedMention, ProjectedPart, RetryBlock, RetryOutlook, Run, RunCause, RunDetails, RunFactory, RunPayload,
+    RunStatus, RunTokens, RunTrigger, RunTriggerKind, SessionStart, WaitReason,
 };
 pub use setup_token::{SetupToken, SetupTokenFactory};
 pub use user::{Locale, User, UserFactory};
