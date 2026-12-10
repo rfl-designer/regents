@@ -9,6 +9,7 @@ mod approvals;
 mod attachment_delivery;
 mod attachments;
 mod attention;
+mod audit_events;
 mod auth;
 mod boards;
 mod budget;

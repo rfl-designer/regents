@@ -2,6 +2,7 @@ mod agent;
 mod agent_session;
 mod approval_request;
 mod attachment;
+mod audit_event;
 mod board;
 mod budget;
 mod channel;
@@ -34,6 +35,7 @@ pub use approval_request::{
     ApprovalState,
 };
 pub use attachment::{Attachment, AttachmentPayload};
+pub use audit_event::{AuditAction, AuditEvent, AuditSubject};
 pub use board::{Board, BoardColumn, ColumnKind, Facts, Held, Signal, Task, TaskMove, can_configure, handoff};
 pub use budget::{BudgetScope, BudgetUsage, BudgetWindow, Exhaustion, window_end, window_start};
 pub use channel::{
