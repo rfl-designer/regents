@@ -1216,6 +1216,26 @@ fn an_error_result_fails_the_run_with_its_message_cut_to_500_characters() {
     );
 }
 
+#[test]
+fn a_success_result_flagged_as_an_error_fails_the_run() {
+    let instance = Instance::start();
+    let setup = Setup::new(&instance);
+    let result = json!({
+        "type": "result", "subtype": "success", "is_error": true,
+        "result": "Your apiKeyHelper script is failing", "usage": { "input_tokens": 0, "output_tokens": 0 },
+    });
+    setup.play_lines(&[init("s-1"), result]);
+    let _daemon = setup.spawn();
+    instance.wait_for_hello();
+
+    instance.send(run_start(1, &setup.dir("projeto")));
+    let events = instance.run_events(1);
+
+    let last = finished(&events);
+    assert_eq!(last["result"], "failed");
+    assert_eq!(last["error"], "Your apiKeyHelper script is failing");
+}
+
 const VAULT_TOKEN: &str = "demo-tok-AMORA-93";
 
 fn with_vault_token(run_id: i64, root: &Path) -> Value {

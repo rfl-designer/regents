@@ -401,7 +401,8 @@ impl Block {
 impl Outcome {
     fn parse(message: &Value) -> Outcome {
         let count = |field: &str| message["usage"][field].as_u64().unwrap_or_default();
-        let success = message["subtype"] == "success";
+        // A CLI manda subtype "success" com is_error para erro de modelo e de apiKeyHelper.
+        let success = message["subtype"] == "success" && message["is_error"] != true;
         let errors: Vec<&str> = message["errors"]
             .as_array()
             .into_iter()
