@@ -1,27 +1,30 @@
 import { Head, Link, router, useForm, useHttp, usePage } from '@inertiajs/react';
-import { type ReactNode, useCallback, useEffect, useRef, useState } from 'react';
+import { type ReactNode, useCallback, useEffect, useEffectEvent, useRef, useState } from 'react';
 
 import CliChip from '@/components/CliChip';
 import AgentAvatar from '@/components/AgentAvatar';
 import { BoardLens, BoardStrip } from '@/components/Board';
 import TaskDrawer from '@/components/TaskDrawer';
 import Composer from '@/components/Composer';
+import type { MemberMention } from '@/components/MentionAutocomplete';
 import MemberAvatar from '@/components/MemberAvatar';
+import NotificationBell from '@/components/NotificationBell';
 import MessageList from '@/components/MessageList';
 import SessionMenu, { type SessionAgent } from '@/components/SessionMenu';
 import ThreadDrawer, { type ThreadData } from '@/components/ThreadDrawer';
 import type { ThreadUpdate } from '@/components/ThreadLink';
 import { type ReadMarkerState, useReadMarker } from '@/hooks/useReadMarker';
+import { closeNotificationsOf } from '@/lib/badges';
 import { approvalStore } from '@/hooks/useApprovals';
 import { runStore } from '@/hooks/useRunParts';
 import { useStreamEvent } from '@/hooks/useWorkspaceStream';
-import ShellLayout, { LockIcon, ringOf, useShowChannelList } from '@/layouts/ShellLayout';
+import ShellLayout, { BackToList, LockIcon, ringOf } from '@/layouts/ShellLayout';
 import type { AddableAgent, AgentUpdate, ChannelAgent } from '@/types/agents';
 import type { ApprovalPayload } from '@/types/approvals';
 import type { Board, OpenTask } from '@/types/board';
 import type { MessagePayload, PendingMessage, ThreadSummary } from '@/types/messages';
 import type { RunPayload } from '@/types/runs';
-import type { ChannelVisibility, ConversationKind, DirectInfo, Shell } from '@/types/shell';
+import type { ChannelVisibility, ConversationKind, DirectInfo, EffectiveLevel, Shell } from '@/types/shell';
 
 type SessionReset = { agent_id: number; conversation_id: number; member_name: string; at: string };
 
@@ -37,6 +40,10 @@ type Conversation = {
     messages: MessagePayload[];
     has_older: boolean;
     read_marker: { sequence: number | null; message_id: number | null } | null;
+    /** The level that counts for the `Member` here; `null` outside the conversation. */
+    notification_level: EffectiveLevel | null;
+    /** The other `Member`s of the conversation, for the `@` autocomplete. */
+    members: MemberMention[];
     /** The open `Thread`, from `?thread=<id of the parent Message>`. */
     thread: ThreadData | null;
     addable_members: { id: number; name: string }[];
@@ -56,12 +63,22 @@ type ShowProps = {
 export default function Show({ conversation, board = null, task = null, can_create_board = false }: ShowProps) {
     const { shell } = usePage<{ shell: Shell }>().props;
     const page = usePage();
-    const showChannelList = useShowChannelList();
     const { channel } = conversation;
     const url = `/workspaces/${shell.workspace.id}/channels/${channel.id}`;
     const agents = useChannelAgents(conversation);
+    const openThreadId = conversation.thread?.id ?? null;
+    useEffect(() => {
+        void closeNotificationsOf(channel.id);
+        if (openThreadId !== null) {
+            void closeNotificationsOf(openThreadId);
+        }
+    }, [channel.id, openThreadId]);
     useStreamEvent<ApprovalPayload>('approval.updated', (approval) => approvalStore.apply(approval));
     const sessionAgents = useSessionAgents(conversation);
+    const [addAgent, setAddAgent] = useState(0);
+    const wide = 'flex min-h-11 items-center rounded-lg px-3 text-sm text-muted hover:text-ink max-lg:hidden';
+    const entry =
+        'flex min-h-11 w-full items-center rounded-lg px-2 text-left text-sm transition-colors duration-200 ease-ui hover:bg-canvas';
     useEffect(() => {
         if (task) {
             runStore.rebase(task.messages);
@@ -79,14 +96,8 @@ export default function Show({ conversation, board = null, task = null, can_crea
     return (
         <>
             <Head title={directAgent ? `@${directAgent.name}` : (other?.name ?? channel.name)} />
-            <header className="flex min-h-14 flex-wrap items-center gap-2 border-b border-line px-2 min-[821px]:px-4 [@media(min-width:821px)_and_(max-height:500px)]:flex-nowrap">
-                <button
-                    type="button"
-                    onClick={showChannelList}
-                    className="flex min-h-11 items-center rounded-lg px-3 text-sm text-muted hover:text-ink min-[821px]:hidden"
-                >
-                    ← Voltar
-                </button>
+            <header className="flex min-h-14 flex-wrap items-center gap-2 border-b max-sm:flex-nowrap border-line px-2 min-[821px]:px-4 [@media(min-width:821px)_and_(max-height:500px)]:flex-nowrap">
+                <BackToList className="flex min-h-11 items-center rounded-lg px-3 text-sm text-muted hover:text-ink min-[821px]:hidden" />
                 {directAgent ? (
                     <DirectAgentHeader agent={directAgent} />
                 ) : other ? (
@@ -95,7 +106,7 @@ export default function Show({ conversation, board = null, task = null, can_crea
                         <span className="truncate">{other.name}</span>
                     </h1>
                 ) : (
-                    <h1 className="truncate font-display text-lg font-semibold [@media(min-width:821px)_and_(max-height:500px)]:max-w-[50%] [@media(min-width:821px)_and_(max-height:500px)]:shrink-0">
+                    <h1 className="min-w-0 truncate font-display text-lg font-semibold [@media(min-width:821px)_and_(max-height:500px)]:max-w-[50%] [@media(min-width:821px)_and_(max-height:500px)]:shrink-0">
                         <span aria-hidden="true" className="mr-1 font-mono text-muted">
                             {channel.visibility === 'private' ? <LockIcon /> : '#'}
                         </span>
@@ -104,6 +115,9 @@ export default function Show({ conversation, board = null, task = null, can_crea
                 )}
                 {channel.is_participant && channel.kind === 'direct' && directAgent && (
                     <div className="ml-auto flex items-center">
+                        {conversation.notification_level && (
+                            <NotificationBell url={url} initial={conversation.notification_level} />
+                        )}
                         <Link
                             href={`/workspaces/${shell.workspace.id}/routines?channel=${channel.id}`}
                             className="flex min-h-11 items-center rounded-lg px-3 text-sm text-muted hover:text-ink"
@@ -111,20 +125,23 @@ export default function Show({ conversation, board = null, task = null, can_crea
                             Routines
                         </Link>
                         {sessionAgents.length > 0 && (
-                            <SessionMenu
-                                url={`${url}/agents`}
-                                agents={sessionAgents}
-                                direct
-                                onMissing={reloadConversation}
-                            />
+                            <SessionMenu url={`${url}/agents`} agents={sessionAgents} onMissing={reloadConversation} />
                         )}
                     </div>
                 )}
+                {channel.is_participant &&
+                    channel.kind === 'direct' &&
+                    !directAgent &&
+                    conversation.notification_level && (
+                        <div className="ml-auto flex items-center">
+                            <NotificationBell url={url} initial={conversation.notification_level} />
+                        </div>
+                    )}
                 {board && (
                     <div
                         role="group"
                         aria-label="Visão do canal"
-                        className="flex rounded-lg border border-line max-[820px]:hidden"
+                        className="flex rounded-lg border border-line max-sm:hidden"
                     >
                         {[
                             { label: 'Conversa', query: '', on: !lens },
@@ -143,27 +160,21 @@ export default function Show({ conversation, board = null, task = null, can_crea
                     </div>
                 )}
                 {channel.is_participant && channel.kind === 'channel' && (
-                    // On a phone, or a short screen, the actions are one row that scrolls sideways, not three rows over the conversation.
-                    <div className="ml-auto flex flex-wrap items-center justify-end gap-1 max-[820px]:w-full max-[820px]:flex-nowrap max-[820px]:justify-start max-[820px]:overflow-x-auto max-[820px]:[&>*]:shrink-0 [@media(min-width:821px)_and_(max-height:500px)]:min-w-0 [@media(min-width:821px)_and_(max-height:500px)]:flex-nowrap [@media(min-width:821px)_and_(max-height:500px)]:overflow-x-auto [@media(min-width:821px)_and_(max-height:500px)]:[&>*]:shrink-0">
-                        <Link
-                            href={`/workspaces/${shell.workspace.id}/wiki?channel=${channel.id}`}
-                            className="flex min-h-11 items-center rounded-lg px-3 text-sm text-muted hover:text-ink"
-                        >
+                    <div className="ml-auto flex flex-wrap items-center justify-end gap-1 [@media(min-width:821px)_and_(max-height:500px)]:min-w-0 [@media(min-width:821px)_and_(max-height:500px)]:flex-nowrap [@media(min-width:821px)_and_(max-height:500px)]:overflow-x-auto [@media(min-width:821px)_and_(max-height:500px)]:[&>*]:shrink-0">
+                        {conversation.notification_level && (
+                            <NotificationBell url={url} initial={conversation.notification_level} />
+                        )}
+                        <Link href={`/workspaces/${shell.workspace.id}/wiki?channel=${channel.id}`} className={wide}>
                             Wiki
                         </Link>
                         <Link
                             href={`/workspaces/${shell.workspace.id}/routines?channel=${channel.id}`}
-                            className="flex min-h-11 items-center rounded-lg px-3 text-sm text-muted hover:text-ink"
+                            className={wide}
                         >
                             Routines
                         </Link>
                         {!board && can_create_board && (
-                            <Link
-                                href={`${url}/board`}
-                                method="post"
-                                as="button"
-                                className="flex min-h-11 items-center rounded-lg px-3 text-sm text-muted hover:text-ink"
-                            >
+                            <Link href={`${url}/board`} method="post" as="button" className={wide}>
                                 Criar Board
                             </Link>
                         )}
@@ -171,23 +182,63 @@ export default function Show({ conversation, board = null, task = null, can_crea
                             <AddPeople url={`${url}/participants`} members={conversation.addable_members} />
                         )}
                         <ChannelAgents url={`${url}/agents`} agents={agents} />
-                        <AddAgent url={`${url}/agents`} agents={conversation.addable_agents} />
-                        <Link
-                            href={`${url}/participation`}
-                            method="delete"
-                            as="button"
-                            className="flex min-h-11 items-center rounded-lg px-3 text-sm text-muted hover:text-ink"
-                        >
+                        <AddAgent url={`${url}/agents`} agents={conversation.addable_agents} openSignal={addAgent} />
+                        <Link href={`${url}/participation`} method="delete" as="button" className={wide}>
                             Sair do canal
                         </Link>
-                        {sessionAgents.length > 0 && (
-                            <SessionMenu
-                                url={`${url}/agents`}
-                                agents={sessionAgents}
-                                direct={false}
-                                onMissing={reloadConversation}
-                            />
-                        )}
+                        <SessionMenu
+                            url={`${url}/agents`}
+                            agents={sessionAgents}
+                            onMissing={reloadConversation}
+                            leave={
+                                <Link
+                                    href={`${url}/participation`}
+                                    method="delete"
+                                    as="button"
+                                    className={`${entry} text-danger`}
+                                >
+                                    Sair do canal
+                                </Link>
+                            }
+                        >
+                            <Link
+                                href={`/workspaces/${shell.workspace.id}/wiki?channel=${channel.id}`}
+                                className={entry}
+                            >
+                                Wiki
+                            </Link>
+                            <Link
+                                href={`/workspaces/${shell.workspace.id}/routines?channel=${channel.id}`}
+                                className={entry}
+                            >
+                                Routines
+                            </Link>
+                            {!board && can_create_board && (
+                                <Link href={`${url}/board`} method="post" as="button" className={entry}>
+                                    Criar Board
+                                </Link>
+                            )}
+                            {channel.visibility === 'private' && (
+                                <button type="button" popoverTarget="add-people" className={entry}>
+                                    Adicionar pessoas
+                                </button>
+                            )}
+                            {agents.length > 0 && (
+                                <button type="button" popoverTarget="channel-agents" className={entry}>
+                                    Agents ({agents.length})
+                                </button>
+                            )}
+                            <button
+                                type="button"
+                                onClick={() => {
+                                    document.getElementById('session-menu')?.hidePopover();
+                                    setAddAgent((n) => n + 1);
+                                }}
+                                className={entry}
+                            >
+                                Adicionar Agent
+                            </button>
+                        </SessionMenu>
                     </div>
                 )}
             </header>
@@ -219,6 +270,7 @@ export default function Show({ conversation, board = null, task = null, can_crea
                     board={board}
                     url={url}
                     agents={agents}
+                    members={conversation.members}
                     onClose={() => visit(lens ? '?view=board' : '', ['task'])}
                 />
             )}
@@ -359,7 +411,7 @@ function AddPeople({ url, members }: { url: string; members: Conversation['addab
             <button
                 type="button"
                 popoverTarget="add-people"
-                className="flex min-h-11 items-center rounded-lg px-3 text-sm text-muted hover:text-ink"
+                className="flex min-h-11 items-center rounded-lg px-3 text-sm text-muted hover:text-ink max-lg:hidden"
             >
                 Adicionar pessoas
             </button>
@@ -401,7 +453,7 @@ function ChannelAgents({ url, agents }: { url: string; agents: ChannelAgent[] })
             <button
                 type="button"
                 popoverTarget="channel-agents"
-                className="flex min-h-11 items-center rounded-lg px-3 text-sm text-muted hover:text-ink"
+                className="flex min-h-11 items-center rounded-lg px-3 text-sm text-muted hover:text-ink max-lg:hidden"
             >
                 Agents ({agents.length})
             </button>
@@ -480,7 +532,7 @@ function RemoveAgent({ url, agent }: { url: string; agent: ChannelAgent }) {
 }
 
 /** The dialog that lists the active `Agent`s outside the `Channel` and warns where the `Message`s go before it adds one. */
-function AddAgent({ url, agents }: { url: string; agents: AddableAgent[] }) {
+function AddAgent({ url, agents, openSignal }: { url: string; agents: AddableAgent[]; openSignal: number }) {
     const dialog = useRef<HTMLDialogElement>(null);
     const form = useForm<{ agent_id: number | null }>({ agent_id: null });
     const chosen = agents.find((agent) => agent.id === form.data.agent_id);
@@ -490,13 +542,19 @@ function AddAgent({ url, agents }: { url: string; agents: AddableAgent[] }) {
         form.clearErrors();
         dialog.current?.showModal();
     };
+    const openFromMenu = useEffectEvent(open);
+    useEffect(() => {
+        if (openSignal > 0) {
+            openFromMenu();
+        }
+    }, [openSignal]);
 
     return (
         <>
             <button
                 type="button"
                 onClick={open}
-                className="flex min-h-11 items-center rounded-lg px-3 text-sm text-muted hover:text-ink"
+                className="flex min-h-11 items-center rounded-lg px-3 text-sm text-muted hover:text-ink max-lg:hidden"
             >
                 Adicionar Agent
             </button>
@@ -770,6 +828,7 @@ function Messages({ conversation, agents }: { conversation: Conversation; agents
                     rootLabel={rootLabel(channel, other)}
                     closedNotice={other?.removed ? `${other.name} não faz mais parte do Workspace` : null}
                     agents={agents}
+                    members={conversation.members}
                     composer={threadComposer(channel, agents, conversation.thread.agent_ids, paused)}
                     pausedNotice={
                         directAgent && paused ? `@${directAgent.name} está pausado: as Messages não disparam Run` : null
@@ -793,6 +852,7 @@ function Messages({ conversation, agents }: { conversation: Conversation; agents
                             draftKey={`regents:draft:${channel.id}`}
                             placeholder={composerPlaceholder(channel.name, other?.name, directAgent?.name)}
                             agents={agents}
+                            members={conversation.members}
                             mentions={channel.kind === 'channel'}
                             hint={directAgent && !paused ? `Toda Message aciona @${directAgent.name}` : null}
                             onSend={send}

@@ -7,6 +7,7 @@ use serde::Serialize;
 
 use crate::actions::approvals::pending_count;
 use crate::actions::boards::columns_of;
+use crate::actions::message_pushes::schedule_pushes;
 use crate::actions::messages::{lock, recipient_user_ids};
 use crate::actions::runs::{dispatch, enqueue, stop_for_task, stop_in_daemons};
 use crate::events::{BoardUpdated, MessageCreated};
@@ -61,7 +62,11 @@ pub async fn create_task(
     let (task, device) = db::transaction(async |tx| {
         let root = lock(channel.id).await?;
         let column = BoardColumn::find_or_fail(column.id).await?;
-        let (task, mut thread) = open(&root, &column, title, description).await?;
+        let (mut task, mut thread) = open(&root, &column, title, description).await?;
+        update!(task {
+            moved_by_member_id: Some(member.id)
+        })
+        .await?;
         let body = match description.trim() {
             "" => format!("Criou a Task em **{}**.", column.name),
             text => text.to_owned(),
@@ -266,7 +271,11 @@ async fn leave_to(
     to: &BoardColumn,
     body: &str,
 ) -> laravel::Result<Option<i64>> {
-    update!(task { handoffs: 0 }).await?;
+    update!(task {
+        handoffs: 0,
+        moved_by_member_id: Some(member.id)
+    })
+    .await?;
     let trigger = post(tx, thread, Writer::Member(member), body).await?;
     tracing::debug!(
         task_id = task.id,
@@ -433,6 +442,7 @@ async fn post(
             (message, Author::agent(agent))
         }
     };
+    schedule_pushes(&message).await?;
     let approvals = message.agent_id.map(|_| Vec::new());
     let created = MessageCreated {
         workspace_id: thread.workspace_id,

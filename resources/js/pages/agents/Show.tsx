@@ -10,7 +10,7 @@ import AgentTools, { type AgentToolsProps } from '@/components/AgentTools';
 import { AUTONOMY_LABEL } from '@/components/AgentFormParts';
 import EditAgentDrawer from '@/components/EditAgentDrawer';
 import { useStreamEvent } from '@/hooks/useWorkspaceStream';
-import ShellLayout, { LockIcon, ringOf, useShowChannelList } from '@/layouts/ShellLayout';
+import ShellLayout, { BackToList, LockIcon, ringOf } from '@/layouts/ShellLayout';
 import type { BudgetUsage } from '@/types/budgets';
 import type { AgentActivity, AgentUpdate, AutonomyLevel, Kit } from '@/types/agents';
 import type { RunPayload } from '@/types/runs';
@@ -105,7 +105,6 @@ export default function Show({
             router.reload(QUEUE_PROPS);
         }
     });
-    const showChannelList = useShowChannelList();
     const [paused, setPaused] = useState(agent.paused);
     const [activity, setActivity] = useState<AgentActivity>('idle');
     const [editingBudget, setEditingBudget] = useState(false);
@@ -126,13 +125,7 @@ export default function Show({
         <>
             <Head title={`@${agent.name}`} />
             <header className="flex min-h-14 items-center gap-2 border-b border-line px-2 min-[821px]:px-4">
-                <button
-                    type="button"
-                    onClick={showChannelList}
-                    className="flex min-h-11 items-center rounded-lg px-3 text-sm text-muted hover:text-ink min-[821px]:hidden"
-                >
-                    ← Voltar
-                </button>
+                <BackToList className="flex min-h-11 items-center rounded-lg px-3 text-sm text-muted hover:text-ink min-[821px]:hidden" />
                 <h1 className="truncate font-display text-lg font-semibold">Agent</h1>
             </header>
             <div className="flex flex-col gap-6 overflow-y-auto p-4">

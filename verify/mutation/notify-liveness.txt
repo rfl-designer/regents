@@ -1,0 +1,9 @@
+== notify-liveness
+comando: DATABASE_URL=postgres://postgres@127.0.0.1/regents_m10_test CARGO_INCREMENTAL=0 cargo test -q --test push -- one_push_per_browser reminder outside_the_recurring && DATABASE_URL=postgres://postgres@127.0.0.1/regents_m10_test CARGO_INCREMENTAL=0 cargo test -q --test message_pushes -- after_60_seconds after_the_delay && DATABASE_URL=postgres://postgres@127.0.0.1/regents_m10_test CARGO_INCREMENTAL=0 cargo test -q --test run_alerts -- at_once daemon
+killed  src/actions/push_notifications.rs  o lembrete sai aos 5 min
+killed  src/actions/push_notifications.rs  o lembrete sai a cada tick
+killed  src/actions/message_pushes.rs  o push de Message espera 10 min
+killed  src/actions/approvals.rs  o pedido aberto não despacha o push
+killed  src/actions/run_alerts.rs  a falha de Run não despacha o push
+
+5 de 5 defeitos válidos pegos (5 plantados)

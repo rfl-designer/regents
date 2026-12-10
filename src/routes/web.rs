@@ -5,21 +5,23 @@ use crate::http::handlers::messages;
 use crate::http::handlers::setup;
 use crate::http::handlers::{
     agent_budgets, agent_runs, agent_secrets, agent_sessions, agent_tools, agents, approval_decisions, channel_agents,
-    channel_participants, channel_participations, channel_runs, channels, device_approvals, device_grant_budgets,
-    device_grants, devices, direct_messages, home, inventory_checks, members, memberships, sessions, streams,
-    thread_replies, workspace_timezones, workspaces,
+    channel_notification_levels, channel_participants, channel_participations, channel_runs, channels,
+    device_approvals, device_grant_budgets, device_grants, devices, direct_messages, home, inventory_checks, members,
+    memberships, service_workers, sessions, streams, thread_replies, workspace_timezones, workspaces,
 };
 use crate::http::handlers::{
     agent_memories, agent_memory_restorations, agent_memory_revisions, wiki_links, wiki_page_restorations, wiki_pages,
     wiki_previews,
 };
 use crate::http::handlers::{board_lines, boards, columns, task_moves, task_pauses, task_reviews, tasks};
+use crate::http::handlers::{do_not_disturb, do_not_disturb_schedules, notification_settings, notifications};
 use crate::http::handlers::{invitation_acceptances, invitations};
 use crate::http::handlers::{mcp_server_checks, mcp_server_tools, mcp_servers};
-use crate::http::handlers::{read_markers, unread_marks};
+use crate::http::handlers::{push_keys, push_subscriptions, read_markers, unread_marks};
 use crate::http::handlers::{routine_firings, routine_pauses, routine_schedules, routines};
 
 pub fn routes(route: &mut Router) {
+    route.get("/sw.js", service_workers::show);
     route.get("/login", sessions::create);
     route.post("/login", sessions::store);
     route.get("/setup/{token}", setup::show);
@@ -35,12 +37,23 @@ pub fn routes(route: &mut Router) {
         route.get("/devices/pair/{code}", device_approvals::show);
         route.post("/devices/pair/{code}", device_approvals::store);
 
+        route.put("/notification-settings", notification_settings::update);
+        route.put("/do-not-disturb", do_not_disturb::update);
+        route.delete("/do-not-disturb", do_not_disturb::destroy);
+        route.put("/do-not-disturb/schedule", do_not_disturb_schedules::update);
+        route.delete("/do-not-disturb/schedule", do_not_disturb_schedules::destroy);
+        route.get("/push/key", push_keys::show);
+        route.get("/push/subscriptions", push_subscriptions::index);
+        route.post("/push/subscriptions", push_subscriptions::store);
+        route.delete("/push/subscriptions/{subscription}", push_subscriptions::destroy);
+
         route.get("/workspaces/create", workspaces::create);
         route.post("/workspaces", workspaces::store);
         route.get("/workspaces/{workspace}", workspaces::show);
         route.get("/workspaces/{workspace}/stream", streams::show);
         route.put("/workspaces/{workspace}/timezone", workspace_timezones::update);
         route.get("/workspaces/{workspace}/membership", memberships::show);
+        route.get("/workspaces/{workspace}/notifications", notifications::show);
         route.get("/workspaces/{workspace}/members", members::index);
         route.put("/workspaces/{workspace}/members/{member}", members::update);
         route.delete("/workspaces/{workspace}/members/{member}", members::destroy);
@@ -183,6 +196,14 @@ pub fn routes(route: &mut Router) {
             read_markers::update,
         );
         route.post("/workspaces/{workspace}/channels/{channel}/unread", unread_marks::store);
+        route.put(
+            "/workspaces/{workspace}/channels/{channel}/notification-level",
+            channel_notification_levels::update,
+        );
+        route.delete(
+            "/workspaces/{workspace}/channels/{channel}/notification-level",
+            channel_notification_levels::destroy,
+        );
         route.get("/workspaces/{workspace}/routines", routines::index);
         route.post("/workspaces/{workspace}/routines", routines::store);
         route.get("/workspaces/{workspace}/routines/schedule", routine_schedules::show);

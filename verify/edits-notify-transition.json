@@ -1,0 +1,26 @@
+[
+    {
+        "file": "src/actions/message_pushes.rs",
+        "find": "const DELAY_SECONDS: i64 = 60;",
+        "replace": "const DELAY_SECONDS: i64 = 0;",
+        "why": "o push de Message sai sem esperar"
+    },
+    {
+        "file": "src/actions/push_notifications.rs",
+        "find": "            Delivery::Failed(_) => {}",
+        "replace": "            Delivery::Failed(_) => {\n                PushSubscription::query().filter(PushSubscription::id.eq(subscription.id)).delete().await?;\n            }",
+        "why": "429/5xx apaga a inscrição"
+    },
+    {
+        "file": "src/actions/message_pushes.rs",
+        "find": "            && message.member_id != Some(member.id)\n            && wants_push",
+        "replace": "            && wants_push",
+        "why": "o autor ganha job da própria Message"
+    },
+    {
+        "file": "src/actions/run_alerts.rs",
+        "find": "Run::find(run_id).await?.filter(ends_for_attention)",
+        "replace": "Run::find(run_id).await?.filter(|_| true)",
+        "why": "todo fim de Run avisa a origem"
+    }
+]

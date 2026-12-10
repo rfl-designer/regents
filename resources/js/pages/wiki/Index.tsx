@@ -2,7 +2,7 @@ import { Head, Link, router, usePage } from '@inertiajs/react';
 import { type FormEvent, type ReactNode, useState } from 'react';
 
 import { useStreamEvent } from '@/hooks/useWorkspaceStream';
-import ShellLayout, { LockIcon, useShowChannelList } from '@/layouts/ShellLayout';
+import ShellLayout, { BackToList, LockIcon } from '@/layouts/ShellLayout';
 import type { Shell } from '@/types/shell';
 import { authorName, WHEN, type WikiEntry, type WikiListed, type WikiScope } from '@/types/wiki';
 
@@ -28,7 +28,6 @@ function ScopeMark({ scope }: { scope: WikiScope | undefined }) {
 export default function Index({ pages, scopes, channel, q, results }: Props) {
     const { shell } = usePage<{ shell: Shell }>().props;
     const base = `/workspaces/${shell.workspace.id}/wiki`;
-    const showChannelList = useShowChannelList();
     const [query, setQuery] = useState(q);
     useStreamEvent('wiki.updated', () => router.reload({ only: ['pages', 'results'] }));
     const scopeOf = (id: number | null) => scopes.find((scope) => scope.id === id);
@@ -68,9 +67,7 @@ export default function Index({ pages, scopes, channel, q, results }: Props) {
                         </span>
                     </Link>
                 ) : (
-                    <button type="button" onClick={showChannelList} className={`${back} min-[821px]:hidden`}>
-                        ← Voltar
-                    </button>
+                    <BackToList className={`${back} min-[821px]:hidden`} />
                 )}
                 <h1 className="truncate font-display text-lg font-semibold">Wiki</h1>
                 <Link

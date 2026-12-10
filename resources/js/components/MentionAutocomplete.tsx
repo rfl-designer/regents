@@ -1,5 +1,6 @@
 import CliChip from '@/components/CliChip';
 import AgentAvatar from '@/components/AgentAvatar';
+import MemberAvatar from '@/components/MemberAvatar';
 import { ringOf, STATUS } from '@/layouts/ShellLayout';
 import type { ChannelAgent } from '@/types/agents';
 
@@ -12,14 +13,32 @@ export function findMention(text: string, cursor: number): Mention | null {
     return found ? { start: found.index + found[1].length, query: found[2] } : null;
 }
 
-/** The active `Agent`s whose name starts with the token. */
-export function mentionMatches(agents: ChannelAgent[], mention: Mention | null): ChannelAgent[] {
+/** A `Member` of the conversation, named by `@handle`. */
+export type MemberMention = { id: number; name: string; handle: string };
+
+export type MentionOption =
+    | { key: string; insert: string; agent: ChannelAgent }
+    | { key: string; insert: string; member: MemberMention };
+
+/** The active `Agent`s whose name starts with the token, then the `Member`s whose handle does. */
+export function mentionMatches(
+    agents: ChannelAgent[],
+    members: MemberMention[],
+    mention: Mention | null,
+): MentionOption[] {
     if (!mention) {
         return [];
     }
     const query = mention.query.toLowerCase();
 
-    return agents.filter((agent) => !agent.paused && agent.name.startsWith(query));
+    return [
+        ...agents
+            .filter((agent) => !agent.paused && agent.name.startsWith(query))
+            .map((agent) => ({ key: `agent-${agent.id}`, insert: agent.name, agent })),
+        ...members
+            .filter((member) => member.handle.startsWith(query))
+            .map((member) => ({ key: `member-${member.id}`, insert: member.handle, member })),
+    ];
 }
 
 /** Swaps the token for `@name ` and returns the cursor that goes after the space. */
@@ -34,35 +53,51 @@ export function applyMention(text: string, cursor: number, mention: Mention, nam
 
 export const MENTION_LIST_ID = 'mention-list';
 
-export function optionId(agent: ChannelAgent): string {
-    return `mention-${agent.id}`;
+export function optionId(option: MentionOption): string {
+    return `mention-${option.key}`;
 }
 
-type Props = { matches: ChannelAgent[]; active: number; onPick: (agent: ChannelAgent) => void };
+type Props = { matches: MentionOption[]; active: number; onPick: (option: MentionOption) => void };
 
 export default function MentionAutocomplete({ matches, active, onPick }: Props) {
     return (
         <ul
             id={MENTION_LIST_ID}
             role="listbox"
-            aria-label="Agents do canal"
+            aria-label="Agents e Members do canal"
             className="absolute inset-x-2 bottom-full mb-1 max-h-60 overflow-y-auto rounded-xl border border-line bg-panel p-1 text-ink shadow-lg min-[821px]:inset-x-4"
         >
-            {matches.map((agent, index) => (
+            {matches.map((option, index) => (
                 <li
-                    key={agent.id}
-                    id={optionId(agent)}
+                    key={option.key}
+                    id={optionId(option)}
                     role="option"
                     aria-selected={index === active}
                     // The textarea keeps the focus, so the tap does not close the keyboard.
                     onMouseDown={(event) => event.preventDefault()}
-                    onClick={() => onPick(agent)}
+                    onClick={() => onPick(option)}
                     className="flex min-h-11 cursor-pointer items-center gap-2 rounded-lg px-2 text-sm aria-selected:bg-canvas"
                 >
-                    <AgentAvatar kit={agent.kit} size={24} ring={ringOf(agent)} agentId={agent.id} />
-                    <span className="truncate font-medium">{agent.name}</span>
-                    <CliChip cli={agent.cli} />
-                    <span className="ml-auto shrink-0 text-xs text-muted">{STATUS[ringOf(agent)]}</span>
+                    {'agent' in option ? (
+                        <>
+                            <AgentAvatar
+                                kit={option.agent.kit}
+                                size={24}
+                                ring={ringOf(option.agent)}
+                                agentId={option.agent.id}
+                            />
+                            <span className="truncate font-medium">{option.agent.name}</span>
+                            <CliChip cli={option.agent.cli} />
+                            <span className="ml-auto shrink-0 text-xs text-muted">{STATUS[ringOf(option.agent)]}</span>
+                        </>
+                    ) : (
+                        <>
+                            <MemberAvatar memberId={option.member.id} name={option.member.name} size={24} />
+                            <span className="truncate font-medium">{option.member.name}</span>
+                            <span className="truncate text-xs text-muted">@{option.member.handle}</span>
+                            <span className="ml-auto shrink-0 text-xs text-muted">Membro</span>
+                        </>
+                    )}
                 </li>
             ))}
         </ul>

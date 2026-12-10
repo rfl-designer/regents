@@ -1,4 +1,5 @@
 import type { MessagePayload } from '@/types/messages';
+import type { EffectiveLevel } from '@/types/shell';
 
 export type ColumnKind = 'passive' | 'agent' | 'review';
 
@@ -80,6 +81,7 @@ export type OpenTask = {
     messages: MessagePayload[];
     has_older: boolean;
     read_marker: { sequence: number | null; message_id: number | null } | null;
+    notification_level: EffectiveLevel;
 };
 
 export type WaitingTask = {

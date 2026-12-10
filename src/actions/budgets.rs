@@ -3,7 +3,7 @@ use laravel::model::update;
 use laravel::time::{Dates, Timestamp};
 use regents_protocol::run::Tokens;
 
-use crate::actions::{messages, runs};
+use crate::actions::{budget_alerts, messages, runs};
 use crate::models::{
     Agent, BudgetScope, BudgetUsage, BudgetWindow, Channel, DeviceGrant, Exhaustion, FiringOutcome, Routine,
     RoutineFiring, Run, RunStatus, Workspace, window_end, window_start,
@@ -46,6 +46,7 @@ pub async fn record_usage(run_id: i64, tokens: &Tokens) -> laravel::Result<()> {
 async fn cut_if_exhausted(run: Run) -> laravel::Result<()> {
     let started_at = run.started_at.unwrap_or(run.triggered_at);
     if let Some(exhaustion) = exhaustion(run.agent_id, started_at).await? {
+        budget_alerts::announce_exhausted(run.agent_id, &exhaustion).await?;
         runs::stop_for_budget(&run, &exhaustion).await?;
         stop_queued(run.agent_id, &exhaustion, None).await?;
     }
@@ -106,6 +107,7 @@ async fn exhausted_notice(agent: &Agent) -> laravel::Result<Option<(Exhaustion, 
     };
     let workspace = Workspace::find_or_fail(agent.workspace_id).await?;
     let text = notice_text(&agent.name, &exhaustion, &workspace.timezone)?;
+    budget_alerts::announce_exhausted(agent.id, &exhaustion).await?;
 
     Ok(Some((exhaustion, text)))
 }
@@ -149,6 +151,7 @@ pub(crate) async fn stop_queued_of_exhausted(device_id: i64) -> laravel::Result<
     let now = laravel::now().timestamp();
     for agent_id in waiting {
         if let Some(exhaustion) = exhaustion(agent_id, now).await? {
+            budget_alerts::announce_exhausted(agent_id, &exhaustion).await?;
             stop_queued(agent_id, &exhaustion, None).await?;
         }
     }
@@ -318,7 +321,7 @@ pub fn firing_dropped_reason(exhaustion: &Exhaustion) -> laravel::Result<String>
 }
 
 /// "às 00:00" for a daily window; a weekly or monthly one also says the day: "em 14/12 às 00:00".
-fn resets_when(window: BudgetWindow, resets_at: Timestamp, timezone: &str) -> laravel::Result<String> {
+pub(crate) fn resets_when(window: BudgetWindow, resets_at: Timestamp, timezone: &str) -> laravel::Result<String> {
     let resets = resets_at.in_tz(timezone)?;
 
     Ok(match window {
@@ -328,7 +331,7 @@ fn resets_when(window: BudgetWindow, resets_at: Timestamp, timezone: &str) -> la
 }
 
 /// The count with a dot between groups of 3 digits, like the front.
-fn thousands(count: i64) -> String {
+pub(crate) fn thousands(count: i64) -> String {
     let digits = count.max(0).to_string();
     let mut grouped = String::new();
     for (index, digit) in digits.chars().enumerate() {

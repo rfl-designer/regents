@@ -4,6 +4,7 @@ use laravel::validation::InvalidInput;
 
 use crate::actions::workspaces::change_timezone;
 use crate::http::current_member::CurrentMember;
+use crate::models::is_known_timezone;
 
 #[laravel::input]
 #[validate(authenticated)]
@@ -16,8 +17,7 @@ pub struct UpdateTimezone {
 pub async fn update(current: CurrentMember, Valid(form): Valid<UpdateTimezone>) -> laravel::Result<Redirect> {
     laravel::abort_unless(current.member.can_change_timezone(), 403)?;
     let timezone = form.timezone.trim();
-    // `Etc/Unknown` is in the tz database, but no browser can format a date with it.
-    if timezone == "Etc/Unknown" || laravel::now().timestamp().in_tz(timezone).is_err() {
+    if !is_known_timezone(timezone) {
         return Err(InvalidInput::new()
             .with(
                 "timezone",

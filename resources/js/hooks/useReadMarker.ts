@@ -2,6 +2,7 @@ import { useHttp } from '@inertiajs/react';
 import { useCallback, useEffect, useRef } from 'react';
 
 import { useStreamEvent } from '@/hooks/useWorkspaceStream';
+import type { RunPayload } from '@/types/runs';
 import type { ConversationKind } from '@/types/shell';
 
 export type ReadMarkerState = {
@@ -89,6 +90,19 @@ export function useReadMarker(
         }
         known.current = marker.sequence ?? 0;
         sentFor.current = marker.message_id;
+    });
+
+    // The reply of a `Run` exists, empty, before its text: the marker goes again when the `Run` ends, so the server
+    // knows the text was seen and sends no push of it.
+    useStreamEvent<RunPayload>('run.updated', (run) => {
+        if (
+            run.channel_id === channelId &&
+            run.message_id === lastId.current &&
+            !['queued', 'running'].includes(run.status)
+        ) {
+            sentFor.current = null;
+            advance();
+        }
     });
 
     /** Attach to the scrolling list of `Message`s. */

@@ -1,0 +1,42 @@
+FAIL notify-precondition: defeito plantado numa cópia descartável (git archive HEAD): o envio ignora o Não perturbe (src/actions/push_notifications.rs)
+comando: DATABASE_URL=postgres://postgres@127.0.0.1/regents_m10_test CARGO_INCREMENTAL=0 cargo test -q --test push -- access_is_read decided private do_not_disturb recurring && DATABASE_URL=postgres://postgres@127.0.0.1/regents_m10_test CARGO_INCREMENTAL=0 cargo test -q --test message_pushes -- gives_up level_of_now cannot muted left_the_channel
+
+
+running 6 tests
+.. 2/6
+a_manual_do_not_disturb_sends_nothing_not_the_reminder_and_nothing_after_it_ends --- FAILED
+a_recurring_do_not_disturb_that_crosses_midnight_holds_the_request_and_the_reminder --- FAILED
+..
+failures:
+
+---- a_manual_do_not_disturb_sends_nothing_not_the_reminder_and_nothing_after_it_ends stdout ----
+
+thread 'a_manual_do_not_disturb_sends_nothing_not_the_reminder_and_nothing_after_it_ends' (2979022) panicked at tests/push.rs:486:5:
+assertion `left == right` failed: the request opens inside the period
+  left: 1
+ right: 0
+
+---- a_recurring_do_not_disturb_that_crosses_midnight_holds_the_request_and_the_reminder stdout ----
+
+thread 'a_recurring_do_not_disturb_that_crosses_midnight_holds_the_request_and_the_reminder' (2979024) panicked at tests/push.rs:535:5:
+assertion `left == right` failed: Friday 23:50
+  left: 1
+ right: 0
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+
+failures:
+    a_manual_do_not_disturb_sends_nothing_not_the_reminder_and_nothing_after_it_ends
+    a_recurring_do_not_disturb_that_crosses_midnight_holds_the_request_and_the_reminder
+
+test result: FAILED. 4 passed; 2 failed; 0 ignored; 0 measured; 17 filtered out; finished in 0.73s
+
+warning: unused variable: `user`
+   --> src/actions/push_notifications.rs:158:14
+    |
+158 |     let Some(user) = User::find(user_id).await? else {
+    |              ^^^^ help: if this is intentional, prefix it with an underscore: `_user`
+    |
+    = note: `#[warn(unused_variables)]` (part of `#[warn(unused)]`) on by default
+
+error: test failed, to rerun pass `--test push`

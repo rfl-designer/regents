@@ -1,0 +1,28 @@
+FAIL notify-transition: defeito plantado numa cópia descartável (git archive HEAD): o push de Message sai sem esperar (src/actions/message_pushes.rs)
+comando: DATABASE_URL=postgres://postgres@127.0.0.1/regents_m10_test CARGO_INCREMENTAL=0 cargo test -q --test push -- lock gone unreachable one_push_per_browser && DATABASE_URL=postgres://postgres@127.0.0.1/regents_m10_test CARGO_INCREMENTAL=0 cargo test -q --test message_pushes && DATABASE_URL=postgres://postgres@127.0.0.1/regents_m10_test CARGO_INCREMENTAL=0 cargo test -q --test run_alerts
+
+
+running 5 tests
+.....
+test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 18 filtered out; finished in 0.55s
+
+
+running 12 tests
+......... 9/12
+a_message_queues_a_push_after_60_seconds_for_each_reader_the_level_picks --- FAILED
+..
+failures:
+
+---- a_message_queues_a_push_after_60_seconds_for_each_reader_the_level_picks stdout ----
+
+thread 'a_message_queues_a_push_after_60_seconds_for_each_reader_the_level_picks' (3002472) panicked at tests/message_pushes.rs:91:11:
+expected job `app::jobs::PushMessage` matching the predicate; recorded 1 job(s) of this type
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+
+failures:
+    a_message_queues_a_push_after_60_seconds_for_each_reader_the_level_picks
+
+test result: FAILED. 11 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.49s
+
+error: test failed, to rerun pass `--test message_pushes`

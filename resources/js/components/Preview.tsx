@@ -3,14 +3,22 @@ import { useState } from 'react';
 const PREVIEW = 2000;
 
 /** Shows the first 2 000 characters of a long text; "Mostrar tudo" shows the rest. */
-export default function Preview({ label, text }: { label?: string; text: string }) {
+export default function Preview({
+    label,
+    text,
+    className = 'text-xs',
+}: {
+    label?: string;
+    text: string;
+    className?: string;
+}) {
     const [all, setAll] = useState(false);
     const cut = !all && text.length > PREVIEW;
 
     return (
         <div>
             {label && <p className="text-xs text-muted">{label}</p>}
-            <pre className="overflow-x-auto whitespace-pre-wrap break-words text-xs">
+            <pre className={`overflow-x-auto whitespace-pre-wrap break-words ${className}`}>
                 {cut ? text.slice(0, PREVIEW) : text}
             </pre>
             {cut && (

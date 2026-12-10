@@ -6,7 +6,30 @@ pub fn create() -> Application {
     configure().create()
 }
 
+/// The tests wipe the database they run on (`refresh_database`), so one that does not end in `_test` stops them.
+fn refuse_a_database_that_is_not_for_tests() {
+    let from_files = || {
+        [".env.testing", ".env"].iter().find_map(|name| {
+            let text = std::fs::read_to_string(format!("{}/{name}", env!("CARGO_MANIFEST_DIR"))).ok()?;
+            text.lines()
+                .find_map(|line| line.strip_prefix("DATABASE_URL=").map(str::to_owned))
+        })
+    };
+    let url = std::env::var("DATABASE_URL")
+        .ok()
+        .or_else(from_files)
+        .unwrap_or_default();
+    let name = url.rsplit('/').next().unwrap_or("").split('?').next().unwrap_or("");
+
+    assert!(
+        name.ends_with("_test"),
+        "the tests refuse the database `{name}`: they wipe it. Run them with DATABASE_URL=postgres://postgres@127.0.0.1/<name>_test"
+    );
+}
+
 pub fn configure() -> ApplicationBuilder {
+    refuse_a_database_that_is_not_for_tests();
+
     crate::configure()
         .for_testing(env!("CARGO_MANIFEST_DIR"))
         .with_envs([
@@ -16,6 +39,9 @@ pub fn configure() -> ApplicationBuilder {
             ("BROADCAST_CONNECTION", "discard"),
             ("CACHE_STORE", "memory"),
             ("FEATURE_STORE", "memory"),
+            ("FEATURE_CHANNEL_MUTE", "true"),
+            ("FEATURE_DND_SUMMARY", "true"),
+            ("FEATURE_PUSH_ACTIONS", "true"),
             ("FEATURE_WORKSPACE", "true"),
             ("INERTIA_SSR", "false"),
             ("MAIL_MAILER", "log"),
@@ -31,4 +57,16 @@ pub fn configure() -> ApplicationBuilder {
 
 pub fn without_workspace() -> Application {
     configure().with_envs([("FEATURE_WORKSPACE", "false")]).create()
+}
+
+pub fn without_push_actions() -> Application {
+    configure().with_envs([("FEATURE_PUSH_ACTIONS", "false")]).create()
+}
+
+pub fn without_channel_mute() -> Application {
+    configure().with_envs([("FEATURE_CHANNEL_MUTE", "false")]).create()
+}
+
+pub fn without_dnd_summary() -> Application {
+    configure().with_envs([("FEATURE_DND_SUMMARY", "false")]).create()
 }

@@ -4,6 +4,7 @@ import { Fragment, memo, type RefObject, useLayoutEffect, useRef, useState } fro
 import AgentMessage from '@/components/AgentMessage';
 import MemberAvatar from '@/components/MemberAvatar';
 import MessageBody from '@/components/MessageBody';
+import MessageMenu from '@/components/MessageMenu';
 import RoutineRoot from '@/components/RoutineRoot';
 import { currentThread, ThreadLink, type ThreadUpdate, ThreadReply } from '@/components/ThreadLink';
 import { approvalStore } from '@/hooks/useApprovals';
@@ -74,6 +75,15 @@ export default function MessageList({
             return;
         }
         positioned.current = true;
+        // A link from a push ends in `#message-<id>`: that `Message` opens in view.
+        const linked = window.location.hash.startsWith('#message-')
+            ? document.getElementById(window.location.hash.slice(1))
+            : null;
+        if (linked) {
+            linked.scrollIntoView({ block: 'center' });
+
+            return;
+        }
         // Without unread `Message`s, `flex-col-reverse` already opens at the end.
         (divider.current ?? (manyNew ? top.current : null))?.scrollIntoView({
             block: 'start',
@@ -99,7 +109,11 @@ export default function MessageList({
 
     return (
         // `flex-col-reverse` opens at the newest Message and keeps the position when older ones load.
-        <section ref={listRef} aria-label="Mensagens" className="flex flex-1 flex-col-reverse overflow-y-auto">
+        <section
+            ref={listRef}
+            aria-label="Mensagens"
+            className="flex flex-1 flex-col-reverse overflow-y-auto bg-canvas"
+        >
             <ol ref={top} className="flex flex-col gap-1 p-2 min-[821px]:p-4">
                 {manyNew && hasOlder ? (
                     <li className="sticky top-0 z-10 flex justify-center">
@@ -140,7 +154,7 @@ export default function MessageList({
                             </li>
                         )}
                         {message.author.type === 'system' ? (
-                            <li className="px-2 py-1 text-center text-sm text-(--warn-fg)">
+                            <li id={`message-${message.id}`} className="px-2 py-1 text-center text-sm text-(--warn-fg)">
                                 {message.body}{' '}
                                 {/* A notice stays after its window turns: the date says which day it was about. */}
                                 <time dateTime={message.created_at} className="text-xs whitespace-nowrap text-muted">
@@ -215,10 +229,22 @@ const MessageItem = memo(function MessageItem({
     onOpenThread,
 }: ItemProps) {
     return (
-        <li className="group grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 rounded-lg px-2 py-1.5 sm:grid-cols-[auto_minmax(0,1fr)_auto]">
+        <li
+            id={messageId === undefined ? undefined : `message-${messageId}`}
+            className="group grid scroll-mt-4 grid-cols-[auto_minmax(0,1fr)] gap-x-3 rounded-lg px-2 py-1.5 lg:grid-cols-[auto_minmax(0,1fr)_auto]"
+        >
             <MemberAvatar memberId={author.member_id} name={author.name} size={36} />
             <div className="min-w-0 flex-1">
-                <p className="text-sm font-semibold">{author.name}</p>
+                <div className="flex items-center">
+                    <p className="text-sm font-semibold">{author.name}</p>
+                    {messageId !== undefined && (
+                        <MessageMenu
+                            messageId={messageId}
+                            onReply={!thread && onOpenThread ? () => onOpenThread(messageId) : undefined}
+                            onMarkUnread={onMarkUnread ? () => onMarkUnread(messageId) : undefined}
+                        />
+                    )}
+                </div>
                 <div className={clientId && !failed ? 'text-muted' : undefined}>
                     <MessageBody body={body} />
                 </div>
@@ -239,7 +265,7 @@ const MessageItem = memo(function MessageItem({
                     ))}
             </div>
             {/* Below the text on a phone, so a mention keeps the full width. */}
-            <div className="col-start-2 -ml-2 flex flex-wrap sm:col-start-3 sm:row-start-1 sm:ml-0 sm:flex-col sm:items-end sm:self-start">
+            <div className="col-start-2 -ml-2 flex flex-wrap lg:col-start-3 lg:row-start-1 lg:ml-0 lg:flex-col lg:items-end lg:self-start">
                 {messageId !== undefined && !thread && onOpenThread && (
                     <ThreadReply messageId={messageId} onOpen={onOpenThread} />
                 )}
@@ -247,7 +273,7 @@ const MessageItem = memo(function MessageItem({
                     <button
                         type="button"
                         onClick={() => onMarkUnread(messageId)}
-                        className="min-h-11 rounded-lg px-2 text-xs text-muted hover:text-ink pointer-fine:opacity-0 group-hover:opacity-100 focus-visible:opacity-100"
+                        className="min-h-11 rounded-lg px-2 text-xs text-muted transition-colors duration-200 ease-ui hover:text-ink max-lg:hidden pointer-fine:opacity-0 group-hover:opacity-100 focus-visible:opacity-100"
                     >
                         Marcar como não lida
                     </button>

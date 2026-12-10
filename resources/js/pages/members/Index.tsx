@@ -2,7 +2,7 @@ import { Form, Head, Link, usePage } from '@inertiajs/react';
 import type { ReactNode } from 'react';
 
 import MemberAvatar from '@/components/MemberAvatar';
-import ShellLayout, { useShowChannelList } from '@/layouts/ShellLayout';
+import ShellLayout, { BackToList } from '@/layouts/ShellLayout';
 import type { MemberRole, Shell } from '@/types/shell';
 
 type MemberItem = { id: number; name: string; role: MemberRole; can_remove: boolean };
@@ -15,20 +15,13 @@ const button = 'flex min-h-11 shrink-0 items-center rounded-lg px-4 text-sm font
 
 export default function Index({ members, can_change_roles }: Props) {
     const { shell, errors } = usePage<{ shell: Shell; errors: Record<string, string> }>().props;
-    const showChannelList = useShowChannelList();
     const base = `/workspaces/${shell.workspace.id}/members`;
 
     return (
         <>
             <Head title="Membros" />
             <header className="flex min-h-14 items-center gap-2 border-b border-line px-2 min-[821px]:px-4">
-                <button
-                    type="button"
-                    onClick={showChannelList}
-                    className="flex min-h-11 items-center rounded-lg px-3 text-sm text-muted hover:text-ink min-[821px]:hidden"
-                >
-                    ← Voltar
-                </button>
+                <BackToList className="flex min-h-11 items-center rounded-lg px-3 text-sm text-muted hover:text-ink min-[821px]:hidden" />
                 <h1 className="truncate font-display text-lg font-semibold">{shell.workspace.name}</h1>
             </header>
             <nav aria-label="Seções do Workspace" className="flex gap-1 border-b border-line px-2 min-[821px]:px-4">

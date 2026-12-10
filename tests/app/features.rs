@@ -9,6 +9,12 @@ fn the_workspace_flag_is_on_by_default() {
     assert!(Features::from_env(&env).workspace);
 }
 
+#[test]
+fn the_push_actions_flag_is_on_by_default_and_reads_its_env() {
+    assert!(Features::from_env(&Env::from_iter::<[(&str, &str); 0]>([])).push_actions);
+    assert!(!Features::from_env(&Env::from_iter([("FEATURE_PUSH_ACTIONS", "false")])).push_actions);
+}
+
 #[laravel::test]
 async fn tests_run_with_the_workspace_flag_on(_app: Application) {
     assert!(laravel::config().section::<Features>().workspace);
@@ -20,4 +26,10 @@ async fn the_welcome_page_renders_with_the_workspace_flag_off(app: Application) 
 
     app.get("/").await.assert_ok();
     app.get("/workspaces").await.assert_not_found();
+}
+
+#[test]
+fn the_dnd_summary_flag_is_on_by_default_and_reads_its_env() {
+    assert!(Features::from_env(&Env::from_iter::<[(&str, &str); 0]>([])).dnd_summary);
+    assert!(!Features::from_env(&Env::from_iter([("FEATURE_DND_SUMMARY", "false")])).dnd_summary);
 }

@@ -1,0 +1,32 @@
+[
+    {
+        "file": "src/models/do_not_disturb.rs",
+        "find": "(days.has(yesterday) && minute < to)",
+        "replace": "(days.has(today) && minute < to)",
+        "why": "a madrugada segue o dia de hoje, não o de ontem"
+    },
+    {
+        "file": "src/models/do_not_disturb.rs",
+        "find": "self.manual_until.is_some_and(|until| at < until)",
+        "replace": "self.manual_until.is_some_and(|until| at < until - laravel::time::ToSpan::minutes(1_i64))",
+        "why": "o manual acaba 1 min antes"
+    },
+    {
+        "file": "src/actions/budget_alerts.rs",
+        "find": "    if taken.is_some() {",
+        "replace": "    if taken.is_some() || true {",
+        "why": "cada travessia de 100% manda um push"
+    },
+    {
+        "file": "src/actions/attention.rs",
+        "find": "self.approvals.len() + self.waiting_tasks.len() + self.items.len()",
+        "replace": "self.approvals.len() + self.items.len()",
+        "why": "o número do título e do badge não conta a Task esperando"
+    },
+    {
+        "file": "src/actions/push_notifications.rs",
+        "find": "        (Some(channel), true) => {",
+        "replace": "        (Some(channel), _) => {",
+        "why": "dono fora do Channel Private recebe o link da conversa"
+    }
+]

@@ -12,7 +12,9 @@ use serde_json::json;
 use crate::actions::agents::active_user_ids;
 use crate::actions::approvals::{self, pending_count, pending_counts};
 use crate::actions::budgets;
+use crate::actions::message_pushes::schedule_pushes;
 use crate::actions::messages::{lock, lock_chain, recipient_user_ids, trigger_from_agent};
+use crate::actions::run_alerts;
 use crate::actions::run_input;
 use crate::actions::tasks;
 use crate::actions::threads::summary;
@@ -251,7 +253,7 @@ async fn stop_now(run: &mut Run, cause: RunCause) -> laravel::Result<()> {
     })
     .await?;
 
-    Ok(())
+    run_alerts::announce_end(run).await
 }
 
 const SAVE_EVERY: Duration = Duration::from_secs(1);
@@ -453,6 +455,7 @@ pub async fn reject(device: &Device, run_id: i64, reason: RejectReason) -> larav
                 finished_at: laravel::now(),
             })
             .await?;
+            run_alerts::announce_end(&run).await?;
         }
         approvals::cancel(run.id).await?;
         publish_run(&agent, &run).await?;
@@ -628,8 +631,10 @@ async fn save(entry: &mut Live, finish: Option<&RunEvent>) -> laravel::Result<bo
                 stopping: false,
             })
             .await?;
+            run_alerts::announce_end(&run).await?;
             approvals::cancel(run.id).await?;
             if status == RunStatus::Completed {
+                schedule_pushes(&message).await?;
                 let mut conversation = lock(run.channel_id).await?;
                 // The `Handoff` first: a mention of the next `Agent` then joins the `Run` the `Handoff` queued.
                 let mut devices: Vec<i64> = tasks::finish(tx, &run, &mut conversation).await?.into_iter().collect();
@@ -1265,6 +1270,7 @@ async fn end_runs(runs: Vec<Run>, status: RunStatus, cause: Option<RunCause>) ->
             stopping: false,
         })
         .await?;
+        run_alerts::announce_end(&run).await?;
         approvals::cancel(run.id).await?;
         publish_run(&agent, &run).await?;
     }

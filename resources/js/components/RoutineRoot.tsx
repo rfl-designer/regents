@@ -42,7 +42,10 @@ export default memo(function RoutineRoot({
     const long = message.body.length > 160 || message.body.split('\n').length > 3;
 
     return (
-        <li className="group grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 rounded-lg px-2 py-1.5 sm:grid-cols-[auto_minmax(0,1fr)_auto]">
+        <li
+            id={`message-${message.id}`}
+            className="group grid scroll-mt-4 grid-cols-[auto_minmax(0,1fr)] gap-x-3 rounded-lg px-2 py-1.5 sm:grid-cols-[auto_minmax(0,1fr)_auto]"
+        >
             <span className="flex size-9 items-center justify-center rounded-full border border-line text-muted">
                 <ClockIcon />
             </span>

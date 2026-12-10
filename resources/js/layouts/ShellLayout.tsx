@@ -4,21 +4,32 @@ import { Form, Link, router, usePage } from '@inertiajs/react';
 import { createContext, type ReactNode, useContext, useEffect, useRef, useState } from 'react';
 
 import AgentAvatar, { type AvatarRing } from '@/components/AgentAvatar';
-import { clock, summary, title, useSecondsLeft } from '@/components/ApprovalCard';
+import { BellIcon, MoonIcon } from '@/components/Icons';
+import { URGENT_MINUTES, expiresIn, shortRoot } from '@/lib/approvals';
+import { flashApproval, summary, title, useSecondsLeft } from '@/components/ApprovalCard';
 import ApprovalDrawer from '@/components/ApprovalDrawer';
+import DndSummaryNotice from '@/components/DndSummaryNotice';
 import MemberAvatar from '@/components/MemberAvatar';
+import MuteMenu from '@/components/MuteMenu';
 import NewAgentDrawer from '@/components/NewAgentDrawer';
 import Notice from '@/components/Notice';
 import NewDirectMessageDrawer from '@/components/NewDirectMessageDrawer';
 import { advancesNow, type ReadMarkerState } from '@/hooks/useReadMarker';
+import { useAttentionBadge } from '@/hooks/useAttentionBadge';
 import { forgetDrafts } from '@/hooks/useUnsavedGuard';
 import { useStreamEvent, WorkspaceStreamGate, WorkspaceStreamProvider } from '@/hooks/useWorkspaceStream';
+import { LOGIN_HASH } from '@/pages/auth/Login';
 import { getTheme, setTheme, type Theme } from '@/theme';
 import type { AgentItem, AgentUpdate } from '@/types/agents';
 import type { ApprovalPayload } from '@/types/approvals';
 import type { DeviceState } from '@/types/devices';
 import type { MessagePayload } from '@/types/messages';
-import type { DirectItem, Shell } from '@/types/shell';
+import { mentionsHandle } from '@/lib/mentions';
+import { dotCount } from '@/lib/badges';
+import { logoutHere, registerWorker, syncSubscription } from '@/lib/push';
+import type { AttentionItem as Item, DirectItem, NotificationLevel, Shell } from '@/types/shell';
+import { AttentionEntry, EnableNotifications } from '@/components/AttentionEntries';
+import type { RunPayload } from '@/types/runs';
 
 const ShowChannelList = createContext<() => void>(() => {});
 
@@ -27,6 +38,7 @@ const MAIN_PAGES = [
     'channels/Show',
     'channels/Index',
     'members/Index',
+    'notifications/Show',
     'devices/Index',
     'agents/Show',
     'mcp/Index',
@@ -42,35 +54,93 @@ export function useShowChannelList(): () => void {
     return useContext(ShowChannelList);
 }
 
+/** "← Voltar" of a page in `MAIN_PAGES`. On a phone the list is hidden, so the button carries its count and moon. */
+export function BackToList({ className }: { className: string }) {
+    const showChannelList = useShowChannelList();
+    const { shell } = usePage<{ shell: Shell }>().props;
+    const { total } = useLiveAttention();
+
+    return (
+        <button type="button" onClick={showChannelList} className={`${className} gap-1.5`}>
+            ← Voltar
+            {total > 0 && (
+                <span className="flex h-5 min-w-5 items-center justify-center rounded-full bg-(--warn-fg) px-1 text-xs font-semibold text-canvas">
+                    {dotCount(total)}
+                    <span className="sr-only"> em Atenção imediata</span>
+                </span>
+            )}
+            {shell.do_not_disturb && (
+                <span className="text-(--warn-fg)">
+                    <MoonIcon />
+                    <span className="sr-only">Não perturbe ligado</span>
+                </span>
+            )}
+        </button>
+    );
+}
+
 export default function ShellLayout({ children }: { children: ReactNode }) {
     const page = usePage<{ shell: Shell }>();
     const { shell } = page.props;
     const [listOpenAt, setListOpenAt] = useState<string | null>(null);
     const listVisible = !MAIN_PAGES.includes(page.component) || listOpenAt === page.url;
-    const mobile = (visible: boolean) => (visible ? 'flex' : 'max-[820px]:hidden flex');
+    const mobile = (visible: boolean) => (visible ? 'flex' : 'compact:hidden flex');
+    useEffect(() => {
+        let kept: string | null = null;
+        try {
+            kept = sessionStorage.getItem(LOGIN_HASH);
+            sessionStorage.removeItem(LOGIN_HASH);
+        } catch {
+            return;
+        }
+        if (kept && !window.location.hash) {
+            window.history.replaceState(window.history.state, '', kept);
+            window.dispatchEvent(new HashChangeEvent('hashchange'));
+        }
+    }, []);
+    useEffect(() => {
+        registerWorker()
+            .then(syncSubscription)
+            .catch(() => undefined);
+    }, []);
+    useEffect(() => {
+        // Another Workspace may have called for attention while the tab was hidden.
+        const refresh = () => {
+            if (document.visibilityState === 'visible') {
+                router.reload({ only: ['shell'] });
+            }
+        };
+        document.addEventListener('visibilitychange', refresh);
+
+        return () => document.removeEventListener('visibilitychange', refresh);
+    }, []);
 
     return (
         <WorkspaceStreamProvider workspaceId={shell.workspace.id}>
-            <ShowChannelList.Provider value={() => setListOpenAt(page.url)}>
-                <div className="flex h-dvh overflow-hidden">
-                    <Rail shell={shell} className={mobile(listVisible)} />
-                    <Sidebar
-                        shell={shell}
-                        url={page.url}
-                        className={mobile(listVisible)}
-                        onOpen={() => setListOpenAt(null)}
-                    />
-                    <main className={`${mobile(!listVisible)} min-w-0 flex-1 flex-col bg-canvas`}>
-                        <WorkspaceStreamGate>{children}</WorkspaceStreamGate>
-                    </main>
-                </div>
-                <Notice />
-            </ShowChannelList.Provider>
+            <AttentionProvider shell={shell}>
+                <ShowChannelList.Provider value={() => setListOpenAt(page.url)}>
+                    <div className="flex h-dvh overflow-hidden pt-[env(safe-area-inset-top)] pr-[env(safe-area-inset-right)] pb-[env(safe-area-inset-bottom)] pl-[env(safe-area-inset-left)]">
+                        <Rail shell={shell} className={mobile(listVisible)} />
+                        <Sidebar
+                            shell={shell}
+                            url={page.url}
+                            className={mobile(listVisible)}
+                            onOpen={() => setListOpenAt(null)}
+                        />
+                        <main className={`${mobile(!listVisible)} min-w-0 flex-1 flex-col bg-canvas`}>
+                            <WorkspaceStreamGate>{children}</WorkspaceStreamGate>
+                        </main>
+                    </div>
+                    <Notice />
+                </ShowChannelList.Provider>
+            </AttentionProvider>
         </WorkspaceStreamProvider>
     );
 }
 
 function Rail({ shell, className }: { shell: Shell; className: string }) {
+    const live = useLiveAttention();
+
     return (
         <nav
             aria-label="Workspaces"
@@ -82,9 +152,15 @@ function Rail({ shell, className }: { shell: Shell; className: string }) {
                     href={`/workspaces/${workspace.id}`}
                     aria-label={workspace.name}
                     aria-current={workspace.id === shell.workspace.id ? 'page' : undefined}
-                    className="flex size-11 items-center justify-center rounded-xl border border-line font-display text-lg font-semibold aria-[current=page]:border-accent aria-[current=page]:text-accent"
+                    className="relative flex size-11 items-center justify-center rounded-xl border border-line font-display text-lg font-semibold aria-[current=page]:border-accent aria-[current=page]:text-accent"
                 >
                     {workspace.name.trim().charAt(0).toUpperCase()}
+                    {live.countOf(workspace.id) > 0 && (
+                        <span className="absolute -top-1 -right-1 flex h-5 min-w-5 items-center justify-center rounded-full bg-(--warn-fg) px-1 font-sans text-xs font-semibold text-canvas">
+                            {dotCount(live.countOf(workspace.id))}
+                            <span className="sr-only"> em Atenção imediata</span>
+                        </span>
+                    )}
                 </Link>
             ))}
             <Link
@@ -95,7 +171,17 @@ function Rail({ shell, className }: { shell: Shell; className: string }) {
             >
                 +
             </Link>
-            <div className="mt-auto">
+            <div className="mt-auto flex flex-col items-center gap-1.5">
+                {shell.do_not_disturb && (
+                    <Link
+                        href={`/workspaces/${shell.workspace.id}/notifications`}
+                        aria-label="Não perturbe ligado"
+                        title="Não perturbe ligado"
+                        className="flex size-11 items-center justify-center rounded-full text-(--warn-fg) transition-colors duration-200 ease-ui hover:bg-(--warn-bg) aria-[current=page]:bg-(--warn-badge-bg)"
+                    >
+                        <MoonIcon />
+                    </Link>
+                )}
                 <UserMenu shell={shell} />
             </div>
         </nav>
@@ -125,7 +211,7 @@ function UserMenu({ shell }: { shell: Shell }) {
             <div
                 id="user-menu"
                 popover="auto"
-                className="inset-auto bottom-3 left-16 m-0 w-56 rounded-xl border border-line bg-panel p-2 text-ink shadow-lg"
+                className="inset-auto bottom-3 left-16 m-0 w-64 rounded-xl border border-line bg-panel p-2 text-ink shadow-lg"
             >
                 <p className="truncate px-2 py-1.5 text-sm font-medium">{shell.member.name}</p>
                 <fieldset className="flex flex-col">
@@ -152,15 +238,49 @@ function UserMenu({ shell }: { shell: Shell }) {
                         </label>
                     ))}
                 </fieldset>
-                <Link
-                    href="/logout"
-                    method="delete"
-                    as="button"
-                    onClick={forgetDrafts}
-                    className="mt-1 flex min-h-11 w-full items-center rounded-lg border-t border-line px-2 text-left text-sm hover:bg-canvas"
-                >
-                    Sair
-                </Link>
+                <div className="mt-1 flex flex-col border-t border-line pt-1">
+                    {shell.do_not_disturb && !shell.do_not_disturb_manual ? (
+                        <p className="flex min-h-11 items-center px-2 text-sm text-muted">
+                            Não perturbe ligado pelo horário diário
+                        </p>
+                    ) : shell.do_not_disturb_manual ? (
+                        <button
+                            type="button"
+                            onClick={() => router.delete('/do-not-disturb', { preserveScroll: true })}
+                            className="flex min-h-11 w-full items-center rounded-lg px-2 text-left text-sm hover:bg-canvas"
+                        >
+                            Desligar Não perturbe
+                        </button>
+                    ) : (
+                        <button
+                            type="button"
+                            onClick={() =>
+                                router.put('/do-not-disturb', { until: 'tomorrow' }, { preserveScroll: true })
+                            }
+                            className="flex min-h-11 w-full items-center rounded-lg px-2 text-left text-sm hover:bg-canvas"
+                        >
+                            Não perturbe até amanhã 08:00
+                        </button>
+                    )}
+                    <Link
+                        href={`/workspaces/${shell.workspace.id}/notifications`}
+                        className="flex min-h-11 w-full items-center rounded-lg px-2 text-left text-sm hover:bg-canvas"
+                    >
+                        Notificações
+                    </Link>
+                </div>
+                <div className="mt-1 border-t border-line pt-1">
+                    <button
+                        type="button"
+                        onClick={() => {
+                            forgetDrafts();
+                            void logoutHere((url, done) => router.delete(url, { onFinish: done }));
+                        }}
+                        className="flex min-h-11 w-full items-center rounded-lg px-2 text-left text-sm hover:bg-canvas"
+                    >
+                        Sair
+                    </button>
+                </div>
             </div>
         </>
     );
@@ -179,46 +299,65 @@ function Sidebar({ shell, url, className, onOpen }: SidebarProps) {
     const catalog = `/workspaces/${shell.workspace.id}/mcp-servers`;
     const wiki = `/workspaces/${shell.workspace.id}/wiki`;
     const routines = `/workspaces/${shell.workspace.id}/routines`;
-    const unread = useUnreadCounts(shell);
+    const { unread, mentions } = useUnreadCounts(shell);
     const agents = useAgents(shell);
     const directMessages = useDirectMessages(shell);
     const [messagedAgent, setMessagedAgent] = useState<number | null>(null);
+    const row =
+        'group flex items-center rounded-lg hover:bg-canvas has-[[aria-current=page]]:bg-canvas has-[:popover-open]:bg-canvas';
     const link =
         'flex min-h-11 items-center rounded-lg px-3 text-sm text-muted hover:bg-canvas hover:text-ink aria-[current=page]:bg-canvas aria-[current=page]:font-medium aria-[current=page]:text-ink';
 
     return (
         <aside
-            className={`${className} min-w-0 flex-1 flex-col border-r border-line bg-panel min-[821px]:w-[284px] min-[821px]:flex-none`}
+            className={`${className} min-w-0 flex-1 flex-col border-r border-line bg-panel compact:px-[max(0px,calc((100vw-3.5rem-30rem)/2))] min-[821px]:w-[284px] min-[821px]:flex-none short:overflow-y-auto`}
         >
             <WorkspaceMenu shell={shell} onOpen={onOpen} />
-            <div className="relative flex min-h-0 flex-1 flex-col overflow-y-auto">
+            <div className="relative flex min-h-0 flex-1 flex-col overflow-y-auto bg-panel short:flex-none short:overflow-visible">
                 <AttentionList shell={shell} onOpen={onOpen} />
                 <nav aria-label="Canais" className="flex flex-col gap-0.5 p-2">
                     {shell.channels.map((channel) => {
                         const href = `${base}/${channel.id}`;
 
                         return (
-                            <Link
-                                key={channel.id}
-                                href={href}
-                                onClick={onOpen}
-                                aria-current={url === href ? 'page' : undefined}
-                                className="flex min-h-11 items-center gap-2 rounded-lg px-3 text-muted hover:bg-canvas hover:text-ink aria-[current=page]:bg-canvas aria-[current=page]:font-medium aria-[current=page]:text-ink"
-                            >
-                                <span aria-hidden="true" className="w-4 text-center font-mono">
-                                    {channel.visibility === 'private' ? <LockIcon /> : '#'}
-                                </span>
-                                <span className={`truncate ${unread[channel.id] > 0 ? 'font-semibold text-ink' : ''}`}>
-                                    {channel.name}
-                                </span>
-                                {channel.visibility === 'private' && <span className="sr-only">(privado)</span>}
-                                {unread[channel.id] > 0 && (
-                                    <span className="ml-auto rounded-full bg-accent px-2 text-xs font-semibold text-on-accent">
-                                        {unread[channel.id]}
-                                        <span className="sr-only"> não lidas</span>
+                            <div key={channel.id} className={row}>
+                                <Link
+                                    href={href}
+                                    onClick={onOpen}
+                                    aria-current={url === href ? 'page' : undefined}
+                                    className="flex min-h-11 min-w-0 flex-1 items-center gap-2 rounded-lg px-3 text-muted hover:text-ink aria-[current=page]:font-medium aria-[current=page]:text-ink"
+                                >
+                                    <span aria-hidden="true" className="w-4 text-center font-mono">
+                                        {channel.visibility === 'private' ? <LockIcon /> : '#'}
                                     </span>
+                                    <span
+                                        className={`truncate ${alerts(channel.notification_level) && unread[channel.id] > 0 ? 'font-semibold text-ink' : ''}`}
+                                    >
+                                        {channel.name}
+                                    </span>
+                                    {channel.visibility === 'private' && <span className="sr-only">(privado)</span>}
+                                    {channel.notification_level === 'nothing' && (
+                                        <>
+                                            <span className="sr-only">(sem avisos)</span>
+                                            {shell.channel_mute && <MutedMark />}
+                                        </>
+                                    )}
+                                    {alerts(channel.notification_level) && mentions[channel.id] > 0 && (
+                                        <span className="ml-auto rounded-full bg-accent px-2 text-xs font-semibold text-on-accent">
+                                            {mentions[channel.id]}
+                                            <span className="sr-only"> menções não lidas</span>
+                                        </span>
+                                    )}
+                                </Link>
+                                {shell.channel_mute && (
+                                    <MuteMenu
+                                        url={href}
+                                        name={`#${channel.name}`}
+                                        muted={channel.notification_level === 'nothing'}
+                                        current={url === href}
+                                    />
                                 )}
-                            </Link>
+                            </div>
                         );
                     })}
                 </nav>
@@ -250,33 +389,50 @@ function Sidebar({ shell, url, className, onOpen }: SidebarProps) {
                         const name = directAgent ? `@${directAgent.name}` : (other?.name ?? '');
 
                         return (
-                            <Link
-                                key={item.id}
-                                href={href}
-                                onClick={onOpen}
-                                aria-current={url === href ? 'page' : undefined}
-                                className="flex min-h-11 items-center gap-2.5 rounded-lg px-3 text-muted hover:bg-canvas hover:text-ink aria-[current=page]:bg-canvas aria-[current=page]:font-medium aria-[current=page]:text-ink"
-                            >
-                                {directAgent ? (
-                                    <AgentAvatar
-                                        kit={directAgent.kit}
-                                        size={20}
-                                        ring={ringOf(directAgent)}
-                                        agentId={directAgent.id}
-                                    />
-                                ) : (
-                                    other && <MemberAvatar memberId={other.id} name={other.name} size={24} />
-                                )}
-                                <span className={`truncate ${unread[item.id] > 0 ? 'font-semibold text-ink' : ''}`}>
-                                    {name}
-                                </span>
-                                {unread[item.id] > 0 && (
-                                    <span className="ml-auto rounded-full bg-accent px-2 text-xs font-semibold text-on-accent">
-                                        {unread[item.id]}
-                                        <span className="sr-only"> não lidas</span>
+                            <div key={item.id} className={row}>
+                                <Link
+                                    href={href}
+                                    onClick={onOpen}
+                                    aria-current={url === href ? 'page' : undefined}
+                                    className="flex min-h-11 min-w-0 flex-1 items-center gap-2.5 rounded-lg px-3 text-muted hover:text-ink aria-[current=page]:font-medium aria-[current=page]:text-ink"
+                                >
+                                    {directAgent ? (
+                                        <AgentAvatar
+                                            kit={directAgent.kit}
+                                            size={20}
+                                            ring={ringOf(directAgent)}
+                                            agentId={directAgent.id}
+                                        />
+                                    ) : (
+                                        other && <MemberAvatar memberId={other.id} name={other.name} size={24} />
+                                    )}
+                                    <span
+                                        className={`truncate ${alerts(item.notification_level) && unread[item.id] > 0 ? 'font-semibold text-ink' : ''}`}
+                                    >
+                                        {name}
                                     </span>
+                                    {item.notification_level === 'nothing' && (
+                                        <>
+                                            <span className="sr-only">(sem avisos)</span>
+                                            {shell.channel_mute && <MutedMark />}
+                                        </>
+                                    )}
+                                    {alerts(item.notification_level) && unread[item.id] > 0 && (
+                                        <span className="ml-auto rounded-full bg-accent px-2 text-xs font-semibold text-on-accent">
+                                            {unread[item.id]}
+                                            <span className="sr-only"> não lidas</span>
+                                        </span>
+                                    )}
+                                </Link>
+                                {shell.channel_mute && (
+                                    <MuteMenu
+                                        url={href}
+                                        name={name}
+                                        muted={item.notification_level === 'nothing'}
+                                        current={url === href}
+                                    />
                                 )}
-                            </Link>
+                            </div>
                         );
                     })}
                 </section>
@@ -301,13 +457,14 @@ function Sidebar({ shell, url, className, onOpen }: SidebarProps) {
                                 >
                                     <AgentAvatar kit={agent.kit} size={24} ring={ringOf(agent)} agentId={agent.id} />
                                     <span className="flex min-w-0 flex-col leading-tight">
-                                        <span className="truncate text-ink">
-                                            {agent.name}
-                                            {agent.paused && <span className="ml-1.5 text-xs text-muted">pausado</span>}
+                                        <span className="flex min-w-0 items-center gap-1.5 text-ink">
+                                            <span className="truncate">{agent.name}</span>
+                                            <CliChip cli={agent.cli} />
+                                            {agent.paused && <span className="text-xs text-muted">pausado</span>}
                                         </span>
                                         <span className="truncate text-xs">
-                                            <CliChip cli={agent.cli} /> <DeviceDot state={agent.device.state} />{' '}
-                                            {agent.device.name} · {agent.root_name}
+                                            <DeviceDot state={agent.device.state} />{' '}
+                                            {agent.device.name.replace(/\.local$/, '')} · {agent.root_name}
                                             <span className="sr-only"> {STATUS[ringOf(agent)]}</span>
                                         </span>
                                     </span>
@@ -544,10 +701,30 @@ function useAgents(shell: Shell): AgentItem[] {
     return agents;
 }
 
-/** The props' unread counts, kept current by the stream until the next page or reload brings new ones. */
-function useUnreadCounts(shell: Shell): Record<number, number> {
-    const fromProps = () =>
-        Object.fromEntries([...shell.channels, ...shell.direct_messages].map((item) => [item.id, item.unread_count]));
+/** The crossed bell of a silenced conversation in the sidebar. */
+function MutedMark() {
+    return (
+        <span aria-hidden="true" className="ml-auto text-muted opacity-70">
+            <BellIcon off />
+        </span>
+    );
+}
+
+/** A conversation at `Nothing` neither bolds nor counts. */
+function alerts(level: NotificationLevel): boolean {
+    return level !== 'nothing';
+}
+
+/**
+ * The props' unread counts and the part of them that mentions the `Member`, kept current by the stream until the
+ * next page or reload brings new ones.
+ */
+function useUnreadCounts(shell: Shell): { unread: Record<number, number>; mentions: Record<number, number> } {
+    const items = () => [...shell.channels, ...shell.direct_messages];
+    const fromProps = () => ({
+        unread: Object.fromEntries(items().map((item) => [item.id, item.unread_count])),
+        mentions: Object.fromEntries(items().map((item) => [item.id, item.mention_count])),
+    });
     const [counts, setCounts] = useState(fromProps);
     const [source, setSource] = useState(shell);
     if (source.channels !== shell.channels || source.direct_messages !== shell.direct_messages) {
@@ -557,9 +734,19 @@ function useUnreadCounts(shell: Shell): Record<number, number> {
 
     useStreamEvent<ReadMarkerState>('read_marker.updated', (marker) => {
         if (marker.kind !== 'thread') {
+            // The mentions are among the unread: with none unread there is none to count.
             setCounts((current) => ({
-                ...current,
-                [marker.channel_id]: marker.unread_count,
+                unread: { ...current.unread, [marker.channel_id]: marker.unread_count },
+                mentions:
+                    marker.unread_count === 0
+                        ? { ...current.mentions, [marker.channel_id]: 0 }
+                        : {
+                              ...current.mentions,
+                              [marker.channel_id]: Math.min(
+                                  current.mentions[marker.channel_id] ?? 0,
+                                  marker.unread_count,
+                              ),
+                          },
             }));
         }
     });
@@ -570,9 +757,13 @@ function useUnreadCounts(shell: Shell): Record<number, number> {
             (message.author.type !== 'member' || message.author.member_id !== shell.member.id) &&
             !advancesNow(message.channel_id)
         ) {
+            const mentioned = mentionsHandle(message.body, shell.member.handle);
             setCounts((current) => ({
-                ...current,
-                [message.channel_id]: (current[message.channel_id] ?? 0) + 1,
+                unread: { ...current.unread, [message.channel_id]: (current.unread[message.channel_id] ?? 0) + 1 },
+                mentions: {
+                    ...current.mentions,
+                    [message.channel_id]: (current.mentions[message.channel_id] ?? 0) + (mentioned ? 1 : 0),
+                },
             }));
         }
     });
@@ -595,7 +786,14 @@ function useDirectMessages(shell: Shell): DirectItem[] {
         }
         const { id, direct } = conversation;
         setItems((current) => [
-            current.find((item) => item.id === id) ?? { id, direct, unread_count: 0 },
+            current.find((item) => item.id === id) ?? {
+                id,
+                direct,
+                unread_count: 0,
+                mention_count: 0,
+                notification_level: 'all',
+                muted_until: null,
+            },
             ...current.filter((item) => item.id !== id),
         ]);
     });
@@ -697,8 +895,6 @@ export function LockIcon() {
     );
 }
 
-const SUMMARY = 80;
-
 /** The props' requests, kept current by `approval.updated` and drawer decisions: only `Pending` ones the `Member` may decide (and the opened one) stay. */
 function useAttention(shell: Shell, opened: number | null) {
     const index = (list: ApprovalPayload[]) => Object.fromEntries(list.map((approval) => [approval.id, approval]));
@@ -746,12 +942,122 @@ function useAttention(shell: Shell, opened: number | null) {
     return { known, apply, drop };
 }
 
-function AttentionList({ shell, onOpen }: { shell: Shell; onOpen: () => void }) {
+type LiveAttention = {
+    known: Record<number, ApprovalPayload>;
+    apply: (approval: ApprovalPayload) => void;
+    drop: (id: number) => void;
+    opened: number | null;
+    setOpened: (id: number | null) => void;
+    approvals: ApprovalPayload[];
+    items: Item[];
+    /** How many entries the list shows now. */
+    count: number;
+    /** The same count over every `Workspace`: the title, the badge and the dots add up to it. */
+    total: number;
+    countOf: (workspaceId: number) => number;
+};
+
+const LiveAttentionContext = createContext<LiveAttention | null>(null);
+
+function useLiveAttention(): LiveAttention {
+    const live = useContext(LiveAttentionContext);
+    if (live === null) {
+        throw new Error('The attention lives inside the shell.');
+    }
+
+    return live;
+}
+
+const RELOAD_AFTER = 400;
+const ENDED = ['failed', 'interrupted', 'stopped', 'completed'];
+
+/**
+ * The one count of "Atenção imediata". The approvals stay current by the stream; the other entries come with the
+ * props, leave when their conversation is read, and the shell reloads when a mention, a `DirectMessage` or the end of
+ * a `Run` arrives.
+ */
+function AttentionProvider({ shell, children }: { shell: Shell; children: ReactNode }) {
     const [opened, setOpened] = useState<number | null>(null);
     const { known, apply, drop } = useAttention(shell, opened);
-    const items = Object.values(known)
+    const [read, setRead] = useState<number[]>([]);
+    const [source, setSource] = useState(shell.attention_items);
+    if (source !== shell.attention_items) {
+        setSource(shell.attention_items);
+        setRead([]);
+    }
+    const timer = useRef<number | null>(null);
+    const reload = () => {
+        if (timer.current === null) {
+            timer.current = window.setTimeout(() => {
+                timer.current = null;
+                router.reload({ only: ['shell'] });
+            }, RELOAD_AFTER);
+        }
+    };
+    useEffect(
+        () => () => {
+            if (timer.current !== null) {
+                window.clearTimeout(timer.current);
+            }
+        },
+        [],
+    );
+
+    useStreamEvent<ReadMarkerState>('read_marker.updated', (marker) => {
+        if (marker.unread_count === 0) {
+            setRead((current) => [...current, marker.channel_id]);
+        }
+    });
+    useStreamEvent<MessagePayload>('message.created', (message) => {
+        const mine = message.author.type === 'member' && message.author.member_id === shell.member.id;
+        if (
+            !mine &&
+            !advancesNow(message.channel_id) &&
+            (message.conversation.kind === 'direct' || mentionsHandle(message.body, shell.member.handle))
+        ) {
+            reload();
+        }
+    });
+    useStreamEvent<RunPayload>('run.updated', (run) => {
+        if (ENDED.includes(run.status)) {
+            reload();
+        }
+    });
+
+    const approvals = Object.values(known)
         .filter((approval) => approval.state === 'pending' && approval.can_decide)
         .sort((a, b) => a.expires_at.localeCompare(b.expires_at) || a.id - b.id);
+    const items = shell.attention_items.filter((item) => !('channel_id' in item) || !read.includes(item.channel_id));
+    const count = approvals.length + shell.waiting_tasks.length + items.length;
+    const served = shell.attention_by_workspace.find((entry) => entry.workspace_id === shell.workspace.id)?.count ?? 0;
+    const total = shell.attention_total - served + count;
+    const countOf = (workspaceId: number) =>
+        workspaceId === shell.workspace.id
+            ? count
+            : (shell.attention_by_workspace.find((entry) => entry.workspace_id === workspaceId)?.count ?? 0);
+
+    return (
+        <LiveAttentionContext.Provider
+            value={{ known, apply, drop, opened, setOpened, approvals, items, count, total, countOf }}
+        >
+            <TabBadge />
+            {children}
+        </LiveAttentionContext.Provider>
+    );
+}
+
+function TabBadge() {
+    useAttentionBadge(useLiveAttention().total);
+
+    return null;
+}
+
+/** The sidebar shows this many pending items; "Ver todos" opens the rest, so the channels stay on screen. */
+const ATTENTION_SHOWN = 4;
+
+function AttentionList({ shell, onOpen }: { shell: Shell; onOpen: () => void }) {
+    const { known, apply, drop, opened, setOpened, approvals: items, items: entries, count } = useLiveAttention();
+    const [showAll, setShowAll] = useState(false);
 
     const open = (approval: ApprovalPayload) => {
         const participates =
@@ -772,14 +1078,42 @@ function AttentionList({ shell, onOpen }: { shell: Shell; onOpen: () => void }) 
         if (window.location.pathname + window.location.search === target) {
             window.history.replaceState(window.history.state, '', `#approval-${approval.id}`);
             // On a phone the conversation is hidden until `onOpen` renders.
-            setTimeout(
-                () => document.getElementById(`approval-${approval.id}`)?.scrollIntoView({ block: 'center' }),
-                50,
-            );
+            setTimeout(() => flashApproval(approval.id), 50);
         } else {
             router.visit(`${target}#approval-${approval.id}`);
         }
     };
+
+    const rows = [
+        ...items.map((approval) => (
+            <AttentionItem key={approval.id} approval={approval} onClick={() => open(approval)} />
+        )),
+        ...entries.map((entry, index) => (
+            <AttentionEntry key={`${entry.kind}-${index}`} entry={entry} onOpen={onOpen} />
+        )),
+        ...shell.waiting_tasks.map((task) => (
+            <Link
+                key={task.id}
+                href={`/workspaces/${shell.workspace.id}/channels/${task.channel_id}?task=${task.id}`}
+                onClick={onOpen}
+                className="flex min-h-11 w-full flex-col justify-center rounded-lg border border-(--warn-border) bg-(--warn-bg) px-3 py-1.5 text-left leading-tight hover:bg-canvas"
+            >
+                <span className="truncate text-sm text-ink">{task.title}</span>
+                <span className="truncate text-xs text-muted">
+                    {TASK_STATES[task.state]} · #{task.channel_name}
+                </span>
+            </Link>
+        )),
+    ];
+    const shown = rows.map((row, index) =>
+        index < ATTENTION_SHOWN ? (
+            row
+        ) : showAll ? (
+            <div key={row.key} className="reveal flex flex-col gap-0.5">
+                {row}
+            </div>
+        ) : null,
+    );
 
     return (
         <section aria-labelledby="attention-title" className="flex flex-col gap-0.5 border-b border-line p-2">
@@ -788,26 +1122,24 @@ function AttentionList({ shell, onOpen }: { shell: Shell; onOpen: () => void }) 
                 className="px-3 pt-1 pb-0.5 text-xs font-medium uppercase tracking-wide text-(--warn-fg)"
             >
                 Atenção imediata
+                {count > 0 && <span className="ml-1.5 tabular-nums">{count}</span>}
             </h2>
-            {items.length === 0 && shell.waiting_tasks.length === 0 && (
-                <p className="px-3 py-2 text-sm text-muted">Nada pendente</p>
+            {shell.dnd_summary && <DndSummaryNotice summary={shell.dnd_summary} />}
+            {shell.enable_notifications && (
+                <EnableNotifications href={`/workspaces/${shell.workspace.id}/notifications`} onOpen={onOpen} />
             )}
-            {items.map((approval) => (
-                <AttentionItem key={approval.id} approval={approval} onClick={() => open(approval)} />
-            ))}
-            {shell.waiting_tasks.map((task) => (
-                <Link
-                    key={task.id}
-                    href={`/workspaces/${shell.workspace.id}/channels/${task.channel_id}?task=${task.id}`}
-                    onClick={onOpen}
-                    className="flex min-h-11 w-full flex-col justify-center rounded-lg border border-(--warn-border) bg-(--warn-bg) px-3 py-1.5 text-left leading-tight hover:bg-canvas"
+            {count === 0 && <p className="px-3 py-2 text-sm text-muted">Nada pendente</p>}
+            {shown}
+            {rows.length > ATTENTION_SHOWN && (
+                <button
+                    type="button"
+                    aria-expanded={showAll}
+                    onClick={() => setShowAll(!showAll)}
+                    className="flex min-h-11 items-center rounded-lg px-3 text-left text-sm text-muted transition-colors duration-200 ease-ui hover:bg-canvas hover:text-ink"
                 >
-                    <span className="truncate text-sm text-ink">{task.title}</span>
-                    <span className="truncate text-xs text-muted">
-                        {TASK_STATES[task.state]} · #{task.channel_name}
-                    </span>
-                </Link>
-            ))}
+                    {showAll ? 'Ver menos' : `Ver todos (${rows.length})`}
+                </button>
+            )}
             <ApprovalDrawer
                 approval={opened === null ? null : (known[opened] ?? null)}
                 onDecided={apply}
@@ -824,6 +1156,7 @@ function AttentionList({ shell, onOpen }: { shell: Shell; onOpen: () => void }) 
 
 function AttentionItem({ approval, onClick }: { approval: ApprovalPayload; onClick: () => void }) {
     const seconds = useSecondsLeft(approval.expires_at, true);
+    const urgent = seconds <= URGENT_MINUTES * 60;
     const start = summary(approval.action, approval.root).replace(/\s+/g, ' ').trim();
 
     return (
@@ -837,15 +1170,16 @@ function AttentionItem({ approval, onClick }: { approval: ApprovalPayload; onCli
                 <span className="truncate text-sm text-ink">
                     {approval.agent.name} · {title(approval.action)}
                 </span>
-                <span className="truncate font-mono text-xs text-muted">
-                    {start.length > SUMMARY ? `${start.slice(0, SUMMARY)}…` : start}
+                <span className="line-clamp-2 break-words font-mono text-xs text-ink" title={start}>
+                    {start}
                 </span>
-                <span className="truncate text-xs text-muted">
-                    {approval.device_name} · {approval.root}
-                    {` · ${approval.conversation_label}`}
+                <span className="truncate text-xs text-muted" title={`${approval.device_name} · ${approval.root}`}>
+                    <span className={urgent ? 'font-medium text-(--warn-fg)' : 'text-(--warn-fg)'}>
+                        expira em <span className="tabular-nums">{expiresIn(seconds)}</span>
+                    </span>
+                    {` · ${approval.conversation_label} · ${shortRoot(approval.root)}`}
                 </span>
             </span>
-            <span className="shrink-0 text-xs tabular-nums text-(--warn-fg)">{clock(seconds)}</span>
         </button>
     );
 }

@@ -6,7 +6,7 @@ import BudgetBar from '@/components/BudgetBar';
 import BudgetForm from '@/components/BudgetForm';
 import PairingNotice from '@/components/PairingNotice';
 import { useStreamEvent } from '@/hooks/useWorkspaceStream';
-import ShellLayout, { useShowChannelList } from '@/layouts/ShellLayout';
+import ShellLayout, { BackToList } from '@/layouts/ShellLayout';
 import { CLIS } from '@/lib/clis';
 import { contains, normalizeAbsolute } from '@/lib/paths';
 import type { AutonomyLevel } from '@/types/agents';
@@ -27,7 +27,6 @@ const field =
     'min-h-11 min-w-0 flex-1 rounded-lg border border-line bg-canvas px-3 text-base text-ink outline-none focus:border-accent focus:ring-2 focus:ring-accent/30';
 
 export default function Index({ pair_command, devices }: Props) {
-    const showChannelList = useShowChannelList();
     useStreamEvent('device.updated', () => router.reload({ only: ['devices'] }));
     const active = devices.filter((device) => device.state !== 'revoked');
     const revoked = devices.filter((device) => device.state === 'revoked');
@@ -36,13 +35,7 @@ export default function Index({ pair_command, devices }: Props) {
         <>
             <Head title="Meus Devices" />
             <header className="flex min-h-14 items-center gap-2 border-b border-line px-2 min-[821px]:px-4">
-                <button
-                    type="button"
-                    onClick={showChannelList}
-                    className="flex min-h-11 items-center rounded-lg px-3 text-sm text-muted hover:text-ink min-[821px]:hidden"
-                >
-                    ← Voltar
-                </button>
+                <BackToList className="flex min-h-11 items-center rounded-lg px-3 text-sm text-muted hover:text-ink min-[821px]:hidden" />
                 <h1 className="truncate font-display text-lg font-semibold">Meus Devices</h1>
             </header>
             <div className="flex flex-col gap-6 overflow-y-auto p-4">

@@ -1,11 +1,25 @@
 import { Form, Head } from '@inertiajs/react';
+import { useEffect } from 'react';
 
 import AuthLayout from '@/layouts/AuthLayout';
 
 const input =
     'min-h-11 w-full rounded-lg border border-line bg-canvas px-3 text-base text-ink outline-none focus:border-accent focus:ring-2 focus:ring-accent/30';
 
+/** The server never sees the hash, so a tap on `/login#approval-62` keeps it here for the shell after the login. */
+export const LOGIN_HASH = 'regents.login-hash';
+
 export default function Login() {
+    useEffect(() => {
+        try {
+            if (window.location.hash) {
+                sessionStorage.setItem(LOGIN_HASH, window.location.hash);
+            }
+        } catch {
+            // Without storage the login lands on the conversation, without the card in view.
+        }
+    }, []);
+
     return (
         <AuthLayout>
             <Head title="Entrar" />

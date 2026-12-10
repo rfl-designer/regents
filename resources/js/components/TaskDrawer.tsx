@@ -4,6 +4,8 @@ import { type FormEvent, useState } from 'react';
 import { Responsible, StateChip } from '@/components/Board';
 import Composer from '@/components/Composer';
 import MessageList from '@/components/MessageList';
+import type { MemberMention } from '@/components/MentionAutocomplete';
+import NotificationBell from '@/components/NotificationBell';
 import { drawerDialogClass, useDrawerMessages } from '@/components/ThreadDrawer';
 import type { ChannelAgent } from '@/types/agents';
 import { type Board, type BoardTask, type OpenTask, waitsForAPerson } from '@/types/board';
@@ -19,11 +21,12 @@ type Props = {
     /** The URL of the `Channel`. */
     url: string;
     agents: ChannelAgent[];
+    members: MemberMention[];
     onClose: () => void;
 };
 
 /** A `Task`: where it is, what a person can do with it, and its `Thread`. Keyed by the `Task`. */
-export default function TaskDrawer({ task, open, board, url, agents, onClose }: Props) {
+export default function TaskDrawer({ task, open, board, url, agents, members, onClose }: Props) {
     const { shell, errors } = usePage<{ shell: Shell; errors: Record<string, string> }>().props;
     // A refusal of "Mover para" or "Pausar" has no field of its own.
     const refusal = errors.column_id ?? errors.task;
@@ -53,6 +56,7 @@ export default function TaskDrawer({ task, open, board, url, agents, onClose }: 
                         {task.handoffs > 0 && ` · ${task.handoffs} de ${board.handoff_limit} Handoffs`}
                     </p>
                 </div>
+                <NotificationBell url={threadUrl} initial={open.notification_level} />
                 <button type="button" onClick={onClose} className={quiet}>
                     Fechar
                 </button>
@@ -158,6 +162,7 @@ export default function TaskDrawer({ task, open, board, url, agents, onClose }: 
                 draftKey={`regents:draft:task:${task.id}`}
                 placeholder="Escrever nesta Task…"
                 agents={agents}
+                members={members}
                 hint={
                     task.paused
                         ? 'Task pausada: as Messages não disparam Run'

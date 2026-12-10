@@ -6,11 +6,14 @@ mod budget;
 mod channel;
 mod device;
 mod device_grant;
+mod do_not_disturb;
 mod invitation;
 mod mcp_server;
 mod member;
 mod message;
+mod notification_level;
 mod pairing_request;
+mod push_subscription;
 mod read_marker;
 mod routine;
 mod run;
@@ -36,11 +39,14 @@ pub use channel::{
 };
 pub use device::{Device, DeviceFactory, DevicePlatform, DeviceState};
 pub use device_grant::{DeviceGrant, DeviceGrantFactory};
+pub use do_not_disturb::{DoNotDisturb, EndedPeriod, Recurring, Weekdays, forever};
 pub use invitation::{Invitation, InvitationFactory, InvitationRole, InvitationStatus};
 pub use mcp_server::{AgentMcpServer, AgentSecret, McpServer, McpTool, ToolRisk};
 pub use member::{Member, MemberFactory, MemberRole};
 pub use message::{Author, Message, MessageFactory, MessagePage, MessagePayload, ThreadSummary};
+pub use notification_level::{NotificationChoice, NotificationLevel};
 pub use pairing_request::{PairingRequest, PairingState};
+pub use push_subscription::{PushSubscription, VapidSecret};
 pub use read_marker::ReadMarker;
 pub use routine::{FiringOutcome, FiringStatus, Routine, RoutineFiring, RoutinePolicy};
 pub use run::{
@@ -50,4 +56,4 @@ pub use run::{
 pub use setup_token::{SetupToken, SetupTokenFactory};
 pub use user::{User, UserFactory};
 pub use wiki::{AgentMemory, AgentMemoryRevision, WikiPage, WikiPageRevision};
-pub use workspace::{Workspace, WorkspaceFactory};
+pub use workspace::{Workspace, WorkspaceFactory, is_known_timezone};

@@ -11,6 +11,7 @@ const MESSAGES: Record<number, string> = {
     403: 'Você não tem acesso a esta página.',
     404: 'Esta página não existe mais, ou você não tem acesso a ela.',
     419: 'A sessão expirou. Recarregue a página e tente de novo.',
+    429: 'Muitas tentativas. Espere um minuto e tente de novo.',
     500: 'Algo deu errado do nosso lado. Tente de novo em instantes.',
     503: 'O Regents está em manutenção. Tente de novo em instantes.',
 };

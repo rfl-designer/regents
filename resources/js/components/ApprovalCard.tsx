@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from 'react';
 
 import Preview from '@/components/Preview';
 import { approvalStore } from '@/hooks/useApprovals';
+import { URGENT_MINUTES, shortHost, shortRoot, specificReason } from '@/lib/approvals';
 import { useAgentCli } from '@/lib/clis';
 import { toolKind, toolName } from '@/lib/tools';
 import type { ApprovalAction, ApprovalPayload } from '@/types/approvals';
@@ -67,10 +68,17 @@ export function compactDiff(diff: string, root: string): string {
         .join('\n');
 }
 
-function Content({ action, root }: { action: ApprovalAction; root: string }) {
+function Content({ action, root, pending }: { action: ApprovalAction; root: string; pending: boolean }) {
     switch (action.kind) {
         case 'command':
-            return <Preview text={action.command} />;
+            return (
+                <div className="mt-2 rounded-md border border-line bg-canvas px-2.5 py-2">
+                    <Preview
+                        text={action.command}
+                        className={`font-mono ${pending ? 'text-sm font-medium sm:text-base' : 'text-sm'}`}
+                    />
+                </div>
+            );
         case 'edit':
             return (
                 <>
@@ -115,7 +123,7 @@ export function summary(action: ApprovalAction, root: string): string {
 
 /** The reason of the CLI, unless it only repeats the file the card already names. */
 function cliReason(approval: ApprovalPayload): string | null {
-    const reason = approval.cli_reason?.trim();
+    const reason = specificReason(approval.cli_reason);
     if (!reason) {
         return null;
     }
@@ -169,7 +177,23 @@ function outcome(approval: ApprovalPayload): string {
     }
 }
 
-const BUTTON = 'min-h-11 rounded-lg border border-line px-3 text-sm hover:bg-canvas disabled:opacity-60';
+const BUTTON = 'min-h-11 w-full rounded-lg border border-line px-3 py-1 text-sm hover:bg-canvas disabled:opacity-60';
+const FLASH_MS = 1300;
+
+/** Brings the card of an `ApprovalRequest` into view with a short ring, for a link that ends in `#approval-<id>`. */
+export function flashApproval(id: number) {
+    const card = document.getElementById(`approval-${id}`);
+    if (!card) {
+        return;
+    }
+    card.scrollIntoView({ block: 'center' });
+    // A keyboard or a screen reader goes on from the card, not from the top of the page.
+    card.focus({ preventScroll: true });
+    card.classList.remove('approval-flash');
+    void card.offsetWidth;
+    card.classList.add('approval-flash');
+    setTimeout(() => card.classList.remove('approval-flash'), FLASH_MS);
+}
 
 /** The `ApprovalRequest` of a tool call: what the `Agent` asks to do and, while it waits, who may answer. */
 export default function ApprovalCard({
@@ -183,21 +207,32 @@ export default function ApprovalCard({
     const http = useHttp<{ decision: string; reason: string | null }, { approval: ApprovalPayload }>();
     const [rejecting, setRejecting] = useState(false);
     const [reason, setReason] = useState('');
+    const reasonField = useRef<HTMLTextAreaElement>(null);
     const [failed, setFailed] = useState(false);
     const pending = approval.state === 'pending';
     const seconds = useSecondsLeft(approval.expires_at, pending);
-    const card = useRef<HTMLElement>(null);
     const cli = useAgentCli(approval.agent.id);
     const reasonOfCli = cliReason(approval);
+    const urgent = seconds <= URGENT_MINUTES * 60;
 
     // A link from "Atenção imediata" ends in `#approval-<id>`: the card scrolls into view once it exists.
     useEffect(() => {
-        if (window.location.hash === `#approval-${approval.id}`) {
-            const timer = setTimeout(() => card.current?.scrollIntoView({ block: 'center' }), 50);
+        const target = `#approval-${approval.id}`;
+        const show = () => window.location.hash === target && flashApproval(approval.id);
+        const timer = setTimeout(show, 50);
+        window.addEventListener('hashchange', show);
 
-            return () => clearTimeout(timer);
-        }
+        return () => {
+            clearTimeout(timer);
+            window.removeEventListener('hashchange', show);
+        };
     }, [approval.id]);
+
+    useEffect(() => {
+        if (rejecting) {
+            reasonField.current?.focus();
+        }
+    }, [rejecting]);
 
     useEffect(() => {
         if (!failed) {
@@ -223,17 +258,26 @@ export default function ApprovalCard({
     return (
         <section
             id={`approval-${approval.id}`}
-            ref={card}
+            tabIndex={-1}
             aria-label={title(approval.action)}
-            className={`my-1 scroll-mt-4 rounded-lg border p-3 text-sm ${pending ? 'border-(--warn-border) bg-(--warn-bg)' : 'border-line bg-panel'}`}
+            className={`my-1 scroll-mt-4 rounded-lg border p-3 outline-none text-sm ${pending ? 'border-(--warn-border) bg-(--warn-bg)' : 'border-line bg-panel'}`}
         >
-            <p className="font-medium">{title(approval.action)}</p>
-            <p className="break-all text-xs text-muted">
+            <div className="flex items-baseline justify-between gap-3">
+                <p className="font-medium">{title(approval.action)}</p>
+                {pending && (
+                    <p
+                        className={`shrink-0 text-xs tabular-nums ${urgent ? 'rounded-full bg-(--warn-badge-bg) px-2 py-0.5 font-medium text-(--warn-fg)' : 'text-(--warn-fg)'}`}
+                    >
+                        Expira em {clock(seconds)}
+                    </p>
+                )}
+            </div>
+            <p className="text-xs break-words text-muted" title={`${approval.device_name} · ${approval.root}`}>
                 {runsOnServer(approval.action)
                     ? 'Roda pelo gateway do Regents, fora do Device'
-                    : `${approval.device_name} · ${approval.root}`}
+                    : `${shortHost(approval.device_name)} · ${shortRoot(approval.root)}`}
             </p>
-            <Content action={approval.action} root={approval.root} />
+            <Content action={approval.action} root={approval.root} pending={pending} />
             {reasonOfCli && <p className="mt-1 text-xs text-muted">{reasonOfCli}</p>}
             {!pending && (
                 <p className={`mt-2 text-xs ${approval.state === 'rejected' ? 'text-danger' : 'text-muted'}`}>
@@ -242,53 +286,17 @@ export default function ApprovalCard({
             )}
             {pending && (
                 <>
-                    <p className="mt-2 text-xs text-muted">
-                        Expira em <span className="tabular-nums">{clock(seconds)}</span>
-                    </p>
                     {approval.can_decide ? (
-                        <div className="mt-1 flex flex-col gap-2">
-                            <div className="flex flex-wrap gap-2">
-                                <button
-                                    type="button"
-                                    onClick={() => send('approve_once', null)}
-                                    disabled={http.processing}
-                                    className="min-h-11 rounded-lg bg-accent px-4 text-sm font-medium text-on-accent disabled:opacity-60"
-                                >
-                                    Aprovar
-                                </button>
-                                {approval.session_rules.length > 0 && (
-                                    <button
-                                        type="button"
-                                        onClick={() => send('approve_run', null)}
-                                        disabled={http.processing}
-                                        className={BUTTON}
-                                    >
-                                        Aprovar até o fim do Run
-                                    </button>
-                                )}
-                                <button
-                                    type="button"
-                                    onClick={() => setRejecting((open) => !open)}
-                                    disabled={http.processing}
-                                    className={BUTTON}
-                                >
-                                    Rejeitar
-                                </button>
-                            </div>
-                            {approval.session_rules.length > 0 && (
-                                <p className="break-all text-xs text-muted">
-                                    Permite {approval.session_rules.map(toolName).join(', ')} até o fim deste Run
-                                </p>
-                            )}
-                            {rejecting && (
+                        <div className="mt-3 flex flex-col gap-2 sm:max-w-md">
+                            {rejecting ? (
                                 <div className="flex flex-col gap-2">
                                     <textarea
+                                        ref={reasonField}
                                         value={reason}
                                         onChange={(event) => setReason(event.target.value)}
                                         maxLength={MAX_REASON}
                                         aria-label="Motivo da rejeição (opcional)"
-                                        placeholder="Motivo (opcional)"
-                                        autoFocus
+                                        placeholder="Motivo da rejeição (opcional)"
                                         className="field-sizing-content min-h-11 resize-none rounded-lg border border-line bg-panel px-3 py-2.5 text-sm outline-none focus:border-accent"
                                     />
                                     {cli && cli !== 'claude' && (
@@ -297,19 +305,70 @@ export default function ApprovalCard({
                                             no card.
                                         </p>
                                     )}
+                                    <div className="grid grid-cols-2 gap-2">
+                                        <button
+                                            type="button"
+                                            onClick={() => setRejecting(false)}
+                                            disabled={http.processing}
+                                            className={BUTTON}
+                                        >
+                                            Cancelar
+                                        </button>
+                                        <button
+                                            type="button"
+                                            onClick={() => send('reject', reason.trim() === '' ? null : reason.trim())}
+                                            disabled={http.processing}
+                                            className={BUTTON}
+                                        >
+                                            Confirmar rejeição
+                                        </button>
+                                    </div>
+                                </div>
+                            ) : (
+                                <>
                                     <button
                                         type="button"
-                                        onClick={() => send('reject', reason.trim() === '' ? null : reason.trim())}
+                                        onClick={() => send('approve_once', null)}
                                         disabled={http.processing}
-                                        className={`${BUTTON} self-start`}
+                                        className="min-h-11 w-full rounded-lg bg-accent px-4 text-sm font-medium text-on-accent disabled:opacity-60"
                                     >
-                                        Confirmar rejeição
+                                        Aprovar
                                     </button>
-                                </div>
+                                    <div className="grid grid-cols-2 items-start gap-2">
+                                        {approval.session_rules.length > 0 && (
+                                            <button
+                                                type="button"
+                                                onClick={() => send('approve_run', null)}
+                                                disabled={http.processing}
+                                                aria-describedby={`approval-${approval.id}-scope`}
+                                                className={BUTTON}
+                                            >
+                                                Aprovar até o fim do Run
+                                            </button>
+                                        )}
+                                        <button
+                                            type="button"
+                                            onClick={() => setRejecting(true)}
+                                            disabled={http.processing}
+                                            className={`${BUTTON} ${approval.session_rules.length > 0 ? '' : 'col-span-2'}`}
+                                        >
+                                            Rejeitar
+                                        </button>
+                                        {approval.session_rules.length > 0 && (
+                                            <p
+                                                id={`approval-${approval.id}-scope`}
+                                                className="col-span-2 break-words text-xs text-muted"
+                                            >
+                                                Permite {approval.session_rules.map(toolName).join(', ')} até o fim
+                                                deste Run
+                                            </p>
+                                        )}
+                                    </div>
+                                </>
                             )}
                         </div>
                     ) : (
-                        <p className="text-xs text-muted">Aguardando {approval.owner_name} (dono do Device)</p>
+                        <p className="mt-2 text-xs text-muted">Aguardando {approval.owner_name} (dono do Device)</p>
                     )}
                     {failed && (
                         <p role="alert" className="mt-1 text-xs text-danger">

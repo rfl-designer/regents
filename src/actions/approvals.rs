@@ -7,8 +7,10 @@ use regents_protocol::channel::{Decision as WireDecision, PendingApproval, Serve
 use regents_protocol::run::{ApprovalAction, ApprovalAsk};
 
 use crate::actions::messages::recipient_user_ids;
+use crate::actions::push_notifications::remind_due;
 use crate::actions::runs::{activity, publish_activity, publish_run, runs_of_device};
 use crate::events::ApprovalUpdated;
+use crate::jobs::PushApproval;
 use crate::models::{
     Agent, AgentActivity, ApprovalContext, ApprovalKind, ApprovalPayload, ApprovalRequest, ApprovalScope,
     ApprovalState, Member, Run, RunStatus,
@@ -91,6 +93,12 @@ pub(crate) async fn open(run_id: i64, ask: ApprovalAsk) -> laravel::Result<()> {
         publish(&approval, &context).await?;
         if state == ApprovalState::Pending {
             publish_attention(&run, &context.agent, before).await?;
+            // The job waits for the commit, so the worker finds the request.
+            PushApproval {
+                approval_id: approval.id,
+            }
+            .dispatch()
+            .await?;
         }
 
         Ok(())
@@ -251,7 +259,8 @@ pub async fn expire_due() -> laravel::Result<()> {
 }
 
 pub async fn approval_expiry() -> laravel::Result<()> {
-    expire_due().await
+    expire_due().await?;
+    remind_due().await
 }
 
 /// The caller of one gateway request is gone: nobody waits for the answer any more.

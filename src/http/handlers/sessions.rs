@@ -6,7 +6,7 @@ use laravel::rate_limit::{self, Limit};
 use laravel::validation::{InvalidInput, ValidRequest};
 
 use crate::http::handlers::home;
-use crate::models::User;
+use crate::models::{PushSubscription, User};
 
 #[laravel::input]
 #[validate(anyone)]
@@ -41,7 +41,20 @@ pub async fn store(auth: Auth<User>, login: ValidRequest<Login>) -> laravel::Res
     Ok(Redirect::intended(home::show, ()))
 }
 
-pub async fn destroy(auth: Auth<User>) -> laravel::Result<Redirect> {
+#[laravel::query]
+pub struct Leaving {
+    endpoint: Option<String>,
+}
+
+/// The browser that logs out names its push endpoint: it leaves the list now, so the next person at that browser gets
+/// none of this `User`'s pushes. Another `User`'s endpoint stays.
+pub async fn destroy(auth: Auth<User>, Query(leaving): Query<Leaving>) -> laravel::Result<Redirect> {
+    if let (Some(user), Some(endpoint)) = (auth.user().await?, leaving.endpoint) {
+        PushSubscription::query()
+            .filter(PushSubscription::user_id.eq(user.id) & PushSubscription::endpoint.eq(endpoint))
+            .delete()
+            .await?;
+    }
     auth.logout().await?;
 
     Ok(redirect!(create))

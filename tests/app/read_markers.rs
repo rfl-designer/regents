@@ -293,11 +293,11 @@ async fn the_shell_counts_the_unread_messages_of_each_channel(app: Application) 
         .has_count("shell.channels", 2)
         .contains(
             "shell.channels",
-            json!({ "id": general, "name": "geral", "visibility": "public", "unread_count": 2 }),
+            json!({ "id": general, "name": "geral", "visibility": "public", "unread_count": 2, "mention_count": 0, "notification_level": "mentions", "muted_until": null }),
         )
         .contains(
             "shell.channels",
-            json!({ "id": second.id, "name": second.name, "visibility": "public", "unread_count": 1 }),
+            json!({ "id": second.id, "name": second.name, "visibility": "public", "unread_count": 1, "mention_count": 0, "notification_level": "mentions", "muted_until": null }),
         );
 
     Ok(())

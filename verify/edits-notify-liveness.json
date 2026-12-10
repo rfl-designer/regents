@@ -1,0 +1,32 @@
+[
+    {
+        "file": "src/actions/push_notifications.rs",
+        "find": "const REMINDER_MINUTES: i64 = 10;",
+        "replace": "const REMINDER_MINUTES: i64 = 5;",
+        "why": "o lembrete sai aos 5 min"
+    },
+    {
+        "file": "src/actions/push_notifications.rs",
+        "find": "WHERE state = 'pending' AND reminded_at IS NULL AND",
+        "replace": "WHERE state = 'pending' AND",
+        "why": "o lembrete sai a cada tick"
+    },
+    {
+        "file": "src/actions/message_pushes.rs",
+        "find": "const DELAY_SECONDS: i64 = 60;",
+        "replace": "const DELAY_SECONDS: i64 = 600;",
+        "why": "o push de Message espera 10 min"
+    },
+    {
+        "file": "src/actions/approvals.rs",
+        "find": "            PushApproval {\n                approval_id: approval.id,\n            }\n            .dispatch()\n            .await?;",
+        "replace": "            let _ = PushApproval {\n                approval_id: approval.id,\n            };",
+        "why": "o pedido aberto não despacha o push"
+    },
+    {
+        "file": "src/actions/run_alerts.rs",
+        "find": "        PushRunEnd { run_id: run.id }.dispatch().await?;",
+        "replace": "        let _ = PushRunEnd { run_id: run.id };",
+        "why": "a falha de Run não despacha o push"
+    }
+]
