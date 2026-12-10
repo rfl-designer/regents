@@ -15,6 +15,8 @@ use crate::models::{Agent, Attachment, Channel, Member, Message, Routine};
 
 /// The results of a page.
 pub const PAGE: i64 = 50;
+/// The last page a search reaches: past it the offset would overflow.
+pub const MAX_PAGE: i64 = 10_000;
 /// The most letters of the text of a result.
 const SNIPPET: usize = 200;
 /// How much text comes before the first word found.
@@ -267,13 +269,14 @@ pub async fn search(reader: Reader<'_>, query: &Query, options: Options) -> lara
     );
     let relevance = i64::from(options.relevance);
     let limit = PAGE + 1;
-    let offset = (options.page.max(1) - 1) * PAGE;
+    let offset = (options.page.clamp(1, MAX_PAGE) - 1) * PAGE;
 
     let mut ids: Vec<i64> = db::query!(
         "SELECT m.id
          FROM messages m
          JOIN channels c ON c.id = m.channel_id
-         JOIN channels r ON r.id = coalesce(c.root_channel_id, c.id),
+         JOIN channels r ON r.id = coalesce(c.root_channel_id, c.id)
+         JOIN workspaces ws ON ws.id = r.workspace_id,
               (SELECT CAST({words} AS tsquery) AS q) w
          WHERE r.workspace_id = {workspace_id}
            AND m.deleted_at IS NULL
@@ -287,8 +290,8 @@ pub async fn search(reader: Reader<'_>, query: &Query, options: Options) -> lara
            AND ({in_name} = '' OR (r.kind = 'channel' AND lower(r.name) = {in_name}))
            AND ({in_id} = 0 OR r.id = {in_id})
            AND ({from_any} = 0 OR m.member_id IN ({...from_members}) OR m.agent_id IN ({...from_agents}))
-           AND ({after} = '' OR m.created_at >= CAST({after} AS date))
-           AND ({before} = '' OR m.created_at < CAST({before} AS date) + 1)
+           AND ({after} = '' OR CAST(m.created_at AT TIME ZONE 'UTC' AT TIME ZONE ws.timezone AS date) >= CAST({after} AS date))
+           AND ({before} = '' OR CAST(m.created_at AT TIME ZONE 'UTC' AT TIME ZONE ws.timezone AS date) <= CAST({before} AS date))
          ORDER BY CASE WHEN {relevance} = 1 AND {words} <> '' THEN ts_rank(m.search, w.q) END DESC NULLS LAST,
                   m.created_at DESC, m.id DESC
          LIMIT {limit} OFFSET {offset}"

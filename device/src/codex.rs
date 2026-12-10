@@ -206,11 +206,12 @@ impl Translator {
                     },
                 );
                 let mut input = vec![json!({ "type": "text", "text": self.input })];
-                input.extend(
-                    self.images
-                        .iter()
-                        .map(|path| json!({ "type": "localImage", "path": path })),
-                );
+                input.extend(self.images.iter().flat_map(|path| {
+                    [
+                        json!({ "type": "text", "text": crate::attachments::label(path) }),
+                        json!({ "type": "localImage", "path": path }),
+                    ]
+                }));
                 steps.push(Step::Write(request(
                     TURN,
                     "turn/start",
@@ -645,6 +646,7 @@ mod tests {
             turn[0]["params"]["input"],
             json!([
                 { "type": "text", "text": "veja" },
+                { "type": "text", "text": "Image: /tmp/regents-run-7-3/5-print.png" },
                 { "type": "localImage", "path": "/tmp/regents-run-7-3/5-print.png" },
             ])
         );

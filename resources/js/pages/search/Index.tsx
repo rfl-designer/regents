@@ -230,7 +230,7 @@ export default function Index(props: Props) {
 }
 
 function Result({ result }: { result: SearchResult }) {
-    const { date, locale } = useI18n();
+    const { date, locale, t } = useI18n();
 
     return (
         <Link href={result.href} className="flex min-w-0 flex-col gap-1 rounded-lg px-2 py-3 hover:bg-canvas">
@@ -238,6 +238,7 @@ function Result({ result }: { result: SearchResult }) {
                 <span className="break-words font-medium text-ink">{result.conversation}</span>
                 <span className="break-words">{authorName(result.author)}</span>
                 <time dateTime={result.created_at}>{date(result.created_at)}</time>
+                {result.edited_at && <span title={date(result.edited_at)}>{t('message.edited')}</span>}
             </span>
             {(result.snippet.parts.length > 0 || result.files.length === 0) && (
                 <span className="break-words text-sm">

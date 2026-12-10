@@ -406,6 +406,17 @@ async fn the_filters_in_from_and_the_dates_narrow_the_results(app: Application) 
         found(&app, &world, &world.owner, "plano after:2026-01-11 before:2026-01-31").await,
         Vec::<i64>::new()
     );
+    // The day is the day of the `Workspace` (São Paulo): 01:30 UTC of the 11th is 22:30 of the 10th.
+    set_date(in_general, "2026-01-11 01:30:00").await?;
+    assert_eq!(
+        found(&app, &world, &world.owner, "plano after:2026-01-10 before:2026-01-10").await,
+        [in_general]
+    );
+    assert!(
+        found(&app, &world, &world.owner, "plano after:2026-01-11 before:2026-01-11")
+            .await
+            .is_empty()
+    );
 
     // The form fields join the typed words, and `in:aqui` is the conversation of the field.
     let response = app
@@ -472,6 +483,13 @@ async fn the_order_is_by_date_or_by_relevance_and_a_page_has_50(app: Application
         .await;
     assert_eq!(ids_of(&second).len(), 2);
     assert_eq!(prop(&second, "has_more"), false);
+    app.get(search_url(
+        &world,
+        &[("q", "paginado"), ("page", &i64::MAX.to_string())],
+    ))
+    .acting_as(&world.owner)
+    .await
+    .assert_ok();
     let mut all = ids_of(&first);
     all.extend(ids_of(&second));
     all.sort_unstable();

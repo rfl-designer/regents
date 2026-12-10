@@ -1956,11 +1956,17 @@ fn an_image_goes_in_the_input_of_claude_as_a_base64_block_and_the_other_files_st
 
     let content = first_content(&setup);
     let blocks = content.as_array().expect("com imagem o conteúdo é uma lista de blocos");
-    assert_eq!(blocks.len(), 2);
+    assert_eq!(blocks.len(), 3);
     assert_eq!(blocks[0]["type"], "text");
-    assert!(blocks[0]["text"].as_str().unwrap().contains("- print.png: "));
+    let prompt = blocks[0]["text"].as_str().unwrap();
+    let listed = prompt
+        .lines()
+        .find_map(|line| line.strip_prefix("- print.png: "))
+        .expect("the prompt lists the image with its path");
+    // The image comes right after its path, so the CLI ties each image to its file.
+    assert_eq!(blocks[1], json!({ "type": "text", "text": format!("Image: {listed}") }));
     assert_eq!(
-        blocks[1],
+        blocks[2],
         json!({ "type": "image", "source": { "type": "base64", "media_type": "image/png", "data": "iVBORw==" } })
     );
 }

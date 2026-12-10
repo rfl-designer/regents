@@ -7,6 +7,7 @@ use laravel::model::{create, update};
 use laravel::storage;
 use laravel::testing::prelude::*;
 use regents_protocol::channel::{DaemonMessage, ServerMessage};
+use regents_protocol::run::{Part, RunEvent, ToolState};
 use serde_json::{Value, json};
 
 use crate::support::fake_daemon::FakeDaemon;
@@ -222,6 +223,111 @@ async fn read_messages_gives_the_current_text_and_omits_the_deleted(app: Applica
         !text.contains(&format!("[id {} ", ids[1])),
         "no marker for the deleted: {text}"
     );
+
+    Ok(())
+}
+
+impl Live {
+    /// Sends a `Run` event and waits for its `ack`.
+    async fn event(&mut self, sequence: i64, event: RunEvent) {
+        self.daemon
+            .send(DaemonMessage::Event {
+                run_id: self.run.id,
+                sequence,
+                event,
+            })
+            .await;
+        loop {
+            match self.daemon.recv().await {
+                Some(ServerMessage::Ack { sequence: acked, .. }) if acked == sequence => return,
+                Some(_) => {}
+                None => panic!("no ack of {sequence}"),
+            }
+        }
+    }
+}
+
+fn read_tool(index: u32, output: &str) -> RunEvent {
+    RunEvent::PartClosed {
+        index,
+        part: Part::Tool {
+            name: "mcp__regents__read_messages".to_owned(),
+            input: json!({}),
+            state: ToolState::Completed,
+            output: Some(output.to_owned()),
+        },
+    }
+}
+
+async fn parts_text(run: &Run) -> laravel::Result<String> {
+    Ok(serde_json::to_string(&Run::find_or_fail(run.id).await?.parts.0).expect("the parts serialize"))
+}
+
+#[laravel::test]
+async fn the_details_of_a_run_that_read_a_message_lose_its_text_when_it_is_deleted_or_edited(
+    app: Application,
+) -> laravel::Result<()> {
+    let mut live = live(&app).await?;
+    let channel_url = live.world.channel_url(&live.world.general);
+    let url = |id: i64| format!("{channel_url}/messages/{id}");
+    let mut ids = Vec::new();
+    for body in [
+        "a senha é chave-secreta-77\nlinha dois da senha",
+        "texto que muda",
+        "o vizinho fica",
+    ] {
+        let response = live.world.say(&app, &live.world.general, body).await;
+        response.assert_status(201);
+        ids.push(response.json()["message"]["id"].as_i64().expect("an id"));
+    }
+    let read = text(&live.call("read_messages", json!({})).await).to_owned();
+    assert!(
+        read.contains("chave-secreta-77") && read.contains("texto que muda"),
+        "{read}"
+    );
+    live.event(
+        1,
+        RunEvent::Started {
+            native_session_id: "sessao".to_owned(),
+        },
+    )
+    .await;
+    live.event(2, read_tool(0, &read)).await;
+    assert!(parts_text(&live.run).await?.contains("chave-secreta-77"));
+
+    app.delete(url(ids[0]))
+        .acting_as(&live.world.owner)
+        .await
+        .assert_status(200);
+    app.patch(url(ids[1]))
+        .acting_as(&live.world.owner)
+        .json(json!({ "body": "texto novo" }))
+        .await
+        .assert_status(200);
+
+    let saved = parts_text(&live.run).await?;
+    assert!(
+        !saved.contains("chave-secreta-77") && !saved.contains("linha dois"),
+        "{saved}"
+    );
+    assert!(!saved.contains("texto que muda"), "{saved}");
+    assert!(
+        saved.contains(&format!("[id {}", ids[0])) && saved.contains("(message deleted)"),
+        "{saved}"
+    );
+    assert!(saved.contains("o vizinho fica"), "{saved}");
+    // The projection in memory still holds the read; the next save must not write it back.
+    live.event(3, read_tool(1, &read)).await;
+    let saved = parts_text(&live.run).await?;
+    assert!(
+        !saved.contains("chave-secreta-77") && !saved.contains("linha dois"),
+        "{saved}"
+    );
+    assert!(saved.contains("o vizinho fica"), "{saved}");
+    let found = db::query!("SELECT count(*) FROM runs WHERE strpos(parts::text, 'chave-secreta-77') > 0")
+        .scalar::<i64>()
+        .await?;
+    assert_eq!(found, Some(0));
 
     Ok(())
 }

@@ -1,6 +1,6 @@
 use crate::adapter::{self, Adapter, Launch, Outcome, Parts, Step, cut_message};
 use crate::approval;
-use crate::attachments::Image;
+use crate::attachments::{self, Image};
 use regents_protocol::channel::{Autonomy, Decision};
 use regents_protocol::run::{Part, PlanItem, PlanState, RunEvent, Tokens, ToolState};
 use serde_json::{Value, json};
@@ -104,8 +104,11 @@ impl Adapter for Translator {
             true => json!(self.input),
             false => {
                 let mut blocks = vec![json!({ "type": "text", "text": self.input })];
-                blocks.extend(self.images.iter().map(|image| {
-                    json!({ "type": "image", "source": { "type": "base64", "media_type": image.media_type, "data": image.data } })
+                blocks.extend(self.images.iter().flat_map(|image| {
+                    [
+                        json!({ "type": "text", "text": attachments::label(&image.path) }),
+                        json!({ "type": "image", "source": { "type": "base64", "media_type": image.media_type, "data": image.data } }),
+                    ]
                 }));
                 json!(blocks)
             }
@@ -547,6 +550,7 @@ mod tests {
             message,
             json!({ "type": "user", "message": { "role": "user", "content": [
                 { "type": "text", "text": "veja" },
+                { "type": "text", "text": "Image: /tmp/regents-run-7-3/5-print.png" },
                 { "type": "image", "source": { "type": "base64", "media_type": "image/png", "data": "iVBORw==" } },
             ] } })
         );

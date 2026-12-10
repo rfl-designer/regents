@@ -121,8 +121,9 @@ pub fn section(files: &[(AttachmentRef, Option<PathBuf>)]) -> String {
         return String::new();
     }
     let mut text = String::from(
-        "\n\n## Attachments\n\nThe files attached to the messages above are saved on this computer. Read them with your \
-         file tools. Images are also part of this message.\n",
+        "\n\n## Attachments\n\nThe files attached to the messages above are saved on this computer. The images are \
+         already in this message, each one right after its path: look at them there. Read the other files with your \
+         file tools.\n",
     );
     for (file, path) in files {
         match path {
@@ -133,6 +134,11 @@ pub fn section(files: &[(AttachmentRef, Option<PathBuf>)]) -> String {
     text.truncate(text.trim_end().len());
 
     text
+}
+
+/// O texto que vai logo antes de uma imagem na entrada da CLI: liga a imagem ao arquivo da lista de anexos.
+pub fn label(path: &Path) -> String {
+    format!("Image: {}", path.display())
 }
 
 /// As imagens que a CLI recebe na entrada, entre os arquivos baixados.

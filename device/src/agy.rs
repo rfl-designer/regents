@@ -2,7 +2,7 @@
 
 use crate::adapter::{self, Adapter, Launch, Outcome, Parts, Step, cut_message, inside};
 use crate::approval::capped;
-use crate::attachments::Image;
+use crate::attachments::{self, Image};
 use crate::claude::cut_output;
 use regents_protocol::channel::{Autonomy, Decision};
 use regents_protocol::run::{ApprovalAction, ApprovalAsk, Part, PlanItem, PlanState, RunEvent, Tokens, ToolState};
@@ -175,11 +175,12 @@ impl Translator {
     fn prompt(&mut self, steps: &mut Vec<Step>) {
         self.prompting = true;
         let mut prompt = vec![json!({ "type": "text", "text": self.input })];
-        prompt.extend(
-            self.images
-                .iter()
-                .map(|image| json!({ "type": "image", "data": image.data, "mimeType": image.media_type })),
-        );
+        prompt.extend(self.images.iter().flat_map(|image| {
+            [
+                json!({ "type": "text", "text": attachments::label(&image.path) }),
+                json!({ "type": "image", "data": image.data, "mimeType": image.media_type }),
+            ]
+        }));
         let params = json!({ "sessionId": self.session, "prompt": prompt });
         steps.push(Step::Write(request(PROMPT, "session/prompt", params)));
     }
@@ -815,6 +816,7 @@ mod tests {
                 prompt.last().unwrap()["params"]["prompt"],
                 json!([
                     { "type": "text", "text": "veja" },
+                    { "type": "text", "text": "Image: /tmp/regents-run-7-3/5-print.png" },
                     { "type": "image", "data": "iVBORw==", "mimeType": "image/png" },
                 ])
             );

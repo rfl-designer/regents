@@ -226,7 +226,7 @@ async fn find(run: &Run, agent: &Agent, arguments: &Value) -> Result<String, Fai
     let options = search::Options {
         here: Some(Channel::find_or_fail(run.channel_id).await?.root_id()),
         relevance: arguments["order"].as_str() == Some("relevance"),
-        page: arguments["page"].as_i64().unwrap_or(1),
+        page: arguments["page"].as_i64().unwrap_or(1).clamp(1, search::MAX_PAGE),
     };
     let found = search::search(Reader::Agent(agent), &query, options).await?;
     if found.hits.is_empty() {

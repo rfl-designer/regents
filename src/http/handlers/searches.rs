@@ -35,6 +35,7 @@ struct Found {
     conversation: String,
     in_thread: bool,
     created_at: Timestamp,
+    edited_at: Option<Timestamp>,
     snippet: Snippet,
     files: Vec<ResultFile>,
 }
@@ -61,7 +62,7 @@ pub async fn index(current: CurrentMember, Query(query): Query<SearchQuery>) -> 
     }
     let parsed = search::Query::parse(&input);
     let relevance = query.order.as_deref() == Some("relevance");
-    let page = query.page.unwrap_or(1).max(1);
+    let page = query.page.unwrap_or(1).clamp(1, search::MAX_PAGE);
     let options = Options {
         here: query.here,
         relevance,
@@ -116,6 +117,7 @@ async fn payload(current: &CurrentMember, hit: Hit, direct: Option<&DirectInfo>)
         conversation: conversation_label(&conversation, &root, current.member.id, direct),
         in_thread: conversation.kind == ConversationKind::Thread,
         created_at: message.created_at,
+        edited_at: message.edited_at,
         snippet,
         files: files
             .into_iter()

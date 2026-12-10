@@ -13,6 +13,7 @@ export type SearchResult = {
     conversation: string;
     in_thread: boolean;
     created_at: string;
+    edited_at: string | null;
     snippet: Snippet;
     files: (AttachmentPayload & { marked: Part[] })[];
 };

@@ -13,6 +13,7 @@ use crate::actions::agents::active_user_ids;
 use crate::actions::approvals::{self, pending_count, pending_counts};
 use crate::actions::budgets;
 use crate::actions::mentions;
+use crate::actions::message_changes;
 use crate::actions::message_pushes::schedule_pushes;
 use crate::actions::messages::{lock, lock_chain, recipient_user_ids, trigger_from_agent};
 use crate::actions::run_alerts;
@@ -589,6 +590,7 @@ async fn save(entry: &mut Live, finish: Option<&RunEvent>) -> laravel::Result<bo
             return Ok(None);
         }
 
+        message_changes::forget_deleted(&mut entry.parts).await?;
         update!(run {
             parts: Json(entry.parts.clone()),
             last_event_sequence: entry.applied,
