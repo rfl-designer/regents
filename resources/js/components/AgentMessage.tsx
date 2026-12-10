@@ -433,10 +433,18 @@ function AgentMessage({ message, author, runsUrl, onRun, onMarkUnread, onDelete,
                         <button
                             type="button"
                             onClick={() => setDetailsOpen(true)}
-                            className="min-h-11 text-sm text-accent underline"
+                            className="min-h-11 text-sm text-accent underline decoration-accent/40 transition-colors duration-200 ease-ui hover:decoration-accent"
                         >
                             {t('run.details')}
                         </button>
+                        {run.cause === 'budget' && (
+                            <Link
+                                href={`/workspaces/${shell.workspace.id}/agents/${author.agent_id}#budget`}
+                                className="flex min-h-11 items-center text-sm text-accent underline decoration-accent/40 transition-colors duration-200 ease-ui hover:decoration-accent"
+                            >
+                                {t('run.adjust_budget')}
+                            </Link>
+                        )}
                         <RunRetryButton
                             url={`${runsUrl}/${run.id}/retries`}
                             className="flex min-h-11 items-center rounded-lg border border-accent/40 px-3 text-sm font-medium text-accent transition-colors duration-200 ease-ui hover:bg-canvas disabled:cursor-progress disabled:opacity-60"

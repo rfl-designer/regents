@@ -3,6 +3,7 @@ import { type ReactNode, useEffect, useRef, useState } from 'react';
 
 import { drawerClass } from '@/components/AgentFormParts';
 import CliChip from '@/components/CliChip';
+import { CheckIcon, CopyIcon } from '@/components/Icons';
 import RunRetryButton from '@/components/RunRetryButton';
 import RunStatusChip from '@/components/RunStatusChip';
 import { formatDate, formatNumber, useI18n } from '@/lib/i18n';
@@ -30,7 +31,7 @@ const COPIED_FOR = 2000;
 const PRIMARY =
     'flex min-h-11 items-center rounded-lg bg-accent px-4 text-sm font-medium text-on-accent transition-colors duration-200 ease-ui hover:bg-accent/85 disabled:cursor-progress disabled:opacity-60';
 const SECONDARY =
-    'flex min-h-11 items-center rounded-lg border border-line px-4 text-sm font-medium transition-colors duration-200 ease-ui hover:bg-canvas';
+    'flex min-h-11 items-center gap-1.5 rounded-lg border border-line px-4 text-sm font-medium transition-colors duration-200 ease-ui hover:bg-canvas';
 
 function Group({ title, children }: { title: string; children: ReactNode }) {
     return (
@@ -38,6 +39,20 @@ function Group({ title, children }: { title: string; children: ReactNode }) {
             <h3 className="text-xs font-medium tracking-wide text-muted uppercase">{title}</h3>
             <dl className="grid grid-cols-[minmax(0,7.5rem)_minmax(0,1fr)] gap-x-4 gap-y-1.5 text-sm">{children}</dl>
         </section>
+    );
+}
+
+/** The shape of the panel while the `Run` loads: the chips, the reason and one group. */
+function Skeleton() {
+    return (
+        <div aria-hidden="true" className="flex animate-pulse flex-col gap-3">
+            <div className="flex gap-2">
+                <span className="h-5 w-16 rounded-full bg-line" />
+                <span className="h-5 w-20 rounded-full bg-line" />
+            </div>
+            <span className="h-14 rounded-lg bg-line" />
+            <span className="h-24 rounded-lg bg-line" />
+        </div>
     );
 }
 
@@ -108,13 +123,19 @@ export default function RunDetailsDrawer({ url, timeZone, agentHref, onClose }: 
                     <button
                         type="button"
                         onClick={() => dialog.current?.close()}
-                        className="min-h-11 shrink-0 rounded-lg px-3 text-sm text-muted hover:text-ink"
+                        className="min-h-11 shrink-0 rounded-lg px-3 text-sm text-muted transition-colors duration-200 ease-ui hover:bg-canvas hover:text-ink"
                     >
                         {t('common.close')}
                     </button>
                 </div>
                 {run === null ? (
-                    <p className="text-sm text-muted">{unavailable ? t('run.details_unavailable') : '…'}</p>
+                    unavailable ? (
+                        <p role="alert" className="text-sm text-danger">
+                            {t('run.details_unavailable')}
+                        </p>
+                    ) : (
+                        <Skeleton />
+                    )
                 ) : (
                     <>
                         <div className="flex flex-col gap-3">
@@ -122,11 +143,17 @@ export default function RunDetailsDrawer({ url, timeZone, agentHref, onClose }: 
                                 <RunStatusChip status={run.status} />
                                 <CliChip cli={run.cli} />
                             </div>
-                            {run.error && (
+                            {run.error ? (
                                 <p className="rounded-lg border border-danger/30 bg-danger/10 px-3 py-2 text-sm break-words text-danger">
                                     <span className="font-medium">{t('run.error')}: </span>
                                     {run.error}
                                 </p>
+                            ) : (
+                                run.cause === 'budget' && (
+                                    <p className="rounded-lg border border-danger/30 bg-danger/10 px-3 py-2 text-sm font-medium text-danger">
+                                        {t('run.budget_exhausted')}
+                                    </p>
+                                )
                             )}
                             <div className="flex flex-col gap-1">
                                 <h3 className="text-sm font-medium">{t('run.stderr')}</h3>
@@ -165,19 +192,24 @@ export default function RunDetailsDrawer({ url, timeZone, agentHref, onClose }: 
                             <div className="sticky -bottom-5 -mx-5 flex flex-col gap-2 border-t border-line bg-panel px-5 py-3">
                                 <div className="flex flex-wrap items-center gap-2">
                                     {RETRYABLE.includes(run.status) && (
-                                        <RunRetryButton url={`${url}/retries`} className={PRIMARY} />
+                                        <RunRetryButton
+                                            url={`${url}/retries`}
+                                            className={PRIMARY}
+                                            onQueued={() => dialog.current?.close()}
+                                        />
                                     )}
                                     {shell.run_copy && (
                                         <button type="button" onClick={copyDetails} className={SECONDARY}>
+                                            {copy === 'copied' ? <CheckIcon /> : <CopyIcon />}
                                             {copy === 'copied' ? t('run.copied') : t('run.copy')}
                                         </button>
                                     )}
                                     {agentHref && (
                                         <Link
-                                            href={agentHref}
-                                            className="flex min-h-11 items-center px-2 text-sm text-accent underline"
+                                            href={run.cause === 'budget' ? `${agentHref}#budget` : agentHref}
+                                            className="flex min-h-11 items-center text-sm text-accent underline decoration-accent/40 transition-colors duration-200 ease-ui hover:decoration-accent"
                                         >
-                                            {t('run.edit_agent')}
+                                            {t(run.cause === 'budget' ? 'run.adjust_budget' : 'run.edit_agent')}
                                         </Link>
                                     )}
                                 </div>

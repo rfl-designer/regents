@@ -1,5 +1,5 @@
 import { Form, Head, Link, router, useHttp, usePage } from '@inertiajs/react';
-import { type ReactNode, useState } from 'react';
+import { type ReactNode, useEffect, useRef, useState } from 'react';
 
 import CliChip from '@/components/CliChip';
 import AgentAvatar from '@/components/AgentAvatar';
@@ -108,6 +108,22 @@ export default function Show({
     const [paused, setPaused] = useState(agent.paused);
     const [activity, setActivity] = useState<AgentActivity>('idle');
     const [editingBudget, setEditingBudget] = useState(false);
+    const canEdit = edit !== null;
+    const scroller = useRef<HTMLDivElement>(null);
+    const budgetSection = useRef<HTMLElement>(null);
+    // "Ajustar o Budget" of a `Run` that the `Budget` stopped ends in `#budget`: the form opens in view.
+    useEffect(() => {
+        if (window.location.hash !== '#budget') {
+            return;
+        }
+        setEditingBudget(canEdit);
+        // No `id="budget"`: Inertia would `scrollIntoView` it and move the shell, whose `main` clips but still scrolls.
+        const box = scroller.current;
+        const section = budgetSection.current;
+        if (box && section) {
+            box.scrollTop += section.getBoundingClientRect().top - box.getBoundingClientRect().top - 16;
+        }
+    }, [canEdit]);
     const [tab, setTab] = useState<'overview' | 'runs'>('overview');
     const [source, setSource] = useState(agent);
     if (source !== agent) {
@@ -129,7 +145,7 @@ export default function Show({
                 <BackToList className="flex min-h-11 items-center rounded-lg px-3 text-sm text-muted hover:text-ink min-[821px]:hidden" />
                 <h1 className="truncate font-display text-lg font-semibold">@{agent.name}</h1>
             </header>
-            <div className="flex flex-col gap-6 overflow-y-auto p-4">
+            <div ref={scroller} className="flex flex-col gap-6 overflow-y-auto p-4">
                 {agent.archived && (
                     <p role="status" className="rounded-lg border border-line px-4 py-3 text-sm">
                         {t('agent.archived_notice', { name: agent.name })}
@@ -221,7 +237,7 @@ export default function Show({
                                 </Form>
                             )}
                         </section>
-                        <section className="flex max-w-3xl flex-col gap-3">
+                        <section ref={budgetSection} className="flex max-w-3xl flex-col gap-3">
                             <div className="flex items-center justify-between gap-2">
                                 <h2 className="font-display text-base font-semibold">Budget</h2>
                                 {edit && (

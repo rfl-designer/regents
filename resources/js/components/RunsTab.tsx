@@ -33,6 +33,9 @@ export default function RunsTab({ url, timeZone, showAgent }: Props) {
     const [page, setPage] = useState(1);
     const [version, setVersion] = useState(0);
     const [data, setData] = useState<RunsPage | null>(null);
+    // The filter and page that `data` answers; a new one dims the list until it arrives, a stream refresh does not.
+    const [shownFor, setShownFor] = useState('');
+    const wanted = `${status}|${page}`;
     const [unavailable, setUnavailable] = useState(false);
     useStreamEvent('run.updated', () => setVersion((current) => current + 1));
 
@@ -44,6 +47,7 @@ export default function RunsTab({ url, timeZone, showAgent }: Props) {
         void http.get(`${url}?${query}`).then((response) => {
             if (response) {
                 setData(response);
+                setShownFor(`${status}|${page}`);
                 setUnavailable(false);
             } else {
                 setUnavailable(true);
@@ -66,7 +70,7 @@ export default function RunsTab({ url, timeZone, showAgent }: Props) {
                         setStatus(event.target.value as RunStatus | '');
                         setPage(1);
                     }}
-                    className="min-h-11 rounded-lg border border-line bg-canvas px-3"
+                    className="min-h-11 rounded-lg border border-line bg-canvas px-3 outline-none focus:border-accent focus:ring-2 focus:ring-accent/30"
                 >
                     <option value="">{t('runs_tab.all')}</option>
                     {STATUSES.map((value) => (
@@ -82,8 +86,22 @@ export default function RunsTab({ url, timeZone, showAgent }: Props) {
                 </p>
             )}
             {data !== null && data.runs.length === 0 && <p className="text-sm text-muted">{t('runs_tab.empty')}</p>}
+            {data === null && !unavailable && (
+                <ul aria-hidden="true" className="flex animate-pulse flex-col divide-y divide-line">
+                    {[0, 1, 2].map((row) => (
+                        <li key={row} className="grid grid-cols-[6.5rem_minmax(0,1fr)] gap-x-2 gap-y-2 py-3">
+                            <span className="h-5 w-20 rounded-full bg-line" />
+                            <span className="h-4 w-3/5 rounded bg-line" />
+                            <span className="col-start-2 h-4 w-2/5 rounded bg-line" />
+                        </li>
+                    ))}
+                </ul>
+            )}
             {data !== null && data.runs.length > 0 && (
-                <ul className="flex flex-col divide-y divide-line">
+                <ul
+                    aria-busy={wanted !== shownFor}
+                    className="flex flex-col divide-y divide-line transition-opacity duration-200 ease-ui aria-busy:opacity-60"
+                >
                     {data.runs.map((run) => (
                         <li key={run.id}>
                             <Entry run={run} showAgent={showAgent} when={when} />

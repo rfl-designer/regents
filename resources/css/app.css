@@ -196,6 +196,43 @@
     }
 }
 
+/* Drawers rise on a phone and come in from the right on a wide screen; the backdrop fades in. */
+@media (prefers-reduced-motion: no-preference) {
+    .drawer[open] {
+        animation: drawer-rise 200ms var(--ease-ui);
+    }
+
+    .drawer[open]::backdrop {
+        animation: backdrop-in 200ms var(--ease-ui);
+    }
+
+    @media (width >= 431px) {
+        .drawer[open] {
+            animation-name: drawer-slide;
+        }
+    }
+}
+
+@keyframes drawer-rise {
+    from {
+        opacity: 0;
+        transform: translateY(24px);
+    }
+}
+
+@keyframes drawer-slide {
+    from {
+        opacity: 0;
+        transform: translateX(24px);
+    }
+}
+
+@keyframes backdrop-in {
+    from {
+        opacity: 0;
+    }
+}
+
 /* Only the Task cards move between Columns; the rest of the page does not fade. */
 ::view-transition-old(root),
 ::view-transition-new(root) {
