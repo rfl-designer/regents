@@ -33,3 +33,14 @@ fn the_dnd_summary_flag_is_on_by_default_and_reads_its_env() {
     assert!(Features::from_env(&Env::from_iter::<[(&str, &str); 0]>([])).dnd_summary);
     assert!(!Features::from_env(&Env::from_iter([("FEATURE_DND_SUMMARY", "false")])).dnd_summary);
 }
+
+#[test]
+fn the_channel_files_and_recent_searches_flags_are_on_by_default_and_read_their_env() {
+    let defaults = Features::from_env(&Env::from_iter::<[(&str, &str); 0]>([]));
+    assert!(defaults.channel_files && defaults.recent_searches);
+    let off = Features::from_env(&Env::from_iter([
+        ("FEATURE_CHANNEL_FILES", "false"),
+        ("FEATURE_RECENT_SEARCHES", "false"),
+    ]));
+    assert!(!off.channel_files && !off.recent_searches);
+}

@@ -13,4 +13,10 @@ pub struct Features {
     /// The shell tells what arrived while the `DoNotDisturb` held.
     #[env("FEATURE_DND_SUMMARY", default = true)]
     pub dnd_summary: bool,
+    /// The "Arquivos" page of a conversation: every file of it and of its `Thread`s.
+    #[env("FEATURE_CHANNEL_FILES", default = true)]
+    pub channel_files: bool,
+    /// The search field of the shell offers the last searches and the `from:me` and `in:aqui` shortcuts.
+    #[env("FEATURE_RECENT_SEARCHES", default = true)]
+    pub recent_searches: bool,
 }

@@ -38,6 +38,7 @@ const ShowChannelList = createContext<() => void>(() => {});
 /** Pages that fill the mobile screen; on the others, mobile shows the channel list. */
 const MAIN_PAGES = [
     'channels/Show',
+    'channels/Files',
     'channels/Index',
     'members/Index',
     'notifications/Show',

@@ -127,6 +127,14 @@ export default function Show({ conversation, board = null, task = null, can_crea
                         >
                             Routines
                         </Link>
+                        {shell.channel_files && (
+                            <Link
+                                href={`${url}/attachments`}
+                                className="flex min-h-11 items-center rounded-lg px-3 text-sm text-muted hover:text-ink"
+                            >
+                                {t('files.title')}
+                            </Link>
+                        )}
                         {sessionAgents.length > 0 && (
                             <SessionMenu url={`${url}/agents`} agents={sessionAgents} onMissing={reloadConversation} />
                         )}
@@ -137,6 +145,14 @@ export default function Show({ conversation, board = null, task = null, can_crea
                     !directAgent &&
                     conversation.notification_level && (
                         <div className="ml-auto flex items-center">
+                            {shell.channel_files && (
+                                <Link
+                                    href={`${url}/attachments`}
+                                    className="flex min-h-11 items-center rounded-lg px-3 text-sm text-muted hover:text-ink"
+                                >
+                                    {t('files.title')}
+                                </Link>
+                            )}
                             <NotificationBell url={url} initial={conversation.notification_level} />
                         </div>
                     )}
@@ -176,6 +192,11 @@ export default function Show({ conversation, board = null, task = null, can_crea
                         >
                             Routines
                         </Link>
+                        {shell.channel_files && (
+                            <Link href={`${url}/attachments`} className={wide}>
+                                {t('files.title')}
+                            </Link>
+                        )}
                         {!board && can_create_board && (
                             <Link href={`${url}/board`} method="post" as="button" className={wide}>
                                 {t('channel.create_board')}
@@ -216,6 +237,11 @@ export default function Show({ conversation, board = null, task = null, can_crea
                             >
                                 Routines
                             </Link>
+                            {shell.channel_files && (
+                                <Link href={`${url}/attachments`} className={entry}>
+                                    {t('files.title')}
+                                </Link>
+                            )}
                             {!board && can_create_board && (
                                 <Link href={`${url}/board`} method="post" as="button" className={entry}>
                                     {t('channel.create_board')}

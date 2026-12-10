@@ -52,7 +52,7 @@ function ImagePreview({ attachment, onOpen }: { attachment: AttachmentPayload; o
     );
 }
 
-function FileCard({ attachment }: { attachment: AttachmentPayload }) {
+export function FileCard({ attachment }: { attachment: AttachmentPayload }) {
     const { locale, t } = useI18n();
 
     return (
@@ -86,7 +86,7 @@ function FileIcon({ label }: { label: string }) {
     );
 }
 
-function Viewer({ attachment, onClose }: { attachment: AttachmentPayload; onClose: () => void }) {
+export function Viewer({ attachment, onClose }: { attachment: AttachmentPayload; onClose: () => void }) {
     const { locale, t } = useI18n();
     const dialog = useRef<HTMLDialogElement>(null);
     useEffect(() => dialog.current?.showModal(), []);

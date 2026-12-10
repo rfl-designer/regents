@@ -501,3 +501,60 @@ async fn the_status_command_shows_the_rows_the_orphans_and_the_files_of_the_volu
 
     Ok(())
 }
+
+#[laravel::test]
+async fn the_files_page_lists_the_conversation_and_its_threads_newest_first_for_whoever_reads_it(
+    app: Application,
+) -> laravel::Result<()> {
+    storage::fake("attachments")?;
+    let world = world().await?;
+    let private = private_channel(&world).await?;
+    let (_, outside) = world.other_members().await?;
+    let print = stored(&world.workspace, &world.member, "print.png", PNG, 1.minutes()).await?;
+    let root = publish(&app, &world, &world.owner, &private, "O print", &[print.id]).await;
+    root.assert_status(201);
+    let root_id = root.json()["message"]["id"].as_i64().unwrap();
+    let report = stored(
+        &world.workspace,
+        &world.member,
+        "relatorio.pdf",
+        "application/pdf",
+        1.minutes(),
+    )
+    .await?;
+    app.post(format!("{}/messages/{root_id}/replies", world.channel_url(&private)))
+        .acting_as(&world.owner)
+        .json(json!({ "body": "O relatório", "client_id": laravel::str::uuid(), "attachment_ids": [report.id] }))
+        .await
+        .assert_status(201);
+    let gone = stored(&world.workspace, &world.member, "apagado.png", PNG, 1.minutes()).await?;
+    let deleted = publish(&app, &world, &world.owner, &private, "Vai sair", &[gone.id]).await;
+    let deleted_id = deleted.json()["message"]["id"].as_i64().unwrap();
+    app.delete(format!("{}/messages/{deleted_id}", world.channel_url(&private)))
+        .acting_as(&world.owner)
+        .await
+        .assert_successful();
+    let url = upload_url(&world, &private);
+
+    let page = app.get(&url).acting_as(&world.owner).await;
+
+    page.assert_ok();
+    let files = page.assert_inertia().prop("files").cloned().expect("files");
+    let names: Vec<&str> = files
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|file| file["name"].as_str().unwrap())
+        .collect();
+    assert_eq!(names, ["relatorio.pdf", "print.png"]);
+    assert!(
+        files[0]["href"]
+            .as_str()
+            .unwrap()
+            .contains(&format!("?thread={root_id}&message="))
+    );
+    assert_eq!(files[1]["url"], json!(access_url(&world.workspace, &print)));
+    app.get(&url).acting_as(&outside).await.assert_not_found();
+
+    Ok(())
+}

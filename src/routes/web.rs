@@ -204,6 +204,10 @@ pub fn routes(route: &mut Router) {
                 attachments::store,
             )
             .middleware(LimitUploads::megabytes(26));
+        route.get(
+            "/workspaces/{workspace}/channels/{channel}/attachments",
+            attachments::index,
+        );
         route.get("/workspaces/{workspace}/attachments/{attachment}", attachments::show);
         route.post(
             "/workspaces/{workspace}/channels/{channel}/messages/{message}/replies",

@@ -8,7 +8,7 @@ use serde::Serialize;
 use crate::actions::search::{self, Hit, Options, Part, Reader, Snippet};
 use crate::http::current_member::CurrentMember;
 use crate::http::shell::shell_props;
-use crate::models::{AttachmentPayload, Author, ConversationKind, DirectInfo, Task, conversation_label};
+use crate::models::{AttachmentPayload, Author, ConversationKind, DirectInfo, conversation_label};
 
 #[laravel::query]
 pub struct SearchQuery {
@@ -107,19 +107,7 @@ async fn payload(current: &CurrentMember, hit: Hit, direct: Option<&DirectInfo>)
         snippet,
         files,
     } = hit;
-    let channels = format!("/workspaces/{}/channels/{}", current.workspace.id, root.id);
-    let href = match (conversation.parent_message_id, conversation.is_task_thread()) {
-        (Some(parent), _) => format!("{channels}?thread={parent}&message={0}#message-{0}", message.id),
-        (None, true) => match Task::query()
-            .filter(Task::channel_id.eq(conversation.id))
-            .first()
-            .await?
-        {
-            Some(task) => format!("{channels}?view=board&task={}", task.id),
-            None => channels,
-        },
-        (None, false) => format!("{channels}?message={0}#message-{0}", message.id),
-    };
+    let href = conversation.message_href(message.id).await?;
 
     Ok(Found {
         id: message.id,

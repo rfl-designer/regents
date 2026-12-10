@@ -1,9 +1,10 @@
 import { Head, Link, router, usePage } from '@inertiajs/react';
-import { type FormEvent, type ReactNode, useState } from 'react';
+import { type FormEvent, type ReactNode, useEffect, useState } from 'react';
 
 import { SearchIcon } from '@/components/Icons';
 import ShellLayout, { BackToList } from '@/layouts/ShellLayout';
 import { formatNumber, type Locale, useI18n } from '@/lib/i18n';
+import { rememberSearch } from '@/lib/recentSearches';
 import type { SearchResult } from '@/types/search';
 import { authorName } from '@/types/search';
 import type { Part } from '@/types/search';
@@ -65,6 +66,11 @@ export default function Index(props: Props) {
     const { shell } = usePage<{ shell: Shell }>().props;
     const { t } = useI18n();
     const base = `/workspaces/${shell.workspace.id}/search`;
+    useEffect(() => {
+        if (shell.recent_searches) {
+            rememberSearch(shell.workspace.id, q);
+        }
+    }, [shell.recent_searches, shell.workspace.id, q]);
     const [form, setForm] = useState({ q, channel, from, after, before, order });
     const set = (name: keyof typeof form) => (event: { target: { value: string } }) =>
         setForm({ ...form, [name]: event.target.value });

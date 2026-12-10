@@ -44,6 +44,8 @@ pub struct Shell {
     do_not_disturb_manual: bool,
     /// The sidebar offers "Silenciar" for a time (`FEATURE_CHANNEL_MUTE`).
     channel_mute: bool,
+    channel_files: bool,
+    recent_searches: bool,
     /// What arrived while the last `DoNotDisturb` period held; null when none ended in 24 h, when it holds now, or
     /// when nothing arrived (`FEATURE_DND_SUMMARY`).
     dnd_summary: Option<DndSummary>,
@@ -294,6 +296,8 @@ pub async fn shell_props(current: &CurrentMember) -> laravel::Result<Shell> {
         do_not_disturb,
         do_not_disturb_manual,
         channel_mute: features.channel_mute,
+        channel_files: features.channel_files,
+        recent_searches: features.recent_searches,
         dnd_summary,
     })
 }

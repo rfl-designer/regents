@@ -836,3 +836,30 @@ async fn the_image_and_its_search_reach_only_who_reads_the_private_channel_now(
 
     Ok(())
 }
+
+#[laravel::test]
+async fn the_snippet_shows_the_text_without_the_markdown_marks(app: Application) -> laravel::Result<()> {
+    let world = world().await?;
+    say(
+        &app,
+        &world,
+        &world.general,
+        "## Falha\n> **ERRO 418** no [checkout](https://loja.test/pagar) depois do `deploy` em #produto\n- TANGERINA-82",
+    )
+    .await?;
+
+    let response = search(&app, &world, &world.owner, "418").await;
+
+    let text: String = prop(&response, "results.0.snippet.parts")
+        .as_array()
+        .expect("parts")
+        .iter()
+        .map(|part| part["text"].as_str().expect("text"))
+        .collect();
+    assert_eq!(
+        text,
+        "Falha ERRO 418 no checkout depois do deploy em #produto TANGERINA-82"
+    );
+
+    Ok(())
+}

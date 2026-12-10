@@ -522,9 +522,62 @@ fn marked(text: &str, terms: &[String]) -> Vec<Part> {
     parts(&text, &found(&text, terms))
 }
 
+/// The text as the `Message` shows it: no `**`, `~~` or backticks, a link as its words, no heading `#`, quote `>` or
+/// list marker at the start of a line. A `#produto` stays.
+fn readable(body: &str) -> String {
+    let mut text = String::with_capacity(body.len());
+    for line in body.lines() {
+        let mut line = line.trim_start();
+        while let Some(rest) = line.strip_prefix('>') {
+            line = rest.trim_start();
+        }
+        let hashes = line.len() - line.trim_start_matches('#').len();
+        if (1..=6).contains(&hashes) && line[hashes..].starts_with(' ') {
+            line = line[hashes..].trim_start();
+        }
+        if let Some(item) = ["- ", "* ", "+ "].iter().find_map(|marker| line.strip_prefix(marker)) {
+            line = item.trim_start();
+        }
+        text.push_str(line);
+        text.push('\n');
+    }
+    for mark in ["**", "~~", "`"] {
+        text = text.replace(mark, "");
+    }
+
+    let mut plain = String::with_capacity(text.len());
+    let mut rest = text.as_str();
+    while let Some(open) = rest.find('[') {
+        let after = &rest[open + 1..];
+        let link = after
+            .find("](")
+            .filter(|middle| !after[..*middle].contains(['[', '\n']))
+            .and_then(|middle| Some((middle, middle + 2 + after[middle + 2..].find(')')?)));
+        match link {
+            Some((middle, close)) => {
+                plain.push_str(&rest[..open]);
+                plain.push_str(&after[..middle]);
+                rest = &after[close + 1..];
+            }
+            None => {
+                plain.push_str(&rest[..=open]);
+                rest = after;
+            }
+        }
+    }
+    plain.push_str(rest);
+
+    plain
+}
+
 /// Up to [`SNIPPET`] letters of `body` around the first word found, with the words found marked.
 fn snippet(body: &str, terms: &[String]) -> Snippet {
-    let text: Vec<char> = body.split_whitespace().collect::<Vec<_>>().join(" ").chars().collect();
+    let text: Vec<char> = readable(body)
+        .split_whitespace()
+        .collect::<Vec<_>>()
+        .join(" ")
+        .chars()
+        .collect();
     let flags = found(&text, terms);
     let first = flags.iter().position(|hit| *hit).unwrap_or(0);
     let mut start = first.saturating_sub(LEAD);
