@@ -346,15 +346,23 @@ async fn a_queued_run_never_starts_once_the_budget_ran_out_after_it_queued(app: 
 
     runs::dispatch(world.device.id).await?;
 
-    let queued = runs_of(&agent)
-        .await?
-        .into_iter()
-        .find(|run| run.input_tokens == 0)
-        .expect("the queued Run");
+    let queued = runs_of(&agent).await?.remove(0);
     assert_eq!(
         (queued.status, queued.cause),
         (RunStatus::Stopped, Some(RunCause::Budget))
     );
+    assert!(queued.started_at.is_none(), "it never left the queue");
+    assert_eq!(
+        (
+            queued.input_tokens,
+            queued.cache_write_tokens,
+            queued.cache_read_tokens,
+            queued.output_tokens
+        ),
+        (0, 0, 0, 0),
+        "a Run that never started spends nothing"
+    );
+    assert_eq!(queued.budget_cut.expect("the numbers of the cut").0.used, 1_200);
     assert_eq!(bodies(&notices(world.general.id).await?), [EXHAUSTED]);
 
     Ok(())
