@@ -258,7 +258,7 @@ function Result({ result }: { result: SearchResult }) {
                                     src={file.url}
                                     alt=""
                                     loading="lazy"
-                                    className="size-10 shrink-0 rounded object-cover"
+                                    className="h-16 w-24 shrink-0 rounded bg-ink/5 object-contain"
                                 />
                             ) : (
                                 <span className="flex size-10 shrink-0 items-center justify-center rounded bg-canvas text-muted">
