@@ -17,7 +17,8 @@ use support::world::{World, runs_of, world};
 const ENDED: &str = "Só dá para reexecutar um Run que falhou, foi interrompido ou foi parado.";
 const TASK_LEFT: &str = "A Task saiu da Column deste Run; ele não roda de novo.";
 const PAUSED: &str = "@nora está pausado.";
-const WAITING: &str = "@nora já tem um Run esperando nesta conversa.";
+const OPEN: &str = "@nora já tem um Run em aberto nesta conversa.";
+const TRIGGER_DELETED: &str = "A Message que pediu este Run foi apagada.";
 const ROUTINE_OPEN: &str = "A Routine já tem um Run em aberto.";
 const NOT_PARTICIPANT: &str = "Só quem participa da conversa pode reexecutar.";
 const TRIGGER: &str = "Crie o arquivo ola.txt.";
@@ -558,9 +559,62 @@ async fn a_second_retry_while_the_first_one_waits_creates_no_run(app: Applicatio
     retry(&app, &world, &world.general, &old)
         .await
         .assert_status(409)
-        .assert_json_path("error", WAITING);
+        .assert_json_path("error", OPEN);
 
     assert_eq!(runs_of(&agent).await?.len(), 2, "one new Run, not two");
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn a_second_retry_while_the_first_one_runs_creates_no_run(app: Application) -> laravel::Result<()> {
+    let world = world().await?;
+    let agent = world.agent("nora", "/r").await?;
+    let trigger = trigger_of(&world, &world.general, 100).await?;
+    let old = ended(&agent, &world.general, &trigger, RunStatus::Failed, true, 101).await?;
+    retry(&app, &world, &world.general, &old).await.assert_status(201);
+    let mut first = newest(&agent).await?;
+    update!(first {
+        status: RunStatus::Running,
+        started_at: laravel::now(),
+    })
+    .await?;
+
+    retry(&app, &world, &world.general, &old)
+        .await
+        .assert_status(409)
+        .assert_json_path("error", OPEN);
+
+    assert_eq!(runs_of(&agent).await?.len(), 2, "one new Run, not two");
+
+    update!(first {
+        status: RunStatus::Failed,
+        finished_at: laravel::now(),
+    })
+    .await?;
+    retry(&app, &world, &world.general, &old).await.assert_status(201);
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn a_run_whose_trigger_was_deleted_is_not_retried(app: Application) -> laravel::Result<()> {
+    let world = world().await?;
+    let agent = world.agent("nora", "/r").await?;
+    let mut trigger = trigger_of(&world, &world.general, 100).await?;
+    let old = ended(&agent, &world.general, &trigger, RunStatus::Stopped, false, 101).await?;
+    update!(trigger {
+        body: "",
+        deleted_at: laravel::now(),
+    })
+    .await?;
+
+    retry(&app, &world, &world.general, &old)
+        .await
+        .assert_status(409)
+        .assert_json_path("error", TRIGGER_DELETED);
+
+    assert_eq!(runs_of(&agent).await?.len(), 1, "no new Run");
 
     Ok(())
 }

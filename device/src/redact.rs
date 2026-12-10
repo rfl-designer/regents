@@ -1,5 +1,7 @@
 //! Os valores de `AgentSecret` de um `Run`, trocados por `***` antes de qualquer texto sair do daemon.
 
+use crate::adapter::MESSAGE_LIMIT;
+use crate::claude::{CUT_END, CUT_START};
 use regents_protocol::run::RunEvent;
 use serde_json::Value;
 use std::cmp::Reverse;
@@ -23,30 +25,81 @@ impl Redaction {
                 continue;
             }
             values.push(value.to_owned());
+            // O `stderr` chega linha a linha, e uma CLI pode mostrar só uma linha da chave.
+            let lines = value.lines().map(str::trim);
+            values.extend(
+                lines
+                    .filter(|line| line.chars().count() >= MIN_CHARS)
+                    .map(str::to_owned),
+            );
         }
-        values.sort_by_key(|value| Reverse(value.len()));
+        values.sort_by_key(|value| (Reverse(value.len()), value.clone()));
         values.dedup();
         Self { secrets: values }
     }
 
     pub fn text(&self, text: &str) -> String {
-        self.secrets
+        let masked = self
+            .secrets
             .iter()
-            .fold(text.to_owned(), |text, secret| text.replace(secret.as_str(), MASK))
+            .fold(text.to_owned(), |text, secret| text.replace(secret.as_str(), MASK));
+        if text.chars().count() == MESSAGE_LIMIT {
+            return self.before_cut(&masked);
+        }
+        let Some((head, rest)) = masked.split_once(CUT_START) else {
+            return masked;
+        };
+        let Some((bytes, tail)) = rest.split_once(CUT_END) else {
+            return masked;
+        };
+        format!(
+            "{}{CUT_START}{bytes}{CUT_END}{}",
+            self.before_cut(head),
+            self.after_cut(tail)
+        )
     }
 
-    /// Quantos bytes do início de `text` já podem sair: o resto pode começar um valor que ainda não chegou inteiro.
-    pub fn settled(&self, text: &str) -> usize {
+    /// O que já pode sair de `text`, trocado, e o começo de um valor que ainda não chegou inteiro.
+    pub fn stream<'a>(&self, text: &'a str) -> (String, &'a str) {
+        let mut ready = String::new();
+        let mut rest = text;
+        while let Some(first) = rest.chars().next() {
+            if self
+                .secrets
+                .iter()
+                .any(|secret| secret.len() > rest.len() && secret.starts_with(rest))
+            {
+                break;
+            }
+            let secret = self.secrets.iter().find(|secret| rest.starts_with(secret.as_str()));
+            match secret {
+                Some(_) => ready.push_str(MASK),
+                None => ready.push(first),
+            }
+            rest = &rest[secret.map_or(first.len_utf8(), String::len)..];
+        }
+        (ready, rest)
+    }
+
+    /// Um corte no meio de um valor deixa só o começo dele no fim de `text`. Menos de 8 caracteres ficam.
+    pub fn before_cut(&self, text: &str) -> String {
+        text.char_indices()
+            .map(|(at, _)| at)
+            .take_while(|&at| text[at..].chars().nth(MIN_CHARS - 1).is_some())
+            .find(|&at| self.secrets.iter().any(|secret| secret.starts_with(&text[at..])))
+            .map_or_else(|| text.to_owned(), |at| format!("{}{MASK}", &text[..at]))
+    }
+
+    /// Um corte no meio de um valor deixa só o fim dele no começo de `text`.
+    fn after_cut(&self, text: &str) -> String {
         let longest = self.secrets.first().map_or(0, String::len);
         text.char_indices()
             .map(|(at, _)| at)
-            .filter(|&at| text.len() - at < longest)
-            .find(|&at| {
-                self.secrets
-                    .iter()
-                    .any(|secret| secret.len() > text.len() - at && secret.starts_with(&text[at..]))
-            })
-            .unwrap_or(text.len())
+            .skip(MIN_CHARS)
+            .take_while(|&at| at < longest)
+            .filter(|&at| self.secrets.iter().any(|secret| secret.ends_with(&text[..at])))
+            .last()
+            .map_or_else(|| text.to_owned(), |at| format!("{MASK}{}", &text[at..]))
     }
 
     pub fn event(&self, event: RunEvent) -> RunEvent {
@@ -76,6 +129,8 @@ impl Redaction {
 #[cfg(test)]
 mod tests {
     use super::Redaction;
+    use crate::adapter::cut_message;
+    use crate::claude::{OUTPUT_LIMIT, cut_output};
     use regents_protocol::run::{FinishResult, RunEvent, Tokens};
 
     const TOKEN: &str = "demo-tok-AMORA-93";
@@ -100,12 +155,70 @@ mod tests {
     }
 
     #[test]
-    fn settled_holds_back_only_a_prefix_of_a_value_that_is_still_arriving() {
+    fn a_stream_holds_back_only_the_start_of_a_value_that_is_still_arriving() {
         let redaction = one(TOKEN);
 
-        assert_eq!(redaction.settled("ok demo-tok-AM"), 3);
-        assert_eq!(redaction.settled("ok"), 2);
-        assert_eq!(redaction.settled("ok *** fim"), 10);
+        assert_eq!(redaction.stream("ok demo-tok-AM"), ("ok ".to_owned(), "demo-tok-AM"));
+        assert_eq!(redaction.stream("ok"), ("ok".to_owned(), ""));
+        assert_eq!(
+            redaction.stream("ok demo-tok-AMORA-93 fim"),
+            ("ok *** fim".to_owned(), "")
+        );
+    }
+
+    #[test]
+    fn a_stream_waits_for_the_longer_value_when_a_shorter_one_starts_it() {
+        let redaction = Redaction::new([("A", "token-AAAA-1"), ("B", "token-AAAA-12345")]);
+
+        assert_eq!(redaction.stream("x token-AAAA-1"), ("x ".to_owned(), "token-AAAA-1"));
+        assert_eq!(redaction.stream("token-AAAA-1 y"), ("*** y".to_owned(), ""));
+    }
+
+    #[test]
+    fn the_piece_of_a_value_that_never_arrived_whole_is_masked_from_8_characters() {
+        let redaction = one(TOKEN);
+
+        assert_eq!(redaction.before_cut("demo-tok-AM"), "***");
+        assert_eq!(redaction.before_cut("demo"), "demo");
+    }
+
+    #[test]
+    fn each_line_of_a_value_with_many_lines_is_masked() {
+        let redaction = one("-----BEGIN KEY-----\nAMORA93AMORA93\n-----END KEY-----\n");
+
+        assert_eq!(redaction.text("chave AMORA93AMORA93 recusada"), "chave *** recusada");
+        assert_eq!(
+            redaction.text("a -----BEGIN KEY-----\nAMORA93AMORA93\n-----END KEY-----"),
+            "a ***\n***\n***"
+        );
+        assert_eq!(one("demo-tok-AMORA-93\n").text(TOKEN), "***");
+    }
+
+    #[test]
+    fn a_value_broken_by_the_cut_of_an_error_is_masked() {
+        let error = cut_message(&format!("{}{TOKEN}", "x".repeat(489)));
+
+        assert!(error.ends_with("demo-tok-AM"));
+        assert_eq!(one(TOKEN).text(&error), format!("{}***", "x".repeat(489)));
+    }
+
+    #[test]
+    fn a_value_broken_by_the_cut_of_a_tool_output_is_masked_on_both_sides() {
+        let half = OUTPUT_LIMIT / 2;
+        let output = cut_output(&format!(
+            "{}{TOKEN}{}{TOKEN}{}",
+            "a".repeat(half - 10),
+            "b".repeat(500),
+            "c".repeat(half - 10)
+        ));
+        assert!(output.contains("demo-tok-A\n[…") && output.contains("…]\nk-AMORA-93"));
+
+        let masked = one(TOKEN).text(&output);
+        assert!(
+            masked.contains("a***\n[…") && masked.contains("…]\n***c"),
+            "{}",
+            &masked[half - 20..half + 60]
+        );
     }
 
     #[test]

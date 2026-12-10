@@ -1238,6 +1238,14 @@ fn a_success_result_flagged_as_an_error_fails_the_run() {
 
 const VAULT_TOKEN: &str = "demo-tok-AMORA-93";
 
+fn streamed(events: &[(i64, Value)]) -> String {
+    events
+        .iter()
+        .filter(|(_, event)| event["kind"] == "part.delta")
+        .map(|(_, event)| event["text"].as_str().unwrap())
+        .collect()
+}
+
 fn with_vault_token(run_id: i64, root: &Path) -> Value {
     with(run_start(run_id, root), "env", json!({ "VAULT_TOKEN": VAULT_TOKEN }))
 }
@@ -1303,14 +1311,82 @@ fn a_secret_split_between_two_text_deltas_is_masked_before_it_leaves_the_daemon(
     instance.send(with_vault_token(2, &setup.dir("projeto")));
     let events = instance.run_events(2);
 
-    let streamed: String = events
-        .iter()
-        .filter(|(_, event)| event["kind"] == "part.delta")
-        .map(|(_, event)| event["text"].as_str().unwrap())
-        .collect();
-    assert_eq!(streamed, "*** fim");
+    assert_eq!(streamed(&events), "*** fim");
     let sent = serde_json::to_string(&*instance.shared.inbox.lock().unwrap()).unwrap();
     assert!(!sent.contains(VAULT_TOKEN), "o segredo saiu do daemon: {sent}");
+}
+
+#[test]
+fn a_secret_split_around_another_event_is_masked_before_it_leaves_the_daemon() {
+    let instance = Instance::start();
+    let setup = Setup::new(&instance);
+    let usage = json!({ "type": "assistant", "message": {
+        "role": "assistant", "content": [
+            { "type": "tool_use", "id": "t-1", "name": "Bash", "input": { "command": "ls" } },
+        ],
+    } });
+    setup.play_lines(&[
+        init("s-1"),
+        stream(json!({ "type": "content_block_start", "index": 0, "content_block": { "type": "text", "text": "" } })),
+        text_delta("demo-tok-AM"),
+        usage,
+        text_delta("ORA-93 fim"),
+        stream(json!({ "type": "content_block_stop", "index": 0 })),
+        success([1, 2, 3, 4]),
+    ]);
+    let _daemon = setup.spawn();
+    instance.wait_for_hello();
+
+    instance.send(with_vault_token(2, &setup.dir("projeto")));
+    let events = instance.run_events(2);
+
+    assert!(
+        events
+            .iter()
+            .any(|(_, event)| event["kind"] == "part.opened" && event["part"]["type"] == "tool"),
+        "{events:?}"
+    );
+    assert_eq!(streamed(&events), "*** fim");
+}
+
+#[test]
+fn the_start_of_a_secret_that_never_ends_is_masked_when_the_run_ends() {
+    let instance = Instance::start();
+    let setup = Setup::new(&instance);
+    setup.play_lines(&[
+        init("s-1"),
+        stream(json!({ "type": "content_block_start", "index": 0, "content_block": { "type": "text", "text": "" } })),
+        text_delta("a chave é demo-tok-AMORA-9"),
+        success([1, 2, 3, 4]),
+    ]);
+    let _daemon = setup.spawn();
+    instance.wait_for_hello();
+
+    instance.send(with_vault_token(2, &setup.dir("projeto")));
+
+    assert_eq!(streamed(&instance.run_events(2)), "a chave é ***");
+}
+
+#[test]
+fn a_secret_with_many_lines_is_masked_in_the_stderr() {
+    let instance = Instance::start();
+    let setup = Setup::new(&instance);
+    setup.play_lines(&[
+        init("s-1"),
+        json!({ "stderr": "chave recusada:\n-----BEGIN KEY-----\nAMORA93AMORA93\n-----END KEY-----" }),
+        json!({ "exit": 1 }),
+    ]);
+    let _daemon = setup.spawn();
+    instance.wait_for_hello();
+
+    instance.send(with(
+        run_start(3, &setup.dir("projeto")),
+        "env",
+        json!({ "DEPLOY_KEY": "-----BEGIN KEY-----\nAMORA93AMORA93\n-----END KEY-----\n" }),
+    ));
+    let events = instance.run_events(3);
+
+    assert_eq!(finished(&events)["stderr"], "chave recusada:\n***\n***\n***");
 }
 
 #[test]
@@ -1376,6 +1452,25 @@ fn the_stderr_of_a_failed_run_has_no_ansi_escape_sequences() {
     let events = instance.run_events(4);
 
     assert_eq!(finished(&events)["stderr"], "ERROR codex: falhou");
+}
+
+#[test]
+fn a_byte_that_is_not_utf_8_does_not_end_the_stderr() {
+    let instance = Instance::start();
+    let setup = Setup::new(&instance);
+    setup.play_lines(&[
+        init("s-1"),
+        json!({ "stderr_byte": 1 }),
+        json!({ "stderr": "o motivo" }),
+        json!({ "exit": 2 }),
+    ]);
+    let _daemon = setup.spawn();
+    instance.wait_for_hello();
+
+    instance.send(run_start(4, &setup.dir("projeto")));
+    let events = instance.run_events(4);
+
+    assert_eq!(finished(&events)["stderr"], "\u{fffd}\no motivo");
 }
 
 #[test]

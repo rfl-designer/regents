@@ -12,7 +12,7 @@ use regents_protocol::channel::{
 use regents_protocol::inventory::CLIS;
 use regents_protocol::run::RunEvent;
 use serde_json::{Value, json};
-use std::collections::{HashMap, VecDeque};
+use std::collections::{BTreeMap, HashMap, VecDeque};
 use std::io::Write;
 use std::os::unix::fs::OpenOptionsExt;
 use std::path::{Path, PathBuf};
@@ -120,7 +120,7 @@ struct Emitter {
     runner: Runner,
     redaction: Redaction,
     /// O fim de um `part.delta` que pode começar um valor de `AgentSecret`: sai com o próximo pedaço do mesmo `part`.
-    held: Option<(u32, String)>,
+    held: BTreeMap<u32, String>,
 }
 
 enum Conversation {
@@ -224,7 +224,7 @@ impl Runner {
             run_id: start.run_id,
             runner: self.clone(),
             redaction,
-            held: None,
+            held: BTreeMap::new(),
         };
         let stop = self.live().runs.get(&start.run_id).map(|process| process.stop.clone());
         let stop = stop.unwrap_or_default();
@@ -808,7 +808,14 @@ impl Emitter {
         match event {
             RunEvent::PartDelta { index, text } => self.delta(index, &text),
             event => {
-                self.release();
+                match event {
+                    RunEvent::PartClosed { index, .. } => self.release(index),
+                    RunEvent::Finished { .. } => {
+                        let held: Vec<u32> = self.held.keys().copied().collect();
+                        held.into_iter().for_each(|index| self.release(index));
+                    }
+                    _ => {}
+                }
                 let event = self.redaction.event(event);
                 self.runner.record(self.run_id, event);
             }
@@ -816,27 +823,19 @@ impl Emitter {
     }
 
     fn delta(&mut self, index: u32, text: &str) {
-        let mut pending = match self.held.take() {
-            Some((held_index, held)) if held_index == index => held,
-            Some((held_index, held)) => {
-                self.part_delta(held_index, held);
-                String::new()
-            }
-            None => String::new(),
-        };
-        pending.push_str(text);
-        let pending = self.redaction.text(&pending);
-        let (sent, held) = pending.split_at(self.redaction.settled(&pending));
-        let (sent, held) = (sent.to_owned(), held.to_owned());
-        if !sent.is_empty() {
-            self.part_delta(index, sent);
+        let pending = self.held.remove(&index).unwrap_or_default() + text;
+        let (ready, rest) = self.redaction.stream(&pending);
+        if !rest.is_empty() {
+            self.held.insert(index, rest.to_owned());
         }
-        self.held = (!held.is_empty()).then_some((index, held));
+        if !ready.is_empty() {
+            self.part_delta(index, ready);
+        }
     }
 
-    fn release(&mut self) {
-        if let Some((index, held)) = self.held.take() {
-            self.part_delta(index, held);
+    fn release(&mut self, index: u32) {
+        if let Some(piece) = self.held.remove(&index) {
+            self.part_delta(index, self.redaction.before_cut(&piece));
         }
     }
 
@@ -1044,9 +1043,12 @@ async fn write_line(stdin: &mut Option<ChildStdin>, line: &str) {
 
 async fn read_tail(stderr: ChildStderr, redaction: Redaction) -> String {
     let mut tail = String::new();
-    let mut lines = BufReader::new(stderr).lines();
-    while let Ok(Some(line)) = lines.next_line().await {
-        tail.push_str(&redaction.text(&adapter::strip_ansi(&line)));
+    let mut stderr = BufReader::new(stderr);
+    let mut line = Vec::new();
+    while stderr.read_until(b'\n', &mut line).await.is_ok_and(|read| read > 0) {
+        let text = String::from_utf8_lossy(&line);
+        tail.push_str(&redaction.text(&adapter::strip_ansi(text.trim_end_matches(['\r', '\n']))));
+        line.clear();
         tail.push('\n');
         if tail.len() > 2 * STDERR_KEPT {
             let cut = tail.ceil_char_boundary(tail.len() - STDERR_KEPT);

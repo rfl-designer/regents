@@ -26,8 +26,10 @@ pub enum RetryError {
     TaskPaused,
     #[error("A Routine já tem um Run em aberto.")]
     RoutineOpen,
-    #[error("@{0} já tem um Run esperando nesta conversa.")]
-    Waiting(String),
+    #[error("@{0} já tem um Run em aberto nesta conversa.")]
+    Open(String),
+    #[error("A Message que pediu este Run foi apagada.")]
+    TriggerDeleted,
     #[error("O Budget de @{0} está esgotado; o aviso está na conversa.")]
     BudgetExhausted(String),
 }
@@ -42,6 +44,9 @@ pub async fn retry(run: &Run) -> laravel::Result<Result<Run, RetryError>> {
         return Ok(Err(RetryError::NotEnded));
     }
     let triggers = triggers_of(run).await?;
+    if triggers.is_empty() {
+        return Ok(Err(RetryError::TriggerDeleted));
+    }
     let (created, device_id) = match db::transaction(async |tx| queue(tx, run, &triggers).await).await? {
         Ok(queued) => queued,
         Err(refusal) => return Ok(Err(refusal)),
@@ -134,14 +139,21 @@ async fn refusal_of(
     {
         return Ok(Some(RetryError::RoutineOpen));
     }
-    let waiting = Run::query()
-        .filter(Run::agent_id.eq(agent.id) & Run::channel_id.eq(conversation.id) & Run::status.eq(RunStatus::Queued))
+    // A second click waits too: the retry of this same `Run` may be running already.
+    let retrying = Run::retry_of_id.eq(run.id) & Run::status.eq(RunStatus::Running);
+    let open = Run::query()
+        .filter(
+            Run::agent_id.eq(agent.id)
+                & Run::channel_id.eq(conversation.id)
+                & (Run::status.eq(RunStatus::Queued) | retrying),
+        )
         .exists()
         .await?;
 
-    Ok(waiting.then(|| RetryError::Waiting(agent.name.clone())))
+    Ok(open.then(|| RetryError::Open(agent.name.clone())))
 }
 
+/// The `Message`s that asked for `run` and still have their text.
 async fn triggers_of(run: &Run) -> laravel::Result<Vec<Message>> {
     let ids: Vec<i64> = RunTrigger::query()
         .filter(RunTrigger::run_id.eq(run.id))
@@ -153,7 +165,7 @@ async fn triggers_of(run: &Run) -> laravel::Result<Vec<Message>> {
         .collect();
 
     Message::query()
-        .filter(Message::id.is_in(&ids))
+        .filter(Message::id.is_in(&ids) & Message::deleted_at.is_null())
         .order_by(Message::id)
         .get()
         .await

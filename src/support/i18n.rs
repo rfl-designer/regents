@@ -564,8 +564,12 @@ pub static TEXTS: &[(&str, &str)] = &[
         "The Routine already has an open Run.",
     ),
     (
-        "@{} já tem um Run esperando nesta conversa.",
-        "@{} already has a Run waiting in this conversation.",
+        "@{} já tem um Run em aberto nesta conversa.",
+        "@{} already has an open Run in this conversation.",
+    ),
+    (
+        "A Message que pediu este Run foi apagada.",
+        "The Message that asked for this Run was deleted.",
     ),
     (
         "O Budget de @{} está esgotado; o aviso está na conversa.",
