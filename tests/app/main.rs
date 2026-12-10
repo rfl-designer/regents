@@ -6,6 +6,7 @@ mod agent_sessions;
 mod agents;
 mod api;
 mod approvals;
+mod attachments;
 mod attention;
 mod auth;
 mod boards;

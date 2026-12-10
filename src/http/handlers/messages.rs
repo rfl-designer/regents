@@ -3,7 +3,7 @@ use laravel::str::Uuid;
 use laravel::validation::{Field, InputValue, RuleError, ValidationRule};
 use serde_json::json;
 
-use crate::actions::messages::{PublishError, PublishTarget, Published, publish_message};
+use crate::actions::messages::{PublishError, PublishTarget, Published, publish_with_attachments};
 use crate::http::current_member::CurrentMember;
 use crate::models::{ConversationKind, MessagePage};
 
@@ -11,22 +11,33 @@ use crate::models::{ConversationKind, MessagePage};
 #[validate(authenticated)]
 pub struct StoreMessage {
     #[validate(
-        required.message("Escreva a mensagem."),
+        required_without(attachment_ids).message("Escreva a mensagem."),
         max_length(40_000).message("A mensagem tem no máximo 40 000 caracteres."),
         NotBlank,
     )]
-    pub body: String,
+    pub body: Option<String>,
     pub client_id: Uuid,
+    /// Uploads of the sender that this `Message` takes.
+    #[validate(
+        max_items(10).message("Anexe no máximo 10 arquivos."),
+        distinct.message("Anexo repetido.")
+    )]
+    #[serde(default)]
+    pub attachment_ids: Vec<i64>,
 }
 
 /// `required` only treats ASCII whitespace as blank; this also refuses Unicode spaces such as NBSP,
-/// and NUL, which Postgres rejects in `text` columns.
+/// and NUL, which Postgres rejects in `text` columns. A `Message` with attachments may have no text.
 struct NotBlank;
 
 impl ValidationRule for NotBlank {
     async fn validate(&self, field: &Field<'_>) -> Result<(), RuleError> {
+        let has_attachments = field
+            .input
+            .get("attachment_ids")
+            .is_some_and(|ids| matches!(ids, InputValue::Array(ids) if !ids.is_empty()));
         match field.value.and_then(InputValue::as_str) {
-            Some(body) if body.trim().is_empty() || body.contains('\0') => {
+            Some(body) if body.contains('\0') || (body.trim().is_empty() && !has_attachments) => {
                 Err(RuleError::invalid("Escreva a mensagem.".to_owned()))
             }
             _ => Ok(()),
@@ -63,11 +74,12 @@ pub async fn store(
     )?;
 
     respond(
-        publish_message(
+        publish_with_attachments(
             &current.member,
             PublishTarget::Conversation(&channel),
-            &form.body,
+            form.body.as_deref().unwrap_or_default(),
             form.client_id,
+            &form.attachment_ids,
         )
         .await,
     )
@@ -81,6 +93,11 @@ pub fn respond(published: Result<Published, PublishError>) -> laravel::Result<Re
         Err(error @ (PublishError::ClientIdConflict | PublishError::DirectClosed(_))) => {
             (StatusCode::CONFLICT, Json(json!({ "error": error.to_string() }))).into_response()
         }
+        Err(error @ PublishError::InvalidAttachments) => (
+            StatusCode::UNPROCESSABLE_ENTITY,
+            Json(json!({ "message": error.to_string(), "errors": { "attachment_ids": [error.to_string()] } })),
+        )
+            .into_response(),
         Err(PublishError::Database(error)) => return Err(error),
     })
 }

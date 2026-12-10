@@ -1,7 +1,7 @@
 use laravel::prelude::*;
 use serde_json::json;
 
-use crate::actions::messages::{PublishTarget, publish_message};
+use crate::actions::messages::{PublishTarget, publish_with_attachments};
 use crate::http::current_member::CurrentMember;
 use crate::http::handlers::messages::{StoreMessage, respond};
 use crate::models::{ConversationKind, Message};
@@ -26,14 +26,15 @@ pub async fn store(
     }
 
     respond(
-        publish_message(
+        publish_with_attachments(
             &current.member,
             PublishTarget::Reply {
                 root: &conversation,
                 parent: &parent,
             },
-            &form.body,
+            form.body.as_deref().unwrap_or_default(),
             form.client_id,
+            &form.attachment_ids,
         )
         .await,
     )

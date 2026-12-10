@@ -1,6 +1,7 @@
 mod agent;
 mod agent_session;
 mod approval_request;
+mod attachment;
 mod board;
 mod budget;
 mod channel;
@@ -31,6 +32,7 @@ pub use approval_request::{
     ApprovalAgent, ApprovalChannel, ApprovalContext, ApprovalKind, ApprovalPayload, ApprovalRequest, ApprovalScope,
     ApprovalState,
 };
+pub use attachment::{Attachment, AttachmentPayload};
 pub use board::{Board, BoardColumn, ColumnKind, Facts, Held, Signal, Task, TaskMove, can_configure, handoff};
 pub use budget::{BudgetScope, BudgetUsage, BudgetWindow, Exhaustion, window_end, window_start};
 pub use channel::{

@@ -1,6 +1,8 @@
 use laravel::auth::Authenticate;
+use laravel::http::middleware::LimitUploads;
 use laravel::prelude::*;
 
+use crate::http::handlers::attachments;
 use crate::http::handlers::messages;
 use crate::http::handlers::setup;
 use crate::http::handlers::{
@@ -187,6 +189,14 @@ pub fn routes(route: &mut Router) {
         );
         route.get("/workspaces/{workspace}/channels/{channel}/messages", messages::index);
         route.post("/workspaces/{workspace}/channels/{channel}/messages", messages::store);
+        // A file may be 25 MB; the rest of the form takes the other megabyte.
+        route
+            .post(
+                "/workspaces/{workspace}/channels/{channel}/attachments",
+                attachments::store,
+            )
+            .middleware(LimitUploads::megabytes(26));
+        route.get("/workspaces/{workspace}/attachments/{attachment}", attachments::show);
         route.post(
             "/workspaces/{workspace}/channels/{channel}/messages/{message}/replies",
             thread_replies::store,

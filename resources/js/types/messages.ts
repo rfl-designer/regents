@@ -37,12 +37,24 @@ export type ThreadSummary = {
     unread_count: number | null;
 };
 
+/** A file of a `Message`. `url` is the authenticated route that serves the bytes. */
+export type AttachmentPayload = {
+    id: number;
+    name: string;
+    size: number;
+    content_type: string;
+    width: number | null;
+    height: number | null;
+    url: string;
+};
+
 export type MessagePayload = {
     id: number;
     channel_id: number;
     sequence: number;
     author: MemberAuthor | AgentAuthor | SystemAuthor | RoutineAuthor;
     body: string;
+    attachments: AttachmentPayload[];
     client_id: string | null;
     created_at: string;
     run: RunPayload | null;

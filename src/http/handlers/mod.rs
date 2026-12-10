@@ -8,6 +8,7 @@ pub mod agent_sessions;
 pub mod agent_tools;
 pub mod agents;
 pub mod approval_decisions;
+pub mod attachments;
 pub mod board_lines;
 pub mod boards;
 pub mod channel_agents;

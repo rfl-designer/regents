@@ -2,6 +2,7 @@ use laravel::db::{self, Json};
 use laravel::model::{create, update};
 use laravel::str::Uuid;
 
+use crate::actions::attachments;
 use crate::actions::mentions::mentioned_names;
 use crate::actions::message_pushes::schedule_pushes;
 use crate::actions::read_markers::unread_count;
@@ -10,7 +11,7 @@ use crate::actions::tasks;
 use crate::actions::threads::{available_agents, find_or_create, summary, thread_agent_ids};
 use crate::events::{MessageCreated, ReadMarkerUpdated, ThreadUpdated};
 use crate::models::{
-    Agent, AgentChannelParticipant, Author, BlockedMention, Channel, ChannelParticipant, ConversationKind,
+    Agent, AgentChannelParticipant, Attachment, Author, BlockedMention, Channel, ChannelParticipant, ConversationKind,
     ConversationRef, Member, Message, MessagePayload, Run, RunStatus, User,
 };
 
@@ -28,6 +29,8 @@ pub enum PublishError {
     ClientIdConflict,
     #[error("{0}")]
     DirectClosed(String),
+    #[error("Um anexo não existe, não é seu ou já foi enviado.")]
+    InvalidAttachments,
     #[error("{0}")]
     Database(laravel::Error),
 }
@@ -52,12 +55,23 @@ pub async fn publish_message(
     body: &str,
     client_id: Uuid,
 ) -> Result<Published, PublishError> {
+    publish_with_attachments(member, target, body, client_id, &[]).await
+}
+
+/// `attachment_ids` are uploads of `member` that no `Message` has taken, at most [`attachments::MAX_PER_MESSAGE`].
+pub async fn publish_with_attachments(
+    member: &Member,
+    target: PublishTarget<'_>,
+    body: &str,
+    client_id: Uuid,
+    attachment_ids: &[i64],
+) -> Result<Published, PublishError> {
     let author = Author::member(member, &User::find_or_fail(member.user_id).await?.name);
 
-    let (published, devices) = match attempt(member, target, body, client_id, &author).await {
+    let (published, devices) = match attempt(member, target, body, client_id, attachment_ids, &author).await {
         // A concurrent request with the same `client_id` inserted first: read its `Message` now.
         Err(PublishError::Database(error)) if db::is_unique_violation(&error) => {
-            attempt(member, target, body, client_id, &author).await
+            attempt(member, target, body, client_id, attachment_ids, &author).await
         }
         result => result,
     }?;
@@ -76,6 +90,7 @@ async fn attempt(
     target: PublishTarget<'_>,
     body: &str,
     client_id: Uuid,
+    attachment_ids: &[i64],
     author: &Author,
 ) -> Result<(Published, Vec<i64>), PublishError> {
     db::transaction(async |tx| {
@@ -105,7 +120,11 @@ async fn attempt(
             return Ok(match (same, conversation) {
                 (true, Some(conversation)) => {
                     let reference = ConversationRef::of(&conversation).await?;
-                    let payload = MessagePayload::new(&message, author.clone(), None, None, 0, reference);
+                    let mut payload = MessagePayload::new(&message, author.clone(), None, None, 0, reference);
+                    payload.attachments = Attachment::payloads_of(&[message.id])
+                        .await?
+                        .remove(&message.id)
+                        .unwrap_or_default();
                     Ok((Published::Existing(payload), Vec::new()))
                 }
                 _ => Err(PublishError::ClientIdConflict),
@@ -134,6 +153,9 @@ async fn attempt(
             ))));
         }
 
+        let Some(mut claimed) = attachments::claim(member, attachment_ids).await? else {
+            return Ok(Err(PublishError::InvalidAttachments));
+        };
         let sequence = conversation.last_sequence + 1;
         update!(conversation {
             last_sequence: sequence,
@@ -148,6 +170,7 @@ async fn attempt(
             client_id,
         })
         .await?;
+        attachments::link(&message, &mut claimed).await?;
         schedule_pushes(&message).await?;
         let (member_id, channel_id, now) = (member.id, conversation.id, laravel::now());
         db::query!(
@@ -161,7 +184,8 @@ async fn attempt(
         .insert()
         .await?;
 
-        let payload = MessagePayload::new(&message, author.clone(), None, None, 0, reference);
+        let mut payload = MessagePayload::new(&message, author.clone(), None, None, 0, reference);
+        payload.attachments = claimed.iter().map(Attachment::payload).collect();
         let recipient_user_ids = recipient_user_ids(conversation.id).await?;
         let created = MessageCreated {
             workspace_id: conversation.workspace_id,

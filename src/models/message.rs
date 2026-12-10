@@ -7,8 +7,8 @@ use serde::Serialize;
 
 use crate::actions::threads::summaries;
 use crate::models::{
-    Agent, ApprovalContext, ApprovalPayload, ApprovalRequest, ApprovalState, Channel, ConversationKind,
-    ConversationRef, Kit, Member, ProjectedPart, Routine, Run, RunPayload,
+    Agent, ApprovalContext, ApprovalPayload, ApprovalRequest, ApprovalState, Attachment, AttachmentPayload, Channel,
+    ConversationKind, ConversationRef, Kit, Member, ProjectedPart, Routine, Run, RunPayload,
 };
 
 const PAGE_SIZE: u64 = 50;
@@ -48,6 +48,7 @@ pub struct MessagePayload {
     pub sequence: i64,
     pub author: Author,
     pub body: String,
+    pub attachments: Vec<AttachmentPayload>,
     pub client_id: Option<Uuid>,
     pub created_at: Timestamp,
     pub run: Option<RunPayload>,
@@ -160,6 +161,7 @@ impl MessagePayload {
             sequence: message.sequence,
             author,
             body: message.body.clone(),
+            attachments: Vec::new(),
             client_id: message.client_id,
             created_at: message.created_at,
             run: run.map(|run| RunPayload::new(run, pending_approvals)),
@@ -195,6 +197,10 @@ impl MessagePayload {
             ConversationRef::of(conversation).await?,
         );
         payload.thread = summaries(&[message.id], viewer).await?.remove(&message.id);
+        payload.attachments = Attachment::payloads_of(&[message.id])
+            .await?
+            .remove(&message.id)
+            .unwrap_or_default();
 
         Ok(Some(payload))
     }
@@ -229,6 +235,7 @@ impl MessagePage {
 
         let mut approvals = approvals_of(&messages, viewer).await?;
         let parent_ids: Vec<i64> = messages.iter().map(|message| message.id).collect();
+        let mut attachments = Attachment::payloads_of(&parent_ids).await?;
         let mut threads = match conversation.kind {
             ConversationKind::Thread => HashMap::new(),
             ConversationKind::Channel | ConversationKind::Direct => summaries(&parent_ids, viewer).await?,
@@ -241,6 +248,7 @@ impl MessagePage {
                 .map(|message| {
                     let mut payload = loaded_payload(message, approvals.remove(&message.id), reference.clone());
                     payload.thread = threads.remove(&message.id);
+                    payload.attachments = attachments.remove(&message.id).unwrap_or_default();
                     payload
                 })
                 .collect(),

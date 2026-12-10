@@ -4,6 +4,7 @@ use laravel::time::ToSpan;
 use laravel::{Application, inertia, model};
 
 use crate::actions::approvals::approval_expiry;
+use crate::actions::attachments::purge_orphans;
 use crate::actions::device_channel::device_presence;
 use crate::actions::routines::fire_due;
 use crate::features::Features;
@@ -36,6 +37,10 @@ pub fn configure() -> ApplicationBuilder {
             ticks
                 .every(15.seconds(), approval_expiry)
                 .name("approval-expiry")
+                .when(|host| host.is_server());
+            ticks
+                .every(15.seconds(), purge_orphans)
+                .name("attachment-orphans")
                 .when(|host| host.is_server());
             ticks
                 .every(15.seconds(), fire_due)
