@@ -1,4 +1,4 @@
-import { Form, Head, router, useForm, usePage } from '@inertiajs/react';
+import { Form, Head, Link, router, useForm, usePage } from '@inertiajs/react';
 import { type ReactNode, useState } from 'react';
 
 import { AUTONOMY_LABEL, AUTONOMY_LEVELS, CliHint } from '@/components/AgentFormParts';
@@ -117,6 +117,12 @@ function Card({ device }: { device: DeviceCard }) {
                     </>
                 )}
             </Form>
+            <Link
+                href={base}
+                className="flex min-h-11 items-center self-start rounded-lg px-3 text-sm font-medium hover:bg-canvas"
+            >
+                {t('devices.open')}
+            </Link>
             <p className="text-sm text-muted">
                 {PLATFORMS[device.platform]}
                 {device.daemon_version && ` · ${t('devices.daemon', { version: device.daemon_version })}`}

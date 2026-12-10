@@ -106,3 +106,20 @@ export type RunEvent =
 
 /** The `run.delta` event of the stream: the event with the number the daemon gave it. */
 export type RunDelta = { run_id: number; message_id: number; sequence: number; event: RunEvent };
+
+/** A `Run` in the "Runs" tab of an `Agent` or of a `Device`. `href` is its `Message`, only for a reader of the conversation. */
+export type RunRow = {
+    id: number;
+    agent_name: string;
+    status: RunStatus;
+    trigger: RunTriggerKind;
+    scope: string;
+    triggered_at: string;
+    started_at: string | null;
+    finished_at: string | null;
+    /** Input, cache write and output, as the `Budget` counts them; only in a terminal status. */
+    tokens: number | null;
+    href: string | null;
+};
+
+export type RunsPage = { runs: RunRow[]; has_more: boolean };
