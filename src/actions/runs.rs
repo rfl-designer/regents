@@ -611,6 +611,7 @@ async fn save(entry: &mut Live, finish: Option<&RunEvent>) -> laravel::Result<bo
             exit_code,
             error,
             tokens,
+            stderr,
         }) = finish
         {
             let agent = Agent::find_or_fail(run.agent_id).await?;
@@ -629,6 +630,7 @@ async fn save(entry: &mut Live, finish: Option<&RunEvent>) -> laravel::Result<bo
                 status: status,
                 cause: cause,
                 error: error,
+                stderr: stderr.as_deref().map(stderr_tail),
                 exit_code: *exit_code,
                 input_tokens: count(tokens.input),
                 cache_write_tokens: count(tokens.cache_write),
@@ -731,6 +733,13 @@ fn count(tokens: u64) -> i64 {
 
 fn truncated(error: &str) -> String {
     error.chars().take(500).collect()
+}
+
+/// The last 8 KB of the `stderr`, cut at a character: the bound holds even when a daemon sends more.
+fn stderr_tail(stderr: &str) -> String {
+    const KEPT: usize = 8192;
+    let cut = stderr.ceil_char_boundary(stderr.len().saturating_sub(KEPT));
+    stderr[cut..].to_owned()
 }
 
 /// The `text` parts, in order, with an empty line between them.
@@ -983,6 +992,7 @@ async fn start_runs(device_id: i64, release: bool) -> laravel::Result<Vec<Server
                     status: RunStatus::Running,
                     started_at: laravel::now(),
                     cli: agent.cli,
+                    model: agent.model.clone(),
                     root: agent.root.clone(),
                     autonomy: autonomy,
                     wait_reason: None::<WaitReason>,

@@ -611,6 +611,7 @@ async fn finish(daemon: &FakeDaemon, run_id: i64, sequence: i64) {
                     cache_read: 0,
                     output: 0,
                 },
+                stderr: None,
             },
         })
         .await;

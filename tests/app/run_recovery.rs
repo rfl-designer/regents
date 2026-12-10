@@ -348,6 +348,7 @@ async fn a_late_finished_after_the_revocation_changes_nothing(app: Application) 
                     cache_read: 0,
                     output: 1,
                 },
+                stderr: None,
             },
         })
         .await;
@@ -628,6 +629,7 @@ async fn a_finished_event_cancels_the_pending_request(app: Application) -> larav
                     cache_read: 0,
                     output: 1,
                 },
+                stderr: None,
             },
         })
         .await;
@@ -682,6 +684,7 @@ async fn resuming_run(app: &Application, world: &World) -> laravel::Result<(Fake
                     cache_read: 1,
                     output: 1,
                 },
+                stderr: None,
             },
         ),
     ] {

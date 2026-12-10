@@ -21,9 +21,12 @@ pub struct Run {
     #[default]
     pub held: bool,
     pub error: Option<String>,
+    /// The end of the native CLI's `stderr`, with the `AgentSecret` values the daemon already masked.
+    pub stderr: Option<String>,
     pub agent_name: String,
     pub device_name: String,
     pub cli: AgentCli,
+    pub model: Option<String>,
     pub root: Option<String>,
     pub autonomy: Option<AutonomyLevel>,
     pub triggered_at: Timestamp,

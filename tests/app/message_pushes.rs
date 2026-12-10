@@ -426,6 +426,7 @@ async fn the_final_text_of_an_agent_run_pushes_to_the_readers_who_want_it(app: A
                 cache_read: 0,
                 output: 1,
             },
+            stderr: None,
         },
     ]
     .into_iter()
@@ -493,6 +494,7 @@ async fn a_marker_that_passed_the_empty_reply_before_the_run_ended_still_gets_th
                 cache_read: 0,
                 output: 1,
             },
+            stderr: None,
         },
     ]
     .into_iter()

@@ -918,6 +918,7 @@ async fn agent_with_session(
                     cache_read: 1,
                     output: 1,
                 },
+                stderr: None,
             },
         ))
         .await;
@@ -1278,6 +1279,7 @@ async fn a_late_start_of_a_run_in_the_old_root_does_not_bring_back_its_session(
                     cache_read: 1,
                     output: 1,
                 },
+                stderr: None,
             },
         })
         .await;

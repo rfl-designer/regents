@@ -73,6 +73,7 @@ fn completed() -> RunEvent {
             cache_read: 1,
             output: 1,
         },
+        stderr: None,
     }
 }
 

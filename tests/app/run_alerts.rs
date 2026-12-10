@@ -420,6 +420,7 @@ async fn the_daemon_that_reports_a_failure_makes_the_push_without_a_second_call(
                     cache_read: 0,
                     output: 0,
                 },
+                stderr: None,
             },
         })
         .await;
