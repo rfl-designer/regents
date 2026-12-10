@@ -1291,24 +1291,47 @@ pub(crate) async fn stop_in_daemons(tx: &mut AnyTransaction<'_>, runs: &[Run]) -
 /// The `Run` for its "Detalhes do `Run`" panel. A `Firing` is the `Run` of a `Routine`; a `Task` trigger is a notice that
 /// moved the `Task`; any other trigger is a `Message`.
 pub async fn details(run: &Run) -> laravel::Result<RunDetails> {
-    let triggers: Vec<i64> = RunTrigger::query()
-        .filter(RunTrigger::run_id.eq(run.id))
+    let trigger = trigger_kinds(std::slice::from_ref(run))
+        .await?
+        .remove(&run.id)
+        .unwrap_or(RunTriggerKind::Message);
+
+    Ok(RunDetails::new(run, trigger))
+}
+
+/// What started each `Run`, read in two queries for all of them.
+pub async fn trigger_kinds(runs: &[Run]) -> laravel::Result<HashMap<i64, RunTriggerKind>> {
+    let run_ids: Vec<i64> = runs.iter().map(|run| run.id).collect();
+    let triggers = RunTrigger::query()
+        .filter(RunTrigger::run_id.is_in(&run_ids))
+        .get()
+        .await?;
+    let message_ids: Vec<i64> = triggers.iter().map(|trigger| trigger.message_id).collect();
+    let noticed: HashSet<i64> = Message::query()
+        .filter(Message::id.is_in(&message_ids) & Message::notice.is_not_null())
         .get()
         .await?
         .into_iter()
-        .map(|trigger| trigger.message_id)
+        .map(|message| message.id)
         .collect();
-    let noticed = Message::query()
-        .filter(Message::id.is_in(&triggers) & Message::notice.is_not_null())
-        .exists()
-        .await?;
-    let trigger = match (run.routine_id, noticed) {
-        (Some(_), _) => RunTriggerKind::Firing,
-        (None, true) => RunTriggerKind::Task,
-        (None, false) => RunTriggerKind::Message,
-    };
+    let noticed_runs: HashSet<i64> = triggers
+        .iter()
+        .filter(|trigger| noticed.contains(&trigger.message_id))
+        .map(|trigger| trigger.run_id)
+        .collect();
 
-    Ok(RunDetails::new(run, trigger))
+    Ok(runs
+        .iter()
+        .map(|run| {
+            let kind = match (run.routine_id, noticed_runs.contains(&run.id)) {
+                (Some(_), _) => RunTriggerKind::Firing,
+                (None, true) => RunTriggerKind::Task,
+                (None, false) => RunTriggerKind::Message,
+            };
+
+            (run.id, kind)
+        })
+        .collect())
 }
 
 /// Stops every `Queued` or `Running` `Run` of the `Agent`, in every `Channel`.

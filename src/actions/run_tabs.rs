@@ -1,0 +1,154 @@
+use std::collections::HashMap;
+
+use laravel::db;
+use laravel::time::Timestamp;
+use serde::Serialize;
+
+use crate::actions::runs::trigger_kinds;
+use crate::models::{Agent, Channel, Device, Member, Run, RunStatus, RunTriggerKind, queue_label};
+
+pub const PAGE: i64 = 50;
+const MAX_PAGE: i64 = 10_000;
+
+#[derive(Serialize)]
+pub struct RunsPage {
+    pub runs: Vec<RunRow>,
+    pub has_more: bool,
+}
+
+/// A `Run` as the "Runs" tabs list it. `href` is the `Message` in its conversation, only for a reader of it.
+#[derive(Serialize)]
+pub struct RunRow {
+    pub id: i64,
+    pub agent_name: String,
+    pub status: RunStatus,
+    pub trigger: RunTriggerKind,
+    pub scope: String,
+    pub triggered_at: Timestamp,
+    pub started_at: Option<Timestamp>,
+    pub finished_at: Option<Timestamp>,
+    /// Input, cache write and output: what the `Budget` counts. Only in a terminal status.
+    pub tokens: Option<i64>,
+    pub href: Option<String>,
+}
+
+/// The `Run`s of `agent` in the conversations `member` reads now. The reading filter runs before the page is cut.
+pub async fn of_agent(
+    member: &Member,
+    agent: &Agent,
+    status: Option<RunStatus>,
+    page: i64,
+) -> laravel::Result<RunsPage> {
+    let (member_id, workspace_id, agent_id) = (member.id, member.workspace_id, agent.id);
+    let status = status.map_or("", RunStatus::as_str);
+    let (limit, offset) = (PAGE + 1, offset_of(page));
+    let found: Vec<(i64, bool)> = db::query!(
+        "SELECT ru.id, TRUE
+         FROM runs ru
+         JOIN channels c ON c.id = ru.channel_id
+         JOIN channels r ON r.id = coalesce(c.root_channel_id, c.id)
+         WHERE ru.agent_id = {agent_id}
+           AND ({status} = '' OR ru.status = {status})
+           AND r.workspace_id = {workspace_id}
+           AND ((r.kind = 'channel' AND r.visibility = 'public')
+                OR EXISTS (SELECT 1 FROM channel_participants p
+                           WHERE p.channel_id = r.id AND p.member_id = {member_id}))
+         ORDER BY ru.triggered_at DESC, ru.id DESC
+         LIMIT {limit} OFFSET {offset}"
+    )
+    .select_as::<(i64, bool)>()
+    .await?;
+
+    rows(found).await
+}
+
+/// The `Run`s of `device` in this `Workspace`, whoever's conversation they are in. Only `member` reads the `readable` flag.
+pub async fn of_device(
+    member: &Member,
+    device: &Device,
+    status: Option<RunStatus>,
+    page: i64,
+) -> laravel::Result<RunsPage> {
+    let (member_id, workspace_id, device_id) = (member.id, member.workspace_id, device.id);
+    let status = status.map_or("", RunStatus::as_str);
+    let (limit, offset) = (PAGE + 1, offset_of(page));
+    let found: Vec<(i64, bool)> = db::query!(
+        "SELECT ru.id,
+                ((r.kind = 'channel' AND r.visibility = 'public')
+                 OR EXISTS (SELECT 1 FROM channel_participants p
+                            WHERE p.channel_id = r.id AND p.member_id = {member_id}))
+         FROM runs ru
+         JOIN agents a ON a.id = ru.agent_id
+         JOIN device_grants g ON g.id = a.device_grant_id
+         JOIN channels c ON c.id = ru.channel_id
+         JOIN channels r ON r.id = coalesce(c.root_channel_id, c.id)
+         WHERE g.device_id = {device_id}
+           AND g.workspace_id = {workspace_id}
+           AND ({status} = '' OR ru.status = {status})
+         ORDER BY ru.triggered_at DESC, ru.id DESC
+         LIMIT {limit} OFFSET {offset}"
+    )
+    .select_as::<(i64, bool)>()
+    .await?;
+
+    rows(found).await
+}
+
+fn offset_of(page: i64) -> i64 {
+    (page.clamp(1, MAX_PAGE) - 1) * PAGE
+}
+
+/// Builds the rows of the `(id, readable)` pairs of one page, in their order; the extra pair only says there is a next page.
+async fn rows(found: Vec<(i64, bool)>) -> laravel::Result<RunsPage> {
+    let has_more = found.len() as i64 > PAGE;
+    let found = &found[..found.len().min(PAGE as usize)];
+    let ids: Vec<i64> = found.iter().map(|(id, _)| *id).collect();
+    let runs = Run::query()
+        .with(Run::channel)
+        .filter(Run::id.is_in(&ids))
+        .get()
+        .await?;
+    let kinds = trigger_kinds(&runs).await?;
+    let root_ids: Vec<i64> = runs.iter().filter_map(|run| run.channel.root_channel_id).collect();
+    let roots: HashMap<i64, Channel> = Channel::query()
+        .filter(Channel::id.is_in(&root_ids))
+        .get()
+        .await?
+        .into_iter()
+        .map(|root| (root.id, root))
+        .collect();
+    let mut by_id: HashMap<i64, Run> = runs.into_iter().map(|run| (run.id, run)).collect();
+
+    let mut page = Vec::with_capacity(found.len());
+    for &(id, readable) in found {
+        let Some(run) = by_id.remove(&id) else {
+            continue;
+        };
+        let root: &Channel = match run.channel.root_channel_id.and_then(|root_id| roots.get(&root_id)) {
+            Some(root) => root,
+            None => &run.channel,
+        };
+        let scope = queue_label(&run.channel, root);
+        let href = match readable {
+            true => Some(run.channel.message_href(run.message_id).await?),
+            false => None,
+        };
+        page.push(RunRow {
+            id: run.id,
+            agent_name: run.agent_name.clone(),
+            status: run.status,
+            trigger: kinds.get(&run.id).copied().unwrap_or(RunTriggerKind::Message),
+            scope,
+            triggered_at: run.triggered_at,
+            started_at: run.started_at,
+            finished_at: run.finished_at,
+            tokens: run
+                .status
+                .is_terminal()
+                .then_some(run.input_tokens + run.cache_write_tokens + run.output_tokens),
+            href,
+        });
+    }
+
+    Ok(RunsPage { runs: page, has_more })
+}

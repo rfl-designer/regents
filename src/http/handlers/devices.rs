@@ -5,6 +5,7 @@ use laravel::prelude::*;
 use laravel::time::Timestamp;
 use regents_protocol::inventory::Inventory;
 use serde::Serialize;
+use serde_json::json;
 
 use crate::actions::budgets;
 use crate::actions::devices::{rename_device, revoke_device};
@@ -136,6 +137,19 @@ pub async fn index(current: CurrentMember) -> laravel::Result<Page> {
     ))
 }
 
+/// The page of a `Device` of its owner: the name and the state, and the tabs that show its `Run`s and its history.
+pub async fn show(current: CurrentMember, Params((_, id)): Params<(i64, i64)>) -> laravel::Result<Page> {
+    let device = own_device(&current, id).await?;
+
+    Ok(inertia::render(
+        "devices/Show",
+        props! {
+            shell => shell_props(&current).await?,
+            device => json!({ "id": device.id, "name": device.name, "state": device.state }),
+        },
+    ))
+}
+
 pub async fn update(
     current: CurrentMember,
     Params((_, id)): Params<(i64, i64)>,
@@ -154,7 +168,7 @@ pub async fn destroy(current: CurrentMember, Params((_, id)): Params<(i64, i64)>
     Ok(redirect(&current))
 }
 
-async fn own_device(current: &CurrentMember, id: i64) -> laravel::Result<Device> {
+pub async fn own_device(current: &CurrentMember, id: i64) -> laravel::Result<Device> {
     Device::query()
         .filter(Device::id.eq(id) & Device::user_id.eq(current.user.id))
         .first()

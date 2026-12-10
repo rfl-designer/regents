@@ -34,6 +34,7 @@ pub mod routines;
 pub mod run_alerts;
 pub mod run_input;
 pub mod run_retries;
+pub mod run_tabs;
 pub mod runs;
 pub mod search;
 pub mod setup;

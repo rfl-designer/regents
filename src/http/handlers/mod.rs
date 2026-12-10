@@ -24,6 +24,7 @@ pub mod device_grant_budgets;
 pub mod device_grants;
 pub mod device_pairing_tokens;
 pub mod device_pairings;
+pub mod device_runs;
 pub mod devices;
 pub mod direct_messages;
 pub mod do_not_disturb;
