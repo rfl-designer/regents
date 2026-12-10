@@ -4,9 +4,10 @@ use std::collections::BTreeMap;
 
 use laravel::db::{self, Json};
 use laravel::model::{create, update};
-use serde_json::{Value, json};
+use serde_json::{Map, Value, json};
 
-use crate::models::{Agent, AgentMcpServer, McpServer, McpTool, ToolRisk, Workspace};
+use crate::actions::audit_events::{self, Subject};
+use crate::models::{Agent, AgentMcpServer, AuditAction, AuditSubject, McpServer, McpTool, ToolRisk, User, Workspace};
 use crate::services::mcp_client::{self, McpError, check_url};
 
 #[derive(Debug, thiserror::Error)]
@@ -38,6 +39,7 @@ fn is_valid_name(name: &str) -> bool {
 
 /// Registers the server and reads its tools. A server that does not answer stays in the catalog with the error.
 pub async fn add(
+    actor: &User,
     workspace: &Workspace,
     name: &str,
     url: &str,
@@ -48,11 +50,27 @@ pub async fn add(
     }
     check_url(url, credential.is_some())?;
 
-    let created = create!(McpServer {
-        workspace_id: workspace.id,
-        name: name,
-        url: url,
-        credential: credential,
+    let created = db::transaction(async |_| {
+        let server = create!(McpServer {
+            workspace_id: workspace.id,
+            name: name,
+            url: url,
+            credential: credential,
+        })
+        .await?;
+        audit_events::created(
+            actor,
+            Subject::new(
+                Some(server.workspace_id),
+                AuditSubject::McpServer,
+                server.id,
+                &server.name,
+            ),
+            server_fields(&server),
+        )
+        .await?;
+
+        Ok(server)
     })
     .await;
     let mut server = match created {
@@ -135,19 +153,90 @@ fn parse(tool: &Value, known: &[McpTool], first: bool) -> Option<McpTool> {
     })
 }
 
+/// The credential of the server is replaced, and its tools are read again. The credential never reaches an `AuditEvent`,
+/// and the same credential saved again writes nothing.
+pub async fn replace_credential(actor: &User, server: &mut McpServer, credential: &str) -> laravel::Result<()> {
+    db::transaction(async |_| {
+        if server
+            .credential
+            .as_ref()
+            .is_some_and(|known| known.as_str() == credential)
+        {
+            return Ok(());
+        }
+        update!(server { credential: credential }).await?;
+        audit_events::noted(
+            actor,
+            Subject::new(
+                Some(server.workspace_id),
+                AuditSubject::McpServer,
+                server.id,
+                &server.name,
+            ),
+            AuditAction::CredentialChanged,
+        )
+        .await
+    })
+    .await?;
+
+    refresh(server).await?;
+
+    Ok(())
+}
+
+/// Removes the server from the catalog. The `Agent`s that enabled it lose it with their rows.
+pub async fn remove(actor: &User, server: &McpServer) -> laravel::Result<()> {
+    db::transaction(async |_| {
+        McpServer::query().filter(McpServer::id.eq(server.id)).delete().await?;
+        audit_events::removed(
+            actor,
+            Subject::new(
+                Some(server.workspace_id),
+                AuditSubject::McpServer,
+                server.id,
+                &server.name,
+            ),
+            server_fields(server),
+        )
+        .await
+    })
+    .await
+}
+
 /// `None` gives the tool back to its `readOnlyHint`.
-pub async fn set_risk(server_id: i64, tool: &str, risk: Option<ToolRisk>) -> laravel::Result<()> {
+pub async fn set_risk(actor: &User, server_id: i64, tool: &str, risk: Option<ToolRisk>) -> laravel::Result<()> {
     db::transaction(async |_| {
         let mut server = lock(server_id).await?;
         let mut tools = server.tools.0.clone();
-        if let Some(found) = tools.iter_mut().find(|known| known.name == tool) {
-            found.risk = risk;
-            update!(server { tools: Json(tools) }).await?;
+        let Some(found) = tools.iter_mut().find(|known| known.name == tool) else {
+            return Ok(());
+        };
+        let previous = found.risk;
+        found.risk = risk;
+        if previous == risk {
+            return Ok(());
         }
-
-        Ok(())
+        update!(server { tools: Json(tools) }).await?;
+        audit_events::record(
+            actor,
+            Subject::new(
+                Some(server.workspace_id),
+                AuditSubject::McpServer,
+                server.id,
+                &server.name,
+            ),
+            AuditAction::RiskChanged,
+            Some(json!({ "tool": tool, "risk": previous })),
+            Some(json!({ "tool": tool, "risk": risk })),
+        )
+        .await
     })
     .await
+}
+
+/// The fields of a server that an `AuditEvent` records. Its credential is only known to be set or not.
+fn server_fields(server: &McpServer) -> Value {
+    json!({ "name": server.name, "url": server.url, "credential": server.credential.is_some() })
 }
 
 pub struct EnabledServer {
@@ -156,13 +245,19 @@ pub struct EnabledServer {
 }
 
 /// Replaces what the `Agent` enables. A server of another `Workspace` is ignored.
-pub async fn choose(agent: &Agent, servers: &[EnabledServer], device_mcp: Vec<String>) -> laravel::Result<()> {
+pub async fn choose(
+    actor: &User,
+    agent: &Agent,
+    servers: &[EnabledServer],
+    device_mcp: Vec<String>,
+) -> laravel::Result<()> {
     db::transaction(async |_| {
         let mut agent = Agent::query()
             .filter(Agent::id.eq(agent.id))
             .lock_for_update()
             .first_or_fail()
             .await?;
+        let before = tools_fields(agent.id).await?;
         update!(agent {
             device_mcp: Json(device_mcp.clone())
         })
@@ -185,10 +280,35 @@ pub async fn choose(agent: &Agent, servers: &[EnabledServer], device_mcp: Vec<St
                 .await?;
             }
         }
-
-        Ok(())
+        audit_events::changed(
+            actor,
+            Subject::new(Some(agent.workspace_id), AuditSubject::Agent, agent.id, &agent.name),
+            AuditAction::Updated,
+            before,
+            tools_fields(agent.id).await?,
+        )
+        .await
     })
     .await
+}
+
+/// The servers an `Agent` enables by name, with the risk it gives each tool, and the device servers it enables.
+async fn tools_fields(agent_id: i64) -> laravel::Result<Value> {
+    let agent = Agent::find_or_fail(agent_id).await?;
+    let choices = AgentMcpServer::query()
+        .with(AgentMcpServer::mcp_server)
+        .filter(AgentMcpServer::agent_id.eq(agent_id))
+        .get()
+        .await?;
+    let mut servers = Map::new();
+    for choice in choices {
+        servers.insert(
+            choice.mcp_server.name.clone(),
+            serde_json::to_value(&choice.restrictions.0)?,
+        );
+    }
+
+    Ok(json!({ "mcp_servers": servers, "device_mcp": agent.device_mcp.0 }))
 }
 
 async fn lock(id: i64) -> laravel::Result<McpServer> {

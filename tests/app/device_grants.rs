@@ -140,6 +140,7 @@ async fn a_folder_that_only_shares_a_text_prefix_with_the_root_is_refused_and_a_
     assert_eq!(
         refusal(
             create_grant(
+                &owner,
                 &owner_member,
                 &device,
                 &folders(&["/a/bc"]),
@@ -153,6 +154,7 @@ async fn a_folder_that_only_shares_a_text_prefix_with_the_root_is_refused_and_a_
     assert!(grants_of(&device).await?.is_empty());
 
     let grant = create_grant(
+        &owner,
         &owner_member,
         &device,
         &folders(&["/a/b/c", "  /a/b  "]),
@@ -189,6 +191,7 @@ async fn dotted_repeated_and_too_many_folders_are_refused_and_a_device_without_r
     assert_eq!(
         refusal(
             create_grant(
+                &owner,
                 &owner_member,
                 &device,
                 &folders(&["/a/b/../c"]),
@@ -202,6 +205,7 @@ async fn dotted_repeated_and_too_many_folders_are_refused_and_a_device_without_r
     assert_eq!(
         refusal(
             create_grant(
+                &owner,
                 &owner_member,
                 &device,
                 &folders(&["relativa"]),
@@ -215,6 +219,7 @@ async fn dotted_repeated_and_too_many_folders_are_refused_and_a_device_without_r
     assert_eq!(
         refusal(
             create_grant(
+                &owner,
                 &owner_member,
                 &device,
                 &folders(&["/a/b/c", " /a/b/c"]),
@@ -226,20 +231,29 @@ async fn dotted_repeated_and_too_many_folders_are_refused_and_a_device_without_r
         "/a/b/c está repetida."
     );
     assert_eq!(
-        refusal(create_grant(&owner_member, &device, &many, AutonomyLevel::EditsAllowed, true).await),
+        refusal(create_grant(&owner, &owner_member, &device, &many, AutonomyLevel::EditsAllowed, true).await),
         "Use de 1 a 20 pastas."
     );
     assert_eq!(
-        refusal(create_grant(&owner_member, &device, &[], AutonomyLevel::EditsAllowed, true).await),
+        refusal(create_grant(&owner, &owner_member, &device, &[], AutonomyLevel::EditsAllowed, true).await),
         "Use de 1 a 20 pastas."
     );
     assert!(grants_of(&device).await?.is_empty());
-    create_grant(&owner_member, &device, &twenty, AutonomyLevel::EditsAllowed, true).await?;
+    create_grant(
+        &owner,
+        &owner_member,
+        &device,
+        &twenty,
+        AutonomyLevel::EditsAllowed,
+        true,
+    )
+    .await?;
 
     let bare = device_of(&owner, &[]).await?;
     assert_eq!(
         refusal(
             create_grant(
+                &owner,
                 &owner_member,
                 &bare,
                 &folders(&["/a"]),
@@ -266,6 +280,7 @@ async fn a_revoked_device_gets_no_new_grant(_app: Application) -> laravel::Resul
     assert_eq!(
         refusal(
             create_grant(
+                &owner,
                 &owner_member,
                 &device,
                 &folders(&["/a"]),
@@ -451,8 +466,8 @@ async fn only_the_devices_owner_revokes_its_grant(app: Application) -> laravel::
         .acting_as(&neighbour)
         .await
         .assert_status(404);
-    revoke_grant(&grant).await?;
-    revoke_grant(&grant).await?;
+    revoke_grant(&owner, &grant).await?;
+    revoke_grant(&owner, &grant).await?;
 
     assert!(is_revoked(&grant).await?);
 
@@ -505,7 +520,7 @@ async fn removing_the_owner_revokes_their_grants_there_and_leaves_other_workspac
     let there = grant_in(&device, &elsewhere, &["/a"]).await?;
     let theirs = grant_in(&bystander_device, &workspace, &["/a"]).await?;
 
-    remove_member(&target).await?;
+    remove_member(&user, &target).await?;
 
     assert!(is_revoked(&here).await? && is_revoked(&also_here).await?);
     assert!(!is_revoked(&there).await? && !is_revoked(&theirs).await?);
@@ -542,7 +557,7 @@ async fn a_refused_removal_of_the_last_owner_keeps_their_grants(_app: Applicatio
     let device = device_of(&owner, &["/a"]).await?;
     let grant = grant_in(&device, &workspace, &["/a"]).await?;
 
-    assert!(remove_member(&owner_member).await.is_err());
+    assert!(remove_member(&owner, &owner_member).await.is_err());
 
     assert!(!is_revoked(&grant).await?);
 
@@ -588,7 +603,7 @@ async fn revoking_the_device_tells_the_active_members_of_the_workspaces_that_had
     grant_in(&device, &first, &["/a"]).await?;
     grant_in(&device, &second, &["/a"]).await?;
     let old = grant_in(&device, &revoked_before, &["/a"]).await?;
-    revoke_grant(&old).await?;
+    revoke_grant(&owner, &old).await?;
 
     revoke_device(&device).await?;
 
@@ -614,7 +629,7 @@ async fn the_devices_page_lists_this_workspaces_active_grants_with_no_agents_yet
     let device = device_of(&owner, &["/a"]).await?;
     let active = grant_in(&device, &workspace, &["/a/x", "/a/y"]).await?;
     let revoked = grant_in(&device, &workspace, &["/a/z"]).await?;
-    revoke_grant(&revoked).await?;
+    revoke_grant(&owner, &revoked).await?;
     grant_in(&device, &elsewhere, &["/a/w"]).await?;
 
     app.get(devices_url(&workspace))
@@ -715,7 +730,7 @@ async fn another_user_gets_404_on_update_and_a_revoked_grant_gets_404(app: Appli
     assert_eq!(untouched.autonomy_cap, AutonomyLevel::EditsAllowed);
     assert!(untouched.approvals_locked);
 
-    revoke_grant(&grant).await?;
+    revoke_grant(&owner, &grant).await?;
     app.put(grant_url(&workspace, &device, &grant))
         .acting_as(&owner)
         .json(&body)

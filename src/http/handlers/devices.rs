@@ -7,7 +7,7 @@ use regents_protocol::inventory::Inventory;
 use serde::Serialize;
 
 use crate::actions::budgets;
-use crate::actions::devices::revoke_device;
+use crate::actions::devices::{rename_device, revoke_device};
 use crate::http::current_member::CurrentMember;
 use crate::http::shell::shell_props;
 use crate::models::{Agent, AutonomyLevel, BudgetUsage, Device, DeviceGrant, DevicePlatform, DeviceState};
@@ -141,8 +141,8 @@ pub async fn update(
     Params((_, id)): Params<(i64, i64)>,
     Valid(form): Valid<RenameDevice>,
 ) -> laravel::Result<Redirect> {
-    let mut device = own_device(&current, id).await?;
-    laravel::model::update!(device { name: form.name }).await?;
+    let device = own_device(&current, id).await?;
+    rename_device(&current.user, &device, form.name).await?;
 
     Ok(redirect(&current))
 }

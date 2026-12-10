@@ -1,11 +1,15 @@
 use laravel::db::{self, AnyTransaction, Json};
 use laravel::model::{create, update};
 use laravel::prelude::*;
+use serde_json::{Value, json};
 
 use crate::actions::agents::pause_agents;
 use crate::actions::approvals;
+use crate::actions::audit_events::{self, Subject};
 use crate::actions::runs::{stop_for_revocation, stop_in_daemons};
-use crate::models::{AutonomyLevel, Device, DeviceGrant, DeviceState, Member, Run, Workspace};
+use crate::models::{
+    AuditAction, AuditSubject, AutonomyLevel, Device, DeviceGrant, DeviceState, Member, Run, User, Workspace,
+};
 use crate::support::paths::{contains, normalize_absolute};
 
 const MAX_FOLDERS: usize = 20;
@@ -40,6 +44,7 @@ impl From<laravel::Error> for GrantError {
 /// Locks the `Workspace` and then the `Device`: the insert takes a key share on both, and `remove_member` and
 /// `revoke_device` hold them in this order.
 pub async fn create_grant(
+    actor: &User,
     member: &Member,
     device: &Device,
     folders: &[String],
@@ -68,6 +73,17 @@ pub async fn create_grant(
             approvals_locked: approvals_locked,
         })
         .await?;
+        audit_events::created(
+            actor,
+            Subject::new(
+                Some(grant.workspace_id),
+                AuditSubject::DeviceGrant,
+                grant.id,
+                &device.name,
+            ),
+            grant_fields(&grant),
+        )
+        .await?;
 
         Ok(Ok(grant))
     })
@@ -77,12 +93,13 @@ pub async fn create_grant(
 /// Locks the `Device` and then the grant, as `create_agent` and `update_agent` do, so a new cap and a new level never
 /// cross. A grant that is revoked, or gone, is a 404.
 pub async fn update_grant(
+    actor: &User,
     grant: &DeviceGrant,
     autonomy_cap: AutonomyLevel,
     approvals_locked: bool,
 ) -> laravel::Result<DeviceGrant> {
     db::transaction(async |_| {
-        lock_device(grant.device_id).await?;
+        let device = lock_device(grant.device_id).await?;
         let mut current = DeviceGrant::query()
             .filter(DeviceGrant::id.eq(grant.id) & DeviceGrant::revoked_at.is_null())
             .lock_for_update()
@@ -90,10 +107,24 @@ pub async fn update_grant(
             .await?
             .or_abort(404)?;
         let lock_changed = current.approvals_locked != approvals_locked;
+        let before = grant_fields(&current);
         update!(current {
             autonomy_cap: autonomy_cap,
             approvals_locked: approvals_locked,
         })
+        .await?;
+        audit_events::changed(
+            actor,
+            Subject::new(
+                Some(current.workspace_id),
+                AuditSubject::DeviceGrant,
+                current.id,
+                &device.name,
+            ),
+            AuditAction::Updated,
+            before,
+            grant_fields(&current),
+        )
         .await?;
         if lock_changed {
             approvals::republish(current.id).await?;
@@ -130,12 +161,12 @@ fn checked_folders(device: &Device, folders: &[String]) -> Result<Vec<String>, G
     Ok(checked)
 }
 
-pub async fn revoke_grant(grant: &DeviceGrant) -> laravel::Result<()> {
+pub async fn revoke_grant(actor: &User, grant: &DeviceGrant) -> laravel::Result<()> {
     db::transaction(async |tx| {
         lock_device(grant.device_id).await?;
         let grant = DeviceGrant::find_or_fail(grant.id).await?;
 
-        let running = revoke_grants(tx, &[grant]).await?;
+        let running = revoke_grants(tx, actor, &[grant]).await?;
 
         stop_in_daemons(tx, &running).await
     })
@@ -144,12 +175,34 @@ pub async fn revoke_grant(grant: &DeviceGrant) -> laravel::Result<()> {
 
 /// The caller holds the lock of each grant's `Device`. A grant that is already revoked keeps its `revoked_at`. Returns the
 /// `Run`s that were `Running`: the caller tells the daemon, unless it is dropping the whole `Device`.
-pub(crate) async fn revoke_grants(tx: &mut AnyTransaction<'_>, grants: &[DeviceGrant]) -> laravel::Result<Vec<Run>> {
+pub(crate) async fn revoke_grants(
+    tx: &mut AnyTransaction<'_>,
+    actor: &User,
+    grants: &[DeviceGrant],
+) -> laravel::Result<Vec<Run>> {
     let ids: Vec<i64> = grants.iter().map(|grant| grant.id).collect();
     update!(DeviceGrant::query().filter(DeviceGrant::id.is_in(&ids) & DeviceGrant::revoked_at.is_null()) {
         revoked_at: laravel::now(),
     })
     .await?;
+    for grant in grants.iter().filter(|grant| grant.revoked_at.is_none()) {
+        let device = Device::find_or_fail(grant.device_id).await?;
+        let mut revoked = grant.clone();
+        revoked.revoked_at = Some(laravel::now().timestamp());
+        audit_events::changed(
+            actor,
+            Subject::new(
+                Some(grant.workspace_id),
+                AuditSubject::DeviceGrant,
+                grant.id,
+                &device.name,
+            ),
+            AuditAction::Revoked,
+            grant_fields(grant),
+            grant_fields(&revoked),
+        )
+        .await?;
+    }
 
     let paused = pause_agents(tx, &ids).await?;
 
@@ -157,7 +210,11 @@ pub(crate) async fn revoke_grants(tx: &mut AnyTransaction<'_>, grants: &[DeviceG
 }
 
 /// Runs inside the removal of `member`, after `remove_member` locked the `Workspace`.
-pub(crate) async fn revoke_member_grants(tx: &mut AnyTransaction<'_>, member: &Member) -> laravel::Result<()> {
+pub(crate) async fn revoke_member_grants(
+    tx: &mut AnyTransaction<'_>,
+    actor: &User,
+    member: &Member,
+) -> laravel::Result<()> {
     let granted: Vec<i64> = DeviceGrant::query()
         .filter(DeviceGrant::workspace_id.eq(member.workspace_id) & DeviceGrant::revoked_at.is_null())
         .get()
@@ -181,9 +238,19 @@ pub(crate) async fn revoke_member_grants(tx: &mut AnyTransaction<'_>, member: &M
         .get()
         .await?;
 
-    let running = revoke_grants(tx, &grants).await?;
+    let running = revoke_grants(tx, actor, &grants).await?;
 
     stop_in_daemons(tx, &running).await
+}
+
+/// The fields of a grant that an `AuditEvent` records. `revoked` tells whether the grant was revoked.
+pub(crate) fn grant_fields(grant: &DeviceGrant) -> Value {
+    json!({
+        "folders": grant.folders.0,
+        "autonomy_cap": grant.autonomy_cap,
+        "approvals_locked": grant.approvals_locked,
+        "revoked": grant.revoked_at.is_some(),
+    })
 }
 
 /// The `Workspace`s where the `Device` has an active grant.

@@ -427,7 +427,7 @@ async fn whoever_cannot_read_the_conversation_now_gets_404(app: Application) -> 
     app.get(&url).acting_as(&outside).await.assert_not_found();
     app.get(&url).acting_as(&stranger).await.assert_not_found();
     app.get(&url).await.assert_status(302);
-    remove_member(&removed).await?;
+    remove_member(&world.owner, &removed).await?;
     app.get(&url).acting_as(&inside).await.assert_not_found();
 
     Ok(())
@@ -449,7 +449,7 @@ async fn a_removed_member_loses_a_public_attachment_too(app: Application) -> lar
     let url = access_url(&world.workspace, &file);
     app.get(&url).acting_as(&inside).await.assert_ok();
 
-    remove_member(&member).await?;
+    remove_member(&world.owner, &member).await?;
 
     app.get(&url).acting_as(&inside).await.assert_not_found();
 

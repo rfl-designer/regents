@@ -3,10 +3,13 @@ use laravel::model::update;
 use regents_protocol::run::Part;
 
 use crate::actions::attachments::{self, discard};
+use crate::actions::audit_events::{self, Subject};
 use crate::actions::messages::{lock, recipient_user_ids};
 use crate::actions::runs::stop_without_trigger;
 use crate::events::MessageUpdated;
-use crate::models::{Attachment, Channel, Member, Message, MessageChange, ProjectedPart, Run};
+use crate::models::{
+    Agent, Attachment, AuditAction, AuditSubject, Channel, Member, Message, MessageChange, ProjectedPart, Run, User,
+};
 
 /// Replaces the text of a `Message` that its author wrote and marks it edited. A mention in the new text is only text:
 /// nothing here queues a `Run`, a push or an item of attention. `None` when the `Message` was deleted meanwhile.
@@ -40,8 +43,9 @@ pub async fn edit(message_id: i64, body: &str) -> laravel::Result<Option<Message
 
 /// Deletes a `Message` for real: no text, no file names, no `Attachment` row or file, and a `deleted_at` that makes the
 /// page show only "Mensagem apagada" with its author and date. The `Thread` anchored in it stays. A `Queued` `Run` that
-/// only it triggered stops. Deleting again changes nothing and announces nothing.
-pub async fn delete(by: &Member, message_id: i64) -> laravel::Result<MessageChange> {
+/// only it triggered stops. Deleting again changes nothing and announces nothing. Deleting another author's `Message` is
+/// a moderation, and it writes an `AuditEvent` with the author's name and no text.
+pub async fn delete(actor: &User, by: &Member, message_id: i64) -> laravel::Result<MessageChange> {
     db::transaction(async |tx| {
         let conversation = Channel::find_or_fail(Message::find_or_fail(message_id).await?.channel_id).await?;
         // The order of the publishers: the root, then the `Thread`, then what they trigger.
@@ -55,6 +59,8 @@ pub async fn delete(by: &Member, message_id: i64) -> laravel::Result<MessageChan
         }
 
         let paths = attachments::detach(message.id).await?;
+        let moderated = message.member_id != Some(by.id);
+        let author = author_name(&message).await?;
         update!(message {
             body: "",
             file_names: "",
@@ -62,6 +68,21 @@ pub async fn delete(by: &Member, message_id: i64) -> laravel::Result<MessageChan
             deleted_by: by.id
         })
         .await?;
+        if moderated {
+            audit_events::record(
+                actor,
+                Subject::new(
+                    Some(conversation.workspace_id),
+                    AuditSubject::Message,
+                    message.id,
+                    &author,
+                ),
+                AuditAction::Removed,
+                None,
+                None,
+            )
+            .await?;
+        }
         db::query!(tx, "UPDATE messages SET mentions = '{{}}' WHERE id = {message_id}")
             .statement()
             .await?;
@@ -79,6 +100,19 @@ pub async fn delete(by: &Member, message_id: i64) -> laravel::Result<MessageChan
         Ok(change)
     })
     .await
+}
+
+/// The name of whoever wrote the `Message`: a `Member`'s user, or an `Agent`.
+async fn author_name(message: &Message) -> laravel::Result<String> {
+    match (message.member_id, message.agent_id) {
+        (Some(member_id), _) => {
+            let member = Member::find_or_fail(member_id).await?;
+
+            Ok(User::find_or_fail(member.user_id).await?.name)
+        }
+        (None, Some(agent_id)) => Ok(Agent::find_or_fail(agent_id).await?.name),
+        (None, None) => Ok(String::new()),
+    }
 }
 
 async fn locked(message_id: i64) -> laravel::Result<Option<Message>> {

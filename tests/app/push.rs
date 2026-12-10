@@ -572,7 +572,9 @@ async fn access_is_read_at_the_moment_of_sending(app: Application) -> laravel::R
     let approval = live.ask("call-1").await?;
     assert_eq!(requests_to(&http.sent(), "talker").len(), 1);
 
-    remove_member(&talker_member).await.expect("the member leaves");
+    remove_member(&live.world.owner, &talker_member)
+        .await
+        .expect("the member leaves");
     notify_approval(approval.id).await?;
 
     assert_eq!(

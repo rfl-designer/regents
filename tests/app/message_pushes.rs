@@ -346,7 +346,7 @@ async fn the_same_message_reaches_one_member_with_all_and_nobody_who_cannot_or_m
         response.assert_status(201);
         Message::find_or_fail(response.json()["message"]["id"].as_i64().expect("a message id")).await?
     };
-    remove_member(&gone.member)
+    remove_member(&world.owner, &gone.member)
         .await
         .expect("the member leaves the workspace");
     queue.assert_pushed_times::<PushMessage>(3);

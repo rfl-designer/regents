@@ -311,7 +311,7 @@ async fn revoking_a_grant_with_a_running_run_stops_it_at_once_and_tells_the_daem
     world.agent("revisor", "/r").await?;
     let (mut daemon, run) = running_run(&app, &world, "@revisor oi").await?;
 
-    revoke_grant(&world.grant).await?;
+    revoke_grant(&world.owner, &world.grant).await?;
 
     let stopped = reload(&run).await?;
     assert_eq!(
@@ -331,7 +331,7 @@ async fn a_late_finished_after_the_revocation_changes_nothing(app: Application) 
     let world = world().await?;
     world.agent("revisor", "/r").await?;
     let (mut daemon, run) = running_run(&app, &world, "@revisor oi").await?;
-    revoke_grant(&world.grant).await?;
+    revoke_grant(&world.owner, &world.grant).await?;
     daemon.recv().await;
 
     daemon
@@ -377,7 +377,9 @@ async fn removing_the_device_owner_from_the_workspace_stops_the_runs_of_the_paus
         .create()
         .await?;
 
-    remove_member(&world.member).await.expect("another owner remains");
+    remove_member(&world.owner, &world.member)
+        .await
+        .expect("another owner remains");
 
     let stopped = reload(&run).await?;
     assert_eq!(
@@ -596,7 +598,7 @@ async fn revoking_a_grant_cancels_the_pending_request(app: Application) -> larav
     let (mut daemon, run) = running_run(&app, &world, "@revisor oi").await?;
     let approval = ask_permission(&mut daemon, &run).await?;
 
-    revoke_grant(&world.grant).await?;
+    revoke_grant(&world.owner, &world.grant).await?;
 
     assert_eq!(state_of(&approval).await?, ApprovalState::Cancelled);
 

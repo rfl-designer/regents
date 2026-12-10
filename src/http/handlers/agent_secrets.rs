@@ -1,10 +1,10 @@
-use laravel::model::{create, update};
 use laravel::prelude::*;
 use laravel::validation::InvalidInput;
 use regents_protocol::channel::is_secret_name;
 
+use crate::actions::agents;
 use crate::http::current_member::CurrentMember;
-use crate::models::{Agent, AgentSecret};
+use crate::models::Agent;
 
 #[laravel::input]
 #[validate(authenticated)]
@@ -43,26 +43,7 @@ pub async fn store(
         return Err(InvalidInput::new().with(field, message.to_owned()).into());
     }
 
-    let known = AgentSecret::query()
-        .filter(AgentSecret::agent_id.eq(agent.id) & AgentSecret::name.eq(form.name.as_str()))
-        .first()
-        .await?;
-    match known {
-        Some(mut secret) => {
-            update!(secret {
-                value: form.value.as_str()
-            })
-            .await?
-        }
-        None => {
-            create!(AgentSecret {
-                agent_id: agent.id,
-                name: form.name.as_str(),
-                value: form.value.as_str(),
-            })
-            .await?;
-        }
-    }
+    agents::store_secret(&current.user, &agent, &form.name, &form.value).await?;
 
     Ok(redirect(&current, &agent))
 }
@@ -72,10 +53,7 @@ pub async fn destroy(
     Params((_, agent_id, secret_id)): Params<(i64, i64, i64)>,
 ) -> laravel::Result<Redirect> {
     let agent = managed(&current, agent_id).await?;
-    AgentSecret::query()
-        .filter(AgentSecret::id.eq(secret_id) & AgentSecret::agent_id.eq(agent.id))
-        .delete()
-        .await?;
+    agents::remove_secret(&current.user, &agent, secret_id).await?;
 
     Ok(redirect(&current, &agent))
 }

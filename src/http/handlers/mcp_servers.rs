@@ -1,5 +1,4 @@
 use laravel::inertia::{self, Page, props};
-use laravel::model::update;
 use laravel::prelude::*;
 use laravel::validation::InvalidInput;
 use serde_json::{Value, json};
@@ -73,7 +72,7 @@ pub async fn store(current: CurrentMember, Valid(form): Valid<StoreMcpServer>) -
     laravel::abort_unless(current.member.can_manage_agents(), 403)?;
     let credential = form.credential.as_deref().filter(|credential| !credential.is_empty());
 
-    match mcp_servers::add(&current.workspace, &form.name, &form.url, credential).await {
+    match mcp_servers::add(&current.user, &current.workspace, &form.name, &form.url, credential).await {
         Ok(_) => Ok(redirect(&current)),
         Err(CatalogError::Database(error)) => Err(error),
         Err(refusal @ CatalogError::Url(_)) => Err(InvalidInput::new().with("url", refusal.to_string()).into()),
@@ -98,18 +97,14 @@ pub async fn update(
     if let Err(refusal) = mcp_client::check_url(&server.url, true) {
         return Err(InvalidInput::new().with("credential", refusal.to_string()).into());
     }
-    update!(server {
-        credential: form.credential.as_str()
-    })
-    .await?;
-    mcp_servers::refresh(&mut server).await?;
+    mcp_servers::replace_credential(&current.user, &mut server, &form.credential).await?;
 
     Ok(redirect(&current))
 }
 
 pub async fn destroy(current: CurrentMember, Params((_, id)): Params<(i64, i64)>) -> laravel::Result<Redirect> {
     let server = own(&current, id).await?;
-    McpServer::query().filter(McpServer::id.eq(server.id)).delete().await?;
+    mcp_servers::remove(&current.user, &server).await?;
 
     Ok(redirect(&current))
 }

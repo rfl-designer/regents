@@ -117,7 +117,9 @@ async fn the_store_endpoint_refuses_a_missing_ambiguous_or_own_target_and_hides_
     let world = world().await?;
     let (_, bia) = person(&world, "Bia", MemberRole::Member).await?;
     let (_, removed) = person(&world, "Caio", MemberRole::Member).await?;
-    remove_member(&removed).await.expect("the member is removed");
+    remove_member(&world.owner, &removed)
+        .await
+        .expect("the member is removed");
     let stranger = Member::factory().create().await?;
 
     let choose = "Escolha uma pessoa ou um Agent.";
@@ -151,7 +153,9 @@ async fn the_create_endpoint_lists_the_other_active_members_by_name(app: Applica
     let (_, zeca) = person(&world, "Zeca", MemberRole::Member).await?;
     let (_, bia) = person(&world, "Bia", MemberRole::Member).await?;
     let (_, removed) = person(&world, "Caio", MemberRole::Member).await?;
-    remove_member(&removed).await.expect("the member is removed");
+    remove_member(&world.owner, &removed)
+        .await
+        .expect("the member is removed");
 
     app.get(format!("{}/create", direct_messages_url(&world)))
         .acting_as(&world.owner)
@@ -306,7 +310,7 @@ async fn removing_a_member_closes_the_direct_message_but_keeps_it_and_its_read_m
         .await
         .assert_status(201);
 
-    remove_member(&bia).await.expect("the member is removed");
+    remove_member(&world.owner, &bia).await.expect("the member is removed");
 
     let markers = |channel_id: i64| async move {
         ReadMarker::query()
@@ -559,7 +563,7 @@ async fn removing_the_member_stops_the_run_of_the_direct_message_with_an_agent(
         panic!("expected run.start");
     };
 
-    remove_member(&bia).await.expect("the member is removed");
+    remove_member(&world.owner, &bia).await.expect("the member is removed");
 
     assert_eq!(Run::find_or_fail(run_id).await?.status, RunStatus::Stopped);
     assert_eq!(daemon.recv().await, Some(ServerMessage::RunStop { run_id }));

@@ -1,11 +1,13 @@
 use laravel::db::{self, AnyTransaction};
 use laravel::model::update;
+use serde_json::{Value, json};
 
+use crate::actions::audit_events::{self, Subject};
 use crate::actions::device_grants::revoke_member_grants;
 use crate::actions::routines;
 use crate::actions::runs::{stop_in_conversations, stop_in_daemons};
 use crate::events::MembershipChanged;
-use crate::models::{Member, MemberRole, Workspace};
+use crate::models::{AuditAction, AuditSubject, Member, MemberRole, User, Workspace};
 
 #[derive(Debug, thiserror::Error)]
 pub enum MemberError {
@@ -22,13 +24,22 @@ impl From<laravel::Error> for MemberError {
     }
 }
 
-pub async fn change_role(target: &Member, role: MemberRole) -> Result<Member, MemberError> {
+pub async fn change_role(actor: &User, target: &Member, role: MemberRole) -> Result<Member, MemberError> {
     let mut target = target.clone();
     let changed = db::transaction(async |tx| {
         if role != MemberRole::Owner && is_last_owner(&target).await? {
             return Ok(None);
         }
+        let before = member_fields(&target);
         update!(target { role: role }).await?;
+        audit_events::changed(
+            actor,
+            member_subject(&target).await?,
+            AuditAction::Updated,
+            before,
+            member_fields(&target),
+        )
+        .await?;
         membership_changed(tx, &target).await?;
 
         Ok(Some(target))
@@ -38,15 +49,24 @@ pub async fn change_role(target: &Member, role: MemberRole) -> Result<Member, Me
     changed.ok_or(MemberError::LastOwner)
 }
 
-pub async fn remove_member(target: &Member) -> Result<(), MemberError> {
+pub async fn remove_member(actor: &User, target: &Member) -> Result<(), MemberError> {
     let mut target = target.clone();
     let removed = db::transaction(async |tx| {
         if is_last_owner(&target).await? {
             return Ok(false);
         }
+        let before = member_fields(&target);
         update!(target {
             removed_at: laravel::now()
         })
+        .await?;
+        audit_events::changed(
+            actor,
+            member_subject(&target).await?,
+            AuditAction::Removed,
+            before,
+            member_fields(&target),
+        )
         .await?;
         // The `DirectMessage`s keep their rows: a reactivated `Member` sees them and their `ReadMarker`s again.
         let member_id = target.id;
@@ -67,7 +87,7 @@ pub async fn remove_member(target: &Member) -> Result<(), MemberError> {
         .await?;
         routines::pause_orphans(tx, target.workspace_id).await?;
         // Boxed, both: the stop of the `Run`s is deep, and inline this future overflows the 2 MB stack of a worker.
-        Box::pin(revoke_member_grants(tx, &target)).await?;
+        Box::pin(revoke_member_grants(tx, actor, &target)).await?;
         let directs = db::query!(
             tx,
             "WITH directs AS (
@@ -114,6 +134,22 @@ async fn is_last_owner(target: &Member) -> laravel::Result<bool> {
         .await?;
 
     Ok(other_owners == 0)
+}
+
+/// The fields of a `Member` that an `AuditEvent` records: its role, and whether it has left.
+fn member_fields(member: &Member) -> Value {
+    json!({ "role": member.role, "removed": member.removed_at.is_some() })
+}
+
+async fn member_subject(member: &Member) -> laravel::Result<Subject> {
+    let user = User::find_or_fail(member.user_id).await?;
+
+    Ok(Subject::new(
+        Some(member.workspace_id),
+        AuditSubject::Member,
+        member.id,
+        &user.name,
+    ))
 }
 
 async fn membership_changed(tx: &mut AnyTransaction<'_>, member: &Member) -> laravel::Result<()> {

@@ -300,7 +300,7 @@ async fn a_removed_member_finds_nothing(app: Application) -> laravel::Result<()>
     let world = world().await?;
     let (inside, _) = world.other_members().await?;
     say(&app, &world, &world.general, "palavra-chave").await?;
-    app::actions::members::remove_member(&member_of(&inside).await?).await?;
+    app::actions::members::remove_member(&world.owner, &member_of(&inside).await?).await?;
 
     app.get(search_url(&world, &[("q", "palavra-chave")]))
         .acting_as(&inside)
@@ -851,7 +851,7 @@ async fn the_image_and_its_search_reach_only_who_reads_the_private_channel_now(
         )
         .await
         .assert_status(201);
-    app::actions::members::remove_member(&removed_member).await?;
+    app::actions::members::remove_member(&world.owner, &removed_member).await?;
     let url = format!("/workspaces/{}/attachments/{}", world.workspace.id, file.id);
 
     let mut counts = Vec::new();

@@ -371,7 +371,9 @@ async fn a_removed_member_who_accepts_is_reactivated_with_the_same_id_and_the_ne
     })
     .await?;
     db::transaction(async |tx| join_channel(tx, &member, &other).await).await?;
-    remove_member(&member).await.expect("the member is removed");
+    remove_member(&setup.owner, &member)
+        .await
+        .expect("the member is removed");
     invitation_by(&setup.owner_member, InvitationRole::Admin).await?;
 
     app.post(URL)

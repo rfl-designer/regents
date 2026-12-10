@@ -494,7 +494,7 @@ async fn changing_the_root_reseeds_each_session_with_an_id_and_leaves_the_one_wi
     })
     .await?;
 
-    update_agent(&agent, changes_of(&agent, "/r/novo"))
+    update_agent(&world.owner, &agent, changes_of(&agent, "/r/novo"))
         .await
         .expect("the edit is valid");
 
@@ -548,6 +548,7 @@ async fn changing_the_cli_drops_the_model_of_the_old_cli_unless_a_new_one_comes(
     let agent = world.agent("revisor", "/r").await?;
     let _daemon = daemon_of(&world).await;
     let haiku = update_agent(
+        &world.owner,
         &agent,
         AgentChanges {
             model: Some("haiku".to_owned()),
@@ -559,6 +560,7 @@ async fn changing_the_cli_drops_the_model_of_the_old_cli_unless_a_new_one_comes(
     assert_eq!(haiku.model.as_deref(), Some("haiku"));
 
     let codex = update_agent(
+        &world.owner,
         &haiku,
         AgentChanges {
             cli: Some(AgentCli::Codex),
@@ -570,6 +572,7 @@ async fn changing_the_cli_drops_the_model_of_the_old_cli_unless_a_new_one_comes(
     assert_eq!((codex.cli, codex.model), (AgentCli::Codex, None));
 
     let claude = update_agent(
+        &world.owner,
         &agent,
         AgentChanges {
             cli: Some(AgentCli::Claude),
@@ -598,6 +601,7 @@ async fn changing_the_cli_reseeds_the_session_and_the_next_run_starts_on_the_new
     run_to_the_end(&mut daemon, "sessao-claude").await;
 
     let refused = update_agent(
+        &world.owner,
         &agent,
         AgentChanges {
             cli: Some(AgentCli::Agy),
@@ -610,6 +614,7 @@ async fn changing_the_cli_reseeds_the_session_and_the_next_run_starts_on_the_new
     assert_eq!(session_in(&agent, &world.general).await?.version, 0);
 
     let changed = update_agent(
+        &world.owner,
         &agent,
         AgentChanges {
             cli: Some(AgentCli::Codex),
@@ -663,6 +668,7 @@ async fn a_run_queued_before_a_cli_change_runs_and_is_shown_on_the_new_cli(app: 
     until(async || runs_of(&agent).await.unwrap().len() == 2).await;
 
     update_agent(
+        &world.owner,
         &agent,
         AgentChanges {
             cli: Some(AgentCli::Codex),
@@ -701,7 +707,7 @@ async fn a_started_of_a_run_that_began_before_a_root_change_keeps_the_new_sessio
         .await
         .assert_status(201);
     let old = start(&mut daemon).await;
-    update_agent(&agent, changes_of(&agent, "/r/novo"))
+    update_agent(&world.owner, &agent, changes_of(&agent, "/r/novo"))
         .await
         .expect("the edit is valid");
 
@@ -759,7 +765,7 @@ async fn a_session_without_id_that_passes_a_root_change_has_its_first_run_first_
     })
     .await?;
 
-    update_agent(&agent, changes_of(&agent, "/r/novo"))
+    update_agent(&world.owner, &agent, changes_of(&agent, "/r/novo"))
         .await
         .expect("the edit is valid");
     world.say(&app, &world.general, "@revisor oi").await.assert_status(201);

@@ -1,12 +1,14 @@
 use laravel::db::{self, AnyTransaction};
 use laravel::model::{create, update};
+use serde_json::{Value, json};
 
+use crate::actions::audit_events::{self, Subject};
 use crate::actions::device_grants::{lock_device, lock_workspace};
 use crate::actions::runs::{activity, dispatch};
 use crate::events::AgentUpdated;
 use crate::models::{
-    Agent, AgentActivity, AgentChannelParticipant, AgentCli, AutonomyLevel, Channel, Device, DeviceGrant, DeviceState,
-    Kit, Member, is_valid_model, is_valid_name, normalize_name,
+    Agent, AgentActivity, AgentChannelParticipant, AgentCli, AgentSecret, AuditAction, AuditSubject, AutonomyLevel,
+    Channel, Device, DeviceGrant, DeviceState, Kit, Member, User, is_valid_model, is_valid_name, normalize_name,
 };
 use crate::support::paths::{contains, normalize_absolute};
 
@@ -58,7 +60,7 @@ impl From<laravel::Error> for AgentError {
 /// Locks the `Workspace`, the default `Channel` (shared) and then the `Device`: the inserts take key shares on them,
 /// and `remove_member` and `revoke_device` hold them in this order. The `Workspace` lock also makes the name and kit
 /// checks safe against a concurrent creation.
-pub async fn create_agent(member: &Member, input: NewAgent) -> Result<Agent, AgentError> {
+pub async fn create_agent(actor: &User, member: &Member, input: NewAgent) -> Result<Agent, AgentError> {
     let name = checked_name_and_model(&input.name, input.model.as_deref())?;
     let Some(device_id) = grant_device_id(member.workspace_id, input.device_grant_id).await? else {
         return Err(AgentError::GrantUnavailable);
@@ -125,6 +127,12 @@ pub async fn create_agent(member: &Member, input: NewAgent) -> Result<Agent, Age
             kit_eyes: input.kit.eyes,
         })
         .await?;
+        audit_events::created(
+            actor,
+            Subject::new(Some(agent.workspace_id), AuditSubject::Agent, agent.id, &agent.name),
+            audited_fields(&agent),
+        )
+        .await?;
         if let Some(channel) = default_channel {
             create!(AgentChannelParticipant {
                 channel_id: channel.id,
@@ -183,7 +191,7 @@ pub struct AgentChanges {
 /// the name and kit checks safe against a concurrent creation, and comes before the `Device` lock, which comes before the
 /// `Agent` lock. The cap is read after the `Device` lock, so a concurrent `update_grant` never crosses the new level.
 /// An `Agent` keeps a level above a lowered cap until someone raises it.
-pub async fn update_agent(agent: &Agent, input: AgentChanges) -> Result<Agent, AgentError> {
+pub async fn update_agent(actor: &User, agent: &Agent, input: AgentChanges) -> Result<Agent, AgentError> {
     let name = checked_name_and_model(&input.name, input.model.as_deref())?;
 
     let outcome = db::transaction(async |_| {
@@ -227,6 +235,7 @@ pub async fn update_agent(agent: &Agent, input: AgentChanges) -> Result<Agent, A
         } else {
             input.model.clone()
         };
+        let before = audited_fields(&current);
         update!(current {
             cli: cli,
             name: name.as_str(),
@@ -237,6 +246,19 @@ pub async fn update_agent(agent: &Agent, input: AgentChanges) -> Result<Agent, A
             root: root,
             autonomy: input.autonomy,
         })
+        .await?;
+        audit_events::changed(
+            actor,
+            Subject::new(
+                Some(current.workspace_id),
+                AuditSubject::Agent,
+                current.id,
+                &current.name,
+            ),
+            AuditAction::Updated,
+            before,
+            audited_fields(&current),
+        )
         .await?;
         if root_changed {
             let (agent_id, now) = (current.id, laravel::now());
@@ -274,6 +296,100 @@ pub async fn update_agent(agent: &Agent, input: AgentChanges) -> Result<Agent, A
     }
 
     Ok(updated)
+}
+
+/// Writes the secret, or replaces the value of one with the same name. The value never reaches an `AuditEvent`, and a
+/// save with the same value writes nothing.
+pub async fn store_secret(actor: &User, agent: &Agent, name: &str, value: &str) -> laravel::Result<()> {
+    db::transaction(async |_| {
+        let known = AgentSecret::query()
+            .filter(AgentSecret::agent_id.eq(agent.id) & AgentSecret::name.eq(name))
+            .first()
+            .await?;
+        match known {
+            Some(secret) if secret.value.as_str() == value => {}
+            Some(mut secret) => {
+                update!(secret { value: value }).await?;
+                audit_events::noted(
+                    actor,
+                    Subject::new(
+                        Some(agent.workspace_id),
+                        AuditSubject::AgentSecret,
+                        secret.id,
+                        &secret.name,
+                    ),
+                    AuditAction::ValueChanged,
+                )
+                .await?;
+            }
+            None => {
+                let secret = create!(AgentSecret {
+                    agent_id: agent.id,
+                    name: name,
+                    value: value,
+                })
+                .await?;
+                audit_events::created(
+                    actor,
+                    Subject::new(
+                        Some(agent.workspace_id),
+                        AuditSubject::AgentSecret,
+                        secret.id,
+                        &secret.name,
+                    ),
+                    json!({ "name": secret.name }),
+                )
+                .await?;
+            }
+        }
+
+        Ok(())
+    })
+    .await
+}
+
+/// Deletes the secret of the `Agent` with this id. A secret of another `Agent` is not there.
+pub async fn remove_secret(actor: &User, agent: &Agent, secret_id: i64) -> laravel::Result<()> {
+    db::transaction(async |_| {
+        let Some(secret) = AgentSecret::query()
+            .filter(AgentSecret::id.eq(secret_id) & AgentSecret::agent_id.eq(agent.id))
+            .first()
+            .await?
+        else {
+            return Ok(());
+        };
+        AgentSecret::query()
+            .filter(AgentSecret::id.eq(secret.id))
+            .delete()
+            .await?;
+        audit_events::removed(
+            actor,
+            Subject::new(
+                Some(agent.workspace_id),
+                AuditSubject::AgentSecret,
+                secret.id,
+                &secret.name,
+            ),
+            json!({ "name": secret.name }),
+        )
+        .await?;
+
+        Ok(())
+    })
+    .await
+}
+
+/// The fields of an `Agent` that an `AuditEvent` records. Its name, root and model are copies, so the row reads the same
+/// after the `Agent` changes again.
+pub(crate) fn audited_fields(agent: &Agent) -> Value {
+    json!({
+        "name": agent.name,
+        "cli": agent.cli,
+        "model": agent.model,
+        "root": agent.root,
+        "autonomy": agent.autonomy,
+        "kit": agent.kit(),
+    })
 }
 
 /// The `Device` of an active grant of the `Workspace`, read before the locks to know which `Device` to lock.

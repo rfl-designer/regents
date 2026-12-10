@@ -288,12 +288,12 @@ async fn next(connection: &mut StreamConnection) -> Option<StreamEnvelope> {
 async fn a_removed_members_stream_gets_membership_changed_ends_and_then_responds_404(
     app: Application,
 ) -> laravel::Result<()> {
-    let Setup { workspace, .. } = setup().await?;
+    let Setup { workspace, owner, .. } = setup().await?;
     let (target, target_member) = member_in(&workspace, MemberRole::Member, "Bia").await?;
     let stream = app.resolve::<WorkspaceStream>().await;
     let mut connection = stream.connect(workspace.id, target.id, vec![]);
 
-    remove_member(&target_member).await?;
+    remove_member(&owner, &target_member).await?;
 
     assert_eq!(
         next(&mut connection).await.map(|envelope| envelope.kind).as_deref(),

@@ -201,7 +201,9 @@ async fn nobody_is_told_once_the_read_marker_passed_the_reply_or_the_member_left
 
     let run = asked_by(&app, &world, &leaving.user).await?;
     ended(&run, RunStatus::Failed, None).await?;
-    remove_member(&leaving.member).await.expect("the member leaves");
+    remove_member(&world.owner, &leaving.member)
+        .await
+        .expect("the member leaves");
     notify_run_end(run.id).await?;
     assert_eq!(
         requests_to(&http.sent(), "leaving").len(),

@@ -1,14 +1,13 @@
 use laravel::inertia::{self, Page, props};
-use laravel::model::{create, update};
 use laravel::prelude::*;
 use laravel::time::ToSpan;
 use laravel::validation::InvalidInput;
 use serde_json::json;
 
+use crate::actions::invitations;
 use crate::http::current_member::CurrentMember;
 use crate::http::shell::shell_props;
 use crate::models::{Invitation, InvitationRole, InvitationStatus, Member};
-use crate::support::tokens::token_hash;
 
 #[laravel::input]
 #[validate(authenticated)]
@@ -50,14 +49,8 @@ pub async fn index(current: CurrentMember) -> laravel::Result<Page> {
 pub async fn store(current: CurrentMember, Valid(form): Valid<StoreInvitation>) -> laravel::Result<Redirect> {
     laravel::abort_unless(current.member.can_invite_as(form.role), 403)?;
     let token = laravel::str::random(43);
-    create!(Invitation {
-        workspace_id: current.workspace.id,
-        role: form.role,
-        created_by_member_id: current.member.id,
-        token_hash: token_hash(&token),
-        expires_at: laravel::now() + Invitation::LIFETIME_DAYS.days(),
-    })
-    .await?;
+    let expires_at = (laravel::now() + Invitation::LIFETIME_DAYS.days()).timestamp();
+    invitations::create_invitation(&current.user, &current.member, form.role, &token, expires_at).await?;
     inertia::flash("invitation_link", laravel::url::to(&format!("/invitations/{token}")))?;
 
     Ok(redirect(&current))
@@ -65,7 +58,7 @@ pub async fn store(current: CurrentMember, Valid(form): Valid<StoreInvitation>) 
 
 pub async fn destroy(current: CurrentMember, Params((_, id)): Params<(i64, i64)>) -> laravel::Result<Redirect> {
     laravel::abort_unless(current.member.can_manage_invitations(), 403)?;
-    let mut invitation = Invitation::query()
+    let invitation = Invitation::query()
         .filter(Invitation::id.eq(id) & Invitation::workspace_id.eq(current.workspace.id))
         .first()
         .await?
@@ -75,10 +68,7 @@ pub async fn destroy(current: CurrentMember, Params((_, id)): Params<(i64, i64)>
             .with("form", "Este convite não está mais pendente.")
             .into());
     }
-    update!(invitation {
-        revoked_at: laravel::now()
-    })
-    .await?;
+    invitations::revoke_invitation(&current.user, invitation).await?;
 
     Ok(redirect(&current))
 }

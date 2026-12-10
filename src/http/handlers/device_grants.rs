@@ -20,6 +20,7 @@ pub async fn store(
 ) -> laravel::Result<Redirect> {
     let device = own_device(&current, device_id).await?;
     match create_grant(
+        &current.user,
         &current.member,
         &device,
         &form.folders,
@@ -48,7 +49,7 @@ pub async fn update(
     Valid(form): Valid<UpdateGrant>,
 ) -> laravel::Result<Redirect> {
     let grant = own_grant(&current, device_id, grant_id).await?;
-    update_grant(&grant, form.autonomy_cap, form.approvals_locked).await?;
+    update_grant(&current.user, &grant, form.autonomy_cap, form.approvals_locked).await?;
 
     Ok(redirect(&current))
 }
@@ -58,7 +59,7 @@ pub async fn destroy(
     Params((_, device_id, grant_id)): Params<(i64, i64, i64)>,
 ) -> laravel::Result<Redirect> {
     let grant = own_grant(&current, device_id, grant_id).await?;
-    revoke_grant(&grant).await?;
+    revoke_grant(&current.user, &grant).await?;
 
     Ok(redirect(&current))
 }

@@ -107,12 +107,17 @@ async fn agents_in(workspace_id: i64) -> laravel::Result<u64> {
 async fn two_creations_with_the_same_name_or_kit_leave_one_agent_each(_app: Application) -> laravel::Result<()> {
     let _events = event::fake();
     let rows = rows().await?;
-    let (member, grant, workspace_id) = (rows.member.clone(), rows.grant.clone(), rows.workspace.id);
+    let (member, grant, owner, workspace_id) = (
+        rows.member.clone(),
+        rows.grant.clone(),
+        rows.owner.clone(),
+        rows.workspace.id,
+    );
 
     let checked = laravel::task::spawn(async move {
         let racing = |name: &'static str, eyes: AgentEyes| {
-            let (member, grant) = (member.clone(), grant.clone());
-            laravel::task::spawn(async move { create_agent(&member, attempt(&grant, name, eyes)).await })
+            let (member, grant, owner) = (member.clone(), grant.clone(), owner.clone());
+            laravel::task::spawn(async move { create_agent(&owner, &member, attempt(&grant, name, eyes)).await })
         };
         let same_name = [racing("revisor", AgentEyes::Grain), racing("revisor", AgentEyes::Bean)];
         let same_kit = [racing("um", AgentEyes::Moon), racing("dois", AgentEyes::Moon)];
@@ -142,6 +147,7 @@ async fn a_creation_waits_for_a_revocation_in_flight_and_then_sees_the_grant_rev
 ) -> laravel::Result<()> {
     let _events = event::fake();
     let rows = rows().await?;
+    let owner = rows.owner.clone();
     let (member, grant, device_id, workspace_id) = (
         rows.member.clone(),
         rows.grant.clone(),
@@ -162,10 +168,9 @@ async fn a_creation_waits_for_a_revocation_in_flight_and_then_sees_the_grant_rev
         .update()
         .await?;
 
-        let mut creation =
-            laravel::task::spawn(
-                async move { create_agent(&member, attempt(&grant, "revisor", AgentEyes::Grain)).await },
-            );
+        let mut creation = laravel::task::spawn(async move {
+            create_agent(&owner, &member, attempt(&grant, "revisor", AgentEyes::Grain)).await
+        });
         let early = tokio::time::timeout(Duration::from_millis(300), &mut creation).await;
         assert!(
             early.is_err(),

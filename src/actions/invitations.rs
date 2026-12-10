@@ -3,10 +3,15 @@ use laravel::hash::Password;
 use laravel::model::{create, update};
 use laravel::prelude::*;
 use laravel::time::Timestamp;
+use serde_json::{Value, json};
 
+use crate::actions::audit_events::{self, Subject};
 use crate::actions::channels::join_channel;
 use crate::events::MembershipChanged;
-use crate::models::{Channel, Invitation, InvitationStatus, Member, MemberRole, User, Workspace};
+use crate::models::{
+    AuditAction, AuditSubject, Channel, Invitation, InvitationRole, InvitationStatus, Member, MemberRole, User,
+    Workspace,
+};
 use crate::support::tokens::token_hash;
 
 pub enum Acceptor {
@@ -37,6 +42,69 @@ impl From<laravel::Error> for InvitationError {
     fn from(error: laravel::Error) -> Self {
         Self::Database(error)
     }
+}
+
+/// Creates a `Pending` invitation of `role` that `member` sends, and records it for `actor`.
+pub async fn create_invitation(
+    actor: &User,
+    member: &Member,
+    role: InvitationRole,
+    token: &str,
+    expires_at: Timestamp,
+) -> laravel::Result<Invitation> {
+    db::transaction(async |_| {
+        let invitation = create!(Invitation {
+            workspace_id: member.workspace_id,
+            role: role,
+            created_by_member_id: member.id,
+            token_hash: token_hash(token),
+            expires_at: expires_at,
+        })
+        .await?;
+        audit_events::created(
+            actor,
+            Subject::new(
+                Some(invitation.workspace_id),
+                AuditSubject::Invitation,
+                invitation.id,
+                &format!("{role:?}"),
+            ),
+            invitation_fields(&invitation),
+        )
+        .await?;
+
+        Ok(invitation)
+    })
+    .await
+}
+
+pub async fn revoke_invitation(actor: &User, mut invitation: Invitation) -> laravel::Result<()> {
+    db::transaction(async |_| {
+        let before = invitation_fields(&invitation);
+        update!(invitation {
+            revoked_at: laravel::now()
+        })
+        .await?;
+        audit_events::changed(
+            actor,
+            Subject::new(
+                Some(invitation.workspace_id),
+                AuditSubject::Invitation,
+                invitation.id,
+                &format!("{:?}", invitation.role),
+            ),
+            AuditAction::Revoked,
+            before,
+            invitation_fields(&invitation),
+        )
+        .await
+    })
+    .await
+}
+
+/// The fields of an `Invitation` that an `AuditEvent` records: its role, and whether it was revoked.
+fn invitation_fields(invitation: &Invitation) -> Value {
+    json!({ "role": invitation.role, "revoked": invitation.revoked_at.is_some() })
 }
 
 pub async fn accept_invitation(token: &str, acceptor: Acceptor) -> Result<(User, Member), InvitationError> {

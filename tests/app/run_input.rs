@@ -7,6 +7,7 @@ use app::actions::device_channel::Presence;
 use app::actions::runs::stop;
 use app::actions::wiki::{self, Draft, Writer};
 use app::models::{Agent, AgentSession, Message, Run, RunStatus};
+use app::models::{Member, MemberRole, User};
 use laravel::task;
 use laravel::testing::prelude::*;
 use regents_protocol::channel::{DaemonMessage, RejectReason, ServerMessage};
@@ -605,7 +606,14 @@ async fn a_run_back_in_the_queue_by_root_busy_starts_again_with_a_rebuilt_input(
 const TRANSCRIPT: &str = "## Earlier conversation (your previous session was lost; this is its history)\n";
 
 async fn change_root(agent: &Agent) {
+    let owner = Member::query()
+        .filter(Member::workspace_id.eq(agent.workspace_id) & Member::role.eq(MemberRole::Owner))
+        .first_or_fail()
+        .await
+        .expect("the workspace has an owner");
+    let actor = User::find_or_fail(owner.user_id).await.expect("the owner has a user");
     update_agent(
+        &actor,
         agent,
         AgentChanges {
             name: agent.name.clone(),

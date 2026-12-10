@@ -48,6 +48,7 @@ async fn a_mention_and_the_grant_revocation_at_once_leave_the_agent_paused_with_
         world.grant.clone(),
         agent.id,
     );
+    let actor = world.owner.clone();
     let checked = laravel::task::spawn(async move {
         // Two parked connections, so neither call waits to open one while the other commits.
         let (warm_a, warm_b) = tokio::join!(Run::query().count(), Run::query().count());
@@ -60,7 +61,7 @@ async fn a_mention_and_the_grant_revocation_at_once_leave_the_agent_paused_with_
                 "@revisor oi",
                 laravel::str::uuid()
             ),
-            revoke_grant(&grant),
+            revoke_grant(&actor, &grant),
         );
         assert!(mentioned.is_ok(), "the mention failed");
         assert!(revoked.is_ok(), "{revoked:?}");
@@ -87,6 +88,7 @@ async fn a_revocation_waits_for_the_run_a_mention_is_creating_and_then_stops_it(
     let world = world().await?;
     let agent = world.agent("revisor", "/r").await?;
 
+    let revoker = world.owner.clone();
     let (member, channel_id, grant, agent_for_task) = (
         world.member.clone(),
         world.general.id,
@@ -125,7 +127,7 @@ async fn a_revocation_waits_for_the_run_a_mention_is_creating_and_then_stops_it(
         });
         queued.notified().await;
 
-        let mut revocation = laravel::task::spawn(async move { revoke_grant(&grant).await });
+        let mut revocation = laravel::task::spawn(async move { revoke_grant(&revoker, &grant).await });
         let early = tokio::time::timeout(Duration::from_millis(300), &mut revocation).await;
         assert!(early.is_err(), "revoke_grant should wait for the Agent lock: {early:?}");
 

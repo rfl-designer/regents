@@ -686,7 +686,9 @@ async fn the_creator_leaving_the_workspace_pauses_every_routine_of_theirs(_app: 
     let theirs = routine_by(&world, &creator).await?;
     let ours = routine_by(&world, &world.member).await?;
 
-    remove_member(&creator).await.expect("the member is removed");
+    remove_member(&world.owner, &creator)
+        .await
+        .expect("the member is removed");
 
     let paused = reload(&theirs).await?;
     assert!(paused.paused_at.is_some());
