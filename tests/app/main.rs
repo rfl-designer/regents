@@ -56,6 +56,7 @@ mod run_retries;
 mod run_tabs;
 mod runs;
 mod search;
+mod sentry;
 mod setup;
 mod stream;
 mod threads;
