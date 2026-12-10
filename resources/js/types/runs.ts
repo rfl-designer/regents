@@ -122,4 +122,13 @@ export type RunRow = {
     href: string | null;
 };
 
-export type RunsPage = { runs: RunRow[]; has_more: boolean };
+/** What the "Runs" tab sums over its window: every `Run` it lists, whatever the filter and the page. */
+export type RunTotals = {
+    window: 'daily' | 'weekly' | 'monthly';
+    /** Only the statuses with a `Run` in the window. */
+    statuses: { status: RunStatus; count: number }[];
+    /** Input, cache write and output of those `Run`s. */
+    tokens: number;
+};
+
+export type RunsPage = { runs: RunRow[]; has_more: boolean; totals: RunTotals | null };

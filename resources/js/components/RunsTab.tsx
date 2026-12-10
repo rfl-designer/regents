@@ -4,7 +4,7 @@ import { useEffect, useState } from 'react';
 import { useStreamEvent } from '@/hooks/useWorkspaceStream';
 import { formatDate, formatNumber, type Key, useI18n } from '@/lib/i18n';
 import { knownZone } from '@/lib/routines';
-import type { RunRow, RunsPage, RunStatus, RunTriggerKind } from '@/types/runs';
+import type { RunRow, RunsPage, RunStatus, RunTotals, RunTriggerKind } from '@/types/runs';
 
 type Props = {
     /** The JSON of the tab: the `Runs` of the `Agent` or of the `Device`. */
@@ -30,6 +30,12 @@ const TRIGGER: Record<RunTriggerKind, Key> = {
     message: 'run.trigger_message',
     task: 'run.trigger_task',
     firing: 'run.trigger_firing',
+};
+
+const WINDOW: Record<RunTotals['window'], Key> = {
+    daily: 'runs_tab.totals_daily',
+    weekly: 'runs_tab.totals_weekly',
+    monthly: 'runs_tab.totals_monthly',
 };
 
 /** The "Runs" tab: the `Run`s of an `Agent` or of a `Device`, 50 a page, filtered by status. */
@@ -64,6 +70,7 @@ export default function RunsTab({ url, timeZone, showAgent }: Props) {
 
     return (
         <section className="flex flex-col gap-3">
+            {data?.totals && <Totals totals={data.totals} />}
             <label className="flex min-h-11 items-center gap-2 text-sm">
                 <span className="text-muted">{t('runs_tab.status_filter')}</span>
                 <select
@@ -117,6 +124,28 @@ export default function RunsTab({ url, timeZone, showAgent }: Props) {
                 </button>
             </nav>
         </section>
+    );
+}
+
+function Totals({ totals }: { totals: RunTotals }) {
+    const { t, locale } = useI18n();
+
+    return (
+        <div className="flex flex-col gap-2 rounded-lg border border-line p-3 text-sm">
+            <p className="font-medium">{t(WINDOW[totals.window])}</p>
+            {totals.statuses.length === 0 ? (
+                <p className="text-muted">{t('runs_tab.totals_empty')}</p>
+            ) : (
+                <ul className="flex flex-wrap gap-x-4 gap-y-1 tabular-nums">
+                    {totals.statuses.map(({ status, count }) => (
+                        <li key={status}>
+                            {t(STATUS[status])}: {formatNumber(locale, count)}
+                        </li>
+                    ))}
+                </ul>
+            )}
+            <p className="text-muted tabular-nums">{t('run.tokens', { total: formatNumber(locale, totals.tokens) })}</p>
+        </div>
     );
 }
 
