@@ -1,8 +1,12 @@
 use crate::support;
 
+use app::actions::agents::store_secret;
 use app::actions::devices::revoke_device;
 use app::actions::workspaces::create_workspace;
-use app::models::{AuditAction, AuditEvent, AuditSubject, Device, DeviceGrant, Member, MemberRole, User, Workspace};
+use app::models::{
+    AuditAction, AuditEvent, AuditSubject, Channel, ChannelVisibility, Device, DeviceGrant, Invitation, Member,
+    MemberRole, Message, User, Workspace,
+};
 use laravel::db;
 use laravel::model::{create, update};
 use laravel::testing::prelude::*;
@@ -361,6 +365,259 @@ async fn the_tab_of_a_device_of_another_user_is_not_found(app: Application) -> l
         .acting_as(&world.owner)
         .await
         .assert_not_found();
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn the_agent_and_its_budget_link_to_the_agent_page(app: Application) -> laravel::Result<()> {
+    let world = world().await?;
+    let workspace = world.workspace.id;
+    let agent = world.agent("nora", "/r").await?;
+    event(
+        Some(workspace),
+        &world.owner,
+        (AuditSubject::Agent, agent.id, "nora"),
+        AuditAction::Updated,
+        "2026-12-10T10:00:00Z",
+    )
+    .await?;
+    event(
+        Some(workspace),
+        &world.owner,
+        (AuditSubject::AgentBudget, agent.id, "nora"),
+        AuditAction::Updated,
+        "2026-12-10T11:00:00Z",
+    )
+    .await?;
+    let page = format!("/workspaces/{workspace}/agents/{}", agent.id);
+
+    app.get(audit_url(&world))
+        .acting_as(&world.owner)
+        .await
+        .assert_inertia()
+        .equals("audit.rows.0.href", page.as_str())
+        .equals("audit.rows.1.href", page.as_str());
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn an_agent_secret_links_to_the_page_of_its_agent(app: Application) -> laravel::Result<()> {
+    let world = world().await?;
+    let workspace = world.workspace.id;
+    let agent = world.agent("nora", "/r").await?;
+    store_secret(&world.owner, &agent, "VAULT_TOKEN", "valor-do-segredo").await?;
+    let page = format!("/workspaces/{workspace}/agents/{}", agent.id);
+
+    app.get(audit_url(&world))
+        .acting_as(&world.owner)
+        .await
+        .assert_inertia()
+        .equals("audit.rows.0.subject_type", "agent_secret")
+        .equals("audit.rows.0.href", page.as_str());
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn a_device_links_to_its_page_only_for_its_owner_and_its_grant_to_the_device(
+    app: Application,
+) -> laravel::Result<()> {
+    let world = world().await?;
+    let workspace = world.workspace.id;
+    let caio = User::factory().state(|user, _| user.name("Caio")).create().await?;
+    let theirs = Device::factory()
+        .for_(Device::user, &caio)
+        .state(|device, _| device.name("notebook-do-caio"))
+        .create()
+        .await?;
+    let mine = world.device.id;
+    let page = format!("/workspaces/{workspace}/devices/{mine}");
+    event(
+        Some(workspace),
+        &world.owner,
+        (AuditSubject::Device, mine, "mac-da-ana"),
+        AuditAction::Updated,
+        "2026-12-10T09:00:00Z",
+    )
+    .await?;
+    event(
+        Some(workspace),
+        &world.owner,
+        (AuditSubject::Device, theirs.id, "notebook-do-caio"),
+        AuditAction::Updated,
+        "2026-12-10T10:00:00Z",
+    )
+    .await?;
+    event(
+        Some(workspace),
+        &world.owner,
+        (AuditSubject::DeviceGrant, world.grant.id, "mac-da-ana"),
+        AuditAction::Updated,
+        "2026-12-10T11:00:00Z",
+    )
+    .await?;
+    event(
+        Some(workspace),
+        &world.owner,
+        (AuditSubject::DeviceGrantBudget, world.grant.id, "mac-da-ana"),
+        AuditAction::Updated,
+        "2026-12-10T12:00:00Z",
+    )
+    .await?;
+
+    app.get(audit_url(&world))
+        .acting_as(&world.owner)
+        .await
+        .assert_inertia()
+        .equals("audit.rows.0.href", page.as_str())
+        .equals("audit.rows.1.href", page.as_str())
+        .equals("audit.rows.2.href", Value::Null)
+        .equals("audit.rows.3.href", page.as_str());
+    app.get(device_audit_url(&world, &world.device))
+        .acting_as(&world.owner)
+        .await
+        .assert_ok()
+        .assert_json_path("rows.0.href", page.as_str());
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn a_member_and_an_invitation_link_to_their_pages_and_a_gone_subject_has_no_link(
+    app: Application,
+) -> laravel::Result<()> {
+    let world = world().await?;
+    let workspace = world.workspace.id;
+    let invitation = Invitation::factory()
+        .for_(Invitation::workspace, &world.workspace)
+        .for_(Invitation::created_by, &world.member)
+        .create()
+        .await?;
+    event(
+        Some(workspace),
+        &world.owner,
+        (AuditSubject::Invitation, invitation.id, "member"),
+        AuditAction::Created,
+        "2026-12-10T09:00:00Z",
+    )
+    .await?;
+    event(
+        Some(workspace),
+        &world.owner,
+        (AuditSubject::Routine, 999_999, "rotina-apagada"),
+        AuditAction::Removed,
+        "2026-12-10T10:00:00Z",
+    )
+    .await?;
+    event(
+        Some(workspace),
+        &world.owner,
+        (AuditSubject::Member, world.member.id, "Bia"),
+        AuditAction::Updated,
+        "2026-12-10T11:00:00Z",
+    )
+    .await?;
+
+    app.get(audit_url(&world))
+        .acting_as(&world.owner)
+        .await
+        .assert_inertia()
+        .equals("audit.rows.0.href", format!("/workspaces/{workspace}/members"))
+        .equals("audit.rows.1.href", Value::Null)
+        .equals("audit.rows.2.href", format!("/workspaces/{workspace}/invitations"));
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn a_message_links_to_its_conversation_only_for_a_reader_of_it(app: Application) -> laravel::Result<()> {
+    let world = world().await?;
+    let workspace = world.workspace.id;
+    let private = Channel::factory()
+        .for_(Channel::workspace, &world.workspace)
+        .state(|channel, _| channel.visibility(ChannelVisibility::Private))
+        .create()
+        .await?;
+    let open = Message::factory()
+        .for_(Message::channel, &world.general)
+        .for_(Message::member, &world.member)
+        .state(|message, _| message.sequence(1).body("oi"))
+        .create()
+        .await?;
+    let hidden = Message::factory()
+        .for_(Message::channel, &private)
+        .for_(Message::member, &world.member)
+        .state(|message, _| message.sequence(1).body("segredo"))
+        .create()
+        .await?;
+    event(
+        Some(workspace),
+        &world.owner,
+        (AuditSubject::Message, open.id, "Bia"),
+        AuditAction::Removed,
+        "2026-12-10T10:00:00Z",
+    )
+    .await?;
+    event(
+        Some(workspace),
+        &world.owner,
+        (AuditSubject::Message, hidden.id, "Bia"),
+        AuditAction::Removed,
+        "2026-12-10T11:00:00Z",
+    )
+    .await?;
+    let general = world.general.id;
+    let open_page = format!(
+        "/workspaces/{workspace}/channels/{general}?message={0}#message-{0}",
+        open.id
+    );
+
+    app.get(audit_url(&world))
+        .acting_as(&world.owner)
+        .await
+        .assert_inertia()
+        .equals("audit.rows.0.href", Value::Null)
+        .equals("audit.rows.1.href", open_page.as_str());
+
+    Ok(())
+}
+
+#[laravel::test(app = app::testing::without_audit_links)]
+async fn with_the_audit_links_flag_off_no_row_has_a_link(app: Application) -> laravel::Result<()> {
+    let world = world().await?;
+    let workspace = world.workspace.id;
+    let agent = world.agent("nora", "/r").await?;
+    event(
+        Some(workspace),
+        &world.owner,
+        (AuditSubject::Agent, agent.id, "nora"),
+        AuditAction::Updated,
+        "2026-12-10T10:00:00Z",
+    )
+    .await?;
+    event(
+        Some(workspace),
+        &world.owner,
+        (AuditSubject::Device, world.device.id, "mac-da-ana"),
+        AuditAction::Updated,
+        "2026-12-10T11:00:00Z",
+    )
+    .await?;
+
+    app.get(audit_url(&world))
+        .acting_as(&world.owner)
+        .await
+        .assert_inertia()
+        .has("audit.rows.0.href")
+        .equals("audit.rows.0.href", Value::Null)
+        .equals("audit.rows.1.href", Value::Null);
+    app.get(device_audit_url(&world, &world.device))
+        .acting_as(&world.owner)
+        .await
+        .assert_ok()
+        .assert_json_path("rows.0.href", Value::Null);
 
     Ok(())
 }

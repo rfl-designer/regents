@@ -79,3 +79,7 @@ pub fn without_run_copy() -> Application {
 pub fn without_run_totals() -> Application {
     configure().with_envs([("FEATURE_RUN_TOTALS", "false")]).create()
 }
+
+pub fn without_audit_links() -> Application {
+    configure().with_envs([("FEATURE_AUDIT_LINKS", "false")]).create()
+}

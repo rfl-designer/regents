@@ -25,4 +25,7 @@ pub struct Features {
     /// The "Runs" tabs show the counts by status and the tokens of the window above the list.
     #[env("FEATURE_RUN_TOTALS", default = true)]
     pub run_totals: bool,
+    /// The "Auditoria" rows link to the page of their subject, for the readers who open it.
+    #[env("FEATURE_AUDIT_LINKS", default = true)]
+    pub audit_links: bool,
 }

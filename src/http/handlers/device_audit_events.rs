@@ -18,6 +18,6 @@ pub async fn index(
     let device = own_device(&current, device_id).await?;
 
     Ok(Json(
-        audit_trail::device_page(&current.workspace, &device, query.page.unwrap_or(1)).await?,
+        audit_trail::device_page(&current.workspace, &current.member, &device, query.page.unwrap_or(1)).await?,
     ))
 }

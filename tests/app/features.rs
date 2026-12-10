@@ -56,3 +56,9 @@ fn the_run_totals_flag_is_on_by_default_and_reads_its_env() {
     assert!(Features::from_env(&Env::from_iter::<[(&str, &str); 0]>([])).run_totals);
     assert!(!Features::from_env(&Env::from_iter([("FEATURE_RUN_TOTALS", "false")])).run_totals);
 }
+
+#[test]
+fn the_audit_links_flag_is_on_by_default_and_reads_its_env() {
+    assert!(Features::from_env(&Env::from_iter::<[(&str, &str); 0]>([])).audit_links);
+    assert!(!Features::from_env(&Env::from_iter([("FEATURE_AUDIT_LINKS", "false")])).audit_links);
+}
