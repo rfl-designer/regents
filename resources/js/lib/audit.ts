@@ -104,14 +104,24 @@ export const CUT_AT = 160;
  */
 export type Change = { field: string; before?: unknown; after?: unknown };
 
+/** Stands in for the name while the sentence is built, so the name can be cut out of it. */
+const NAME_MARK = '\uE000';
+
 /** The sentence of a row in words: "Ana editou Agent nora". The author and the name come from the row. */
-export function auditSentence(t: Translate, row: AuditRow): string {
+export function auditSentence(t: Translate, row: AuditRow, name = row.subject_name): string {
     return t('audit.sentence', {
         author: row.author,
         action: t(ACTIONS[row.action]),
         subject: t(SUBJECTS[row.subject_type]),
-        name: row.subject_name,
+        name,
     });
+}
+
+/** The sentence around its name: the text before the name and the text after it, so the name can be a link. */
+export function auditSentenceParts(t: Translate, row: AuditRow): { before: string; after: string } {
+    const [before, after = ''] = auditSentence(t, row, NAME_MARK).split(NAME_MARK);
+
+    return { before, after };
 }
 
 /** The fields of the event, each with its values before and after. An event with no values has no changes. */

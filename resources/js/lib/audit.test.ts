@@ -1,6 +1,14 @@
 import { expect, test } from 'vite-plus/test';
 
-import { auditChangeText, auditChanges, auditQuery, auditSentence, cutText, valueText } from '@/lib/audit';
+import {
+    auditChangeText,
+    auditChanges,
+    auditQuery,
+    auditSentence,
+    auditSentenceParts,
+    cutText,
+    valueText,
+} from '@/lib/audit';
 import { type Locale, type Params, translate } from '@/lib/i18n';
 import type { AuditRow } from '@/types/audit';
 
@@ -14,6 +22,7 @@ function row(fields: Partial<AuditRow> & Pick<AuditRow, 'subject_type' | 'action
         before: null,
         after: null,
         created_at: '2026-12-10T12:00:00Z',
+        href: null,
         ...fields,
     };
 }
@@ -23,6 +32,15 @@ test('a row reads as a sentence of its author, its action, its type and its name
 
     expect(auditSentence(t('pt-BR'), created)).toBe('Ana criou Agent nora');
     expect(auditSentence(t('en'), created)).toBe('Ana created Agent nora');
+});
+
+test('the sentence splits around the name, so the name can be a link without changing the words', () => {
+    const created = row({ subject_type: 'agent', action: 'created' });
+    const { before, after } = auditSentenceParts(t('pt-BR'), created);
+
+    expect(before).toBe('Ana criou Agent ');
+    expect(after).toBe('');
+    expect(`${before}${created.subject_name}${after}`).toBe(auditSentence(t('pt-BR'), created));
 });
 
 test('a budget change reads each value before and after, with the words of the language', () => {

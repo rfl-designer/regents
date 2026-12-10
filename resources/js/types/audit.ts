@@ -34,6 +34,8 @@ export type AuditRow = {
     before: Record<string, unknown> | null;
     after: Record<string, unknown> | null;
     created_at: string;
+    /** The page of the subject, when it still exists and the reader opens it; `null` otherwise. */
+    href: string | null;
 };
 
 export type AuditPage = { rows: AuditRow[]; has_more: boolean };
