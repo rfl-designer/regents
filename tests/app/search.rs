@@ -726,3 +726,54 @@ async fn search_messages_finds_only_the_conversations_where_the_agent_is(app: Ap
 
     Ok(())
 }
+
+#[laravel::test]
+async fn a_deleted_message_leaves_the_search_of_the_member_and_of_the_agent(app: Application) -> laravel::Result<()> {
+    use app::actions::device_channel::Presence;
+    use app::models::Run;
+    use regents_protocol::channel::ServerMessage;
+
+    storage::fake("attachments")?;
+    let world = world().await?;
+    world.agent("revisor", "/r").await?;
+    let mut daemon = FakeDaemon::connect(&world.device, Presence::default());
+    daemon.send(FakeDaemon::default_hello()).await;
+    daemon.recv().await.expect("the server welcomes the daemon");
+    world
+        .say(&app, &world.general, "@revisor olhe")
+        .await
+        .assert_status(201);
+    let Some(ServerMessage::RunStart { run_id, .. }) = daemon.recv().await else {
+        panic!("expected run.start");
+    };
+    let run = Run::find_or_fail(run_id).await?;
+    let mut live = Live { daemon, next: 0 };
+    let kept = with_file(&app, &world, &world.general, "o balanço fica", "balanco-fica.pdf").await?;
+    let gone = with_file(&app, &world, &world.general, "o balanço sai", "balanco-sai.pdf").await?;
+    assert_eq!(found(&app, &world, &world.owner, "balanco").await, vec![gone, kept]);
+
+    app.delete(format!("{}/messages/{gone}", world.channel_url(&world.general)))
+        .acting_as(&world.owner)
+        .await
+        .assert_status(200);
+
+    assert_eq!(found(&app, &world, &world.owner, "balanco").await, vec![kept]);
+    assert!(found(&app, &world, &world.owner, "sai").await.is_empty(), "the text");
+    assert!(
+        found(&app, &world, &world.owner, "balanco-sai").await.is_empty(),
+        "the file name"
+    );
+    let text = live
+        .call(run.id, "search_messages", json!({ "query": "balanco" }))
+        .await["content"][0]["text"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    assert!(text.contains(&format!("[id {kept} ")), "{text}");
+    assert!(
+        !text.contains(&format!("[id {gone} ")) && !text.contains("sai"),
+        "{text}"
+    );
+
+    Ok(())
+}

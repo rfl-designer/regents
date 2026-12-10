@@ -140,6 +140,34 @@ pub async fn link(message: &mut Message, attachments: &mut [Attachment]) -> lara
     Ok(())
 }
 
+/// Deletes the rows of the `Attachment`s of a deleted `Message` and returns where their bytes are. The caller deletes
+/// the bytes with [`discard`] after the commit, so a rollback never loses a file whose row stays.
+pub(crate) async fn detach(message_id: i64) -> laravel::Result<Vec<String>> {
+    let files = Attachment::query()
+        .filter(Attachment::message_id.eq(message_id))
+        .get()
+        .await?;
+    Attachment::query()
+        .filter(Attachment::message_id.eq(message_id))
+        .delete()
+        .await?;
+
+    Ok(files.into_iter().map(|file| file.path).collect())
+}
+
+/// Deletes these files from the volume. A file that is already gone is not an error.
+pub(crate) async fn discard(paths: Vec<String>) {
+    for path in paths {
+        let deleted = match disk() {
+            Ok(disk) => disk.delete(&path).await,
+            Err(error) => Err(error),
+        };
+        if let Err(error) = deleted {
+            tracing::error!(%error, path, "couldn't delete the file of a deleted Message");
+        }
+    }
+}
+
 /// The tick that deletes the orphans of more than 24 hours: the row first, so no `Message` can claim it while the file goes.
 pub async fn purge_orphans() -> laravel::Result<()> {
     let cutoff = laravel::now().timestamp() - 24.hours();

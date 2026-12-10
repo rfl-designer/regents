@@ -21,7 +21,7 @@ use crate::actions::threads::summary;
 use crate::events::{AgentUpdated, MessageCreated, RunUpdated, ThreadUpdated};
 use crate::models::{
     Agent, AgentActivity, AgentCli, AgentSecret, AgentSession, Author, Channel, ConversationRef, Device, DeviceGrant,
-    DeviceState, Exhaustion, Message, MessagePayload, ProjectedPart, Run, RunCause, RunPayload, RunStatus,
+    DeviceState, Exhaustion, Message, MessagePayload, ProjectedPart, Run, RunCause, RunPayload, RunStatus, RunTrigger,
     SessionStart, WaitReason,
 };
 use crate::services::device_hub::DeviceHub;
@@ -1209,6 +1209,40 @@ pub(crate) async fn stop_for_task(thread_id: i64, cause: RunCause) -> laravel::R
     end_runs(active, RunStatus::Stopped, Some(cause)).await?;
 
     Ok(was_running)
+}
+
+/// `message_id` was deleted: every `Queued` `Run` whose triggers are all deleted now stops, as when a `Member` stops it.
+/// The caller holds the lock of the conversation and has marked the `Message` deleted.
+pub(crate) async fn stop_without_trigger(message_id: i64) -> laravel::Result<()> {
+    let run_ids: Vec<i64> = RunTrigger::query()
+        .filter(RunTrigger::message_id.eq(message_id))
+        .get()
+        .await?
+        .into_iter()
+        .map(|trigger| trigger.run_id)
+        .collect();
+    let queued = Run::query()
+        .filter(Run::id.is_in(&run_ids) & Run::status.eq(RunStatus::Queued))
+        .order_by(Run::id)
+        .lock_for_update()
+        .get()
+        .await?;
+    let mut orphaned = Vec::new();
+    for run in queued {
+        let run_id = run.id;
+        let live = db::query!(
+            "SELECT count(*) FROM run_triggers t JOIN messages m ON m.id = t.message_id
+             WHERE t.run_id = {run_id} AND m.deleted_at IS NULL"
+        )
+        .scalar::<i64>()
+        .await?
+        .unwrap_or(0);
+        if live == 0 {
+            orphaned.push(run);
+        }
+    }
+
+    end_runs(orphaned, RunStatus::Stopped, Some(RunCause::Member)).await
 }
 
 /// Tells the daemons, after the commit, to kill the processes of these `Run`s.

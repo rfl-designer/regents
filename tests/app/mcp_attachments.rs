@@ -193,6 +193,40 @@ async fn read_messages_shows_only_the_metadata_of_the_files(app: Application) ->
 }
 
 #[laravel::test]
+async fn read_messages_gives_the_current_text_and_omits_the_deleted(app: Application) -> laravel::Result<()> {
+    let mut live = live(&app).await?;
+    let world = &live.world;
+    let url = |id: i64| format!("{}/messages/{id}", world.channel_url(&world.general));
+    let mut ids = Vec::new();
+    for body in ["texto antigo", "texto que some"] {
+        let response = world.say(&app, &world.general, body).await;
+        response.assert_status(201);
+        ids.push(response.json()["message"]["id"].as_i64().expect("an id"));
+    }
+    app.patch(url(ids[0]))
+        .acting_as(&world.owner)
+        .json(json!({ "body": "texto novo" }))
+        .await
+        .assert_status(200);
+    app.delete(url(ids[1])).acting_as(&world.owner).await.assert_status(200);
+
+    let read = live.call("read_messages", json!({})).await;
+
+    let text = text(&read);
+    assert!(text.contains("texto novo"), "{text}");
+    assert!(
+        !text.contains("texto antigo") && !text.contains("texto que some"),
+        "{text}"
+    );
+    assert!(
+        !text.contains(&format!("[id {} ", ids[1])),
+        "no marker for the deleted: {text}"
+    );
+
+    Ok(())
+}
+
+#[laravel::test]
 async fn fetch_attachment_names_the_file_for_the_daemon_inside_the_scope_and_refuses_outside_it(
     app: Application,
 ) -> laravel::Result<()> {

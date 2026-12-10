@@ -1,15 +1,28 @@
 import { useHttp, usePage } from '@inertiajs/react';
-import { Fragment, memo, type RefObject, useLayoutEffect, useRef, useState } from 'react';
+import {
+    Fragment,
+    memo,
+    type RefObject,
+    useCallback,
+    useLayoutEffect,
+    useRef,
+    useState,
+    type KeyboardEvent,
+} from 'react';
 
 import AgentMessage from '@/components/AgentMessage';
 import MemberAvatar from '@/components/MemberAvatar';
 import MessageBody from '@/components/MessageBody';
-import MessageMenu from '@/components/MessageMenu';
+import MessageMenu, { hoverAction } from '@/components/MessageMenu';
 import RoutineRoot from '@/components/RoutineRoot';
 import { currentThread, ThreadLink, type ThreadUpdate, ThreadReply } from '@/components/ThreadLink';
 import { approvalStore } from '@/hooks/useApprovals';
-import type { MessagePayload, PendingMessage, ThreadSummary } from '@/types/messages';
+import { useMessageChange } from '@/hooks/useMessageChange';
+import { useStreamEvent } from '@/hooks/useWorkspaceStream';
+import { applyChange } from '@/lib/messageChanges';
+import type { MessageChange, MessagePayload, PendingMessage, ThreadSummary } from '@/types/messages';
 import type { RunPayload } from '@/types/runs';
+import type { Shell } from '@/types/shell';
 
 const NOTICE_TIME = new Intl.DateTimeFormat('pt-BR', {
     day: '2-digit',
@@ -18,7 +31,10 @@ const NOTICE_TIME = new Intl.DateTimeFormat('pt-BR', {
     minute: '2-digit',
 });
 
+const CLOCK = new Intl.DateTimeFormat('pt-BR', { hour: '2-digit', minute: '2-digit' });
+
 type Props = {
+    /** The `messages` URL of the conversation. */
     url: string;
     messages: MessagePayload[];
     hasOlder: boolean;
@@ -61,7 +77,17 @@ export default function MessageList({
     const [older, setOlder] = useState<MessagePayload[]>([]);
     const [hasOlder, setHasOlder] = useState(initialHasOlder);
     const http = useHttp<object, Page>();
-    const loaded = [...older, ...messages];
+    const { shell } = usePage<{ shell: Shell }>().props;
+    // What edits and deletions changed since the page loaded, over the `Message`s it holds.
+    const [changes, setChanges] = useState<Record<number, MessageChange>>({});
+    const keep = useCallback(
+        (change: MessageChange) => setChanges((current) => ({ ...current, [change.id]: change })),
+        [],
+    );
+    useStreamEvent<MessageChange>('message.updated', keep);
+    const { edit, remove } = useMessageChange(url, keep);
+    const moderates = shell.member.role !== 'member';
+    const loaded = [...older, ...messages].map((message) => applyChange(message, changes[message.id]));
     const top = useRef<HTMLOListElement>(null);
     const divider = useRef<HTMLLIElement>(null);
     // A search result opens as `?message=<id>`; a link from a push, as `#message-<id>`.
@@ -161,7 +187,13 @@ export default function MessageList({
                                 <span className="h-px flex-1 bg-danger" />
                             </li>
                         )}
-                        {message.author.type === 'system' ? (
+                        {message.deleted_at ? (
+                            <DeletedMessage
+                                message={message}
+                                thread={currentThread(message, threads)}
+                                onOpenThread={onOpenThread}
+                            />
+                        ) : message.author.type === 'system' ? (
                             <li id={`message-${message.id}`} className="px-2 py-1 text-center text-sm text-(--warn-fg)">
                                 {message.body}{' '}
                                 {/* A notice stays after its window turns: the date says which day it was about. */}
@@ -183,6 +215,7 @@ export default function MessageList({
                                 runsUrl={runsUrl}
                                 onRun={onRun}
                                 onMarkUnread={onMarkUnread}
+                                onDelete={moderates ? remove : undefined}
                                 thread={currentThread(message, threads)}
                                 onOpenThread={onOpenThread}
                             />
@@ -191,6 +224,12 @@ export default function MessageList({
                                 author={message.author}
                                 body={message.body}
                                 messageId={message.id}
+                                createdAt={message.created_at}
+                                editedAt={message.edited_at}
+                                onEdit={message.author.member_id === author.member_id ? edit : undefined}
+                                onDelete={
+                                    message.author.member_id === author.member_id || moderates ? remove : undefined
+                                }
                                 onMarkUnread={message.author.member_id === author.member_id ? undefined : onMarkUnread}
                                 thread={currentThread(message, threads)}
                                 onOpenThread={onOpenThread}
@@ -213,9 +252,45 @@ export default function MessageList({
     );
 }
 
+function authorName(message: MessagePayload) {
+    return message.author.type === 'system'
+        ? 'Regents'
+        : message.author.type === 'routine'
+          ? `Routine · ${message.author.name}`
+          : message.author.name;
+}
+
+/** What stays of a deleted `Message`: its author and date. The `Thread` anchored in it stays too. */
+function DeletedMessage({
+    message,
+    thread,
+    onOpenThread,
+}: {
+    message: MessagePayload;
+    thread: ThreadSummary | null;
+    onOpenThread?: (messageId: number) => void;
+}) {
+    return (
+        <li id={`message-${message.id}`} className="scroll-mt-4 px-2 py-1.5 text-sm text-muted">
+            <p>
+                <span className="italic">Mensagem apagada</span> · {authorName(message)} ·{' '}
+                <time dateTime={message.deleted_at ?? undefined}>
+                    {NOTICE_TIME.format(new Date(message.deleted_at ?? message.created_at))}
+                </time>
+            </p>
+            {thread && onOpenThread && <ThreadLink messageId={message.id} thread={thread} onOpen={onOpenThread} />}
+        </li>
+    );
+}
+
 type ItemProps = {
     author: { member_id: number; name: string };
     body: string;
+    createdAt?: string;
+    editedAt?: string | null;
+    /** Present for the author: saves the new text; `true` when the server took it. */
+    onEdit?: (messageId: number, body: string) => Promise<boolean>;
+    onDelete?: (messageId: number) => void;
     clientId?: string;
     failed?: boolean;
     onRetry?: (clientId: string) => void;
@@ -228,6 +303,10 @@ type ItemProps = {
 const MessageItem = memo(function MessageItem({
     author,
     body,
+    createdAt,
+    editedAt,
+    onEdit,
+    onDelete,
     clientId,
     failed,
     onRetry,
@@ -236,6 +315,32 @@ const MessageItem = memo(function MessageItem({
     thread = null,
     onOpenThread,
 }: ItemProps) {
+    const [editing, setEditing] = useState(false);
+    const [draft, setDraft] = useState(body);
+    const [refused, setRefused] = useState(false);
+    const startEditing = () => {
+        setDraft(body);
+        setRefused(false);
+        setEditing(true);
+    };
+    const save = () => {
+        if (messageId === undefined || !onEdit) {
+            return;
+        }
+        if (draft === body) {
+            return setEditing(false);
+        }
+        void onEdit(messageId, draft).then((saved) => (saved ? setEditing(false) : setRefused(true)));
+    };
+    const onKeyDown = (event: KeyboardEvent<HTMLTextAreaElement>) => {
+        if (event.key === 'Escape') {
+            setEditing(false);
+        } else if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing) {
+            event.preventDefault();
+            save();
+        }
+    };
+
     return (
         <li
             id={messageId === undefined ? undefined : `message-${messageId}`}
@@ -245,17 +350,57 @@ const MessageItem = memo(function MessageItem({
             <div className="min-w-0 flex-1">
                 <div className="flex items-center">
                     <p className="text-sm font-semibold">{author.name}</p>
+                    {createdAt && (
+                        <p className="ml-2 text-xs text-muted">
+                            <time dateTime={createdAt}>{CLOCK.format(new Date(createdAt))}</time>
+                            {editedAt && <span title={NOTICE_TIME.format(new Date(editedAt))}> (editada)</span>}
+                        </p>
+                    )}
                     {messageId !== undefined && (
                         <MessageMenu
                             messageId={messageId}
                             onReply={!thread && onOpenThread ? () => onOpenThread(messageId) : undefined}
                             onMarkUnread={onMarkUnread ? () => onMarkUnread(messageId) : undefined}
+                            onEdit={onEdit ? startEditing : undefined}
+                            onDelete={onDelete ? () => onDelete(messageId) : undefined}
                         />
                     )}
                 </div>
-                <div className={clientId && !failed ? 'text-muted' : undefined}>
-                    <MessageBody body={body} />
-                </div>
+                {editing ? (
+                    <div className="mt-1 flex flex-col gap-1">
+                        <textarea
+                            autoFocus
+                            aria-label="Editar a mensagem"
+                            value={draft}
+                            onChange={(event) => setDraft(event.target.value)}
+                            onKeyDown={onKeyDown}
+                            rows={Math.min(8, draft.split('\n').length + 1)}
+                            className="w-full rounded-lg border border-line bg-panel p-2 text-sm"
+                        />
+                        {refused && (
+                            <p role="alert" className="text-sm text-danger">
+                                Não foi possível salvar. Confira o texto e tente de novo.
+                            </p>
+                        )}
+                        <p className="flex flex-wrap items-center gap-x-3 text-xs text-muted">
+                            <span>Enter salva · Esc cancela</span>
+                            <button type="button" onClick={save} className="min-h-11 text-accent hover:underline">
+                                Salvar
+                            </button>
+                            <button
+                                type="button"
+                                onClick={() => setEditing(false)}
+                                className="min-h-11 hover:underline"
+                            >
+                                Cancelar
+                            </button>
+                        </p>
+                    </div>
+                ) : (
+                    <div className={clientId && !failed ? 'text-muted' : undefined}>
+                        <MessageBody body={body} />
+                    </div>
+                )}
                 {messageId !== undefined && thread && onOpenThread && (
                     <ThreadLink messageId={messageId} thread={thread} onOpen={onOpenThread} />
                 )}
@@ -278,12 +423,18 @@ const MessageItem = memo(function MessageItem({
                     <ThreadReply messageId={messageId} onOpen={onOpenThread} />
                 )}
                 {onMarkUnread && messageId !== undefined && (
-                    <button
-                        type="button"
-                        onClick={() => onMarkUnread(messageId)}
-                        className="min-h-11 rounded-lg px-2 text-xs text-muted transition-colors duration-200 ease-ui hover:text-ink max-lg:hidden pointer-fine:opacity-0 group-hover:opacity-100 focus-visible:opacity-100"
-                    >
+                    <button type="button" onClick={() => onMarkUnread(messageId)} className={hoverAction}>
                         Marcar como não lida
+                    </button>
+                )}
+                {onEdit && messageId !== undefined && !editing && (
+                    <button type="button" onClick={startEditing} className={hoverAction}>
+                        Editar
+                    </button>
+                )}
+                {onDelete && messageId !== undefined && (
+                    <button type="button" onClick={() => onDelete(messageId)} className={hoverAction}>
+                        Apagar
                     </button>
                 )}
             </div>

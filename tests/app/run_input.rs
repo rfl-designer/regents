@@ -11,6 +11,7 @@ use laravel::task;
 use laravel::testing::prelude::*;
 use regents_protocol::channel::{DaemonMessage, RejectReason, ServerMessage};
 use regents_protocol::run::{FinishResult, Part, RunEvent, Tokens};
+use serde_json::json;
 use support::fake_daemon::FakeDaemon;
 use support::world::{World, runs_of, world};
 
@@ -658,6 +659,45 @@ async fn a_reseeded_run_gets_the_last_50_messages_of_the_conversation_and_the_no
     assert!(start.input.contains("(12 older messages were omitted.)"));
     assert!(!start.input.contains(EARLIER));
     assert!(start.input.ends_with("\n@revisor depois da troca"));
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn a_reseeded_run_reads_the_current_text_and_omits_the_deleted(app: Application) -> laravel::Result<()> {
+    let world = world().await?;
+    let agent = world.agent("revisor", "/r").await?;
+    let mut daemon = daemon_of(&world).await;
+    world
+        .say(&app, &world.general, "@revisor primeira")
+        .await
+        .assert_status(201);
+    run_to_the_end(&mut daemon, "sessao-1").await;
+    let mut ids = Vec::new();
+    for body in ["m1", "m2", "m3"] {
+        let response = world.say(&app, &world.general, body).await;
+        response.assert_status(201);
+        ids.push(response.json()["message"]["id"].as_i64().expect("an id"));
+    }
+    let url = |id: i64| format!("{}/messages/{id}", world.channel_url(&world.general));
+    app.patch(url(ids[0]))
+        .acting_as(&world.owner)
+        .json(json!({ "body": "m1 corrigida" }))
+        .await
+        .assert_status(200);
+    app.delete(url(ids[1])).acting_as(&world.owner).await.assert_status(200);
+    change_root(&agent).await;
+
+    world
+        .say(&app, &world.general, "@revisor depois da troca")
+        .await
+        .assert_status(201);
+    let start = start(&mut daemon).await;
+
+    assert_eq!(
+        transcript_bodies(&start.input),
+        vec!["@revisor primeira", "resposta do agent", "m1 corrigida", "m3"]
+    );
 
     Ok(())
 }

@@ -269,7 +269,6 @@ pub async fn search(reader: Reader<'_>, query: &Query, options: Options) -> lara
     let limit = PAGE + 1;
     let offset = (options.page.max(1) - 1) * PAGE;
 
-    // A `deleted_at IS NULL` filter of the `Message` goes here, once the column exists.
     let mut ids: Vec<i64> = db::query!(
         "SELECT m.id
          FROM messages m
@@ -277,6 +276,7 @@ pub async fn search(reader: Reader<'_>, query: &Query, options: Options) -> lara
          JOIN channels r ON r.id = coalesce(c.root_channel_id, c.id),
               (SELECT CAST({words} AS tsquery) AS q) w
          WHERE r.workspace_id = {workspace_id}
+           AND m.deleted_at IS NULL
            AND (({member_id} <> 0 AND ((r.kind = 'channel' AND r.visibility = 'public')
                                        OR EXISTS (SELECT 1 FROM channel_participants p
                                                   WHERE p.channel_id = r.id AND p.member_id = {member_id})))

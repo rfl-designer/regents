@@ -8,6 +8,7 @@ import type { RunDelta } from '@/types/runs';
 
 export type StreamKind =
     | 'message.created'
+    | 'message.updated'
     | 'thread.updated'
     | 'read_marker.updated'
     | 'membership.changed'
@@ -27,6 +28,7 @@ const Gone = createContext(false);
 
 const KINDS: StreamKind[] = [
     'message.created',
+    'message.updated',
     'thread.updated',
     'read_marker.updated',
     'membership.changed',

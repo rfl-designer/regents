@@ -2,7 +2,7 @@ import { Link, useHttp, usePage } from '@inertiajs/react';
 import { Fragment, memo } from 'react';
 
 import CliChip from '@/components/CliChip';
-import MessageMenu from '@/components/MessageMenu';
+import MessageMenu, { hoverAction } from '@/components/MessageMenu';
 import AgentAvatar, { type AvatarRing } from '@/components/AgentAvatar';
 import ApprovalCard from '@/components/ApprovalCard';
 import MessageBody, { useWikiHref } from '@/components/MessageBody';
@@ -25,6 +25,8 @@ type Props = {
     runsUrl: string;
     onRun: (run: RunPayload) => void;
     onMarkUnread: (messageId: number) => void;
+    /** Only an `Owner` or `Admin` gets it: moderation deletes the `Message` of an `Agent`. */
+    onDelete?: (messageId: number) => void;
     /** The `Thread` of the `Message`, as the list currently knows it. */
     thread?: ThreadSummary | null;
     /** Opens the `Thread` drawer; absent inside a `Thread`, which has no `Thread` of its own. */
@@ -295,7 +297,7 @@ function PartView({
 }
 
 /** A `Message` of an `Agent`: the avatar with the ring of its `Run`, the status line and, once it ends, the footer. */
-function AgentMessage({ message, author, runsUrl, onRun, onMarkUnread, thread = null, onOpenThread }: Props) {
+function AgentMessage({ message, author, runsUrl, onRun, onMarkUnread, onDelete, thread = null, onOpenThread }: Props) {
     const run = message.run;
     const parts = useRunParts(run?.id, message.parts ?? []);
     const approvals = useApprovals(message.id, message.approvals ?? []);
@@ -333,6 +335,7 @@ function AgentMessage({ message, author, runsUrl, onRun, onMarkUnread, thread = 
                         messageId={message.id}
                         onReply={!thread && onOpenThread ? () => onOpenThread(message.id) : undefined}
                         onMarkUnread={() => onMarkUnread(message.id)}
+                        onDelete={onDelete ? () => onDelete(message.id) : undefined}
                     />
                 </div>
                 {parts.length > 0
@@ -433,6 +436,11 @@ function AgentMessage({ message, author, runsUrl, onRun, onMarkUnread, thread = 
                         <span className="sm:hidden">Não lida</span>
                         <span className="max-sm:hidden">Marcar como não lida</span>
                     </button>
+                    {onDelete && (
+                        <button type="button" onClick={() => onDelete(message.id)} className={hoverAction}>
+                            Apagar
+                        </button>
+                    )}
                 </div>
             </div>
         </li>

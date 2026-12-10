@@ -45,7 +45,7 @@ pub use do_not_disturb::{DoNotDisturb, EndedPeriod, Recurring, Weekdays, forever
 pub use invitation::{Invitation, InvitationFactory, InvitationRole, InvitationStatus};
 pub use mcp_server::{AgentMcpServer, AgentSecret, McpServer, McpTool, ToolRisk};
 pub use member::{Member, MemberFactory, MemberRole};
-pub use message::{Author, Message, MessageFactory, MessagePage, MessagePayload, ThreadSummary};
+pub use message::{Author, Message, MessageChange, MessageFactory, MessagePage, MessagePayload, ThreadSummary};
 pub use notification_level::{NotificationChoice, NotificationLevel};
 pub use pairing_request::{PairingRequest, PairingState};
 pub use push_subscription::{PushSubscription, VapidSecret};

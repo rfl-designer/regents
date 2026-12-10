@@ -9,7 +9,8 @@ import NotificationBell from '@/components/NotificationBell';
 import { useReadMarker } from '@/hooks/useReadMarker';
 import { useStreamEvent } from '@/hooks/useWorkspaceStream';
 import type { ChannelAgent } from '@/types/agents';
-import type { MessagePayload, PendingMessage, ThreadSummary } from '@/types/messages';
+import { applyChange } from '@/lib/messageChanges';
+import type { MessageChange, MessagePayload, PendingMessage, ThreadSummary } from '@/types/messages';
 import type { RunPayload } from '@/types/runs';
 import type { EffectiveLevel, Shell } from '@/types/shell';
 
@@ -272,7 +273,26 @@ export default function ThreadDrawer({
 }
 
 /** The `Message` that the `Thread` answers, read-only: who wrote it and its text. */
-function ParentMessage({ message }: { message: MessagePayload }) {
+function ParentMessage({ message: loaded }: { message: MessagePayload }) {
+    const [change, setChange] = useState<MessageChange>();
+    useStreamEvent<MessageChange>('message.updated', (next) => next.id === loaded.id && setChange(next));
+    const message = applyChange(loaded, change);
+    if (message.deleted_at) {
+        return (
+            <li className="px-2 py-1.5 text-sm text-muted">
+                <span className="italic">Mensagem apagada</span> ·{' '}
+                {message.author.type === 'system' ? 'Regents' : message.author.name} ·{' '}
+                <time dateTime={message.deleted_at}>
+                    {new Intl.DateTimeFormat('pt-BR', {
+                        day: '2-digit',
+                        month: '2-digit',
+                        hour: '2-digit',
+                        minute: '2-digit',
+                    }).format(new Date(message.deleted_at))}
+                </time>
+            </li>
+        );
+    }
     const streamed = (message.parts ?? []).flatMap((part) => (part.type === 'text' ? [part.text] : [])).join('\n\n');
 
     return (

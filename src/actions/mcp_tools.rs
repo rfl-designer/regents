@@ -290,7 +290,11 @@ async fn read(root: &Channel, parent: Option<Message>, before: Option<i64>) -> l
         Some(id) => {
             Message::query()
                 .with((Message::member.with(Member::user), Message::agent, Message::routine))
-                .filter(Message::channel_id.eq(id) & Message::sequence.lt(before.unwrap_or(i64::MAX)))
+                .filter(
+                    Message::channel_id.eq(id)
+                        & Message::sequence.lt(before.unwrap_or(i64::MAX))
+                        & Message::deleted_at.is_null(),
+                )
                 .order_by(Message::sequence.desc())
                 .limit(PAGE)
                 .get()
@@ -302,10 +306,12 @@ async fn read(root: &Channel, parent: Option<Message>, before: Option<i64>) -> l
     if let Some(parent) = parent {
         let root_message = Message::query()
             .with((Message::member.with(Member::user), Message::agent, Message::routine))
-            .filter(Message::id.eq(parent.id))
-            .first_or_fail()
+            .filter(Message::id.eq(parent.id) & Message::deleted_at.is_null())
+            .first()
             .await?;
-        messages.insert(0, root_message);
+        if let Some(root_message) = root_message {
+            messages.insert(0, root_message);
+        }
     }
     if messages.is_empty() {
         return Ok("No messages.".to_owned());

@@ -52,7 +52,7 @@ pub async fn build(run: &Run, session: &AgentSession) -> laravel::Result<RunInpu
             Message::run,
             Message::routine.with(Routine::creator.with(Member::user)),
         ))
-        .filter(Message::id.is_in(&trigger_ids))
+        .filter(Message::id.is_in(&trigger_ids) & Message::deleted_at.is_null())
         .order_by(Message::sequence)
         .get()
         .await?;
@@ -60,12 +60,14 @@ pub async fn build(run: &Run, session: &AgentSession) -> laravel::Result<RunInpu
     let unread = if session.reseed {
         Message::query().filter(
             Message::channel_id.eq(run.channel_id)
+                & Message::deleted_at.is_null()
                 & Message::id.is_not_in(&trigger_ids)
                 & Message::id.ne(run.message_id),
         )
     } else {
         Message::query().filter(
             Message::channel_id.eq(run.channel_id)
+                & Message::deleted_at.is_null()
                 & Message::sequence.gt(session.last_sequence)
                 & Message::id.is_not_in(&trigger_ids)
                 & (Message::agent_id.is_null() | Message::agent_id.ne(run.agent_id)),
@@ -196,7 +198,7 @@ pub async fn build(run: &Run, session: &AgentSession) -> laravel::Result<RunInpu
         .parent_message_id
         .filter(|_| routine.is_none() && (session.reseed || session.last_sequence == 0))
     {
-        Some(parent_id) => Some(
+        Some(parent_id) => {
             Message::query()
                 .with((
                     Message::member.with(Member::user),
@@ -204,10 +206,10 @@ pub async fn build(run: &Run, session: &AgentSession) -> laravel::Result<RunInpu
                     Message::run,
                     Message::routine.with(Routine::creator.with(Member::user)),
                 ))
-                .filter(Message::id.eq(parent_id))
-                .first_or_fail()
-                .await?,
-        ),
+                .filter(Message::id.eq(parent_id) & Message::deleted_at.is_null())
+                .first()
+                .await?
+        }
         None => None,
     };
     let (attached, attachments) = attached(triggers.iter().chain(parent.iter()).chain(delta.iter().rev())).await?;

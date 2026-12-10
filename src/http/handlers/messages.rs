@@ -3,9 +3,10 @@ use laravel::str::Uuid;
 use laravel::validation::{Field, InputValue, RuleError, ValidationRule};
 use serde_json::json;
 
+use crate::actions::message_changes;
 use crate::actions::messages::{PublishError, PublishTarget, Published, publish_with_attachments};
 use crate::http::current_member::CurrentMember;
-use crate::models::{ConversationKind, MessagePage};
+use crate::models::{ConversationKind, Message, MessagePage};
 
 #[laravel::input]
 #[validate(authenticated)]
@@ -24,6 +25,17 @@ pub struct StoreMessage {
     )]
     #[serde(default)]
     pub attachment_ids: Vec<i64>,
+}
+
+#[laravel::input]
+#[validate(authenticated)]
+pub struct UpdateMessage {
+    #[validate(
+        required.message("Escreva a mensagem."),
+        max_length(40_000).message("A mensagem tem no máximo 40 000 caracteres."),
+        NotBlank,
+    )]
+    pub body: String,
 }
 
 /// `required` only treats ASCII whitespace as blank; this also refuses Unicode spaces such as NBSP,
@@ -100,4 +112,45 @@ pub fn respond(published: Result<Published, PublishError>) -> laravel::Result<Re
             .into_response(),
         Err(PublishError::Database(error)) => return Err(error),
     })
+}
+
+/// The `Message` `id` of the conversation `channel_id`, when the `Member` reads it and nobody deleted it.
+async fn found(current: &CurrentMember, channel_id: i64, id: i64) -> laravel::Result<Message> {
+    let channel = current.reading_channel(channel_id).await?;
+
+    Message::query()
+        .filter(Message::id.eq(id) & Message::channel_id.eq(channel.id))
+        .first()
+        .await?
+        .or_abort(404)
+}
+
+/// Only the `Member` who wrote the `Message` edits its text, whatever their role.
+pub async fn update(
+    current: CurrentMember,
+    Params((_, channel_id, id)): Params<(i64, i64, i64)>,
+    Valid(form): Valid<UpdateMessage>,
+) -> laravel::Result<Json<serde_json::Value>> {
+    let message = found(&current, channel_id, id).await?;
+    laravel::abort_unless(message.member_id == Some(current.member.id), 403)?;
+
+    let change = message_changes::edit(message.id, &form.body).await?.or_abort(404)?;
+
+    Ok(Json(json!({ "message": change })))
+}
+
+/// The author deletes their own `Message`; an `Owner` or `Admin` deletes any, an `Agent`'s too.
+pub async fn destroy(
+    current: CurrentMember,
+    Params((_, channel_id, id)): Params<(i64, i64, i64)>,
+) -> laravel::Result<Json<serde_json::Value>> {
+    let message = found(&current, channel_id, id).await?;
+    laravel::abort_unless(
+        message.member_id == Some(current.member.id) || current.member.can_moderate_messages(),
+        403,
+    )?;
+
+    Ok(Json(
+        json!({ "message": message_changes::delete(&current.member, message.id).await? }),
+    ))
 }

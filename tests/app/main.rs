@@ -29,6 +29,7 @@ mod mcp_catalog;
 mod mcp_gateway;
 mod members;
 mod mentions;
+mod message_changes;
 mod message_pushes;
 mod messages;
 mod notification_levels;

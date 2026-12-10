@@ -33,6 +33,12 @@ pub struct Message {
     #[default]
     pub file_names: String,
     pub client_id: Option<Uuid>,
+    /// When the author last changed the text. An `Agent` never has one.
+    pub edited_at: Option<Timestamp>,
+    /// When the `Message` was deleted: `body` and `file_names` are empty from then on.
+    pub deleted_at: Option<Timestamp>,
+    /// The `Member` who deleted it: the author, or an `Owner` or `Admin` moderating.
+    pub deleted_by: Option<i64>,
     pub created_at: Timestamp,
     pub updated_at: Timestamp,
 
@@ -58,6 +64,9 @@ pub struct MessagePayload {
     pub attachments: Vec<AttachmentPayload>,
     pub client_id: Option<Uuid>,
     pub created_at: Timestamp,
+    pub edited_at: Option<Timestamp>,
+    /// With a value, the `Message` shows only "Mensagem apagada", with its author and this date.
+    pub deleted_at: Option<Timestamp>,
     pub run: Option<RunPayload>,
     /// The projection of the `Run`, only in a `Message` of an `Agent`.
     pub parts: Option<Vec<ProjectedPart>>,
@@ -67,6 +76,31 @@ pub struct MessagePayload {
     pub conversation: ConversationRef,
     /// The `Thread` of the `Message`, only in a root `Message` that has one.
     pub thread: Option<ThreadSummary>,
+}
+
+/// What the author's edit or a deletion changes in a `Message`: the stream and the response carry it, and the page
+/// merges it into the `Message` it holds.
+#[derive(Clone, Debug, Serialize)]
+pub struct MessageChange {
+    pub id: i64,
+    pub channel_id: i64,
+    pub body: String,
+    pub edited_at: Option<Timestamp>,
+    pub deleted_at: Option<Timestamp>,
+    pub attachments: Vec<AttachmentPayload>,
+}
+
+impl MessageChange {
+    pub fn of(message: &Message, attachments: Vec<AttachmentPayload>) -> Self {
+        Self {
+            id: message.id,
+            channel_id: message.channel_id,
+            body: message.body.clone(),
+            edited_at: message.edited_at,
+            deleted_at: message.deleted_at,
+            attachments,
+        }
+    }
 }
 
 /// The `Thread` of a `Message` as the link under it shows it. `unread_count` is the viewer's: `None` without a
@@ -171,6 +205,8 @@ impl MessagePayload {
             attachments: Vec::new(),
             client_id: message.client_id,
             created_at: message.created_at,
+            edited_at: message.edited_at,
+            deleted_at: message.deleted_at,
             run: run.map(|run| RunPayload::new(run, pending_approvals)),
             parts: run.map(|run| run.parts.0.clone()),
             last_event_sequence: run.map(|run| run.last_event_sequence),

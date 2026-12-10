@@ -189,6 +189,14 @@ pub fn routes(route: &mut Router) {
         );
         route.get("/workspaces/{workspace}/channels/{channel}/messages", messages::index);
         route.post("/workspaces/{workspace}/channels/{channel}/messages", messages::store);
+        route.patch(
+            "/workspaces/{workspace}/channels/{channel}/messages/{message}",
+            messages::update,
+        );
+        route.delete(
+            "/workspaces/{workspace}/channels/{channel}/messages/{message}",
+            messages::destroy,
+        );
         // A file may be 25 MB; the rest of the form takes the other megabyte.
         route
             .post(
