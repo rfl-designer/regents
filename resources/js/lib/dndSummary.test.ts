@@ -47,3 +47,10 @@ test('the period is shown in the zone of the user', () => {
 test('the memory of a closed notice is keyed by the end of the period', () => {
     expect(dismissKey(summary)).toBe('regents:dnd-summary:2026-12-11T11:00:00Z');
 });
+
+test('the same counts read in English with their own plural', () => {
+    expect(describeCounts({ ...none, approvals: 2, approvals_expired: 1, mentions: 1 }, 'en')).toBe(
+        '2 approval requests (1 expired), 1 mention',
+    );
+    expect(periodLabel({ ...summary, from: null }, 'en')).toBe('until 08:00');
+});

@@ -13,6 +13,7 @@ import MentionAutocomplete, {
 } from '@/components/MentionAutocomplete';
 import { type Upload, useAttachments } from '@/hooks/useAttachments';
 import { formatSize } from '@/lib/attachments';
+import { useI18n } from '@/lib/i18n';
 import type { ChannelAgent } from '@/types/agents';
 import type { OutgoingMessage } from '@/types/messages';
 
@@ -40,6 +41,7 @@ export default function Composer({
     uploadUrl,
     onSend,
 }: Props) {
+    const { t } = useI18n();
     const [text, setText] = useState('');
     const field = useRef<HTMLTextAreaElement>(null);
     const [cursor, setCursor] = useState(0);
@@ -173,9 +175,9 @@ export default function Composer({
             ref={form}
             className={`relative flex flex-col gap-1.5 border-t border-line p-2 min-[821px]:p-4 ${dragging ? 'bg-accent/10 outline-2 -outline-offset-2 outline-accent outline-dashed' : ''}`}
         >
-            {dragging && <p className="px-1 text-sm font-semibold text-accent">Solte os arquivos para anexar</p>}
+            {dragging && <p className="px-1 text-sm font-semibold text-accent">{t('composer.drop')}</p>}
             {files.uploads.length > 0 && (
-                <ul aria-label="Arquivos a enviar" className="flex flex-col gap-1">
+                <ul aria-label={t('composer.files')} className="flex flex-col gap-1">
                     {files.uploads.map((upload) => (
                         <UploadRow key={upload.key} upload={upload} onRemove={() => files.remove(upload.key)} />
                     ))}
@@ -201,7 +203,7 @@ export default function Composer({
                         />
                         <button
                             type="button"
-                            aria-label="Anexar arquivos"
+                            aria-label={t('composer.attach')}
                             onClick={() => picker.current?.click()}
                             className="flex size-11 shrink-0 items-center justify-center rounded-lg border border-line bg-panel text-muted transition-colors duration-200 ease-ui hover:text-ink"
                         >
@@ -237,7 +239,7 @@ export default function Composer({
                     className="min-h-11 rounded-lg bg-accent px-4 text-sm font-semibold text-on-accent disabled:opacity-50"
                     disabled={files.busy || (text.trim() === '' && files.ids.length === 0)}
                 >
-                    {files.busy ? 'Enviando arquivos…' : 'Enviar'}
+                    {files.busy ? t('composer.uploading_files') : t('composer.send')}
                 </button>
             </div>
             {hint && <p className="px-1 text-xs text-muted">{hint}</p>}
@@ -246,6 +248,7 @@ export default function Composer({
 }
 
 function UploadRow({ upload, onRemove }: { upload: Upload; onRemove: () => void }) {
+    const { locale, t } = useI18n();
     const percent = Math.round(upload.progress * 100);
 
     return (
@@ -253,7 +256,7 @@ function UploadRow({ upload, onRemove }: { upload: Upload; onRemove: () => void 
             <div className="min-w-0 flex-1 py-1.5">
                 <p className="flex items-baseline gap-2">
                     <span className="min-w-0 truncate font-medium">{upload.name}</span>
-                    <span className="shrink-0 text-xs text-muted">{formatSize(upload.size)}</span>
+                    <span className="shrink-0 text-xs text-muted">{formatSize(upload.size, locale)}</span>
                 </p>
                 {upload.error ? (
                     <p role="alert" className="text-xs text-danger">
@@ -262,7 +265,7 @@ function UploadRow({ upload, onRemove }: { upload: Upload; onRemove: () => void 
                 ) : (
                     <div
                         role="progressbar"
-                        aria-label={`Enviando ${upload.name}`}
+                        aria-label={t('composer.uploading', { name: upload.name })}
                         aria-valuemin={0}
                         aria-valuemax={100}
                         aria-valuenow={upload.id === null ? percent : 100}
@@ -278,7 +281,7 @@ function UploadRow({ upload, onRemove }: { upload: Upload; onRemove: () => void 
             <button
                 type="button"
                 onClick={onRemove}
-                aria-label={`Remover ${upload.name}`}
+                aria-label={t('composer.remove', { name: upload.name })}
                 className="flex size-11 shrink-0 items-center justify-center text-lg text-muted hover:text-ink"
             >
                 ×

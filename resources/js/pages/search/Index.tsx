@@ -3,8 +3,9 @@ import { type FormEvent, type ReactNode, useState } from 'react';
 
 import { SearchIcon } from '@/components/Icons';
 import ShellLayout, { BackToList } from '@/layouts/ShellLayout';
+import { formatNumber, type Locale, useI18n } from '@/lib/i18n';
 import type { SearchResult } from '@/types/search';
-import { authorName, WHEN } from '@/types/search';
+import { authorName } from '@/types/search';
 import type { Part } from '@/types/search';
 import type { Shell } from '@/types/shell';
 
@@ -27,7 +28,7 @@ const field =
 const back = 'flex min-h-11 min-w-0 items-center gap-1 rounded-lg px-2 text-sm text-muted hover:text-ink';
 const KIB = 1024;
 
-function size(bytes: number): string {
+function size(bytes: number, locale: Locale): string {
     if (bytes < KIB) {
         return `${bytes} B`;
     }
@@ -39,7 +40,7 @@ function size(bytes: number): string {
         unit += 1;
     }
 
-    return `${value.toLocaleString('pt-BR', { maximumFractionDigits: 1 })} ${units[unit]}`;
+    return `${formatNumber(locale, value, { maximumFractionDigits: 1 })} ${units[unit]}`;
 }
 
 /** The text with the words found in `<mark>`. React escapes the text: it never becomes HTML. */
@@ -62,6 +63,7 @@ function Marked({ parts }: { parts: Part[] }) {
 export default function Index(props: Props) {
     const { q, channel, from, after, before, order, page, here, searched, results, has_more } = props;
     const { shell } = usePage<{ shell: Shell }>().props;
+    const { t } = useI18n();
     const base = `/workspaces/${shell.workspace.id}/search`;
     const [form, setForm] = useState({ q, channel, from, after, before, order });
     const set = (name: keyof typeof form) => (event: { target: { value: string } }) =>
@@ -79,16 +81,16 @@ export default function Index(props: Props) {
 
     return (
         <>
-            <Head title={q ? `Busca: ${q}` : 'Busca'} />
+            <Head title={q ? t('search.title_for', { q }) : t('search.title')} />
             <header className="flex min-h-14 items-center gap-2 border-b border-line px-2 min-[821px]:px-4">
                 <BackToList className={`${back} min-[821px]:hidden`} />
-                <h1 className="truncate font-display text-lg font-semibold">Busca</h1>
+                <h1 className="truncate font-display text-lg font-semibold">{t('search.title')}</h1>
             </header>
             <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto p-4">
                 <form onSubmit={submit} role="search" className="flex max-w-3xl flex-col gap-3">
                     <div className="flex gap-2">
                         <label htmlFor="search-q" className="sr-only">
-                            Palavras
+                            {t('search.words')}
                         </label>
                         <input
                             id="search-q"
@@ -97,7 +99,7 @@ export default function Index(props: Props) {
                             autoFocus={!searched}
                             value={form.q}
                             onChange={set('q')}
-                            placeholder="Palavras da Message ou nome de arquivo"
+                            placeholder={t('search.words_placeholder')}
                             className={field}
                         />
                         <button
@@ -105,64 +107,60 @@ export default function Index(props: Props) {
                             className="flex min-h-11 shrink-0 items-center gap-2 rounded-lg bg-accent px-4 font-medium text-on-accent"
                         >
                             <SearchIcon />
-                            Buscar
+                            {t('search.submit')}
                         </button>
                     </div>
                     <div className="grid grid-cols-2 gap-3 min-[821px]:grid-cols-5">
                         <label className="flex min-w-0 flex-col gap-1 text-sm">
-                            <span className="font-medium">Conversa</span>
+                            <span className="font-medium">{t('search.conversation')}</span>
                             <input
                                 value={form.channel}
                                 onChange={set('channel')}
-                                placeholder="#canal"
+                                placeholder={t('search.conversation_placeholder')}
                                 className={field}
                             />
                         </label>
                         <label className="flex min-w-0 flex-col gap-1 text-sm">
-                            <span className="font-medium">Autor</span>
+                            <span className="font-medium">{t('search.author')}</span>
                             <input
                                 value={form.from}
                                 onChange={set('from')}
-                                placeholder="ana, nora, me"
+                                placeholder={t('search.author_placeholder')}
                                 className={field}
                             />
                         </label>
                         <label className="flex min-w-0 flex-col gap-1 text-sm">
-                            <span className="font-medium">Depois de</span>
+                            <span className="font-medium">{t('search.after')}</span>
                             <input type="date" value={form.after} onChange={set('after')} className={field} />
                         </label>
                         <label className="flex min-w-0 flex-col gap-1 text-sm">
-                            <span className="font-medium">Antes de</span>
+                            <span className="font-medium">{t('search.before')}</span>
                             <input type="date" value={form.before} onChange={set('before')} className={field} />
                         </label>
                         <label className="col-span-2 flex min-w-0 flex-col gap-1 text-sm min-[821px]:col-span-1">
-                            <span className="font-medium">Ordem</span>
+                            <span className="font-medium">{t('search.order')}</span>
                             <select value={form.order} onChange={set('order')} className={field}>
-                                <option value="date">Mais recentes</option>
-                                <option value="relevance">Relevância</option>
+                                <option value="date">{t('search.order_date')}</option>
+                                <option value="relevance">{t('search.order_relevance')}</option>
                             </select>
                         </label>
                     </div>
                     <p className="text-xs text-muted">
-                        Também vale digitar <code className="font-mono">in:#canal</code>,{' '}
+                        {t('search.help_before')} <code className="font-mono">in:#canal</code>,{' '}
                         <code className="font-mono">from:nome</code>, <code className="font-mono">from:me</code>,{' '}
                         <code className="font-mono">in:aqui</code>, <code className="font-mono">after:2026-12-01</code>{' '}
-                        e <code className="font-mono">before:2026-12-31</code>. Acentos e maiúsculas não contam.
+                        {t('search.help_and')} <code className="font-mono">before:2026-12-31</code>
+                        {t('search.help_after')}
                     </p>
                 </form>
                 {!searched ? (
-                    <p className="max-w-prose text-sm text-muted">
-                        Busque em tudo o que você pode ler: os canais públicos, os privados em que você está e as suas
-                        DirectMessages, com as Threads.
-                    </p>
+                    <p className="max-w-prose text-sm text-muted">{t('search.intro')}</p>
                 ) : results.length === 0 ? (
                     <p className="rounded-xl border border-dashed border-line p-6 text-center text-sm text-muted">
-                        {page > 1
-                            ? 'Não há mais resultados.'
-                            : 'Nenhuma Message achada. Confira as palavras e os filtros.'}
+                        {page > 1 ? t('search.no_more') : t('search.none')}
                     </p>
                 ) : (
-                    <section aria-label="Resultados" className="flex max-w-3xl flex-col gap-1">
+                    <section aria-label={t('search.results')} className="flex max-w-3xl flex-col gap-1">
                         <ul className="flex flex-col divide-y divide-line">
                             {results.map((result) => (
                                 <li key={result.id}>
@@ -171,14 +169,17 @@ export default function Index(props: Props) {
                             ))}
                         </ul>
                         {(page > 1 || has_more) && (
-                            <nav aria-label="Páginas" className="flex items-center justify-between pt-2 text-sm">
+                            <nav
+                                aria-label={t('search.pages')}
+                                className="flex items-center justify-between pt-2 text-sm"
+                            >
                                 {page > 1 ? (
                                     <button
                                         type="button"
                                         onClick={() => again({ page: page - 1 })}
                                         className="flex min-h-11 items-center rounded-lg border border-line px-4 hover:bg-canvas"
                                     >
-                                        ← Anteriores
+                                        {t('search.previous')}
                                     </button>
                                 ) : (
                                     <span />
@@ -189,7 +190,7 @@ export default function Index(props: Props) {
                                         onClick={() => again({ page: page + 1 })}
                                         className="flex min-h-11 items-center rounded-lg border border-line px-4 hover:bg-canvas"
                                     >
-                                        Próximos →
+                                        {t('search.next')}
                                     </button>
                                 )}
                             </nav>
@@ -202,12 +203,14 @@ export default function Index(props: Props) {
 }
 
 function Result({ result }: { result: SearchResult }) {
+    const { date, locale } = useI18n();
+
     return (
         <Link href={result.href} className="flex min-w-0 flex-col gap-1 rounded-lg px-2 py-3 hover:bg-canvas">
             <span className="flex flex-wrap items-baseline gap-x-2 text-xs text-muted">
                 <span className="break-words font-medium text-ink">{result.conversation}</span>
                 <span className="break-words">{authorName(result.author)}</span>
-                <time dateTime={result.created_at}>{WHEN.format(new Date(result.created_at))}</time>
+                <time dateTime={result.created_at}>{date(result.created_at)}</time>
             </span>
             {(result.snippet.parts.length > 0 || result.files.length === 0) && (
                 <span className="break-words text-sm">
@@ -226,7 +229,7 @@ function Result({ result }: { result: SearchResult }) {
                             <span className="truncate">
                                 <Marked parts={file.marked} />
                             </span>
-                            <span className="shrink-0 text-muted">{size(file.size)}</span>
+                            <span className="shrink-0 text-muted">{size(file.size, locale)}</span>
                         </span>
                     ))}
                 </span>

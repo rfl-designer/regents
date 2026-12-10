@@ -2,6 +2,7 @@ import { http } from '@inertiajs/react';
 import { useCallback, useEffect, useRef, useState } from 'react';
 
 import { MAX_FILES, planUploads } from '@/lib/attachments';
+import { type Locale, translate, useI18n } from '@/lib/i18n';
 
 /** A file of the `Composer`: uploading (`id` null, no `error`), ready (`id` set) or refused (`error` set). */
 export type Upload = {
@@ -15,6 +16,7 @@ export type Upload = {
 
 /** The files a `Message` is about to take. Each goes up as soon as it is added, on its own. Everything resets when `scope` changes. */
 export function useAttachments(url: string | null, scope: string) {
+    const { locale } = useI18n();
     const [uploads, setUploads] = useState<Upload[]>([]);
     const [notice, setNotice] = useState<string | null>(null);
     const running = useRef(new Map<string, AbortController>());
@@ -56,21 +58,21 @@ export function useAttachments(url: string | null, scope: string) {
                     (response) => patch(key, { id: JSON.parse(response.data).attachment.id as number, progress: 1 }),
                     (error: { response?: { status: number } }) => {
                         if (!controller.signal.aborted) {
-                            patch(key, { error: failure(error.response?.status) });
+                            patch(key, { error: failure(locale, error.response?.status) });
                         }
                     },
                 )
                 .finally(() => running.current.delete(key));
         },
-        [url, patch],
+        [url, patch, locale],
     );
 
     const add = useCallback(
         (files: File[]) => {
             const held = uploads.filter((item) => item.error === null).length;
-            const plan = planUploads(held, files);
+            const plan = planUploads(held, files, translate(locale, 'composer.too_big'));
             const entries = plan.accepted.map((file) => ({ file, key: crypto.randomUUID() }));
-            setNotice(plan.over > 0 ? `Uma Message leva no máximo ${MAX_FILES} arquivos.` : null);
+            setNotice(plan.over > 0 ? translate(locale, 'composer.too_many', { max: MAX_FILES }) : null);
             setUploads((current) => [
                 ...current,
                 ...plan.refused.map((item) => ({ ...item, key: crypto.randomUUID(), progress: 0, id: null })),
@@ -85,7 +87,7 @@ export function useAttachments(url: string | null, scope: string) {
             ]);
             entries.forEach(({ file, key }) => send(key, file));
         },
-        [uploads, send],
+        [uploads, send, locale],
     );
 
     const remove = useCallback((key: string) => {
@@ -109,10 +111,10 @@ export function useAttachments(url: string | null, scope: string) {
     };
 }
 
-function failure(status: number | undefined): string {
+function failure(locale: Locale, status: number | undefined): string {
     if (status === 413 || status === 422) {
-        return 'Maior que 25 MB.';
+        return translate(locale, 'composer.too_big');
     }
 
-    return status === undefined ? 'Falha de rede. Remova e tente de novo.' : 'Não foi possível enviar.';
+    return translate(locale, status === undefined ? 'composer.offline' : 'composer.failed');
 }

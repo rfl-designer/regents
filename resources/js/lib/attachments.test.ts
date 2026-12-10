@@ -61,3 +61,7 @@ test('the icon label is the extension, short and upper case', () => {
     expect(extensionLabel('Makefile')).toBe('');
     expect(extensionLabel('a.tar.gzipped')).toBe('GZIP');
 });
+
+test('the size uses the decimal mark of the language', () => {
+    expect(formatSize(1536, 'en')).toBe('1.5 KB');
+});

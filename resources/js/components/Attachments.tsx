@@ -1,17 +1,19 @@
 import { useEffect, useRef, useState } from 'react';
 
 import { extensionLabel, formatSize, isPreviewable, previewSize } from '@/lib/attachments';
+import { useI18n } from '@/lib/i18n';
 import type { AttachmentPayload } from '@/types/messages';
 
 /** The files of a `Message`: images with a preview that opens large, anything else (SVG too) as a download card. */
 export default function Attachments({ attachments }: { attachments: AttachmentPayload[] }) {
+    const { t } = useI18n();
     const [viewing, setViewing] = useState<AttachmentPayload | null>(null);
     if (attachments.length === 0) {
         return null;
     }
 
     return (
-        <ul aria-label="Arquivos da Message" className="mt-1 flex flex-wrap items-start gap-2">
+        <ul aria-label={t('attachments.of_message')} className="mt-1 flex flex-wrap items-start gap-2">
             {attachments.map((attachment) => (
                 <li key={attachment.id} className="max-w-full min-w-0">
                     {isPreviewable(attachment.content_type) ? (
@@ -27,13 +29,14 @@ export default function Attachments({ attachments }: { attachments: AttachmentPa
 }
 
 function ImagePreview({ attachment, onOpen }: { attachment: AttachmentPayload; onOpen: () => void }) {
+    const { t } = useI18n();
     const box = previewSize(attachment.width, attachment.height);
 
     return (
         <button
             type="button"
             onClick={onOpen}
-            aria-label={`Abrir ${attachment.name}`}
+            aria-label={t('attachments.open', { name: attachment.name })}
             className="block max-w-full overflow-hidden rounded-lg border border-line bg-canvas"
         >
             <img
@@ -50,6 +53,8 @@ function ImagePreview({ attachment, onOpen }: { attachment: AttachmentPayload; o
 }
 
 function FileCard({ attachment }: { attachment: AttachmentPayload }) {
+    const { locale, t } = useI18n();
+
     return (
         <a
             href={attachment.url}
@@ -61,7 +66,9 @@ function FileCard({ attachment }: { attachment: AttachmentPayload }) {
                 <span className="block truncate text-sm font-medium" title={attachment.name}>
                     {attachment.name}
                 </span>
-                <span className="block text-xs text-muted">{formatSize(attachment.size)} · Baixar</span>
+                <span className="block text-xs text-muted">
+                    {formatSize(attachment.size, locale)} · {t('attachments.download')}
+                </span>
             </span>
         </a>
     );
@@ -80,6 +87,7 @@ function FileIcon({ label }: { label: string }) {
 }
 
 function Viewer({ attachment, onClose }: { attachment: AttachmentPayload; onClose: () => void }) {
+    const { locale, t } = useI18n();
     const dialog = useRef<HTMLDialogElement>(null);
     useEffect(() => dialog.current?.showModal(), []);
 
@@ -99,14 +107,14 @@ function Viewer({ attachment, onClose }: { attachment: AttachmentPayload; onClos
                     className="min-h-0 max-w-full flex-1 rounded-lg object-contain"
                 />
                 <p className="max-w-full truncate rounded-full bg-black/60 px-3 py-1 text-sm">
-                    {attachment.name} · {formatSize(attachment.size)}
+                    {attachment.name} · {formatSize(attachment.size, locale)}
                 </p>
             </div>
             <button
                 type="button"
                 autoFocus
                 onClick={() => dialog.current?.close()}
-                aria-label="Fechar"
+                aria-label={t('common.close')}
                 className="absolute top-3 right-3 flex size-11 items-center justify-center rounded-full bg-black/60 text-2xl text-white"
             >
                 ×

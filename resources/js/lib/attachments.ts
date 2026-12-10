@@ -1,10 +1,11 @@
+import { formatNumber, type Locale } from '@/lib/i18n';
+
 export const MAX_FILE_BYTES = 25 * 1024 * 1024;
 export const MAX_FILES = 10;
 
 const PREVIEW_TYPES = ['image/png', 'image/jpeg', 'image/gif', 'image/webp'];
-const SIZE = new Intl.NumberFormat('pt-BR', { maximumFractionDigits: 1 });
 
-export function formatSize(bytes: number): string {
+export function formatSize(bytes: number, locale: Locale = 'pt-BR'): string {
     const units = ['B', 'KB', 'MB', 'GB'];
     let value = bytes;
     let unit = 0;
@@ -13,7 +14,7 @@ export function formatSize(bytes: number): string {
         unit += 1;
     }
 
-    return `${SIZE.format(value)} ${units[unit]}`;
+    return `${formatNumber(locale, value, { maximumFractionDigits: 1 })} ${units[unit]}`;
 }
 
 /** SVG can carry script: it stays a download card. */
@@ -27,13 +28,13 @@ type Sized = { name: string; size: number };
  * Splits what the person chose: what goes up, what is too big (each with its own error), and how many
  * files did not fit in the 10 of a `Message`. `taken` is how many files the `Composer` already holds.
  */
-export function planUploads<T extends Sized>(taken: number, files: T[]) {
+export function planUploads<T extends Sized>(taken: number, files: T[], tooBig = 'Maior que 25 MB.') {
     const refused: (Sized & { error: string })[] = [];
     const accepted: T[] = [];
     let over = 0;
     for (const file of files) {
         if (file.size > MAX_FILE_BYTES) {
-            refused.push({ name: file.name, size: file.size, error: 'Maior que 25 MB.' });
+            refused.push({ name: file.name, size: file.size, error: tooBig });
         } else if (taken + accepted.length < MAX_FILES) {
             accepted.push(file);
         } else {

@@ -17,8 +17,6 @@ export type SearchResult = {
     files: (AttachmentPayload & { marked: Part[] })[];
 };
 
-export const WHEN = new Intl.DateTimeFormat('pt-BR', { dateStyle: 'short', timeStyle: 'short' });
-
 export function authorName(author: SearchResult['author']): string {
     switch (author.type) {
         case 'member':

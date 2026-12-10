@@ -1,3 +1,4 @@
+import { type Locale, translate } from '@/lib/i18n';
 import type { FiringStatus } from '@/types/routines';
 
 export type Preset = 'hourly' | 'daily' | 'weekdays' | 'weekly' | 'advanced';
@@ -41,22 +42,22 @@ export function presetOf(cron: string): { preset: Preset; time: string } {
 }
 
 /** "em 2 h", "em 15 min", "em 3 d": the time left until `iso`. */
-export function relativeIn(iso: string, now: Date = new Date()): string {
+export function relativeIn(iso: string, now: Date = new Date(), locale: Locale = 'pt-BR'): string {
     const minutes = Math.floor((new Date(iso).getTime() - now.getTime()) / 60_000);
     if (minutes < 0) {
-        return 'agora';
+        return translate(locale, 'time.now');
     }
     if (minutes < 1) {
-        return 'em menos de 1 min';
+        return translate(locale, 'time.in_less_than_minute');
     }
     if (minutes < 60) {
-        return `em ${minutes} min`;
+        return translate(locale, 'time.in_minutes', { count: minutes });
     }
     if (minutes < 1440) {
-        return `em ${Math.floor(minutes / 60)} h`;
+        return translate(locale, 'time.in_hours', { count: Math.floor(minutes / 60) });
     }
 
-    return `em ${Math.floor(minutes / 1440)} d`;
+    return translate(locale, 'time.in_days', { count: Math.floor(minutes / 1440) });
 }
 
 export const TOKENS = new Intl.NumberFormat('pt-BR');
@@ -85,9 +86,9 @@ export const STATUS_CLASS: Record<FiringStatus, string> = {
 };
 
 /** The weekday, day and hour of a moment, in the `Workspace` timezone: "seg 14/12 09:00". */
-export function whenIn(iso: string, timezone: string): string {
+export function whenIn(iso: string, timezone: string, locale: Locale = 'pt-BR'): string {
     const parts = Object.fromEntries(
-        new Intl.DateTimeFormat('pt-BR', {
+        new Intl.DateTimeFormat(locale, {
             weekday: 'short',
             day: '2-digit',
             month: '2-digit',
@@ -100,7 +101,9 @@ export function whenIn(iso: string, timezone: string): string {
             .map((part) => [part.type, part.value]),
     );
 
-    return `${parts.weekday.replace('.', '')} ${parts.day}/${parts.month} ${parts.hour}:${parts.minute}`;
+    const date = locale === 'en' ? `${parts.month}/${parts.day}` : `${parts.day}/${parts.month}`;
+
+    return `${parts.weekday.replace('.', '')} ${date} ${parts.hour}:${parts.minute}`;
 }
 
 /** `timezone` when this browser can format with it; otherwise `undefined`, the browser's own zone. */

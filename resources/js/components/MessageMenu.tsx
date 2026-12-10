@@ -1,4 +1,5 @@
 import { MoreIcon } from '@/components/Icons';
+import { useI18n } from '@/lib/i18n';
 
 const item =
     'flex min-h-11 w-full items-center rounded-lg px-2 text-left text-sm transition-colors duration-200 ease-ui hover:bg-canvas';
@@ -24,6 +25,7 @@ export default function MessageMenu({
     onEdit?: () => void;
     onDelete?: () => void;
 }) {
+    const { t } = useI18n();
     const id = `message-menu-${messageId}`;
     const run = (action: () => void) => {
         document.getElementById(id)?.hidePopover();
@@ -39,7 +41,7 @@ export default function MessageMenu({
             <button
                 type="button"
                 popoverTarget={id}
-                aria-label="Ações da Message"
+                aria-label={t('message.actions')}
                 style={{ anchorName: `--${id}` }}
                 className="-my-3 -mr-2 ml-auto flex self-center size-11 shrink-0 items-center justify-center rounded-lg text-muted transition-colors duration-200 ease-ui hover:bg-canvas hover:text-ink lg:hidden"
             >
@@ -48,28 +50,28 @@ export default function MessageMenu({
             <div
                 id={id}
                 popover="auto"
-                aria-label="Ações da Message"
+                aria-label={t('message.actions')}
                 style={{ positionAnchor: `--${id}`, positionArea: 'bottom span-left' }}
                 className="inset-auto m-0 w-56 rounded-xl border border-line bg-panel p-1 text-ink shadow-lg lg:hidden"
             >
                 {onReply && (
                     <button type="button" onClick={() => run(onReply)} className={item}>
-                        Responder em Thread
+                        {t('message.reply')}
                     </button>
                 )}
                 {onMarkUnread && (
                     <button type="button" onClick={() => run(onMarkUnread)} className={item}>
-                        Marcar como não lida
+                        {t('message.mark_unread')}
                     </button>
                 )}
                 {onEdit && (
                     <button type="button" onClick={() => run(onEdit)} className={item}>
-                        Editar
+                        {t('message.edit')}
                     </button>
                 )}
                 {onDelete && (
                     <button type="button" onClick={() => run(onDelete)} className={`${item} text-danger`}>
-                        Apagar
+                        {t('message.delete')}
                     </button>
                 )}
             </div>

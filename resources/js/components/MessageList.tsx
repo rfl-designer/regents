@@ -20,19 +20,20 @@ import { currentThread, ThreadLink, type ThreadUpdate, ThreadReply } from '@/com
 import { approvalStore } from '@/hooks/useApprovals';
 import { useMessageChange } from '@/hooks/useMessageChange';
 import { useStreamEvent } from '@/hooks/useWorkspaceStream';
+import { useI18n } from '@/lib/i18n';
 import { applyChange } from '@/lib/messageChanges';
 import type { AttachmentPayload, MessageChange, MessagePayload, PendingMessage, ThreadSummary } from '@/types/messages';
 import type { RunPayload } from '@/types/runs';
 import type { Shell } from '@/types/shell';
 
-const NOTICE_TIME = new Intl.DateTimeFormat('pt-BR', {
+const NOTICE_TIME: Intl.DateTimeFormatOptions = {
     day: '2-digit',
     month: '2-digit',
     hour: '2-digit',
     minute: '2-digit',
-});
+};
 
-const CLOCK = new Intl.DateTimeFormat('pt-BR', { hour: '2-digit', minute: '2-digit' });
+const CLOCK: Intl.DateTimeFormatOptions = { hour: '2-digit', minute: '2-digit' };
 
 type Props = {
     /** The `messages` URL of the conversation. */
@@ -75,6 +76,7 @@ export default function MessageList({
     onOpenThread,
     threads = {},
 }: Props) {
+    const { date } = useI18n();
     const [older, setOlder] = useState<MessagePayload[]>([]);
     const [hasOlder, setHasOlder] = useState(initialHasOlder);
     const http = useHttp<object, Page>();
@@ -199,7 +201,7 @@ export default function MessageList({
                                 {message.body}{' '}
                                 {/* A notice stays after its window turns: the date says which day it was about. */}
                                 <time dateTime={message.created_at} className="text-xs whitespace-nowrap text-muted">
-                                    · {NOTICE_TIME.format(new Date(message.created_at))}
+                                    · {date(message.created_at, NOTICE_TIME)}
                                 </time>
                             </li>
                         ) : message.author.type === 'routine' ? (
@@ -272,12 +274,14 @@ function DeletedMessage({
     thread: ThreadSummary | null;
     onOpenThread?: (messageId: number) => void;
 }) {
+    const { date, t } = useI18n();
+
     return (
         <li id={`message-${message.id}`} className="scroll-mt-4 px-2 py-1.5 text-sm text-muted">
             <p>
-                <span className="italic">Mensagem apagada</span> · {authorName(message)} ·{' '}
+                <span className="italic">{t('message.deleted')}</span> · {authorName(message)} ·{' '}
                 <time dateTime={message.deleted_at ?? undefined}>
-                    {NOTICE_TIME.format(new Date(message.deleted_at ?? message.created_at))}
+                    {date(message.deleted_at ?? message.created_at, NOTICE_TIME)}
                 </time>
             </p>
             {thread && onOpenThread && <ThreadLink messageId={message.id} thread={thread} onOpen={onOpenThread} />}
@@ -319,6 +323,7 @@ const MessageItem = memo(function MessageItem({
     thread = null,
     onOpenThread,
 }: ItemProps) {
+    const { date, t } = useI18n();
     const [editing, setEditing] = useState(false);
     const [draft, setDraft] = useState(body);
     const [refused, setRefused] = useState(false);
@@ -356,8 +361,8 @@ const MessageItem = memo(function MessageItem({
                     <p className="text-sm font-semibold">{author.name}</p>
                     {createdAt && (
                         <p className="ml-2 text-xs text-muted">
-                            <time dateTime={createdAt}>{CLOCK.format(new Date(createdAt))}</time>
-                            {editedAt && <span title={NOTICE_TIME.format(new Date(editedAt))}> (editada)</span>}
+                            <time dateTime={createdAt}>{date(createdAt, CLOCK)}</time>
+                            {editedAt && <span title={date(editedAt, NOTICE_TIME)}> {t('message.edited')}</span>}
                         </p>
                     )}
                     {messageId !== undefined && (
@@ -374,7 +379,7 @@ const MessageItem = memo(function MessageItem({
                     <div className="mt-1 flex flex-col gap-1">
                         <textarea
                             autoFocus
-                            aria-label="Editar a mensagem"
+                            aria-label={t('message.edit_label')}
                             value={draft}
                             onChange={(event) => setDraft(event.target.value)}
                             onKeyDown={onKeyDown}
@@ -383,20 +388,20 @@ const MessageItem = memo(function MessageItem({
                         />
                         {refused && (
                             <p role="alert" className="text-sm text-danger">
-                                Não foi possível salvar. Confira o texto e tente de novo.
+                                {t('message.edit_failed')}
                             </p>
                         )}
                         <p className="flex flex-wrap items-center gap-x-3 text-xs text-muted">
-                            <span>Enter salva · Esc cancela</span>
+                            <span>{t('message.edit_keys')}</span>
                             <button type="button" onClick={save} className="min-h-11 text-accent hover:underline">
-                                Salvar
+                                {t('common.save')}
                             </button>
                             <button
                                 type="button"
                                 onClick={() => setEditing(false)}
                                 className="min-h-11 hover:underline"
                             >
-                                Cancelar
+                                {t('common.cancel')}
                             </button>
                         </p>
                     </div>
@@ -431,17 +436,17 @@ const MessageItem = memo(function MessageItem({
                 )}
                 {onMarkUnread && messageId !== undefined && (
                     <button type="button" onClick={() => onMarkUnread(messageId)} className={hoverAction}>
-                        Marcar como não lida
+                        {t('message.mark_unread')}
                     </button>
                 )}
                 {onEdit && messageId !== undefined && !editing && (
                     <button type="button" onClick={startEditing} className={hoverAction}>
-                        Editar
+                        {t('message.edit')}
                     </button>
                 )}
                 {onDelete && messageId !== undefined && (
                     <button type="button" onClick={() => onDelete(messageId)} className={hoverAction}>
-                        Apagar
+                        {t('message.delete')}
                     </button>
                 )}
             </div>

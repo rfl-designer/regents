@@ -11,3 +11,7 @@ test('the end today shows only the hour', () => {
 test('the end on another day puts the day in front', () => {
     expect(untilLabel(new Date(2026, 11, 10, 8, 0).toISOString(), now)).toMatch(/10\/12.* 08:00$/);
 });
+
+test('the day in front follows the language', () => {
+    expect(untilLabel(new Date(2026, 11, 10, 8, 0).toISOString(), now, 'en')).toMatch(/Thu.*12\/10.*08:00 AM$/);
+});
