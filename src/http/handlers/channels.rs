@@ -73,6 +73,8 @@ pub async fn store(current: CurrentMember, Valid(form): Valid<StoreChannel>) -> 
 pub struct ShowQuery {
     pub thread: Option<i64>,
     pub task: Option<i64>,
+    /// A `Message` of this conversation or of one of its `Thread`s that a search opens in its context.
+    pub message: Option<i64>,
 }
 
 pub async fn show(
@@ -113,12 +115,22 @@ pub async fn show(
         true => channel_agents(current.workspace.id, channel.id).await?,
         false => Default::default(),
     };
-    let (page, read_marker) = match is_participant {
-        true => (
-            MessagePage::before(&channel, None, &current.member).await?,
-            read_marker(current.member.id, channel.id).await?,
+    let (focus, replied) = match focused(&channel, query.message).await? {
+        Some((message, conversation)) if conversation.id == channel.id => (Some(message.sequence), None),
+        Some((message, conversation)) => (
+            None,
+            conversation.parent_message_id.map(|parent| (parent, message.sequence)),
         ),
-        false => (MessagePage::default(), serde_json::Value::Null),
+        None => (None, None),
+    };
+    // A `Member` who has not joined a public `Channel` reads it: the page has the `Message`s and no composer.
+    let page = match focus {
+        Some(sequence) => MessagePage::around(&channel, sequence, &current.member).await?,
+        None => MessagePage::before(&channel, None, &current.member).await?,
+    };
+    let read_marker = match is_participant {
+        true => read_marker(current.member.id, channel.id).await?,
+        false => serde_json::Value::Null,
     };
     let session_agent_ids: Vec<i64> = match is_participant {
         true => AgentSession::query()
@@ -131,9 +143,14 @@ pub async fn show(
             .collect(),
         false => Vec::new(),
     };
-    let thread = match (is_participant, query.thread) {
-        (true, Some(parent_id)) => open_thread(&current.member, &channel, parent_id).await?,
-        _ => serde_json::Value::Null,
+    let thread = match query.thread.or(replied.map(|(parent, _)| parent)) {
+        Some(parent_id) => {
+            let focus = replied
+                .filter(|(parent, _)| *parent == parent_id)
+                .map(|(_, sequence)| sequence);
+            open_thread(&current.member, &channel, parent_id, focus).await?
+        }
+        None => serde_json::Value::Null,
     };
 
     let board = match is_participant && !is_direct {
@@ -198,9 +215,25 @@ async fn open_task(member: &Member, board_id: i64, id: i64) -> laravel::Result<s
     }))
 }
 
+/// The `Message` `id` that a search opens, with its conversation, when it is in `channel` or in one of its `Thread`s.
+async fn focused(channel: &Channel, id: Option<i64>) -> laravel::Result<Option<(Message, Channel)>> {
+    let Some(message) = Message::find(id.unwrap_or_default()).await? else {
+        return Ok(None);
+    };
+    let conversation = Channel::find_or_fail(message.channel_id).await?;
+    let inside = conversation.id == channel.id || conversation.root_channel_id == Some(channel.id);
+
+    Ok(inside.then_some((message, conversation)))
+}
+
 /// The drawer of the `Thread` of the `Message` `parent_id` of `conversation`; `id` is null before the first reply.
 /// A `Message` of another conversation gives no drawer.
-async fn open_thread(member: &Member, conversation: &Channel, parent_id: i64) -> laravel::Result<serde_json::Value> {
+async fn open_thread(
+    member: &Member,
+    conversation: &Channel,
+    parent_id: i64,
+    focus: Option<i64>,
+) -> laravel::Result<serde_json::Value> {
     let Some(parent) = MessagePayload::find(conversation, parent_id, member).await? else {
         return Ok(serde_json::Value::Null);
     };
@@ -210,7 +243,10 @@ async fn open_thread(member: &Member, conversation: &Channel, parent_id: i64) ->
         .await?;
     let (page, marker) = match &thread {
         Some(thread) => (
-            MessagePage::before(thread, None, member).await?,
+            match focus {
+                Some(sequence) => MessagePage::around(thread, sequence, member).await?,
+                None => MessagePage::before(thread, None, member).await?,
+            },
             read_marker(member.id, thread.id).await?,
         ),
         None => (MessagePage::default(), serde_json::Value::Null),

@@ -39,7 +39,7 @@ pub async fn show(current: CurrentMember, Params((_, id)): Params<(i64, i64)>) -
     let readable = match attachment.message_id {
         Some(message_id) => {
             let message = Message::find(message_id).await?.or_abort(404)?;
-            current.participates(message.channel_id).await?
+            current.reads(message.channel_id).await?
         }
         None => attachment.member_id == Some(current.member.id),
     };

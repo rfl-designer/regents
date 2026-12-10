@@ -280,8 +280,14 @@ fn lexeme(word: &str) -> String {
     if word.chars().count() < 4 {
         return quoted(word);
     }
+
+    format!("{}:*", quoted(&stem(word)))
+}
+
+/// `word` with its plural ending dropped: the prefix that a word of 4 letters or more searches for.
+pub(crate) fn stem(word: &str) -> String {
     let plural = word.chars().count() >= 5;
-    let stem = ["oes", "aes", "aos"]
+    ["oes", "aes", "aos"]
         .iter()
         .filter(|_| plural)
         .find_map(|ending| word.strip_suffix(ending).map(|base| format!("{base}a")))
@@ -296,9 +302,7 @@ fn lexeme(word: &str) -> String {
                 .filter(|base| base.chars().count() >= 4)
                 .map(str::to_owned)
         })
-        .unwrap_or_else(|| word.to_owned());
-
-    format!("{}:*", quoted(&stem))
+        .unwrap_or_else(|| word.to_owned())
 }
 
 /// The page `title` in `channel_id`, or, with no `Channel` named, in `current`, then the `Workspace`, then another

@@ -55,7 +55,7 @@ pub async fn index(
     Params((_, id)): Params<(i64, i64)>,
     Query(query): Query<Before>,
 ) -> laravel::Result<Json<MessagePage>> {
-    let channel = current.participating_channel(id).await?;
+    let channel = current.reading_channel(id).await?;
 
     Ok(Json(
         MessagePage::before(&channel, query.before, &current.member).await?,

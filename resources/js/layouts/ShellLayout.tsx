@@ -14,6 +14,7 @@ import MuteMenu from '@/components/MuteMenu';
 import NewAgentDrawer from '@/components/NewAgentDrawer';
 import Notice from '@/components/Notice';
 import NewDirectMessageDrawer from '@/components/NewDirectMessageDrawer';
+import SearchField from '@/components/SearchField';
 import { advancesNow, type ReadMarkerState } from '@/hooks/useReadMarker';
 import { useAttentionBadge } from '@/hooks/useAttentionBadge';
 import { forgetDrafts } from '@/hooks/useUnsavedGuard';
@@ -42,6 +43,7 @@ const MAIN_PAGES = [
     'devices/Index',
     'agents/Show',
     'mcp/Index',
+    'search/Index',
     'wiki/Index',
     'wiki/Show',
     'wiki/Edit',
@@ -313,6 +315,7 @@ function Sidebar({ shell, url, className, onOpen }: SidebarProps) {
             className={`${className} min-w-0 flex-1 flex-col border-r border-line bg-panel compact:px-[max(0px,calc((100vw-3.5rem-30rem)/2))] min-[821px]:w-[284px] min-[821px]:flex-none short:overflow-y-auto`}
         >
             <WorkspaceMenu shell={shell} onOpen={onOpen} />
+            <SearchField onOpen={onOpen} />
             <div className="relative flex min-h-0 flex-1 flex-col overflow-y-auto bg-panel short:flex-none short:overflow-visible">
                 <AttentionList shell={shell} onOpen={onOpen} />
                 <nav aria-label="Canais" className="flex flex-col gap-0.5 p-2">

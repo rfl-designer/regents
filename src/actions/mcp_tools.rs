@@ -1,4 +1,5 @@
-//! The native tools of the gateway: `read_messages`, `post_message` and `fetch_attachment`, as the `Agent` itself.
+//! The native tools of the gateway: `read_messages`, `search_messages`, `post_message` and `fetch_attachment`, as the
+//! `Agent` itself.
 
 use laravel::model::Relation as _;
 use regents_protocol::channel::AttachmentRef;
@@ -7,6 +8,7 @@ use serde_json::{Value, json};
 use crate::actions::attachments::{self, MAX_PER_MESSAGE};
 use crate::actions::mcp_gateway::Failure;
 use crate::actions::messages::{AgentPostRefused, PublishTarget, publish_from_agent};
+use crate::actions::search::{self, Reader};
 use crate::models::{Agent, AgentChannelParticipant, Channel, ConversationKind, Member, Message, Run};
 
 const PAGE: u64 = 30;
@@ -64,6 +66,15 @@ pub(crate) async fn definitions(agent: &Agent) -> laravel::Result<Vec<Value>> {
                 "conversation": conversation,
                 "thread": thread,
                 "before": { "type": "integer", "description": "Only messages with a number below this one." },
+            } },
+        }),
+        json!({
+            "name": "search_messages",
+            "description": "Search the messages of the conversations you are in, with their threads: the text and the names of the files. Accents, case and plurals do not matter. Put filters in the query: in:#channel (or in:here), from:name (a member or an agent, or from:me), after:YYYY-MM-DD and before:YYYY-MM-DD, days included. Newest first, or best first with order relevance; 50 results a page. Each result shows its conversation, and its thread when it is in one: pass both to read_messages.",
+            "inputSchema": { "type": "object", "required": ["query"], "properties": {
+                "query": { "type": "string", "description": "Words and filters, for example: reembolso from:ana after:2026-12-01" },
+                "order": { "type": "string", "enum": ["date", "relevance"] },
+                "page": { "type": "integer", "description": "From 1." },
             } },
         }),
         json!({
@@ -132,6 +143,7 @@ pub(crate) async fn run(run: &Run, agent: &Agent, name: &str, arguments: &Value)
             let (root, parent) = target(run, agent, arguments).await?;
             read(&root, parent, arguments["before"].as_i64()).await?
         }
+        "search_messages" => find(run, agent, arguments).await?,
         "post_message" => {
             let body = arguments["text"].as_str().unwrap_or_default();
             if body.trim().is_empty() || body.contains('\0') || body.chars().count() > BODY_LIMIT {
@@ -206,6 +218,63 @@ async fn fetch(agent: &Agent, arguments: &Value) -> Result<Value, Failure> {
         "content": [{ "type": "text", "text": format!("File {}: the Regents daemon did not save it.", attachments::describe(&attachment)) }],
         "attachment": reference,
     }))
+}
+
+/// The results of a search, one `Message` to a line, with the conversation to give `read_messages`.
+async fn find(run: &Run, agent: &Agent, arguments: &Value) -> Result<String, Failure> {
+    let query = search::Query::parse(arguments["query"].as_str().unwrap_or_default());
+    let options = search::Options {
+        here: Some(Channel::find_or_fail(run.channel_id).await?.root_id()),
+        relevance: arguments["order"].as_str() == Some("relevance"),
+        page: arguments["page"].as_i64().unwrap_or(1),
+    };
+    let found = search::search(Reader::Agent(agent), &query, options).await?;
+    if found.hits.is_empty() {
+        return Ok("No messages.".to_owned());
+    }
+
+    let ids: Vec<i64> = found.hits.iter().map(|hit| hit.message.id).collect();
+    let files = attachments::described(&ids).await?;
+    let mut lines: Vec<String> = found
+        .hits
+        .iter()
+        .map(|hit| {
+            let message = &hit.message;
+            let place = match hit.root.kind {
+                ConversationKind::Direct => format!("dm:{}", hit.root.id),
+                _ => format!("#{}", hit.root.name),
+            };
+            let place = match (hit.conversation.parent_message_id, hit.conversation.is_task_thread()) {
+                (Some(parent), _) => format!("{place} thread {parent}"),
+                (None, true) => format!("{place} task thread"),
+                (None, false) => place,
+            };
+            let author = match (message.member.as_ref(), message.agent.as_ref()) {
+                (Some(member), _) => member.user.name.clone(),
+                (None, Some(agent)) => format!("@{}", agent.name),
+                (None, None) => "?".to_owned(),
+            };
+            let line = format!(
+                "[id {} · {place} · number {} · {}] {author}: {}",
+                message.id,
+                message.sequence,
+                message.created_at,
+                hit.snippet.plain()
+            );
+            match files.get(&message.id) {
+                Some(files) => format!("{line}\n  {files}"),
+                None => line,
+            }
+        })
+        .collect();
+    if found.has_more {
+        lines.push(format!(
+            "More results: call again with page {}.",
+            options.page.max(1) + 1
+        ));
+    }
+
+    Ok(lines.join("\n"))
 }
 
 async fn read(root: &Channel, parent: Option<Message>, before: Option<i64>) -> laravel::Result<String> {

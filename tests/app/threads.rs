@@ -245,8 +245,10 @@ async fn a_thread_has_no_page_or_direct_post_but_serves_history_and_read_markers
         .json(json!({ "message_id": first_id }))
         .await
         .assert_status(200);
-    app.get(format!("{url}/messages"))
+    app.get(format!("{url}/messages")).acting_as(&outside).await.assert_ok();
+    app.put(format!("{url}/read-marker"))
         .acting_as(&outside)
+        .json(json!({ "message_id": first_id }))
         .await
         .assert_not_found();
 
@@ -433,7 +435,7 @@ async fn show_with_a_thread_param_before_the_first_reply_has_no_thread_id(app: A
 }
 
 #[laravel::test]
-async fn a_member_outside_a_public_channel_gets_no_thread(app: Application) -> laravel::Result<()> {
+async fn a_member_outside_a_public_channel_reads_its_thread_but_cannot_reply(app: Application) -> laravel::Result<()> {
     let world = world().await?;
     let (_, outside) = world.other_members().await?;
     let channel = world.channel().await?;
@@ -444,8 +446,14 @@ async fn a_member_outside_a_public_channel_gets_no_thread(app: Application) -> l
         .acting_as(&outside)
         .await
         .assert_inertia()
-        .equals("conversation.thread", json!(null))
-        .has_count("conversation.messages", 0);
+        .equals("conversation.thread.parent.id", parent.id)
+        .has_count("conversation.thread.messages", 1)
+        .equals("conversation.channel.is_participant", false);
+    app.post(replies_url(&world, &channel, &parent))
+        .acting_as(&outside)
+        .json(json!({ "body": "Entrei de fininho", "client_id": laravel::str::uuid() }))
+        .await
+        .assert_not_found();
 
     Ok(())
 }

@@ -325,7 +325,9 @@ async fn addable_members_are_the_active_members_outside_the_private_channel(app:
 }
 
 #[laravel::test]
-async fn opening_a_public_channel_without_participating_shows_no_messages(app: Application) -> laravel::Result<()> {
+async fn opening_a_public_channel_without_participating_reads_its_messages_and_offers_to_join(
+    app: Application,
+) -> laravel::Result<()> {
     let Setup { member, workspace, .. } = setup().await?;
     let channel = channel_with(&workspace, &member, ChannelVisibility::Public, 2).await?;
     let (visitor, _) = member_in(&workspace, "Bia").await?;
@@ -335,7 +337,8 @@ async fn opening_a_public_channel_without_participating_shows_no_messages(app: A
         .await
         .assert_inertia()
         .equals("conversation.channel.is_participant", false)
-        .equals("conversation.messages", json!([]))
+        .has_count("conversation.messages", 2)
+        .equals("conversation.read_marker", json!(null))
         .equals("conversation.addable_members", json!([]));
 
     Ok(())

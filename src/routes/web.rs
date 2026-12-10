@@ -20,7 +20,7 @@ use crate::http::handlers::{do_not_disturb, do_not_disturb_schedules, notificati
 use crate::http::handlers::{invitation_acceptances, invitations};
 use crate::http::handlers::{mcp_server_checks, mcp_server_tools, mcp_servers};
 use crate::http::handlers::{push_keys, push_subscriptions, read_markers, unread_marks};
-use crate::http::handlers::{routine_firings, routine_pauses, routine_schedules, routines};
+use crate::http::handlers::{routine_firings, routine_pauses, routine_schedules, routines, searches};
 
 pub fn routes(route: &mut Router) {
     route.get("/sw.js", service_workers::show);
@@ -232,6 +232,7 @@ pub fn routes(route: &mut Router) {
             "/workspaces/{workspace}/routines/{routine}/firings",
             routine_firings::store,
         );
+        route.get("/workspaces/{workspace}/search", searches::index);
         route.get("/workspaces/{workspace}/wiki", wiki_pages::index);
         route.get("/workspaces/{workspace}/wiki/create", wiki_pages::create);
         route.get("/workspaces/{workspace}/wiki/links", wiki_links::show);

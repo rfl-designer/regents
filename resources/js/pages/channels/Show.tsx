@@ -87,6 +87,7 @@ export default function Show({ conversation, board = null, task = null, can_crea
     }, [task]);
     const other = otherMember(conversation, shell);
     const directAgent = channel.direct?.agent ?? null;
+    const focus = useFocus();
     const lens = board !== null && new URLSearchParams(page.url.split('?')[1]).get('view') === 'board';
     const openedTask = task && board?.tasks.find((item) => item.id === task.id);
     const visit = (query: string, only: string[]) =>
@@ -260,7 +261,7 @@ export default function Show({ conversation, board = null, task = null, can_crea
                     onClose={() => visit('', ['conversation', 'board', 'task'])}
                 />
             ) : (
-                <Messages key={channel.id} conversation={conversation} agents={agents} />
+                <Messages key={`${channel.id}:${focus}`} conversation={conversation} agents={agents} />
             )}
             {board && task && openedTask && (
                 <TaskDrawer
@@ -625,7 +626,13 @@ function AddAgent({ url, agents, openSignal }: { url: string; agents: AddableAge
 }
 
 /** Keyed by `Channel`, so the pending and loaded `Message`s never leak into another one. */
+/** The `Message` a search result opens, from the URL. */
+function useFocus(): string {
+    return new URLSearchParams(usePage().url.split('?')[1]).get('message') ?? '';
+}
+
 function Messages({ conversation, agents }: { conversation: Conversation; agents: ChannelAgent[] }) {
+    const focus = useFocus();
     const { shell } = usePage<{ shell: Shell }>().props;
     const { channel } = conversation;
     const other = otherMember(conversation, shell);
@@ -791,7 +798,12 @@ function Messages({ conversation, agents }: { conversation: Conversation; agents
         withRun,
     );
     const shown = new Set(messages.map((message) => message.client_id));
-    const readMarker = useReadMarker(channelUrl, channel.id, messages.at(-1)?.id, conversation.read_marker);
+    const readMarker = useReadMarker(
+        channelUrl,
+        channel.id,
+        channel.is_participant ? messages.at(-1)?.id : undefined,
+        conversation.read_marker,
+    );
 
     return (
         <>
@@ -811,7 +823,7 @@ function Messages({ conversation, agents }: { conversation: Conversation; agents
                 runsUrl={`${channelUrl}/runs`}
                 onRun={updateRun}
                 threads={threads}
-                onOpenThread={channel.is_participant ? openThread : undefined}
+                onOpenThread={openThread}
             />
             {notices.length > 0 && (
                 <ul aria-label="Avisos da conversa" className="px-4 pb-2 text-center text-xs text-muted">
@@ -822,14 +834,18 @@ function Messages({ conversation, agents }: { conversation: Conversation; agents
             )}
             {conversation.thread && (
                 <ThreadDrawer
-                    key={conversation.thread.parent.id}
+                    key={`${conversation.thread.parent.id}:${focus}`}
                     thread={conversation.thread}
                     rootUrl={channelUrl}
                     rootLabel={rootLabel(channel, other)}
                     closedNotice={other?.removed ? `${other.name} não faz mais parte do Workspace` : null}
                     agents={agents}
                     members={conversation.members}
-                    composer={threadComposer(channel, agents, conversation.thread.agent_ids, paused)}
+                    composer={
+                        channel.is_participant
+                            ? threadComposer(channel, agents, conversation.thread.agent_ids, paused)
+                            : null
+                    }
                     pausedNotice={
                         directAgent && paused ? `@${directAgent.name} está pausado: as Messages não disparam Run` : null
                     }

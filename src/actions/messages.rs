@@ -162,7 +162,7 @@ async fn attempt(
             agent_chain: 0
         })
         .await?;
-        let message = create!(Message {
+        let mut message = create!(Message {
             channel_id: conversation.id,
             member_id: member.id,
             sequence,
@@ -170,7 +170,7 @@ async fn attempt(
             client_id,
         })
         .await?;
-        attachments::link(&message, &mut claimed).await?;
+        attachments::link(&mut message, &mut claimed).await?;
         schedule_pushes(&message).await?;
         let (member_id, channel_id, now) = (member.id, conversation.id, laravel::now());
         db::query!(
@@ -286,14 +286,14 @@ pub(crate) async fn publish_from_agent(
             last_sequence: sequence
         })
         .await?;
-        let message = create!(Message {
+        let mut message = create!(Message {
             channel_id: conversation.id,
             agent_id: agent.id,
             sequence,
             body,
         })
         .await?;
-        attachments::link(&message, &mut claimed).await?;
+        attachments::link(&mut message, &mut claimed).await?;
         schedule_pushes(&message).await?;
 
         let reference = ConversationRef::of(&conversation).await?;

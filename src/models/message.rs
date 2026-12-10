@@ -12,6 +12,10 @@ use crate::models::{
 };
 
 const PAGE_SIZE: u64 = 50;
+/// The most `Message`s of the page that opens a search result: from the one found to the newest.
+const AROUND_LIMIT: u64 = 300;
+/// The `Message`s before the one found that its page also holds, for context.
+const AROUND_LEAD: i64 = 5;
 
 #[model]
 pub struct Message {
@@ -25,6 +29,9 @@ pub struct Message {
     pub routine_name: Option<String>,
     pub sequence: i64,
     pub body: String,
+    /// The names of its `Attachment`s, for the search. `attachments::link` keeps it.
+    #[default]
+    pub file_names: String,
     pub client_id: Option<Uuid>,
     pub created_at: Timestamp,
     pub updated_at: Timestamp,
@@ -216,6 +223,16 @@ pub struct MessagePage {
 impl MessagePage {
     /// The `ApprovalRequest`s are the ones `viewer` sees, who participates in the `Channel`.
     pub async fn before(conversation: &Channel, before: Option<i64>, viewer: &Member) -> laravel::Result<Self> {
+        Self::load(conversation, before.unwrap_or(i64::MAX), 0, PAGE_SIZE, viewer).await
+    }
+
+    /// The page that holds the `Message` of `sequence` with the ones after it up to the newest, so it has no gap with
+    /// the stream. A `Message` more than [`AROUND_LIMIT`] back is not in it.
+    pub async fn around(conversation: &Channel, sequence: i64, viewer: &Member) -> laravel::Result<Self> {
+        Self::load(conversation, i64::MAX, sequence - AROUND_LEAD, AROUND_LIMIT, viewer).await
+    }
+
+    async fn load(conversation: &Channel, before: i64, from: i64, size: u64, viewer: &Member) -> laravel::Result<Self> {
         let channel_id = conversation.id;
         let reference = ConversationRef::of(conversation).await?;
         let mut messages = Message::query()
@@ -225,13 +242,13 @@ impl MessagePage {
                 Message::run,
                 Message::routine.with(Routine::creator.with(Member::user)),
             ))
-            .filter(Message::channel_id.eq(channel_id) & Message::sequence.lt(before.unwrap_or(i64::MAX)))
+            .filter(Message::channel_id.eq(channel_id) & Message::sequence.lt(before) & Message::sequence.ge(from))
             .order_by(Message::sequence.desc())
-            .limit(PAGE_SIZE + 1)
+            .limit(size + 1)
             .get()
             .await?;
-        let has_older = messages.len() as u64 > PAGE_SIZE;
-        messages.truncate(PAGE_SIZE as usize);
+        let has_older = messages.len() as u64 > size || from > 1;
+        messages.truncate(size as usize);
 
         let mut approvals = approvals_of(&messages, viewer).await?;
         let parent_ids: Vec<i64> = messages.iter().map(|message| message.id).collect();

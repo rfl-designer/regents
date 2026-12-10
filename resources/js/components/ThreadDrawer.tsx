@@ -38,8 +38,8 @@ type Props = {
     agents: ChannelAgent[];
     /** The `Member`s the `@` autocomplete offers. */
     members: MemberMention[];
-    /** `@` autocomplete and the hint under the field, by the kind of the root. */
-    composer: { mentions: boolean; hint: string | null };
+    /** `@` autocomplete and the hint under the field, by the kind of the root. `null` for a `Member` who only reads. */
+    composer: { mentions: boolean; hint: string | null } | null;
     /** Shown above the field while the `Agent` of a `DirectMessage` is paused. */
     pausedNotice: string | null;
     onClose: () => void;
@@ -54,10 +54,20 @@ type DrawerMessages = {
     /** Whether a `Message` of the stream belongs to this drawer. */
     mine: (message: MessagePayload) => boolean;
     onSent?: () => void;
+    /** A `Member` who reads without joining has no read marker. */
+    reading?: boolean;
 };
 
 /** The `Message`s of a conversation open in a drawer: what the page loaded, what the stream brought and what is being sent. */
-export function useDrawerMessages({ data, threadId, threadUrl, postUrl, mine, onSent }: DrawerMessages) {
+export function useDrawerMessages({
+    data,
+    threadId,
+    threadUrl,
+    postUrl,
+    mine,
+    onSent,
+    reading = false,
+}: DrawerMessages) {
     const dialog = useRef<HTMLDialogElement>(null);
     const [sent, setSent] = useState<MessagePayload[]>([]);
     const [pending, setPending] = useState<PendingMessage[]>([]);
@@ -125,7 +135,7 @@ export function useDrawerMessages({ data, threadId, threadUrl, postUrl, mine, on
     const readMarker = useReadMarker(
         threadUrl,
         threadId ?? 0,
-        threadId === null ? undefined : messages.at(-1)?.id,
+        threadId === null || reading ? undefined : messages.at(-1)?.id,
         data.read_marker,
     );
 
@@ -173,6 +183,7 @@ export default function ThreadDrawer({
     const parentId = thread.parent.id;
     const threadUrl = thread.id === null ? '' : `/workspaces/${shell.workspace.id}/channels/${thread.id}`;
     const { dialog, positioned, messages, pending, send, retry, updateRun, readMarker } = useDrawerMessages({
+        reading: composer === null,
         data: thread,
         threadId: thread.id,
         threadUrl,
@@ -237,22 +248,24 @@ export default function ThreadDrawer({
             {closedNotice ? (
                 <p className="border-t border-line p-4 text-center text-sm text-muted">{closedNotice}</p>
             ) : (
-                <>
-                    {pausedNotice && (
-                        <p role="status" className="border-t border-line bg-canvas px-4 py-2 text-sm text-muted">
-                            {pausedNotice}
-                        </p>
-                    )}
-                    <Composer
-                        draftKey={`regents:draft:thread:${parentId}`}
-                        placeholder="Responder nesta Thread…"
-                        agents={agents}
-                        members={members}
-                        mentions={composer.mentions}
-                        hint={composer.hint}
-                        onSend={send}
-                    />
-                </>
+                composer && (
+                    <>
+                        {pausedNotice && (
+                            <p role="status" className="border-t border-line bg-canvas px-4 py-2 text-sm text-muted">
+                                {pausedNotice}
+                            </p>
+                        )}
+                        <Composer
+                            draftKey={`regents:draft:thread:${parentId}`}
+                            placeholder="Responder nesta Thread…"
+                            agents={agents}
+                            members={members}
+                            mentions={composer.mentions}
+                            hint={composer.hint}
+                            onSend={send}
+                        />
+                    </>
+                )
             )}
         </dialog>
     );

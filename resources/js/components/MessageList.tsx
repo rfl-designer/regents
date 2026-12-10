@@ -1,4 +1,4 @@
-import { useHttp } from '@inertiajs/react';
+import { useHttp, usePage } from '@inertiajs/react';
 import { Fragment, memo, type RefObject, useLayoutEffect, useRef, useState } from 'react';
 
 import AgentMessage from '@/components/AgentMessage';
@@ -64,6 +64,8 @@ export default function MessageList({
     const loaded = [...older, ...messages];
     const top = useRef<HTMLOListElement>(null);
     const divider = useRef<HTMLLIElement>(null);
+    // A search result opens as `?message=<id>`; a link from a push, as `#message-<id>`.
+    const focused = new URLSearchParams(usePage().url.split('?')[1]).get('message');
 
     // The marker's `Message` is in the window, or the window starts right after it.
     const markerInWindow = marker !== null && loaded.length > 0 && marker >= loaded[0].sequence - 1;
@@ -76,11 +78,17 @@ export default function MessageList({
         }
         positioned.current = true;
         // A link from a push ends in `#message-<id>`: that `Message` opens in view.
-        const linked = window.location.hash.startsWith('#message-')
-            ? document.getElementById(window.location.hash.slice(1))
-            : null;
+        const linked = document.getElementById(
+            focused
+                ? `message-${focused}`
+                : window.location.hash.startsWith('#message-')
+                  ? window.location.hash.slice(1)
+                  : '',
+        );
         if (linked) {
             linked.scrollIntoView({ block: 'center' });
+            linked.dataset.focused = 'true';
+            window.setTimeout(() => delete linked.dataset.focused, 3000);
 
             return;
         }
@@ -88,7 +96,7 @@ export default function MessageList({
         (divider.current ?? (manyNew ? top.current : null))?.scrollIntoView({
             block: 'start',
         });
-    }, [positioned, manyNew]);
+    }, [positioned, manyNew, focused]);
 
     const loadOlder = () => {
         http.transform(() => ({ before: loaded[0].sequence }));
@@ -231,7 +239,7 @@ const MessageItem = memo(function MessageItem({
     return (
         <li
             id={messageId === undefined ? undefined : `message-${messageId}`}
-            className="group grid scroll-mt-4 grid-cols-[auto_minmax(0,1fr)] gap-x-3 rounded-lg px-2 py-1.5 lg:grid-cols-[auto_minmax(0,1fr)_auto]"
+            className="group grid scroll-mt-4 grid-cols-[auto_minmax(0,1fr)] gap-x-3 rounded-lg px-2 py-1.5 transition-colors duration-500 data-[focused=true]:bg-accent/15 data-[focused=true]:ring-2 data-[focused=true]:ring-accent/50 lg:grid-cols-[auto_minmax(0,1fr)_auto]"
         >
             <MemberAvatar memberId={author.member_id} name={author.name} size={36} />
             <div className="min-w-0 flex-1">

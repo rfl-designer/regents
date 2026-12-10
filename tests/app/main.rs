@@ -46,6 +46,7 @@ mod run_events;
 mod run_input;
 mod run_recovery;
 mod runs;
+mod search;
 mod setup;
 mod stream;
 mod threads;

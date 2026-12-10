@@ -70,6 +70,33 @@ impl CurrentMember {
         Ok(participates.unwrap_or(false))
     }
 
+    /// The one rule of reading: the `Member` reads a conversation of this `Workspace` when it is a public `Channel` or
+    /// when they participate in it. The search, the page of a public `Channel` they have not joined and the route
+    /// of an `Attachment` all ask it. A `Thread` is read through its root.
+    pub async fn reads(&self, channel_id: i64) -> laravel::Result<bool> {
+        let (member_id, workspace_id) = (self.member.id, self.workspace.id);
+        let reads = db::query!(
+            "SELECT EXISTS (SELECT 1 FROM channels r
+                            WHERE r.id = coalesce((SELECT root_channel_id FROM channels WHERE id = {channel_id}),
+                                                  {channel_id})
+                              AND r.workspace_id = {workspace_id}
+                              AND ((r.kind = 'channel' AND r.visibility = 'public')
+                                   OR EXISTS (SELECT 1 FROM channel_participants p
+                                              WHERE p.channel_id = r.id AND p.member_id = {member_id})))"
+        )
+        .scalar::<bool>()
+        .await?;
+
+        Ok(reads.unwrap_or(false))
+    }
+
+    /// The conversation `id` (a `Channel`, a `DirectMessage` or a `Thread`) when the `Member` reads it, else a 404.
+    pub async fn reading_channel(&self, id: i64) -> laravel::Result<Channel> {
+        laravel::abort_unless(self.reads(id).await?, 404)?;
+
+        Channel::find_or_fail(id).await
+    }
+
     /// The conversations a tab has open: the page's `channel` and its `thread`, each only if the `Member` may see it.
     pub async fn open_channel_ids(&self, channel: Option<i64>, thread: Option<i64>) -> laravel::Result<Vec<i64>> {
         let Some(channel_id) = channel else {

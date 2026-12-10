@@ -126,10 +126,16 @@ async fn claim_of(workspace_id: i64, sender: Sender, ids: &[i64]) -> laravel::Re
     Ok(Some(ordered))
 }
 
-pub async fn link(message: &Message, attachments: &mut [Attachment]) -> laravel::Result<()> {
-    for attachment in attachments {
+pub async fn link(message: &mut Message, attachments: &mut [Attachment]) -> laravel::Result<()> {
+    for attachment in attachments.iter_mut() {
         update!(attachment { message_id: message.id }).await?;
     }
+    let names = attachments
+        .iter()
+        .map(|attachment| attachment.name.as_str())
+        .collect::<Vec<_>>()
+        .join(" ");
+    update!(message { file_names: names }).await?;
 
     Ok(())
 }
