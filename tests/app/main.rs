@@ -24,6 +24,7 @@ mod direct_messages;
 mod dnd_summary;
 mod features;
 mod invitations;
+mod mcp_attachments;
 mod mcp_catalog;
 mod mcp_gateway;
 mod members;

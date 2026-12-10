@@ -1,3 +1,5 @@
+use std::collections::HashMap;
+
 use base64::Engine as _;
 use base64::engine::general_purpose::STANDARD;
 use laravel::http::UploadedFile;
@@ -10,12 +12,16 @@ use tokio::sync::mpsc;
 
 use crate::actions::mcp_gateway::{Origin, live_run};
 use crate::actions::mcp_tools;
-use crate::models::{Attachment, Member, Message};
+use crate::models::{Agent, Attachment, Member, Message};
 
 /// The largest file of an upload (the validation says 25 600 KB).
 const MAX_BYTES: u64 = 25 * 1024 * 1024;
+/// The most files of a `Message`.
+pub const MAX_PER_MESSAGE: usize = 10;
 /// The size of the pieces that go to a daemon, before base64.
 const CHUNK: usize = 256 * 1024;
+/// The files a daemon may be sending at once. Each one waits in memory until its last piece.
+const OPEN_UPLOADS: usize = 4;
 
 /// The disk of `ATTACHMENTS_PATH`.
 const DISK: &str = "attachments";
@@ -73,14 +79,36 @@ pub async fn store(member: &Member, file: &UploadedFile) -> laravel::Result<Atta
 /// The orphans of `member` named by `ids`, locked, in the order of `ids`. `None` when one is missing, belongs to
 /// someone else, is in another `Workspace` or already has a `Message`.
 pub async fn claim(member: &Member, ids: &[i64]) -> laravel::Result<Option<Vec<Attachment>>> {
+    claim_of(member.workspace_id, Sender::Member(member.id), ids).await
+}
+
+/// The same for the uploads of an `Agent`: at most [`MAX_PER_MESSAGE`], and `None` for more.
+pub async fn claim_for_agent(agent: &Agent, ids: &[i64]) -> laravel::Result<Option<Vec<Attachment>>> {
+    if ids.len() > MAX_PER_MESSAGE {
+        return Ok(None);
+    }
+
+    claim_of(agent.workspace_id, Sender::Agent(agent.id), ids).await
+}
+
+enum Sender {
+    Member(i64),
+    Agent(i64),
+}
+
+async fn claim_of(workspace_id: i64, sender: Sender, ids: &[i64]) -> laravel::Result<Option<Vec<Attachment>>> {
     if ids.is_empty() {
         return Ok(Some(Vec::new()));
     }
+    let sender = match sender {
+        Sender::Member(id) => Attachment::member_id.eq(id),
+        Sender::Agent(id) => Attachment::agent_id.eq(id),
+    };
     let found = Attachment::query()
         .filter(
             Attachment::id.is_in(ids)
-                & Attachment::workspace_id.eq(member.workspace_id)
-                & Attachment::member_id.eq(member.id)
+                & Attachment::workspace_id.eq(workspace_id)
+                & sender
                 & Attachment::message_id.is_null(),
         )
         .order_by(Attachment::id)
@@ -198,6 +226,12 @@ async fn readable(origin: Origin, run_id: i64, attachment_id: i64) -> laravel::R
     let Some((_, agent)) = live_run(origin, run_id).await? else {
         return Ok(None);
     };
+
+    in_scope(&agent, attachment_id).await
+}
+
+/// The `Attachment` when it belongs to a `Message` of a conversation where the `Agent` is (ADR 0008).
+pub(crate) async fn in_scope(agent: &Agent, attachment_id: i64) -> laravel::Result<Option<Attachment>> {
     let Some(attachment) = Attachment::query()
         .filter(Attachment::id.eq(attachment_id) & Attachment::workspace_id.eq(agent.workspace_id))
         .first()
@@ -209,7 +243,191 @@ async fn readable(origin: Origin, run_id: i64, attachment_id: i64) -> laravel::R
         return Ok(None);
     };
 
-    Ok(mcp_tools::reads(&agent, message.channel_id)
-        .await?
-        .then_some(attachment))
+    Ok(mcp_tools::reads(agent, message.channel_id).await?.then_some(attachment))
+}
+
+/// What the CLI sees of an `Attachment`: id, name, size and type. Never the bytes or the path on the volume.
+pub fn describe(attachment: &Attachment) -> String {
+    let name: String = attachment
+        .name
+        .chars()
+        .map(|letter| if letter.is_control() { ' ' } else { letter })
+        .collect();
+
+    format!(
+        "id {} · {name} · {} bytes · {}",
+        attachment.id, attachment.size, attachment.content_type
+    )
+}
+
+/// The `describe` text of the `Attachment`s of each `Message` of `message_ids`, in order of upload.
+pub async fn described(message_ids: &[i64]) -> laravel::Result<HashMap<i64, String>> {
+    let attachments = Attachment::query()
+        .filter(Attachment::message_id.is_in(message_ids))
+        .order_by(Attachment::id)
+        .get()
+        .await?;
+    let mut by_message: HashMap<i64, Vec<String>> = HashMap::new();
+    for attachment in &attachments {
+        if let Some(message_id) = attachment.message_id {
+            by_message.entry(message_id).or_default().push(describe(attachment));
+        }
+    }
+
+    Ok(by_message
+        .into_iter()
+        .map(|(message_id, lines)| (message_id, format!("attachments: [{}]", lines.join("] ["))))
+        .collect())
+}
+
+/// A piece of a file that a daemon uploads: `attachment.upload`.
+pub struct UploadPiece {
+    pub run_id: i64,
+    pub upload_id: u64,
+    pub name: String,
+    pub index: u32,
+    pub last: bool,
+    pub data: String,
+}
+
+struct Upload {
+    name: String,
+    next: u32,
+    bytes: Vec<u8>,
+}
+
+/// The files that one connection is uploading, by `Run` and upload id. The connection ends, they go.
+#[derive(Default)]
+pub struct Uploads(HashMap<(i64, u64), Upload>);
+
+/// Takes one piece of an upload. The last piece stores the file as an orphan `Attachment` of the `Agent` of the `Run`
+/// and answers `attachment.stored`; a piece that cannot go on answers `attachment.upload_failed`. The size is checked
+/// here again: the daemon is not trusted.
+pub async fn receive(origin: Origin, uploads: &mut Uploads, piece: UploadPiece) -> Option<ServerMessage> {
+    let UploadPiece {
+        run_id,
+        upload_id,
+        name,
+        index,
+        last,
+        data,
+    } = piece;
+    let key = (run_id, upload_id);
+    let failed = |reason: &str| {
+        Some(ServerMessage::UploadFailed {
+            run_id,
+            upload_id,
+            reason: reason.to_owned(),
+        })
+    };
+    if index == 0 {
+        if uploads.0.len() >= OPEN_UPLOADS && !uploads.0.contains_key(&key) {
+            return failed("Too many files are going up at once.");
+        }
+        match live_run(origin, run_id).await {
+            Ok(Some(_)) => {}
+            Ok(None) => return failed("This Run can no longer post files."),
+            Err(error) => {
+                tracing::error!(%error, run_id, "couldn't check the Run of an upload");
+
+                return failed("Regents could not store the file.");
+            }
+        }
+        uploads.0.insert(
+            key,
+            Upload {
+                name,
+                next: 0,
+                bytes: Vec::new(),
+            },
+        );
+    }
+    let Some(upload) = uploads.0.get_mut(&key) else {
+        return failed("The upload did not start.");
+    };
+    let decoded = STANDARD.decode(data);
+    let reason = match &decoded {
+        _ if index != upload.next => Some("A piece came out of order."),
+        Err(_) => Some("A piece is not base64."),
+        Ok(bytes) if (upload.bytes.len() + bytes.len()) as u64 > MAX_BYTES => Some("The file is over 25 MB."),
+        Ok(_) => None,
+    };
+    if let Some(reason) = reason {
+        uploads.0.remove(&key);
+
+        return failed(reason);
+    }
+    upload.bytes.extend(decoded.unwrap_or_default());
+    upload.next += 1;
+    if !last {
+        return None;
+    }
+
+    let upload = uploads.0.remove(&key)?;
+    match store_upload(origin, run_id, upload).await {
+        Ok(Some(attachment)) => Some(ServerMessage::AttachmentStored {
+            run_id,
+            upload_id,
+            attachment_id: attachment.id,
+        }),
+        Ok(None) => failed("This Run can no longer post files."),
+        Err(error) => {
+            tracing::error!(%error, run_id, "couldn't store an uploaded file");
+
+            failed("Regents could not store the file.")
+        }
+    }
+}
+
+/// Keeps the bytes under a random name and records them as an orphan `Attachment` of the `Agent`, until its
+/// `post_message` takes it.
+async fn store_upload(origin: Origin, run_id: i64, upload: Upload) -> laravel::Result<Option<Attachment>> {
+    let Some((_, agent)) = live_run(origin, run_id).await? else {
+        return Ok(None);
+    };
+    let (content_type, width, height) = sniff(&upload.bytes);
+    let name = upload.name.rsplit(['/', '\\']).next().unwrap_or_default();
+    let name: String = match name.is_empty() {
+        true => "file".to_owned(),
+        false => name.chars().take(255).collect(),
+    };
+    let size = i64::try_from(upload.bytes.len()).unwrap_or(i64::MAX);
+    let path = format!("{}/{}", agent.workspace_id, laravel::str::uuid());
+    disk()?.put(&path, upload.bytes).await?;
+
+    let created = create!(Attachment {
+        workspace_id: agent.workspace_id,
+        agent_id: agent.id,
+        name: name,
+        size: size,
+        content_type: content_type,
+        width: width,
+        height: height,
+        path: path.clone(),
+    })
+    .await;
+    if created.is_err() {
+        disk()?.delete(&path).await?;
+    }
+
+    created.map(Some)
+}
+
+/// The type of an image from its first bytes (the name the sender gave proves nothing) and its size. Other files
+/// are `application/octet-stream`: they download.
+fn sniff(bytes: &[u8]) -> (&'static str, Option<i32>, Option<i32>) {
+    use imagesize::ImageType;
+
+    let content_type = match imagesize::image_type(bytes) {
+        Ok(ImageType::Png) => "image/png",
+        Ok(ImageType::Jpeg) => "image/jpeg",
+        Ok(ImageType::Gif) => "image/gif",
+        Ok(ImageType::Webp) => "image/webp",
+        _ => return ("application/octet-stream", None, None),
+    };
+    let (width, height) = imagesize::blob_size(bytes)
+        .map(|image| (i32::try_from(image.width).ok(), i32::try_from(image.height).ok()))
+        .unwrap_or_default();
+
+    (content_type, width, height)
 }

@@ -147,6 +147,21 @@ pub enum ServerMessage {
     /// O servidor não entrega o `Attachment` pedido: fora do escopo do `Agent`, sem arquivo ou `Run` que não vive.
     #[serde(rename = "attachment.failed")]
     AttachmentFailed { run_id: i64, attachment_id: i64 },
+    /// O servidor guardou o arquivo de um `attachment.upload` como `Attachment` solto do `Agent`: o `post_message`
+    /// o liga à `Message` pelo id.
+    #[serde(rename = "attachment.stored")]
+    AttachmentStored {
+        run_id: i64,
+        upload_id: u64,
+        attachment_id: i64,
+    },
+    /// O servidor recusou o envio: `Run` que não vive, arquivo grande demais ou pedaço fora de ordem.
+    #[serde(rename = "attachment.upload_failed")]
+    UploadFailed {
+        run_id: i64,
+        upload_id: u64,
+        reason: String,
+    },
     /// A resposta de um `mcp.request`: o `result` do JSON-RPC.
     #[serde(rename = "mcp.response")]
     McpResponse {
@@ -197,6 +212,18 @@ pub enum DaemonMessage {
     /// O daemon pede os bytes de um `Attachment` do `Run`.
     #[serde(rename = "attachment.request")]
     AttachmentRequest { run_id: i64, attachment_id: i64 },
+    /// Um pedaço de um arquivo que o `Agent` quer publicar com `post_message(attachments)`: `data` é base64 de até
+    /// 256 KiB, em ordem de `index`, e o último traz `last`. O servidor responde `attachment.stored` ou
+    /// `attachment.upload_failed`.
+    #[serde(rename = "attachment.upload")]
+    AttachmentUpload {
+        run_id: i64,
+        upload_id: u64,
+        name: String,
+        index: u32,
+        last: bool,
+        data: String,
+    },
     #[serde(rename = "run.rejected")]
     RunRejected { run_id: i64, reason: RejectReason },
     #[serde(rename = "inventory")]

@@ -13,6 +13,11 @@ const IMAGE_TYPES: [&str; 4] = ["image/png", "image/jpeg", "image/gif", "image/w
 /// Acima disto a API recusa a imagem: ela segue só como caminho.
 const NATIVE_IMAGE_LIMIT: u64 = 5 * 1024 * 1024;
 const NATIVE_IMAGES: usize = 10;
+/// O tamanho dos pedaços de um envio, antes do base64.
+pub const UPLOAD_CHUNK: usize = 256 * 1024;
+/// Os limites do `Member`, que o servidor confere de novo.
+const MAX_FILE: u64 = 25 * 1024 * 1024;
+const MAX_FILES: usize = 10;
 
 /// Uma imagem que vai na entrada da CLI.
 #[derive(Clone)]
@@ -148,6 +153,48 @@ pub fn images(files: &[(AttachmentRef, Option<PathBuf>)]) -> Vec<Image> {
             })
         })
         .take(NATIVE_IMAGES)
+        .collect()
+}
+
+/// Um arquivo que o `Agent` publica: o caminho já resolvido e o nome que a `Message` mostra.
+pub struct Outgoing {
+    pub path: PathBuf,
+    pub name: String,
+}
+
+/// Resolve os caminhos que o `Agent` quer publicar. Cada um passa por `canonicalize` (os links simbólicos somem) e só
+/// vale se fica dentro da raiz do `Run` ou da pasta dele, é um arquivo e cabe nos limites. Um caminho relativo conta a
+/// partir da raiz. Ao primeiro que falha, nada sobe.
+pub fn outgoing(paths: &[PathBuf], root: &Path, folder: Option<&Path>) -> Result<Vec<Outgoing>, String> {
+    if paths.len() > MAX_FILES {
+        return Err(format!("A message takes at most {MAX_FILES} files."));
+    }
+    let places: Vec<PathBuf> = std::iter::once(root)
+        .chain(folder)
+        .filter_map(|place| std::fs::canonicalize(place).ok())
+        .collect();
+    paths
+        .iter()
+        .map(|path| {
+            let shown = path.display();
+            let real = std::fs::canonicalize(root.join(path)).map_err(|_| format!("{shown} does not exist."))?;
+            if !places.iter().any(|place| real.starts_with(place)) {
+                return Err(format!(
+                    "{shown} is outside your working folder and the folder of this Run: only files inside them can be posted."
+                ));
+            }
+            let size = std::fs::metadata(&real)
+                .ok()
+                .filter(|meta| meta.is_file())
+                .map(|meta| meta.len())
+                .ok_or_else(|| format!("{shown} is not a file."))?;
+            if size > MAX_FILE {
+                return Err(format!("{shown} is over 25 MB."));
+            }
+            let name = real.file_name().map_or_else(String::new, |name| name.to_string_lossy().into_owned());
+
+            Ok(Outgoing { path: real, name })
+        })
         .collect()
 }
 

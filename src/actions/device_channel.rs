@@ -186,6 +186,7 @@ async fn converse(
     let stream = laravel::resolve::<WorkspaceStream>().await?;
     let mut live = LiveRuns::default();
     let mut transfers = Transfers::default();
+    let mut uploads = attachments::Uploads::default();
     let mut ping = interval_at(Instant::now() + presence.ping_every, presence.ping_every);
     ping.set_missed_tick_behavior(MissedTickBehavior::Delay);
     let mut save = interval_at(Instant::now() + SAVE_TICK, SAVE_TICK);
@@ -241,6 +242,15 @@ async fn converse(
                             tracing::error!(%error, run_id, attachment_id, "couldn't send an attachment");
                         }
                     }));
+                }
+                Some(DaemonMessage::AttachmentUpload { run_id, upload_id, name, index, last, data }) => {
+                    let origin = Origin { device_id, connection_id: connection.id };
+                    let piece = attachments::UploadPiece { run_id, upload_id, name, index, last, data };
+                    if let Some(reply) = attachments::receive(origin, &mut uploads, piece).await
+                        && link.outgoing.try_send(reply).is_err()
+                    {
+                        return Ok(());
+                    }
                 }
                 Some(other) => tracing::warn!(?other, "the daemon sent a message the server ignores"),
             },

@@ -1,10 +1,12 @@
-//! The native tools of the gateway: `read_messages` and `post_message`, as the `Agent` itself.
+//! The native tools of the gateway: `read_messages`, `post_message` and `fetch_attachment`, as the `Agent` itself.
 
 use laravel::model::Relation as _;
+use regents_protocol::channel::AttachmentRef;
 use serde_json::{Value, json};
 
+use crate::actions::attachments::{self, MAX_PER_MESSAGE};
 use crate::actions::mcp_gateway::Failure;
-use crate::actions::messages::{PublishTarget, publish_from_agent};
+use crate::actions::messages::{AgentPostRefused, PublishTarget, publish_from_agent};
 use crate::models::{Agent, AgentChannelParticipant, Channel, ConversationKind, Member, Message, Run};
 
 const PAGE: u64 = 30;
@@ -57,7 +59,7 @@ pub(crate) async fn definitions(agent: &Agent) -> laravel::Result<Vec<Value>> {
     Ok(vec![
         json!({
             "name": "read_messages",
-            "description": "Read the messages of a conversation you are in, newest page first, oldest line first.",
+            "description": "Read the messages of a conversation you are in, newest page first, oldest line first. A message with files lists each one (id, name, size, type): call fetch_attachment with the id to read it.",
             "inputSchema": { "type": "object", "properties": {
                 "conversation": conversation,
                 "thread": thread,
@@ -71,6 +73,18 @@ pub(crate) async fn definitions(agent: &Agent) -> laravel::Result<Vec<Value>> {
                 "text": { "type": "string" },
                 "conversation": conversation,
                 "thread": thread,
+                "attachments": {
+                    "type": "array",
+                    "items": { "type": "string" },
+                    "description": "Paths of files to send with the message: up to 10 files of 25 MB each, inside your working folder or the folder of this Run.",
+                },
+            } },
+        }),
+        json!({
+            "name": "fetch_attachment",
+            "description": "Save a file of a message you can read in the folder of this Run, and get its path. Use the id that read_messages shows.",
+            "inputSchema": { "type": "object", "required": ["id"], "properties": {
+                "id": { "type": "integer", "description": "The id of the file." },
             } },
         }),
     ])
@@ -123,20 +137,75 @@ pub(crate) async fn run(run: &Run, agent: &Agent, name: &str, arguments: &Value)
             if body.trim().is_empty() || body.contains('\0') || body.chars().count() > BODY_LIMIT {
                 return Err(Failure::Tool("`text` needs 1 to 40000 characters.".to_owned()));
             }
+            let attachment_ids = attachment_ids(arguments)?;
             let (root, parent) = target(run, agent, arguments).await?;
             let place = match &parent {
                 Some(parent) => PublishTarget::Reply { root: &root, parent },
                 None => PublishTarget::Conversation(&root),
             };
-            let id = publish_from_agent(run.id, place, body)
-                .await?
-                .ok_or_else(|| Failure::Tool("You can no longer post there.".to_owned()))?;
-            format!("Posted as message {id}.")
+            match publish_from_agent(run.id, place, body, &attachment_ids).await? {
+                Ok(id) => format!("Posted as message {id}."),
+                Err(AgentPostRefused::Gone) => return Err(Failure::Tool("You can no longer post there.".to_owned())),
+                Err(AgentPostRefused::InvalidAttachments) => {
+                    return Err(Failure::Tool(
+                        "A file you sent is not yours, is gone or is already in a message. Nothing was posted."
+                            .to_owned(),
+                    ));
+                }
+            }
         }
+        "fetch_attachment" => return fetch(agent, arguments).await,
         _ => return Err(Failure::Tool(format!("There is no tool named {name}."))),
     };
 
     Ok(json!({ "content": [{ "type": "text", "text": text }] }))
+}
+
+/// The uploads that the daemon of the `Device` made for this call, by id. A path never gets here: the daemon reads
+/// the file, checks where it is, and swaps the paths for these ids.
+fn attachment_ids(arguments: &Value) -> Result<Vec<i64>, Failure> {
+    if arguments["attachments"]
+        .as_array()
+        .is_some_and(|paths| !paths.is_empty())
+    {
+        return Err(Failure::Tool(
+            "Files go through the Regents daemon of your Device, and it did not send these.".to_owned(),
+        ));
+    }
+    let Some(ids) = arguments["attachment_ids"].as_array() else {
+        return Ok(Vec::new());
+    };
+    let ids: Option<Vec<i64>> = ids.iter().map(Value::as_i64).collect();
+
+    let distinct = |ids: &Vec<i64>| ids.iter().collect::<std::collections::HashSet<_>>().len() == ids.len();
+
+    ids.filter(|ids| ids.len() <= MAX_PER_MESSAGE && distinct(ids))
+        .ok_or_else(|| Failure::Tool(format!("A message takes at most {MAX_PER_MESSAGE} different files.")))
+}
+
+/// The reply that tells the daemon which file to save. The daemon downloads it (the server checks the scope again
+/// there) and answers the CLI with the path.
+async fn fetch(agent: &Agent, arguments: &Value) -> Result<Value, Failure> {
+    let attachment = match arguments["id"].as_i64() {
+        Some(id) => attachments::in_scope(agent, id).await?,
+        None => None,
+    };
+    let Some(attachment) = attachment else {
+        return Err(Failure::Tool(
+            "There is no file with that id in the conversations you are in.".to_owned(),
+        ));
+    };
+    let reference = AttachmentRef {
+        id: attachment.id,
+        name: attachment.name.clone(),
+        size: attachment.size,
+        content_type: attachment.content_type.clone(),
+    };
+
+    Ok(json!({
+        "content": [{ "type": "text", "text": format!("File {}: the Regents daemon did not save it.", attachments::describe(&attachment)) }],
+        "attachment": reference,
+    }))
 }
 
 async fn read(root: &Channel, parent: Option<Message>, before: Option<i64>) -> laravel::Result<String> {
@@ -173,6 +242,8 @@ async fn read(root: &Channel, parent: Option<Message>, before: Option<i64>) -> l
         return Ok("No messages.".to_owned());
     }
 
+    let ids: Vec<i64> = messages.iter().map(|message| message.id).collect();
+    let files = attachments::described(&ids).await?;
     let lines: Vec<String> = messages
         .iter()
         .map(|message| {
@@ -186,10 +257,14 @@ async fn read(root: &Channel, parent: Option<Message>, before: Option<i64>) -> l
                 (None, None, Some(routine)) => format!("Routine · {}", routine.name),
                 (None, None, None) => "?".to_owned(),
             };
-            format!(
+            let line = format!(
                 "[id {} · number {} · {}] {author}: {}",
                 message.id, message.sequence, message.created_at, message.body
-            )
+            );
+            match files.get(&message.id) {
+                Some(files) => format!("{line}\n  {files}"),
+                None => line,
+            }
         })
         .collect();
 

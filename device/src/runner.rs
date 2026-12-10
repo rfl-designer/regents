@@ -86,6 +86,9 @@ struct Live {
     next_call: u64,
     /// Os `Attachment`s que esperam pedaços, por `Run` e id.
     downloads: HashMap<(i64, i64), UnboundedSender<Piece>>,
+    /// Os envios que esperam o `attachment.stored`, por `Run` e id do envio: o id do `Attachment` ou o motivo.
+    uploads: HashMap<(i64, u64), oneshot::Sender<Result<i64, String>>>,
+    next_upload: u64,
 }
 
 /// O MCP `regents` de um `Run`: o socket e o `--mcp-config`, apagados quando o `Run` acaba.
@@ -409,7 +412,147 @@ impl Runner {
         })
     }
 
+    /// As ferramentas que só o daemon cumpre, porque só ele tem a raiz e a pasta do `Run`, vão antes ao servidor.
     async fn forward(&self, run_id: i64, method: String, params: Value) -> Value {
+        if method == "tools/call" {
+            match params["name"].as_str() {
+                Some("fetch_attachment") => return self.fetch_attachment(run_id, method, params).await,
+                Some("post_message") => return self.post_message(run_id, method, params).await,
+                _ => {}
+            }
+        }
+
+        self.relay(run_id, method, params).await
+    }
+
+    /// O servidor confere o escopo do `Agent` e diz qual arquivo é; o daemon o baixa para a pasta do `Run`.
+    async fn fetch_attachment(&self, run_id: i64, method: String, params: Value) -> Value {
+        let mut result = self.relay(run_id, method, params).await;
+        let Some(file) = result
+            .get_mut("attachment")
+            .map(Value::take)
+            .and_then(|file| serde_json::from_value::<AttachmentRef>(file).ok())
+            .filter(|_| result["isError"] != true)
+        else {
+            return result;
+        };
+        let Some(folder) = self.live().runs.get(&run_id).and_then(|process| process.folder.clone()) else {
+            return tool_error("This Run has no folder for files.");
+        };
+        let path = folder.join(attachments::file_name(&file));
+        // Um anexo que já veio no início do `Run` está na pasta.
+        if !path.exists()
+            && let Err(reason) = self.download(run_id, &file, &path).await
+        {
+            tracing::warn!("não baixei o anexo {} do run {run_id}: {reason}", file.id);
+            return tool_error("The file could not be downloaded.");
+        }
+
+        json!({ "content": [{ "type": "text", "text": format!(
+            "Saved {} ({} bytes, {}) at {}. Read it with your file tools.",
+            file.name, file.size, file.content_type, path.display()
+        ) }] })
+    }
+
+    /// Um `post_message` com `attachments` só sai se cada caminho, já resolvido, fica na raiz do `Run` ou na pasta
+    /// dele. Os arquivos sobem antes, e o servidor liga os ids à `Message`; um caminho negado não publica nada.
+    async fn post_message(&self, run_id: i64, method: String, mut params: Value) -> Value {
+        let paths = match params["arguments"]["attachments"].as_array() {
+            None => Vec::new(),
+            Some(paths) => match paths
+                .iter()
+                .map(|path| path.as_str().map(PathBuf::from))
+                .collect::<Option<Vec<_>>>()
+            {
+                Some(paths) => paths,
+                None => return tool_error("Nothing was posted. `attachments` is a list of paths."),
+            },
+        };
+        if let Some(arguments) = params["arguments"].as_object_mut() {
+            arguments.remove("attachments");
+            // Os ids são do envio do daemon: o que o `Agent` escrever aqui não vale.
+            arguments.remove("attachment_ids");
+        }
+        if !paths.is_empty() {
+            let (root, folder) = {
+                let live = self.live();
+                match live.runs.get(&run_id) {
+                    Some(process) => (process.root.clone(), process.folder.clone()),
+                    None => return tool_error("This Run can no longer post files."),
+                }
+            };
+            let files = match attachments::outgoing(&paths, &root, folder.as_deref()) {
+                Ok(files) => files,
+                Err(refusal) => return tool_error(&format!("Nothing was posted. {refusal}")),
+            };
+            let mut ids = Vec::new();
+            for file in files {
+                match self.upload(run_id, &file).await {
+                    Ok(id) => ids.push(id),
+                    Err(reason) => return tool_error(&format!("Nothing was posted. {reason}")),
+                }
+            }
+            params["arguments"]["attachment_ids"] = json!(ids);
+        }
+
+        self.relay(run_id, method, params).await
+    }
+
+    /// Manda o arquivo em pedaços de 256 KiB e espera o servidor guardá-lo.
+    async fn upload(&self, run_id: i64, file: &attachments::Outgoing) -> Result<i64, String> {
+        let bytes = tokio::fs::read(&file.path)
+            .await
+            .map_err(|error| format!("{} could not be read: {error}", file.name))?;
+        let (stored, answer) = oneshot::channel();
+        let upload_id = {
+            let mut live = self.live();
+            if !live.connected {
+                return Err("The connection to Regents was lost.".to_owned());
+            }
+            live.next_upload += 1;
+            let upload_id = live.next_upload;
+            live.uploads.insert((run_id, upload_id), stored);
+            upload_id
+        };
+        let pieces: Vec<&[u8]> = match bytes.is_empty() {
+            true => vec![&[]],
+            false => bytes.chunks(attachments::UPLOAD_CHUNK).collect(),
+        };
+        let count = pieces.len();
+        for (index, piece) in pieces.into_iter().enumerate() {
+            let _ = self.out.send(DaemonMessage::AttachmentUpload {
+                run_id,
+                upload_id,
+                name: file.name.clone(),
+                index: u32::try_from(index).unwrap_or(u32::MAX),
+                last: index + 1 == count,
+                data: STANDARD.encode(piece),
+            });
+            tokio::task::yield_now().await;
+        }
+        let answer = answer.await;
+        self.live().uploads.remove(&(run_id, upload_id));
+
+        match answer {
+            Ok(Ok(id)) => Ok(id),
+            Ok(Err(reason)) => Err(format!("{} was refused: {reason}", file.name)),
+            Err(_) => Err("The connection to Regents was lost.".to_owned()),
+        }
+    }
+
+    pub fn attachment_stored(&self, run_id: i64, upload_id: u64, attachment_id: i64) {
+        if let Some(answer) = self.live().uploads.remove(&(run_id, upload_id)) {
+            let _ = answer.send(Ok(attachment_id));
+        }
+    }
+
+    pub fn upload_failed(&self, run_id: i64, upload_id: u64, reason: String) {
+        if let Some(answer) = self.live().uploads.remove(&(run_id, upload_id)) {
+            let _ = answer.send(Err(reason));
+        }
+    }
+
+    async fn relay(&self, run_id: i64, method: String, params: Value) -> Value {
         let (answer, answered) = oneshot::channel();
         let list = method == "tools/list";
         {
@@ -450,6 +593,7 @@ impl Runner {
         live.open.remove(&run_id);
         live.calls.retain(|_, (owner, _)| *owner != run_id);
         live.downloads.retain(|(owner, _), _| *owner != run_id);
+        live.uploads.retain(|(owner, _), _| *owner != run_id);
         if live.runs.is_empty() {
             live.awake = None;
         }
@@ -515,6 +659,7 @@ impl Runner {
         if !connected {
             // A resposta se perdeu com o canal: a chamada volta com erro, e o servidor não executa depois.
             live.calls.clear();
+            live.uploads.clear();
         }
         live.since = unix_now();
         self.persist(&live);
@@ -551,7 +696,11 @@ impl Runner {
         let mut live = self.live();
         let mut backlog = Vec::new();
         while let Ok(message) = outgoing.try_recv() {
-            if !matches!(message, DaemonMessage::Event { .. } | DaemonMessage::McpRequest { .. }) {
+            let stale = matches!(
+                message,
+                DaemonMessage::Event { .. } | DaemonMessage::McpRequest { .. } | DaemonMessage::AttachmentUpload { .. }
+            );
+            if !stale {
                 backlog.push(message);
             }
         }
@@ -654,6 +803,10 @@ impl Emitter {
             keys.retain(|open| open != key);
         }
     }
+}
+
+fn tool_error(message: &str) -> Value {
+    json!({ "isError": true, "content": [{ "type": "text", "text": message }] })
 }
 
 fn unix_now() -> u64 {

@@ -209,6 +209,7 @@ async fn the_list_has_the_native_tools_and_the_namespaced_ones_without_the_block
         [
             "read_messages",
             "post_message",
+            "fetch_attachment",
             "wiki_search",
             "wiki_read",
             "wiki_write",
@@ -380,6 +381,7 @@ async fn a_server_that_is_down_leaves_the_run_with_a_warning(app: Application) -
         [
             "read_messages",
             "post_message",
+            "fetch_attachment",
             "wiki_search",
             "wiki_read",
             "wiki_write",

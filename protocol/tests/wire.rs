@@ -76,6 +76,16 @@ fn server_messages_roundtrip() {
         "type": "attachment.chunk", "run_id": 3, "attachment_id": 9, "index": 0, "last": true, "data": "aGk=",
     }));
     roundtrip::<ServerMessage>(json!({ "type": "attachment.failed", "run_id": 3, "attachment_id": 9 }));
+    roundtrip::<DaemonMessage>(json!({
+        "type": "attachment.upload", "run_id": 3, "upload_id": 2, "name": "saida.txt", "index": 0, "last": true,
+        "data": "aGk=",
+    }));
+    roundtrip::<ServerMessage>(json!({
+        "type": "attachment.stored", "run_id": 3, "upload_id": 2, "attachment_id": 11,
+    }));
+    roundtrip::<ServerMessage>(json!({
+        "type": "attachment.upload_failed", "run_id": 3, "upload_id": 2, "reason": "too big",
+    }));
     roundtrip::<ServerMessage>(json!({
         "type": "mcp.response", "run_id": 3, "request_id": 1, "result": { "tools": [] },
     }));
@@ -356,7 +366,7 @@ fn version_parses_and_displays() {
     let version = Version::parse("1.3").unwrap();
     assert_eq!(version, Version { major: 1, minor: 3 });
     assert_eq!(version.to_string(), "1.3");
-    assert_eq!(PROTOCOL_VERSION.to_string(), "2.4");
+    assert_eq!(PROTOCOL_VERSION.to_string(), "2.5");
 }
 
 #[test]
@@ -368,8 +378,8 @@ fn version_rejects_malformed_text() {
 
 #[test]
 fn version_compatibility_follows_the_major() {
-    assert!(Version::parse("2.4").unwrap().is_compatible_with(&PROTOCOL_VERSION));
-    assert!(PROTOCOL_VERSION.is_compatible_with(&Version::parse("2.4").unwrap()));
+    assert!(Version::parse("2.5").unwrap().is_compatible_with(&PROTOCOL_VERSION));
+    assert!(PROTOCOL_VERSION.is_compatible_with(&Version::parse("2.5").unwrap()));
     assert!(!Version::parse("1.0").unwrap().is_compatible_with(&PROTOCOL_VERSION));
     assert!(!Version::parse("3.0").unwrap().is_compatible_with(&PROTOCOL_VERSION));
 }

@@ -273,7 +273,7 @@ fn hello_carries_the_token_the_live_roots_and_the_inventory_of_the_three_clis() 
         *hello,
         json!({
             "type": "hello",
-            "protocol": "2.4",
+            "protocol": "2.5",
             "daemon_version": env!("CARGO_PKG_VERSION"),
             "platform": if cfg!(target_os = "macos") { "macos" } else { "linux" },
             "roots": [real(&live)],

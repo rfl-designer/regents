@@ -215,6 +215,16 @@ async fn session(
             ServerMessage::AttachmentFailed { run_id, attachment_id } => {
                 runner.attachment_failed(run_id, attachment_id)
             }
+            ServerMessage::AttachmentStored {
+                run_id,
+                upload_id,
+                attachment_id,
+            } => runner.attachment_stored(run_id, upload_id, attachment_id),
+            ServerMessage::UploadFailed {
+                run_id,
+                upload_id,
+                reason,
+            } => runner.upload_failed(run_id, upload_id, reason),
             ServerMessage::McpResponse {
                 run_id,
                 request_id,
