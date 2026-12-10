@@ -6,6 +6,7 @@ import {
     isPreviewable,
     MAX_FILE_BYTES,
     MAX_FILES,
+    namePasted,
     planUploads,
     previewSize,
 } from '@/lib/attachments';
@@ -64,4 +65,14 @@ test('the icon label is the extension, short and upper case', () => {
 
 test('the size uses the decimal mark of the language', () => {
     expect(formatSize(1536, 'en')).toBe('1.5 KB');
+});
+
+test('a pasted screenshot takes the moment it was pasted as its name; a named file keeps its own', () => {
+    const at = new Date(2026, 11, 10, 9, 5, 7);
+    const png = new File(['x'], 'image.png', { type: 'image/png' });
+
+    expect(namePasted(png, at).name).toBe('print-2026-12-10-090507.png');
+    expect(namePasted(png, at, 1).name).toBe('print-2026-12-10-090507-2.png');
+    expect(namePasted(png, at).type).toBe('image/png');
+    expect(namePasted(new File(['x'], 'checkout.png'), at).name).toBe('checkout.png');
 });

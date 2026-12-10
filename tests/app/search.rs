@@ -869,7 +869,7 @@ async fn the_snippet_shows_the_text_without_the_markdown_marks(app: Application)
         &app,
         &world,
         &world.general,
-        "## Falha\n> **ERRO 418** no [checkout](https://loja.test/pagar) depois do `deploy` em #produto\n- TANGERINA-82",
+        "## Falha\n> **ERRO 418** no [checkout](https://loja.test/pagar) depois do `deploy` em #produto\n---\n* * *\n- TANGERINA-82",
     )
     .await?;
 

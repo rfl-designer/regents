@@ -12,7 +12,7 @@ import MentionAutocomplete, {
     optionId,
 } from '@/components/MentionAutocomplete';
 import { type Upload, useAttachments } from '@/hooks/useAttachments';
-import { formatSize } from '@/lib/attachments';
+import { formatSize, namePasted } from '@/lib/attachments';
 import { useI18n } from '@/lib/i18n';
 import type { ChannelAgent } from '@/types/agents';
 import type { OutgoingMessage } from '@/types/messages';
@@ -123,7 +123,8 @@ export default function Composer({
     }, [files.add, files.enabled]);
 
     const paste = (event: ClipboardEvent<HTMLTextAreaElement>) => {
-        const pasted = [...event.clipboardData.files];
+        const at = new Date();
+        const pasted = [...event.clipboardData.files].map((file, index) => namePasted(file, at, index));
         if (files.enabled && pasted.length > 0) {
             event.preventDefault();
             files.add(pasted);
@@ -177,7 +178,7 @@ export default function Composer({
         >
             {dragging && <p className="px-1 text-sm font-semibold text-accent">{t('composer.drop')}</p>}
             {files.uploads.length > 0 && (
-                <ul aria-label={t('composer.files')} className="flex flex-col gap-1">
+                <ul aria-label={t('composer.files')} className="flex max-h-[30dvh] flex-col gap-1 overflow-y-auto">
                     {files.uploads.map((upload) => (
                         <UploadRow key={upload.key} upload={upload} onRemove={() => files.remove(upload.key)} />
                     ))}
@@ -253,6 +254,7 @@ function UploadRow({ upload, onRemove }: { upload: Upload; onRemove: () => void 
 
     return (
         <li className="flex items-center gap-2 rounded-lg border border-line bg-panel pl-3 text-sm">
+            {upload.preview && <img src={upload.preview} alt="" className="size-9 shrink-0 rounded object-cover" />}
             <div className="min-w-0 flex-1 py-1.5">
                 <p className="flex items-baseline gap-2">
                     <span className="min-w-0 truncate font-medium">{upload.name}</span>
@@ -262,18 +264,20 @@ function UploadRow({ upload, onRemove }: { upload: Upload; onRemove: () => void 
                     <p role="alert" className="text-xs text-danger">
                         {upload.error}
                     </p>
+                ) : upload.id !== null ? (
+                    <p className="text-xs text-muted">✓ {t('composer.ready')}</p>
                 ) : (
                     <div
                         role="progressbar"
                         aria-label={t('composer.uploading', { name: upload.name })}
                         aria-valuemin={0}
                         aria-valuemax={100}
-                        aria-valuenow={upload.id === null ? percent : 100}
+                        aria-valuenow={percent}
                         className="mt-1 h-1.5 overflow-hidden rounded-full bg-line"
                     >
                         <div
                             className="h-full bg-accent transition-[width] duration-200 ease-ui"
-                            style={{ width: `${upload.id === null ? percent : 100}%` }}
+                            style={{ width: `${percent}%` }}
                         />
                     </div>
                 )}

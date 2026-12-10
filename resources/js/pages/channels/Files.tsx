@@ -71,6 +71,9 @@ export default function Files({ channel, files }: Props) {
                                             className="size-full object-contain"
                                         />
                                     </button>
+                                    <p className="truncate text-sm font-medium" title={file.name}>
+                                        {file.name}
+                                    </p>
                                     <Meta file={file} />
                                 </li>
                             ))}
@@ -82,7 +85,7 @@ export default function Files({ channel, files }: Props) {
                         <h2 id="files-others" className="text-sm font-semibold">
                             {t('files.others')} <span className="font-normal text-muted">{others.length}</span>
                         </h2>
-                        <ul className="flex flex-col gap-3">
+                        <ul className="grid grid-cols-[repeat(auto-fill,minmax(16rem,1fr))] gap-3">
                             {others.map((file) => (
                                 <li key={file.id} className="flex max-w-full min-w-0 flex-col gap-1">
                                     <FileCard attachment={file} />

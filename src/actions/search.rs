@@ -526,7 +526,7 @@ fn marked(text: &str, terms: &[String]) -> Vec<Part> {
 }
 
 /// The text as the `Message` shows it: no `**`, `~~` or backticks, a link as its words, no heading `#`, quote `>` or
-/// list marker at the start of a line. A `#produto` stays.
+/// list marker at the start of a line, no rule line (`---`, `***`, `___`). A `#produto` stays.
 fn readable(body: &str) -> String {
     let mut text = String::with_capacity(body.len());
     for line in body.lines() {
@@ -537,6 +537,9 @@ fn readable(body: &str) -> String {
         let hashes = line.len() - line.trim_start_matches('#').len();
         if (1..=6).contains(&hashes) && line[hashes..].starts_with(' ') {
             line = line[hashes..].trim_start();
+        }
+        if is_rule(line) {
+            continue;
         }
         if let Some(item) = ["- ", "* ", "+ "].iter().find_map(|marker| line.strip_prefix(marker)) {
             line = item.trim_start();
@@ -571,6 +574,14 @@ fn readable(body: &str) -> String {
     plain.push_str(rest);
 
     plain
+}
+
+/// A line of three or more `-`, `*` or `_` alone, spaces allowed: a rule.
+fn is_rule(line: &str) -> bool {
+    let mut marks = line.chars().filter(|letter| !letter.is_whitespace());
+    let first = marks.next();
+
+    matches!(first, Some('-' | '*' | '_')) && marks.clone().count() >= 2 && marks.all(|letter| Some(letter) == first)
 }
 
 /// Up to [`SNIPPET`] letters of `body` around the first word found, with the words found marked.

@@ -60,3 +60,16 @@ export function extensionLabel(name: string): string {
 
     return dot < 0 ? '' : name.slice(dot + 1, dot + 5).toUpperCase();
 }
+
+/** A pasted screenshot arrives as `image.png`: it takes the moment it was pasted, so it has a name the search finds. */
+export function namePasted(file: File, at: Date, index = 0): File {
+    const generic = /^image\.(\w+)$/i.exec(file.name);
+    if (!generic) {
+        return file;
+    }
+    const two = (value: number) => String(value).padStart(2, '0');
+    const stamp = `${at.getFullYear()}-${two(at.getMonth() + 1)}-${two(at.getDate())}-${two(at.getHours())}${two(at.getMinutes())}${two(at.getSeconds())}`;
+    const name = `print-${stamp}${index > 0 ? `-${index + 1}` : ''}.${generic[1].toLowerCase()}`;
+
+    return new File([file], name, { type: file.type, lastModified: file.lastModified });
+}

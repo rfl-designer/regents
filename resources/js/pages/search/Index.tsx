@@ -1,5 +1,5 @@
 import { Head, Link, router, usePage } from '@inertiajs/react';
-import { type FormEvent, type ReactNode, useEffect, useState } from 'react';
+import { type FormEvent, Fragment, type ReactNode, useEffect, useState } from 'react';
 
 import { PaperclipIcon, SearchIcon } from '@/components/Icons';
 import ShellLayout, { BackToList } from '@/layouts/ShellLayout';
@@ -46,16 +46,27 @@ function size(bytes: number, locale: Locale): string {
 }
 
 /** The text with the words found in `<mark>`. React escapes the text: it never becomes HTML. */
-function Marked({ parts }: { parts: Part[] }) {
+/** `breakable` lets a file name break after `-`, `_` and `.` before it breaks inside a word. */
+function Marked({ parts, breakable = false }: { parts: Part[]; breakable?: boolean }) {
+    const text = (value: string) =>
+        breakable
+            ? value.split(/(?<=[-_.])/).map((piece, index) => (
+                  <Fragment key={index}>
+                      {index > 0 && <wbr />}
+                      {piece}
+                  </Fragment>
+              ))
+            : value;
+
     return (
         <>
             {parts.map((part, index) =>
                 part.hit ? (
                     <mark key={index} className="rounded bg-accent/25 px-0.5 text-ink">
-                        {part.text}
+                        {text(part.text)}
                     </mark>
                 ) : (
-                    <span key={index}>{part.text}</span>
+                    <span key={index}>{text(part.text)}</span>
                 ),
             )}
         </>
@@ -266,8 +277,8 @@ function Result({ result }: { result: SearchResult }) {
                                     <PaperclipIcon />
                                 </span>
                             )}
-                            <span className="min-w-0 break-all">
-                                <Marked parts={file.marked} />
+                            <span className="min-w-0 [overflow-wrap:anywhere]">
+                                <Marked parts={file.marked} breakable />
                             </span>
                             <span className="shrink-0 text-muted">{size(file.size, locale)}</span>
                         </span>

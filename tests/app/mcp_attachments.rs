@@ -216,6 +216,10 @@ async fn read_messages_gives_the_current_text_and_omits_the_deleted(app: Applica
     let text = text(&read);
     assert!(text.contains("texto novo"), "{text}");
     assert!(
+        text.contains(" -03:00] "),
+        "the hour of the Workspace, with its offset: {text}"
+    );
+    assert!(
         !text.contains("texto antigo") && !text.contains("texto que some"),
         "{text}"
     );

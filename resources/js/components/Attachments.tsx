@@ -81,7 +81,7 @@ function FileIcon({ label }: { label: string }) {
                 <path d="M3 1.5h18l8 8V38.5H3z" />
                 <path d="M21 1.5v8h8" fill="none" />
             </svg>
-            <span className="relative pb-1 font-mono text-[8px] leading-none font-semibold text-accent">{label}</span>
+            <span className="relative pb-1 font-mono text-[10px] leading-none font-semibold text-accent">{label}</span>
         </span>
     );
 }

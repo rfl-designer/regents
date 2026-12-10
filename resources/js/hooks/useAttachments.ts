@@ -1,7 +1,7 @@
 import { http } from '@inertiajs/react';
 import { useCallback, useEffect, useRef, useState } from 'react';
 
-import { MAX_FILES, planUploads } from '@/lib/attachments';
+import { isPreviewable, MAX_FILES, planUploads } from '@/lib/attachments';
 import { type Locale, translate, useI18n } from '@/lib/i18n';
 
 /** A file of the `Composer`: uploading (`id` null, no `error`), ready (`id` set) or refused (`error` set). */
@@ -12,6 +12,8 @@ export type Upload = {
     progress: number;
     id: number | null;
     error: string | null;
+    /** A local thumbnail of an image, until the `Composer` lets it go. */
+    preview?: string;
 };
 
 /** The files a `Message` is about to take. Each goes up as soon as it is added, on its own. Everything resets when `scope` changes. */
@@ -30,7 +32,10 @@ export function useAttachments(url: string | null, scope: string) {
     const reset = useCallback(() => {
         running.current.forEach((controller) => controller.abort());
         running.current.clear();
-        setUploads([]);
+        setUploads((current) => {
+            current.forEach(forgetPreview);
+            return [];
+        });
         setNotice(null);
     }, []);
 
@@ -83,6 +88,7 @@ export function useAttachments(url: string | null, scope: string) {
                     progress: 0,
                     id: null,
                     error: null,
+                    preview: isPreviewable(file.type) ? URL.createObjectURL(file) : undefined,
                 })),
             ]);
             entries.forEach(({ file, key }) => send(key, file));
@@ -94,7 +100,10 @@ export function useAttachments(url: string | null, scope: string) {
         running.current.get(key)?.abort();
         running.current.delete(key);
         setNotice(null);
-        setUploads((current) => current.filter((item) => item.key !== key));
+        setUploads((current) => {
+            current.filter((item) => item.key === key).forEach(forgetPreview);
+            return current.filter((item) => item.key !== key);
+        });
     }, []);
 
     const ready = uploads.filter((item) => item.id !== null);
@@ -117,4 +126,10 @@ function failure(locale: Locale, status: number | undefined): string {
     }
 
     return translate(locale, status === undefined ? 'composer.offline' : 'composer.failed');
+}
+
+function forgetPreview(upload: Upload) {
+    if (upload.preview) {
+        URL.revokeObjectURL(upload.preview);
+    }
 }

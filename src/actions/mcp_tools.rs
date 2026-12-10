@@ -2,6 +2,7 @@
 //! `Agent` itself.
 
 use laravel::model::Relation as _;
+use laravel::time::Timestamp;
 use regents_protocol::channel::AttachmentRef;
 use serde_json::{Value, json};
 
@@ -9,7 +10,7 @@ use crate::actions::attachments::{self, MAX_PER_MESSAGE};
 use crate::actions::mcp_gateway::Failure;
 use crate::actions::messages::{AgentPostRefused, PublishTarget, publish_from_agent};
 use crate::actions::search::{self, Reader};
-use crate::models::{Agent, AgentChannelParticipant, Channel, ConversationKind, Member, Message, Run};
+use crate::models::{Agent, AgentChannelParticipant, Channel, ConversationKind, Member, Message, Run, Workspace};
 
 const PAGE: u64 = 30;
 const BODY_LIMIT: usize = 40_000;
@@ -229,6 +230,7 @@ async fn find(run: &Run, agent: &Agent, arguments: &Value) -> Result<String, Fai
         page: arguments["page"].as_i64().unwrap_or(1).clamp(1, search::MAX_PAGE),
     };
     let found = search::search(Reader::Agent(agent), &query, options).await?;
+    let timezone = Workspace::find_or_fail(agent.workspace_id).await?.timezone;
     if found.hits.is_empty() {
         return Ok("No messages.".to_owned());
     }
@@ -258,7 +260,7 @@ async fn find(run: &Run, agent: &Agent, arguments: &Value) -> Result<String, Fai
                 "[id {} · {place} · number {} · {}] {author}: {}",
                 message.id,
                 message.sequence,
-                message.created_at,
+                local(message.created_at, &timezone),
                 hit.snippet.plain()
             );
             match files.get(&message.id) {
@@ -278,6 +280,7 @@ async fn find(run: &Run, agent: &Agent, arguments: &Value) -> Result<String, Fai
 }
 
 async fn read(root: &Channel, parent: Option<Message>, before: Option<i64>) -> laravel::Result<String> {
+    let timezone = Workspace::find_or_fail(root.workspace_id).await?.timezone;
     let conversation_id = match &parent {
         Some(parent) => Channel::query()
             .filter(Channel::parent_message_id.eq(parent.id))
@@ -334,7 +337,10 @@ async fn read(root: &Channel, parent: Option<Message>, before: Option<i64>) -> l
             };
             let line = format!(
                 "[id {} · number {} · {}] {author}: {}",
-                message.id, message.sequence, message.created_at, message.body
+                message.id,
+                message.sequence,
+                local(message.created_at, &timezone),
+                message.body
             );
             match files.get(&message.id) {
                 Some(files) => format!("{line}\n  {files}"),
@@ -344,4 +350,13 @@ async fn read(root: &Channel, parent: Option<Message>, before: Option<i64>) -> l
         .collect();
 
     Ok(lines.join("\n"))
+}
+
+/// The moment as the conversation shows it, in the timezone of the `Workspace` and with its offset, so the `Agent`
+/// quotes the hour the people see.
+fn local(at: Timestamp, timezone: &str) -> String {
+    at.in_tz(timezone).map_or_else(
+        |_| at.to_string(),
+        |zoned| zoned.strftime("%Y-%m-%d %H:%M %:z").to_string(),
+    )
 }
