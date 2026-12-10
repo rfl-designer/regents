@@ -1,9 +1,21 @@
+use base64::Engine as _;
+use base64::engine::general_purpose::STANDARD;
 use laravel::http::UploadedFile;
 use laravel::model::{create, update};
 use laravel::storage::{self, Disk};
 use laravel::time::ToSpan;
 
+use regents_protocol::channel::ServerMessage;
+use tokio::sync::mpsc;
+
+use crate::actions::mcp_gateway::{Origin, live_run};
+use crate::actions::mcp_tools;
 use crate::models::{Attachment, Member, Message};
+
+/// The largest file of an upload (the validation says 25 600 KB).
+const MAX_BYTES: u64 = 25 * 1024 * 1024;
+/// The size of the pieces that go to a daemon, before base64.
+const CHUNK: usize = 256 * 1024;
 
 /// The disk of `ATTACHMENTS_PATH`.
 const DISK: &str = "attachments";
@@ -132,4 +144,72 @@ pub async fn file_response(attachment: &Attachment) -> laravel::Result<storage::
     Ok(response
         .name(attachment.name.clone())
         .content_type(attachment.content_type.clone()))
+}
+
+/// Sends `attachment_id` to the daemon of `origin` in `attachment.chunk` messages, or one `attachment.failed` when the
+/// `Run` may not read it (it lives in a conversation where the `Agent` of the `Run` is not) or its bytes are gone.
+/// Each piece waits for room in `outgoing` and then yields, so the other messages of the connection go in between.
+pub async fn deliver(
+    origin: Origin,
+    run_id: i64,
+    attachment_id: i64,
+    outgoing: mpsc::Sender<ServerMessage>,
+) -> laravel::Result<()> {
+    let failed = ServerMessage::AttachmentFailed { run_id, attachment_id };
+    let Some(attachment) = readable(origin, run_id, attachment_id).await? else {
+        let _ = outgoing.send(failed).await;
+
+        return Ok(());
+    };
+    let bytes = match disk()?.get_with_limit(&attachment.path, MAX_BYTES).await {
+        Ok(bytes) => bytes,
+        Err(error) => {
+            tracing::error!(%error, attachment_id, "couldn't read the file of an Attachment");
+            let _ = outgoing.send(failed).await;
+
+            return Ok(());
+        }
+    };
+    let mut pieces: Vec<&[u8]> = bytes.chunks(CHUNK).collect();
+    if pieces.is_empty() {
+        pieces.push(&[]);
+    }
+    let count = pieces.len();
+    for (index, piece) in pieces.into_iter().enumerate() {
+        let chunk = ServerMessage::AttachmentChunk {
+            run_id,
+            attachment_id,
+            index: u32::try_from(index).unwrap_or(u32::MAX),
+            last: index + 1 == count,
+            data: STANDARD.encode(piece),
+        };
+        if outgoing.send(chunk).await.is_err() {
+            break;
+        }
+        tokio::task::yield_now().await;
+    }
+
+    Ok(())
+}
+
+/// The `Attachment` when it belongs to a `Message` of a conversation of the `Agent` of a live `Run` of this `Device`
+/// (ADR 0008).
+async fn readable(origin: Origin, run_id: i64, attachment_id: i64) -> laravel::Result<Option<Attachment>> {
+    let Some((_, agent)) = live_run(origin, run_id).await? else {
+        return Ok(None);
+    };
+    let Some(attachment) = Attachment::query()
+        .filter(Attachment::id.eq(attachment_id) & Attachment::workspace_id.eq(agent.workspace_id))
+        .first()
+        .await?
+    else {
+        return Ok(None);
+    };
+    let Some(message) = Message::find(attachment.message_id.unwrap_or_default()).await? else {
+        return Ok(None);
+    };
+
+    Ok(mcp_tools::reads(&agent, message.channel_id)
+        .await?
+        .then_some(attachment))
 }

@@ -986,7 +986,7 @@ async fn start_runs(device_id: i64, release: bool) -> laravel::Result<Vec<Server
                     .lock_for_update()
                     .first_or_fail()
                     .await?;
-                let (input, input_sequence, memory_revision) = run_input::build(&run, &session).await?;
+                let input = run_input::build(&run, &session).await?;
                 let resume = session.native_session_id.clone().filter(|_| !session.reseed);
                 let session_start = match (session.reseed, &resume) {
                     (true, _) => SessionStart::Reseeded,
@@ -994,8 +994,8 @@ async fn start_runs(device_id: i64, release: bool) -> laravel::Result<Vec<Server
                     (false, Some(_)) => SessionStart::Resumed,
                 };
                 update!(run {
-                    input_sequence: input_sequence,
-                    memory_revision: memory_revision,
+                    input_sequence: input.sequence,
+                    memory_revision: input.memory_revision,
                     session_version: session.version,
                     resumed_session_id: resume.clone(),
                     session_start: session_start,
@@ -1009,10 +1009,11 @@ async fn start_runs(device_id: i64, release: bool) -> laravel::Result<Vec<Server
                     model: agent.model.clone(),
                     root: agent.root.clone(),
                     native_session_id: resume,
-                    input,
+                    input: input.text,
                     autonomy: autonomy.into(),
                     device_mcp: agent.device_mcp.0.clone(),
                     env: secrets_of(agent.id).await?,
+                    attachments: input.attachments,
                 });
             }
         }

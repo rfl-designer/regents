@@ -88,6 +88,15 @@ pub struct PendingApproval {
     pub key: String,
 }
 
+/// Um `Attachment` que o `Run` pode ler: o daemon o pede por `id` e o servidor o entrega em `attachment.chunk`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct AttachmentRef {
+    pub id: i64,
+    pub name: String,
+    pub size: i64,
+    pub content_type: String,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Hello {
     pub protocol: Version,
@@ -121,7 +130,23 @@ pub enum ServerMessage {
         device_mcp: Vec<String>,
         #[serde(default)]
         env: Secrets,
+        /// Os `Attachment`s do gatilho, do delta e do reseed.
+        #[serde(default)]
+        attachments: Vec<AttachmentRef>,
     },
+    /// Um pedaço de um `Attachment`: `data` é base64 de até 256 KiB de bytes, em quadro de texto. Os pedaços de um
+    /// `attachment_id` chegam em ordem de `index` e o último traz `last`.
+    #[serde(rename = "attachment.chunk")]
+    AttachmentChunk {
+        run_id: i64,
+        attachment_id: i64,
+        index: u32,
+        last: bool,
+        data: String,
+    },
+    /// O servidor não entrega o `Attachment` pedido: fora do escopo do `Agent`, sem arquivo ou `Run` que não vive.
+    #[serde(rename = "attachment.failed")]
+    AttachmentFailed { run_id: i64, attachment_id: i64 },
     /// A resposta de um `mcp.request`: o `result` do JSON-RPC.
     #[serde(rename = "mcp.response")]
     McpResponse {
@@ -169,6 +194,9 @@ pub enum DaemonMessage {
         method: String,
         params: Value,
     },
+    /// O daemon pede os bytes de um `Attachment` do `Run`.
+    #[serde(rename = "attachment.request")]
+    AttachmentRequest { run_id: i64, attachment_id: i64 },
     #[serde(rename = "run.rejected")]
     RunRejected { run_id: i64, reason: RejectReason },
     #[serde(rename = "inventory")]

@@ -39,6 +39,13 @@ async fn roots(agent: &Agent) -> laravel::Result<Vec<(String, Channel)>> {
     Ok(roots)
 }
 
+/// `true` when `channel_id`, or the conversation that holds it, is one where the `Agent` is.
+pub(crate) async fn reads(agent: &Agent, channel_id: i64) -> laravel::Result<bool> {
+    let root_id = Channel::find_or_fail(channel_id).await?.root_id();
+
+    Ok(roots(agent).await?.iter().any(|(_, root)| root.id == root_id))
+}
+
 pub(crate) async fn definitions(agent: &Agent) -> laravel::Result<Vec<Value>> {
     let names: Vec<String> = roots(agent).await?.into_iter().map(|(name, _)| name).collect();
     let conversation = json!({

@@ -12,6 +12,7 @@ use tokio::sync::mpsc;
 use tokio::time::{Instant, MissedTickBehavior, interval_at, timeout};
 
 use crate::actions::approvals;
+use crate::actions::attachments;
 use crate::actions::device_grants::active_workspace_ids;
 use crate::actions::devices::device_recipients;
 use crate::actions::mcp_gateway::{self, Origin};
@@ -25,6 +26,8 @@ use crate::services::device_hub::{DeviceHub, HubConnection};
 use crate::services::workspace_stream::{StreamEnvelope, WorkspaceStream};
 
 const SAVE_TICK: Duration = Duration::from_secs(1);
+/// The `Attachment`s that one connection sends at the same time, so a daemon cannot make the server hold many 25 MB files.
+const TRANSFERS: usize = 4;
 
 pub struct Presence {
     pub ping_every: Duration,
@@ -46,6 +49,24 @@ impl Default for Presence {
 pub struct DaemonLink {
     pub incoming: mpsc::Receiver<DaemonMessage>,
     pub outgoing: mpsc::Sender<ServerMessage>,
+}
+
+/// The tasks that send `Attachment`s on one connection. They end with it.
+#[derive(Default)]
+struct Transfers(Vec<tokio::task::JoinHandle<()>>);
+
+impl Transfers {
+    fn is_full(&mut self) -> bool {
+        self.0.retain(|transfer| !transfer.is_finished());
+
+        self.0.len() >= TRANSFERS
+    }
+}
+
+impl Drop for Transfers {
+    fn drop(&mut self) {
+        self.0.iter().for_each(tokio::task::JoinHandle::abort);
+    }
 }
 
 /// Runs the connection of one daemon until either side ends it. Ending the function closes the link.
@@ -164,6 +185,7 @@ async fn converse(
 
     let stream = laravel::resolve::<WorkspaceStream>().await?;
     let mut live = LiveRuns::default();
+    let mut transfers = Transfers::default();
     let mut ping = interval_at(Instant::now() + presence.ping_every, presence.ping_every);
     ping.set_missed_tick_behavior(MissedTickBehavior::Delay);
     let mut save = interval_at(Instant::now() + SAVE_TICK, SAVE_TICK);
@@ -205,6 +227,20 @@ async fn converse(
                             tracing::error!(%error, run_id, "the gateway failed");
                         }
                     });
+                }
+                Some(DaemonMessage::AttachmentRequest { run_id, attachment_id }) => {
+                    let origin = Origin { device_id, connection_id: connection.id };
+                    let outgoing = link.outgoing.clone();
+                    if transfers.is_full() {
+                        let _ = outgoing.try_send(ServerMessage::AttachmentFailed { run_id, attachment_id });
+                        continue;
+                    }
+                    // Sending 25 MB takes many pieces, so it never runs inside the loop of the connection.
+                    transfers.0.push(task::spawn(async move {
+                        if let Err(error) = attachments::deliver(origin, run_id, attachment_id, outgoing).await {
+                            tracing::error!(%error, run_id, attachment_id, "couldn't send an attachment");
+                        }
+                    }));
                 }
                 Some(other) => tracing::warn!(?other, "the daemon sent a message the server ignores"),
             },

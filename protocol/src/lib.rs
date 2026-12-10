@@ -8,7 +8,7 @@ pub mod run;
 use serde::{Deserialize, Serialize};
 use std::fmt;
 
-pub const PROTOCOL_VERSION: Version = Version { major: 2, minor: 3 };
+pub const PROTOCOL_VERSION: Version = Version { major: 2, minor: 4 };
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(try_from = "String", into = "String")]

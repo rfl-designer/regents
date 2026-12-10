@@ -56,6 +56,7 @@ fn server_messages_roundtrip() {
         "autonomy": "edits_allowed",
         "device_mcp": ["figma"],
         "env": { "GITHUB_TOKEN": "x" },
+        "attachments": [{ "id": 9, "name": "erro.png", "size": 2048, "content_type": "image/png" }],
     }));
     roundtrip::<ServerMessage>(json!({
         "type": "run.start",
@@ -68,7 +69,13 @@ fn server_messages_roundtrip() {
         "autonomy": "supervised",
         "device_mcp": [],
         "env": {},
+        "attachments": [],
     }));
+    roundtrip::<DaemonMessage>(json!({ "type": "attachment.request", "run_id": 3, "attachment_id": 9 }));
+    roundtrip::<ServerMessage>(json!({
+        "type": "attachment.chunk", "run_id": 3, "attachment_id": 9, "index": 0, "last": true, "data": "aGk=",
+    }));
+    roundtrip::<ServerMessage>(json!({ "type": "attachment.failed", "run_id": 3, "attachment_id": 9 }));
     roundtrip::<ServerMessage>(json!({
         "type": "mcp.response", "run_id": 3, "request_id": 1, "result": { "tools": [] },
     }));
@@ -349,7 +356,7 @@ fn version_parses_and_displays() {
     let version = Version::parse("1.3").unwrap();
     assert_eq!(version, Version { major: 1, minor: 3 });
     assert_eq!(version.to_string(), "1.3");
-    assert_eq!(PROTOCOL_VERSION.to_string(), "2.3");
+    assert_eq!(PROTOCOL_VERSION.to_string(), "2.4");
 }
 
 #[test]
@@ -361,8 +368,8 @@ fn version_rejects_malformed_text() {
 
 #[test]
 fn version_compatibility_follows_the_major() {
-    assert!(Version::parse("2.3").unwrap().is_compatible_with(&PROTOCOL_VERSION));
-    assert!(PROTOCOL_VERSION.is_compatible_with(&Version::parse("2.3").unwrap()));
+    assert!(Version::parse("2.4").unwrap().is_compatible_with(&PROTOCOL_VERSION));
+    assert!(PROTOCOL_VERSION.is_compatible_with(&Version::parse("2.4").unwrap()));
     assert!(!Version::parse("1.0").unwrap().is_compatible_with(&PROTOCOL_VERSION));
     assert!(!Version::parse("3.0").unwrap().is_compatible_with(&PROTOCOL_VERSION));
 }
@@ -477,4 +484,16 @@ fn only_a_credential_name_reaches_the_environment_of_a_run() {
     ] {
         assert!(!is_secret_name(name), "{name}");
     }
+}
+
+#[test]
+fn a_run_start_without_attachments_parses_with_an_empty_list() {
+    let message: ServerMessage = parse(json!({
+        "type": "run.start", "run_id": 1, "cli": "claude", "model": null, "root": "/r",
+        "native_session_id": null, "input": "oi", "autonomy": "supervised",
+    }));
+    let ServerMessage::RunStart { attachments, .. } = message else {
+        panic!("expected run.start");
+    };
+    assert!(attachments.is_empty());
 }
