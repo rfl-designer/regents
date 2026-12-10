@@ -1,5 +1,6 @@
 mod inspire;
 mod setup_link;
+mod status;
 
 use laravel::schedule::{self, Schedule};
 

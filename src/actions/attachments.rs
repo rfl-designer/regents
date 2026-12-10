@@ -465,3 +465,32 @@ fn sniff(bytes: &[u8]) -> (&'static str, Option<i32>, Option<i32>) {
 
     (content_type, width, height)
 }
+
+/// What the volume of `Attachment`s holds: the rows, the orphans among them, and the files on the disk.
+#[derive(Debug, Default, PartialEq, Eq)]
+pub struct Usage {
+    pub rows: u64,
+    pub row_bytes: u64,
+    pub orphans: u64,
+    pub files: u64,
+    pub file_bytes: u64,
+}
+
+pub async fn usage() -> laravel::Result<Usage> {
+    use laravel::stream::TryStreamExt;
+
+    let mut usage = Usage::default();
+    for attachment in Attachment::query().get().await? {
+        usage.rows += 1;
+        usage.row_bytes += u64::try_from(attachment.size).unwrap_or_default();
+        usage.orphans += u64::from(attachment.message_id.is_none());
+    }
+    let disk = disk()?;
+    let paths: Vec<String> = disk.all_files("").try_collect().await?;
+    for path in paths {
+        usage.files += 1;
+        usage.file_bytes += disk.size(&path).await?;
+    }
+
+    Ok(usage)
+}

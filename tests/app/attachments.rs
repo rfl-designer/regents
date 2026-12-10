@@ -464,3 +464,40 @@ async fn an_orphan_is_for_its_sender_only(app: Application) -> laravel::Result<(
 
     Ok(())
 }
+
+#[laravel::test]
+async fn the_status_command_shows_the_rows_the_orphans_and_the_files_of_the_volume(
+    app: Application,
+) -> laravel::Result<()> {
+    let disk = storage::fake("attachments")?;
+    let world = world().await?;
+    let linked = stored(&world.workspace, &world.member, "preso.png", PNG, 1.hours()).await?;
+    stored(&world.workspace, &world.member, "solto.png", PNG, 1.hours()).await?;
+    let message = create!(Message {
+        channel_id: world.general.id,
+        member_id: world.member.id,
+        sequence: 1,
+        body: "oi",
+    })
+    .await?;
+    link(&linked, &message).await?;
+    disk.put("1/sem-linha", "abc").await?;
+
+    let usage = app::actions::attachments::usage().await?;
+
+    assert_eq!(
+        usage,
+        app::actions::attachments::Usage {
+            rows: 2,
+            row_bytes: 10,
+            orphans: 1,
+            files: 3,
+            file_bytes: 13
+        }
+    );
+    let command = app.command("status").await;
+    command.assert_successful();
+    assert!(command.output().contains("files on disk"));
+
+    Ok(())
+}
