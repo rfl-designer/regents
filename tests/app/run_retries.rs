@@ -181,6 +181,12 @@ async fn a_failed_run_is_retried_as_a_new_run_with_the_same_triggers(app: Applic
         "the old Run does not change"
     );
     assert_eq!(trigger_ids(&old_after).await?, [trigger.id]);
+    let old_reply_after = Message::find_or_fail(old_reply[0].id).await?;
+    assert_eq!(
+        old_reply_after.body, old_reply[0].body,
+        "the old Message keeps its body"
+    );
+    assert_eq!(old_reply_after.sequence, old_reply[0].sequence);
 
     Ok(())
 }
