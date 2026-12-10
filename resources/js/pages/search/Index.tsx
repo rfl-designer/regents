@@ -265,7 +265,7 @@ function Result({ result }: { result: SearchResult }) {
                                     <PaperclipIcon />
                                 </span>
                             )}
-                            <span className="truncate">
+                            <span className="min-w-0 break-all">
                                 <Marked parts={file.marked} />
                             </span>
                             <span className="shrink-0 text-muted">{size(file.size, locale)}</span>

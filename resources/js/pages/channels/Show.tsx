@@ -194,7 +194,10 @@ export default function Show({ conversation, board = null, task = null, can_crea
                             Routines
                         </Link>
                         {shell.channel_files && (
-                            <Link href={`${url}/attachments`} className={wide}>
+                            <Link
+                                href={`${url}/attachments`}
+                                className={wide.replace('cramped:hidden', 'max-lg:hidden')}
+                            >
                                 {t('files.title')}
                             </Link>
                         )}
@@ -239,7 +242,7 @@ export default function Show({ conversation, board = null, task = null, can_crea
                                 Routines
                             </Link>
                             {shell.channel_files && (
-                                <Link href={`${url}/attachments`} className={entry}>
+                                <Link href={`${url}/attachments`} className={`${entry} lg:hidden`}>
                                     {t('files.title')}
                                 </Link>
                             )}
