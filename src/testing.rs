@@ -75,3 +75,7 @@ pub fn without_dnd_summary() -> Application {
 pub fn without_run_copy() -> Application {
     configure().with_envs([("FEATURE_RUN_COPY", "false")]).create()
 }
+
+pub fn without_run_totals() -> Application {
+    configure().with_envs([("FEATURE_RUN_TOTALS", "false")]).create()
+}

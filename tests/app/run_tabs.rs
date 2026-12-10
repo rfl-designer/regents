@@ -1,15 +1,17 @@
 use crate::support;
 
+use app::actions::budgets;
 use app::actions::channels::join_channel;
 use app::actions::devices::revoke_device;
 use app::actions::workspaces::create_workspace;
 use app::models::{
-    Agent, Channel, ChannelVisibility, ConversationKind, Device, DeviceGrant, Member, Message, Run, RunStatus, User,
-    Workspace,
+    Agent, BudgetWindow, Channel, ChannelVisibility, ConversationKind, Device, DeviceGrant, Member, Message, Run,
+    RunStatus, User, Workspace, window_start,
 };
 use laravel::db;
 use laravel::model::create;
 use laravel::testing::prelude::*;
+use laravel::time::{Timestamp, ToSpan};
 use serde_json::Value;
 use support::world::{World, world};
 
@@ -29,6 +31,17 @@ const DEVICE_ROW_KEYS: &[&str] = &[
 
 /// A `Run` of `agent` in `channel` that ended with `status`, with its reply `Message` and its token counts.
 async fn run_in(agent: &Agent, channel: &Channel, status: RunStatus, sequence: i64) -> laravel::Result<Run> {
+    run_triggered(agent, channel, status, sequence, None).await
+}
+
+/// `run_in`, triggered at `triggered_at` instead of now.
+async fn run_triggered(
+    agent: &Agent,
+    channel: &Channel,
+    status: RunStatus,
+    sequence: i64,
+    triggered_at: Option<Timestamp>,
+) -> laravel::Result<Run> {
     let reply = create!(Message {
         channel_id: channel.id,
         agent_id: agent.id,
@@ -42,7 +55,8 @@ async fn run_in(agent: &Agent, channel: &Channel, status: RunStatus, sequence: i
         .for_(Run::channel, channel)
         .for_(Run::message, &reply)
         .state(move |run, _| {
-            run.status(status)
+            let run = run
+                .status(status)
                 .agent_name("nora".to_owned())
                 .device_name("mac-da-ana".to_owned())
                 .error(Some("token vencido".to_owned()))
@@ -50,7 +64,11 @@ async fn run_in(agent: &Agent, channel: &Channel, status: RunStatus, sequence: i
                 .input_tokens(1_200)
                 .cache_write_tokens(300)
                 .cache_read_tokens(50)
-                .output_tokens(80)
+                .output_tokens(80);
+            match triggered_at {
+                Some(at) => run.triggered_at(at),
+                None => run,
+            }
         })
         .create()
         .await
@@ -311,6 +329,147 @@ async fn a_revoked_device_still_opens_for_its_owner_with_its_runs(app: Applicati
         .await
         .assert_ok()
         .assert_json_count_at("runs", 1);
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn the_totals_count_each_status_and_sum_the_tokens_whatever_the_filter(app: Application) -> laravel::Result<()> {
+    let world = world().await?;
+    let agent = world.agent("nora", "/r").await?;
+    run_in(&agent, &world.general, RunStatus::Completed, 100).await?;
+    run_in(&agent, &world.general, RunStatus::Completed, 101).await?;
+    run_in(&agent, &world.general, RunStatus::Failed, 102).await?;
+
+    app.get(format!("{}?status=failed", runs_url(&world, &agent)))
+        .acting_as(&world.owner)
+        .await
+        .assert_ok()
+        .assert_json_count_at("runs", 1)
+        .assert_json_path("totals.window", "weekly")
+        .assert_json_count_at("totals.statuses", 2)
+        .assert_json_path("totals.statuses.0.status", "completed")
+        .assert_json_path("totals.statuses.0.count", 2)
+        .assert_json_path("totals.statuses.1.status", "failed")
+        .assert_json_path("totals.statuses.1.count", 1)
+        .assert_json_path("totals.tokens", 4_740);
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn the_totals_of_a_reader_count_only_the_runs_of_the_conversations_it_reads(
+    app: Application,
+) -> laravel::Result<()> {
+    let world = world().await?;
+    let agent = world.agent("nora", "/r").await?;
+    let private = channel_of(&world, ChannelVisibility::Private).await?;
+    run_in(&agent, &world.general, RunStatus::Completed, 100).await?;
+    run_in(&agent, &world.general, RunStatus::Failed, 101).await?;
+    run_in(&agent, &private, RunStatus::Completed, 100).await?;
+    let outsider = member_in(&world.workspace, "Bia").await?;
+
+    app.get(runs_url(&world, &agent))
+        .acting_as(&world.owner)
+        .await
+        .assert_ok()
+        .assert_json_path("totals.tokens", 4_740);
+    app.get(runs_url(&world, &agent))
+        .acting_as(&outsider)
+        .await
+        .assert_ok()
+        .assert_json_path("totals.tokens", 3_160)
+        .assert_json_path("totals.statuses.0.count", 1)
+        .assert_json_path("totals.statuses.1.count", 1);
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn a_run_outside_the_week_is_not_summed_in_the_agent_or_the_device_tab(app: Application) -> laravel::Result<()> {
+    let world = world().await?;
+    let agent = world.agent("nora", "/r").await?;
+    run_in(&agent, &world.general, RunStatus::Completed, 100).await?;
+    run_triggered(
+        &agent,
+        &world.general,
+        RunStatus::Completed,
+        101,
+        Some(laravel::now().minus(10.days()).timestamp()),
+    )
+    .await?;
+
+    app.get(runs_url(&world, &agent))
+        .acting_as(&world.owner)
+        .await
+        .assert_ok()
+        .assert_json_count_at("runs", 2)
+        .assert_json_path("totals.tokens", 1_580)
+        .assert_json_path("totals.statuses.0.count", 1);
+    app.get(device_runs_url(&world))
+        .acting_as(&world.owner)
+        .await
+        .assert_ok()
+        .assert_json_path("totals.tokens", 1_580);
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn an_agent_with_a_budget_sums_the_window_of_its_budget(app: Application) -> laravel::Result<()> {
+    let world = world().await?;
+    let agent = world.agent("nora", "/r").await?;
+    budgets::set_agent(&world.owner, &agent, (Some(100_000), Some(BudgetWindow::Monthly))).await?;
+    let month = window_start(
+        BudgetWindow::Monthly,
+        laravel::now().timestamp(),
+        &world.workspace.timezone,
+    )?;
+    run_triggered(
+        &agent,
+        &world.general,
+        RunStatus::Completed,
+        100,
+        Some(month.checked_add(1.seconds()).expect("a valid instant")),
+    )
+    .await?;
+    run_triggered(
+        &agent,
+        &world.general,
+        RunStatus::Completed,
+        101,
+        Some(month.checked_sub(1.seconds()).expect("a valid instant")),
+    )
+    .await?;
+
+    app.get(runs_url(&world, &agent))
+        .acting_as(&world.owner)
+        .await
+        .assert_ok()
+        .assert_json_count_at("runs", 2)
+        .assert_json_path("totals.window", "monthly")
+        .assert_json_path("totals.tokens", 1_580);
+
+    Ok(())
+}
+
+#[laravel::test(app = app::testing::without_run_totals)]
+async fn with_the_run_totals_flag_off_the_tabs_have_no_totals(app: Application) -> laravel::Result<()> {
+    let world = world().await?;
+    let agent = world.agent("nora", "/r").await?;
+    run_in(&agent, &world.general, RunStatus::Completed, 100).await?;
+
+    app.get(runs_url(&world, &agent))
+        .acting_as(&world.owner)
+        .await
+        .assert_ok()
+        .assert_json_count_at("runs", 1)
+        .assert_json_path_where::<Value>("totals", |totals| totals.is_null());
+    app.get(device_runs_url(&world))
+        .acting_as(&world.owner)
+        .await
+        .assert_ok()
+        .assert_json_path_where::<Value>("totals", |totals| totals.is_null());
 
     Ok(())
 }

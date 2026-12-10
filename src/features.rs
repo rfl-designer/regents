@@ -22,4 +22,7 @@ pub struct Features {
     /// The "Detalhes do Run" panel offers "Copiar detalhes": the text to paste in an issue.
     #[env("FEATURE_RUN_COPY", default = true)]
     pub run_copy: bool,
+    /// The "Runs" tabs show the counts by status and the tokens of the window above the list.
+    #[env("FEATURE_RUN_TOTALS", default = true)]
+    pub run_totals: bool,
 }

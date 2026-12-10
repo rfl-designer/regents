@@ -14,6 +14,13 @@ pub async fn index(
     let device = own_device(&current, device_id).await?;
 
     Ok(Json(
-        run_tabs::of_device(&current.member, &device, query.status, query.page.unwrap_or(1)).await?,
+        run_tabs::of_device(
+            &current.member,
+            &device,
+            &current.workspace.timezone,
+            query.status,
+            query.page.unwrap_or(1),
+        )
+        .await?,
     ))
 }

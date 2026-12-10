@@ -5,7 +5,10 @@ use laravel::time::Timestamp;
 use serde::Serialize;
 
 use crate::actions::runs::trigger_kinds;
-use crate::models::{Agent, Channel, Device, Member, Run, RunStatus, RunTriggerKind, queue_label};
+use crate::features::Features;
+use crate::models::{
+    Agent, BudgetWindow, Channel, Device, Member, Run, RunStatus, RunTriggerKind, queue_label, window_end, window_start,
+};
 
 pub const PAGE: i64 = 50;
 const MAX_PAGE: i64 = 10_000;
@@ -14,6 +17,24 @@ const MAX_PAGE: i64 = 10_000;
 pub struct RunsPage {
     pub runs: Vec<RunRow>,
     pub has_more: bool,
+    /// The totals of the window, whatever the filter and the page; `null` with `FEATURE_RUN_TOTALS` off.
+    pub totals: Option<RunTotals>,
+}
+
+/// What the "Runs" tab sums over its window: every `Run` it lists, not only the ones of the page.
+#[derive(Serialize)]
+pub struct RunTotals {
+    pub window: BudgetWindow,
+    /// Only the statuses with a `Run` in the window, by status name.
+    pub statuses: Vec<StatusCount>,
+    /// Input, cache write and output of those `Run`s: what the `Budget` counts.
+    pub tokens: i64,
+}
+
+#[derive(Serialize)]
+pub struct StatusCount {
+    pub status: RunStatus,
+    pub count: i64,
 }
 
 /// A `Run` as the "Runs" tabs list it. `href` is the `Message` in its conversation, only for a reader of it.
@@ -36,6 +57,7 @@ pub struct RunRow {
 pub async fn of_agent(
     member: &Member,
     agent: &Agent,
+    timezone: &str,
     status: Option<RunStatus>,
     page: i64,
 ) -> laravel::Result<RunsPage> {
@@ -59,13 +81,20 @@ pub async fn of_agent(
     .select_as::<(i64, bool)>()
     .await?;
 
-    rows(found).await
+    let mut listed = rows(found).await?;
+    listed.totals = match laravel::config().section::<Features>().run_totals {
+        true => Some(agent_totals(member, agent, timezone).await?),
+        false => None,
+    };
+
+    Ok(listed)
 }
 
 /// The `Run`s of `device` in this `Workspace`, whoever's conversation they are in. Only `member` reads the `readable` flag.
 pub async fn of_device(
     member: &Member,
     device: &Device,
+    timezone: &str,
     status: Option<RunStatus>,
     page: i64,
 ) -> laravel::Result<RunsPage> {
@@ -91,7 +120,91 @@ pub async fn of_device(
     .select_as::<(i64, bool)>()
     .await?;
 
-    rows(found).await
+    let mut listed = rows(found).await?;
+    listed.totals = match laravel::config().section::<Features>().run_totals {
+        true => Some(device_totals(member, device, timezone).await?),
+        false => None,
+    };
+
+    Ok(listed)
+}
+
+/// The window of the `Agent` tab: the window of its `Budget`, else the week.
+fn agent_window(agent: &Agent) -> BudgetWindow {
+    match (agent.budget_tokens, agent.budget_window) {
+        (Some(_), Some(window)) => window,
+        _ => BudgetWindow::Weekly,
+    }
+}
+
+/// The counts and tokens of the `Run`s of `agent` in the conversations `member` reads now, in the window now.
+async fn agent_totals(member: &Member, agent: &Agent, timezone: &str) -> laravel::Result<RunTotals> {
+    let window = agent_window(agent);
+    let (since, until) = window_bounds(window, timezone)?;
+    let (member_id, workspace_id, agent_id) = (member.id, member.workspace_id, agent.id);
+    let counted = db::query!(
+        "SELECT ru.status, COUNT(*), SUM(ru.input_tokens + ru.cache_write_tokens + ru.output_tokens)::bigint
+         FROM runs ru
+         JOIN channels c ON c.id = ru.channel_id
+         JOIN channels r ON r.id = coalesce(c.root_channel_id, c.id)
+         WHERE ru.agent_id = {agent_id}
+           AND COALESCE(ru.started_at, ru.triggered_at) >= {since}
+           AND COALESCE(ru.started_at, ru.triggered_at) < {until}
+           AND r.workspace_id = {workspace_id}
+           AND ((r.kind = 'channel' AND r.visibility = 'public')
+                OR EXISTS (SELECT 1 FROM channel_participants p
+                           WHERE p.channel_id = r.id AND p.member_id = {member_id}))
+         GROUP BY ru.status
+         ORDER BY ru.status"
+    )
+    .select_as::<(RunStatus, i64, i64)>()
+    .await?;
+
+    Ok(totals(window, counted))
+}
+
+/// The counts and tokens of the `Run`s of `device` in this `Workspace` in the week now.
+async fn device_totals(member: &Member, device: &Device, timezone: &str) -> laravel::Result<RunTotals> {
+    let window = BudgetWindow::Weekly;
+    let (since, until) = window_bounds(window, timezone)?;
+    let (workspace_id, device_id) = (member.workspace_id, device.id);
+    let counted = db::query!(
+        "SELECT ru.status, COUNT(*), SUM(ru.input_tokens + ru.cache_write_tokens + ru.output_tokens)::bigint
+         FROM runs ru
+         JOIN agents a ON a.id = ru.agent_id
+         JOIN device_grants g ON g.id = a.device_grant_id
+         WHERE g.device_id = {device_id}
+           AND g.workspace_id = {workspace_id}
+           AND COALESCE(ru.started_at, ru.triggered_at) >= {since}
+           AND COALESCE(ru.started_at, ru.triggered_at) < {until}
+         GROUP BY ru.status
+         ORDER BY ru.status"
+    )
+    .select_as::<(RunStatus, i64, i64)>()
+    .await?;
+
+    Ok(totals(window, counted))
+}
+
+/// The `[start, end)` instants of the window that holds now, in the zone of the `Workspace`.
+fn window_bounds(window: BudgetWindow, timezone: &str) -> laravel::Result<(Timestamp, Timestamp)> {
+    let now = laravel::now().timestamp();
+
+    Ok((window_start(window, now, timezone)?, window_end(window, now, timezone)?))
+}
+
+fn totals(window: BudgetWindow, counted: Vec<(RunStatus, i64, i64)>) -> RunTotals {
+    let tokens = counted.iter().map(|&(_, _, tokens)| tokens).sum();
+    let statuses = counted
+        .into_iter()
+        .map(|(status, count, _)| StatusCount { status, count })
+        .collect();
+
+    RunTotals {
+        window,
+        statuses,
+        tokens,
+    }
 }
 
 pub(crate) fn offset_of(page: i64) -> i64 {
@@ -150,5 +263,9 @@ async fn rows(found: Vec<(i64, bool)>) -> laravel::Result<RunsPage> {
         });
     }
 
-    Ok(RunsPage { runs: page, has_more })
+    Ok(RunsPage {
+        runs: page,
+        has_more,
+        totals: None,
+    })
 }
