@@ -25,7 +25,7 @@ For each endpoint you add or change, cover the applicable boundaries:
 
 ## 1. Feature Tests (HTTP)
 
-Put feature tests in `tests/` organized by resource (e.g., `tests/posts.rs`, `tests/published_posts.rs`). Use `laravel::testing::prelude::*` and `#[laravel::test]`.
+Put feature tests in `tests/app/` organized by resource (e.g., `tests/app/posts.rs`, `tests/app/published_posts.rs`) and declare each module in `tests/app/main.rs`; tests on `shared_database` go in `tests/concurrency/`. Every file in `tests/*.rs` would link the whole app again. Use `laravel::testing::prelude::*` and `#[laravel::test]`.
 
 Each test gets an isolated `Application` and (with `refresh_database()` in `src/testing.rs`) an isolated database that rolls back automatically.
 
