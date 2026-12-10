@@ -1,7 +1,7 @@
 use laravel::model::update;
 use laravel::time::{Timestamp, ToSpan};
 
-use crate::models::{User, forever};
+use crate::models::{Locale, User, forever};
 
 /// The longest manual period, except "until I turn it off".
 pub const MAX_MINUTES: i64 = 7 * 24 * 60;
@@ -61,11 +61,17 @@ pub async fn clear_schedule(user: &User) -> laravel::Result<()> {
     Ok(())
 }
 
-pub async fn save_settings(user: &User, timezone: &str, hide_preview: bool) -> laravel::Result<()> {
+pub async fn save_settings(
+    user: &User,
+    timezone: &str,
+    hide_preview: bool,
+    locale: Option<Locale>,
+) -> laravel::Result<()> {
     let mut user = user.clone();
     update!(user {
         timezone: timezone.to_owned(),
         hide_preview: hide_preview,
+        locale: locale.or(user.locale),
     })
     .await?;
 

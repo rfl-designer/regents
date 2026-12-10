@@ -8,8 +8,8 @@ use crate::actions::push_notifications::{Notice, Outgoing, notify_user};
 use crate::actions::tasks::of_thread;
 use crate::jobs::PushRunEnd;
 use crate::models::{
-    Agent, Channel, ChannelParticipant, ConversationKind, DirectInfo, Member, Message, ReadMarker, Run, RunCause,
-    RunStatus, RunTrigger, User, Workspace, conversation_label,
+    Agent, Channel, ChannelParticipant, ConversationKind, DirectInfo, Locale, Member, Message, ReadMarker, Run,
+    RunCause, RunStatus, RunTrigger, User, Workspace, conversation_label,
 };
 
 const TTL: u32 = 24 * 60 * 60;
@@ -118,7 +118,7 @@ pub async fn notify_run_end(run_id: i64) -> laravel::Result<()> {
     let agent = Agent::find_or_fail(run.agent_id).await?;
     let outgoing = Outgoing {
         notice: Notice {
-            title: end_title(&run, &agent.name),
+            title: end_title(&run, &agent.name, user.language()),
             body: if user.hide_preview { String::new() } else { place },
             tag: format!("channel-{}", conversation.id),
             url: crate::actions::message_pushes::message_url(&workspace, &root, &conversation, &reply).await?,
@@ -134,11 +134,14 @@ pub async fn notify_run_end(run_id: i64) -> laravel::Result<()> {
     notify_user(user_id, &outgoing).await
 }
 
-fn end_title(run: &Run, agent: &str) -> String {
-    match (run.status, run.cause) {
-        (RunStatus::Interrupted, _) => format!("@{agent} foi interrompido"),
-        (RunStatus::Stopped, _) => format!("@{agent} parou: Budget esgotado"),
-        _ => format!("@{agent} falhou"),
+fn end_title(run: &Run, agent: &str, locale: Locale) -> String {
+    match (run.status, locale) {
+        (RunStatus::Interrupted, Locale::PtBr) => format!("@{agent} foi interrompido"),
+        (RunStatus::Interrupted, Locale::En) => format!("@{agent} was interrupted"),
+        (RunStatus::Stopped, Locale::PtBr) => format!("@{agent} parou: Budget esgotado"),
+        (RunStatus::Stopped, Locale::En) => format!("@{agent} stopped: Budget exhausted"),
+        (_, Locale::PtBr) => format!("@{agent} falhou"),
+        (_, Locale::En) => format!("@{agent} failed"),
     }
 }
 

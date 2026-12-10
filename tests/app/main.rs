@@ -23,6 +23,7 @@ mod devices;
 mod direct_messages;
 mod dnd_summary;
 mod features;
+mod i18n;
 mod invitations;
 mod mcp_attachments;
 mod mcp_catalog;

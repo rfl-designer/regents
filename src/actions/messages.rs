@@ -12,7 +12,7 @@ use crate::actions::threads::{available_agents, find_or_create, summary, thread_
 use crate::events::{MessageCreated, ReadMarkerUpdated, ThreadUpdated};
 use crate::models::{
     Agent, AgentChannelParticipant, Attachment, Author, BlockedMention, Channel, ChannelParticipant, ConversationKind,
-    ConversationRef, Member, Message, MessagePayload, Run, RunStatus, User,
+    ConversationRef, Locale, Member, Message, MessagePayload, Notice, Run, RunStatus, User,
 };
 
 /// How many `Run`s `Agent`s may fire in a conversation, one after the other, before a `Member` speaks again.
@@ -348,7 +348,7 @@ pub(crate) async fn publish_from_agent(
 }
 
 /// A `Message` of the system in `conversation`, which the caller holds locked: no author, and nothing triggers from it.
-pub(crate) async fn notice(conversation: &mut Channel, body: &str) -> laravel::Result<()> {
+pub(crate) async fn notice(conversation: &mut Channel, notice: &Notice) -> laravel::Result<()> {
     let sequence = conversation.last_sequence + 1;
     update!(conversation {
         last_sequence: sequence
@@ -357,7 +357,8 @@ pub(crate) async fn notice(conversation: &mut Channel, body: &str) -> laravel::R
     let message = create!(Message {
         channel_id: conversation.id,
         sequence,
-        body: body,
+        body: notice.text(Locale::PtBr),
+        notice: Json(notice.clone()),
     })
     .await?;
 

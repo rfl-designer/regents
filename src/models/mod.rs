@@ -12,6 +12,7 @@ mod invitation;
 mod mcp_server;
 mod member;
 mod message;
+mod notice;
 mod notification_level;
 mod pairing_request;
 mod push_subscription;
@@ -46,6 +47,7 @@ pub use invitation::{Invitation, InvitationFactory, InvitationRole, InvitationSt
 pub use mcp_server::{AgentMcpServer, AgentSecret, McpServer, McpTool, ToolRisk};
 pub use member::{Member, MemberFactory, MemberRole};
 pub use message::{Author, Message, MessageChange, MessageFactory, MessagePage, MessagePayload, ThreadSummary};
+pub use notice::{Notice, resets_when, thousands, window_word};
 pub use notification_level::{NotificationChoice, NotificationLevel};
 pub use pairing_request::{PairingRequest, PairingState};
 pub use push_subscription::{PushSubscription, VapidSecret};
@@ -56,6 +58,6 @@ pub use run::{
     SessionStart, WaitReason,
 };
 pub use setup_token::{SetupToken, SetupTokenFactory};
-pub use user::{User, UserFactory};
+pub use user::{Locale, User, UserFactory};
 pub use wiki::{AgentMemory, AgentMemoryRevision, WikiPage, WikiPageRevision};
 pub use workspace::{Workspace, WorkspaceFactory, is_known_timezone};

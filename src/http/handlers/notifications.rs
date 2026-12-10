@@ -18,6 +18,7 @@ pub async fn show(current: CurrentMember) -> laravel::Result<Page> {
     let settings = json!({
         "timezone": timezone,
         "hide_preview": user.hide_preview,
+        "locale": user.language(),
         "manual": manual_of(user),
         "schedule": schedule_of(user),
         "schedule_until": schedule_until,

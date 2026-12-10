@@ -8,7 +8,7 @@ use crate::actions::attachments::purge_orphans;
 use crate::actions::device_channel::device_presence;
 use crate::actions::routines::fire_due;
 use crate::features::Features;
-use crate::http::middleware::{HandleInertiaRequests, example_middleware};
+use crate::http::middleware::{HandleInertiaRequests, example_middleware, localize};
 use crate::models::User;
 use crate::routes;
 use crate::services::device_hub::DeviceHub;
@@ -69,6 +69,7 @@ pub fn configure() -> ApplicationBuilder {
             }
             middleware.web(|web| {
                 web.append(inertia::middleware(HandleInertiaRequests))
+                    .append(localize)
                     .append(example_middleware);
             });
         })

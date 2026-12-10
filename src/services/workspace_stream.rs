@@ -4,7 +4,11 @@ use laravel::prelude::*;
 use laravel::redis::{self, Subscription};
 use laravel::stream::StreamExt;
 use serde::{Deserialize, Serialize};
+use serde_json::Value;
 use tokio::sync::mpsc;
+
+use crate::models::{Locale, Notice};
+use crate::support::i18n::tr;
 
 /// One event of the `Workspace` stream, with the `User`s whose tabs receive it.
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -19,12 +23,44 @@ pub struct StreamEnvelope {
 }
 
 impl StreamEnvelope {
+    /// The envelope as a reader of `locale` sees it: the text that Regents wrote in a `Message` or in the error of a `Run`.
+    /// The stream sends one payload to every tab, so each connection translates its own copy.
+    pub fn localize(&mut self, locale: Locale) {
+        if locale == Locale::PtBr {
+            return;
+        }
+        match self.kind.as_str() {
+            "message.created" => {
+                if let Some(notice) = self
+                    .data
+                    .get("notice")
+                    .cloned()
+                    .and_then(|notice| serde_json::from_value::<Notice>(notice).ok())
+                    && self.data.get("deleted_at").is_none_or(Value::is_null)
+                {
+                    self.data["body"] = Value::String(notice.text(locale));
+                }
+                if let Some(run) = self.data.get_mut("run") {
+                    translate_error(run, locale);
+                }
+            }
+            "run.updated" => translate_error(&mut self.data, locale),
+            _ => {}
+        }
+    }
+
     fn addresses(&self, connection: &Connection) -> bool {
         connection.workspace_id == self.workspace_id
             && self.user_ids.contains(&connection.user_id)
             && self
                 .open_channel_id
                 .is_none_or(|channel_id| connection.open_channel_ids.contains(&channel_id))
+    }
+}
+
+fn translate_error(run: &mut Value, locale: Locale) {
+    if let Some(Value::String(error)) = run.get_mut("error") {
+        *error = tr(locale, error).into_owned();
     }
 }
 

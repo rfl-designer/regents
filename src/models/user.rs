@@ -2,6 +2,7 @@ use laravel::auth::{Authenticatable, RememberToken};
 use laravel::hash::PasswordHash;
 use laravel::model::{Faker, IntoCreate, create, factory, model};
 use laravel::time::Timestamp;
+use serde::{Deserialize, Serialize};
 
 use crate::models::{DoNotDisturb, Member, Recurring, Weekdays, Workspace};
 
@@ -18,6 +19,8 @@ pub struct User {
     pub remember_token: Option<RememberToken>,
     pub last_workspace_id: Option<i64>,
     pub timezone: Option<String>,
+    /// The language the `User` reads Regents in; `None` until they choose or the browser says.
+    pub locale: Option<Locale>,
     #[default]
     pub hide_preview: bool,
     pub dnd_until: Option<Timestamp>,
@@ -29,7 +32,31 @@ pub struct User {
     pub updated_at: Timestamp,
 }
 
+/// The languages of the interface. The domain terms (`Agent`, `Run`, `Channel`...) stay as they are in both.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize, laravel::Enum)]
+pub enum Locale {
+    #[default]
+    #[serde(rename = "pt-BR")]
+    PtBr,
+    #[serde(rename = "en")]
+    En,
+}
+
+impl Locale {
+    pub fn tag(self) -> &'static str {
+        match self {
+            Self::PtBr => "pt-BR",
+            Self::En => "en",
+        }
+    }
+}
+
 impl User {
+    /// What the `User` reads: their choice, else Portuguese.
+    pub fn language(&self) -> Locale {
+        self.locale.unwrap_or_default()
+    }
+
     /// The zone of the `DoNotDisturb`: the one the `User` chose, else the first `Workspace` they joined.
     pub async fn effective_timezone(&self) -> laravel::Result<String> {
         if let Some(timezone) = &self.timezone {

@@ -70,7 +70,7 @@ pub async fn index(
     let channel = current.reading_channel(id).await?;
 
     Ok(Json(
-        MessagePage::before(&channel, query.before, &current.member).await?,
+        MessagePage::before(&channel, query.before, &current.member, current.user.language()).await?,
     ))
 }
 
