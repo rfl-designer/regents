@@ -101,7 +101,10 @@ function Meta({ file }: { file: ListedFile }) {
         <p className="flex min-w-0 flex-wrap items-baseline gap-x-2 text-xs text-muted">
             <span className="truncate">{authorName(file.author)}</span>
             <time dateTime={file.created_at}>{date(file.created_at)}</time>
-            <Link href={file.href} className="text-accent underline-offset-2 hover:underline">
+            <Link
+                href={file.href}
+                className="-my-3 inline-flex min-h-11 items-center text-accent underline-offset-2 hover:underline"
+            >
                 {t('files.in_message')}
             </Link>
         </p>

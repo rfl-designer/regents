@@ -66,7 +66,7 @@ export function BackToList({ className }: { className: string }) {
     const { t } = useI18n();
 
     return (
-        <button type="button" onClick={showChannelList} className={`${className} gap-1.5`}>
+        <button type="button" onClick={showChannelList} className={`${className} shrink-0 gap-1.5 whitespace-nowrap`}>
             {t('shell.back')}
             {total > 0 && (
                 <span className="flex h-5 min-w-5 items-center justify-center rounded-full bg-(--warn-fg) px-1 text-xs font-semibold text-canvas">
@@ -136,7 +136,7 @@ export default function ShellLayout({ children }: { children: ReactNode }) {
                             className={mobile(listVisible)}
                             onOpen={() => setListOpenAt(null)}
                         />
-                        <main className={`${mobile(!listVisible)} min-w-0 flex-1 flex-col bg-canvas`}>
+                        <main className={`${mobile(!listVisible)} min-w-0 flex-1 flex-col overflow-hidden bg-canvas`}>
                             <WorkspaceStreamGate>{children}</WorkspaceStreamGate>
                         </main>
                     </div>

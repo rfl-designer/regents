@@ -93,7 +93,7 @@ export default function Index(props: Props) {
                 <h1 className="truncate font-display text-lg font-semibold">{t('search.title')}</h1>
             </header>
             <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto p-4">
-                <form onSubmit={submit} role="search" className="flex max-w-3xl flex-col gap-3">
+                <form onSubmit={submit} role="search" className="flex max-w-4xl flex-col gap-3">
                     <div className="flex gap-2">
                         <label htmlFor="search-q" className="sr-only">
                             {t('search.words')}
@@ -116,7 +116,7 @@ export default function Index(props: Props) {
                             {t('search.submit')}
                         </button>
                     </div>
-                    <div className="grid grid-cols-2 gap-3 min-[821px]:grid-cols-5">
+                    <div className="grid grid-cols-[repeat(auto-fit,minmax(10rem,1fr))] gap-3">
                         <label className="flex min-w-0 flex-col gap-1 text-sm">
                             <span className="font-medium">{t('search.conversation')}</span>
                             <input
@@ -143,7 +143,7 @@ export default function Index(props: Props) {
                             <span className="font-medium">{t('search.before')}</span>
                             <input type="date" value={form.before} onChange={set('before')} className={field} />
                         </label>
-                        <label className="col-span-2 flex min-w-0 flex-col gap-1 text-sm min-[821px]:col-span-1">
+                        <label className="flex min-w-0 flex-col gap-1 text-sm">
                             <span className="font-medium">{t('search.order')}</span>
                             <select value={form.order} onChange={set('order')} className={field}>
                                 <option value="date">{t('search.order_date')}</option>
@@ -168,7 +168,7 @@ export default function Index(props: Props) {
                         {page > 1 ? t('search.no_more') : t('search.none')}
                     </p>
                 ) : (
-                    <section aria-label={t('search.results')} className="flex max-w-3xl flex-col gap-1">
+                    <section aria-label={t('search.results')} className="flex max-w-4xl flex-col gap-1">
                         <ul className="flex flex-col divide-y divide-line">
                             {results.map((result) => (
                                 <li key={result.id}>

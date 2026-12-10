@@ -14,7 +14,7 @@ import AgentMessage from '@/components/AgentMessage';
 import Attachments from '@/components/Attachments';
 import MemberAvatar from '@/components/MemberAvatar';
 import MessageBody from '@/components/MessageBody';
-import MessageMenu, { hoverAction } from '@/components/MessageMenu';
+import MessageMenu, { hoverAction, hoverBar } from '@/components/MessageMenu';
 import RoutineRoot from '@/components/RoutineRoot';
 import { currentThread, ThreadLink, type ThreadUpdate, ThreadReply } from '@/components/ThreadLink';
 import { approvalStore } from '@/hooks/useApprovals';
@@ -356,7 +356,7 @@ const MessageItem = memo(function MessageItem({
     return (
         <li
             id={messageId === undefined ? undefined : `message-${messageId}`}
-            className="group grid scroll-mt-4 grid-cols-[auto_minmax(0,1fr)] gap-x-3 rounded-lg px-2 py-1.5 transition-colors duration-500 data-[focused=true]:bg-accent/15 data-[focused=true]:ring-2 data-[focused=true]:ring-accent/50 lg:grid-cols-[auto_minmax(0,1fr)_auto]"
+            className="group relative grid scroll-mt-4 grid-cols-[auto_minmax(0,1fr)] gap-x-3 rounded-lg px-2 py-1.5 transition-colors duration-500 data-[focused=true]:bg-accent/15 data-[focused=true]:ring-2 data-[focused=true]:ring-accent/50 lg:grid-cols-[auto_minmax(0,1fr)_auto]"
         >
             <MemberAvatar memberId={author.member_id} name={author.name} size={36} />
             <div className="min-w-0 flex-1">
@@ -433,7 +433,9 @@ const MessageItem = memo(function MessageItem({
                     ))}
             </div>
             {/* Below the text on a phone, so a mention keeps the full width. */}
-            <div className="col-start-2 -ml-2 flex flex-wrap lg:col-start-3 lg:row-start-1 lg:ml-0 lg:flex-col lg:items-end lg:self-start">
+            <div
+                className={`col-start-2 -ml-2 flex flex-wrap empty:hidden lg:col-start-3 lg:row-start-1 lg:ml-0 lg:self-start ${hoverBar}`}
+            >
                 {messageId !== undefined && !thread && onOpenThread && (
                     <ThreadReply messageId={messageId} onOpen={onOpenThread} />
                 )}

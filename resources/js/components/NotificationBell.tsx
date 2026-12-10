@@ -56,7 +56,7 @@ export default function NotificationBell({ url, initial }: { url: string; initia
                 className="flex min-h-11 min-w-11 items-center justify-center gap-1.5 rounded-lg px-3 text-sm text-muted transition-colors duration-200 ease-ui hover:bg-canvas hover:text-ink aria-busy:animate-pulse"
             >
                 <BellIcon off={value.level === 'nothing'} />
-                <span aria-hidden="true" className="max-w-40 truncate">
+                <span aria-hidden="true" className={`max-w-40 truncate ${until ? '' : 'max-[400px]:hidden'}`}>
                     {until ? t('bell.until', { when: until }) : status}
                 </span>
             </button>

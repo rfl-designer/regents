@@ -2,7 +2,7 @@ import { Link, useHttp, usePage } from '@inertiajs/react';
 import { Fragment, memo } from 'react';
 
 import CliChip from '@/components/CliChip';
-import MessageMenu, { hoverAction } from '@/components/MessageMenu';
+import MessageMenu, { hoverAction, hoverBar } from '@/components/MessageMenu';
 import AgentAvatar, { type AvatarRing } from '@/components/AgentAvatar';
 import ApprovalCard from '@/components/ApprovalCard';
 import Attachments from '@/components/Attachments';
@@ -325,7 +325,7 @@ function AgentMessage({ message, author, runsUrl, onRun, onMarkUnread, onDelete,
     return (
         <li
             id={`message-${message.id}`}
-            className="group flex scroll-mt-4 gap-3 rounded-lg px-2 py-1.5 transition-colors duration-500 data-[focused=true]:bg-accent/15 data-[focused=true]:ring-2 data-[focused=true]:ring-accent/50"
+            className="group relative flex scroll-mt-4 gap-3 rounded-lg px-2 py-1.5 transition-colors duration-500 data-[focused=true]:bg-accent/15 data-[focused=true]:ring-2 data-[focused=true]:ring-accent/50"
         >
             <AgentAvatar kit={author.kit} size={32} ring={run ? ringOf(run) : 'idle'} agentId={author.agent_id} />
             <div className="min-w-0 max-w-[80ch] flex-1">
@@ -431,7 +431,7 @@ function AgentMessage({ message, author, runsUrl, onRun, onMarkUnread, onDelete,
                 ))}
                 {thread && onOpenThread && <ThreadLink messageId={message.id} thread={thread} onOpen={onOpenThread} />}
                 {/* Below the content, so a long reply keeps the full width on a phone. */}
-                <div className="-ml-2 flex flex-wrap">
+                <div className={`-ml-2 flex flex-wrap ${hoverBar}`}>
                     {!thread && onOpenThread && <ThreadReply messageId={message.id} onOpen={onOpenThread} />}
                     <button
                         type="button"
