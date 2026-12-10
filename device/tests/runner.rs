@@ -575,7 +575,7 @@ fn the_full_fixture_becomes_numbered_events_and_every_permission_waits_for_the_s
         finished(&events),
         &json!({
             "kind": "finished", "result": "completed", "exit_code": 0, "error": null,
-            "tokens": { "input": 10, "cache_write": 45264, "cache_read": 173675, "output": 2038 },
+            "tokens": { "input": 10, "cache_write": 45264, "cache_read": 173675, "output": 2038 }, "stderr": null,
         })
     );
     let tools_read = events
@@ -1214,6 +1214,145 @@ fn an_error_result_fails_the_run_with_its_message_cut_to_500_characters() {
         last["tokens"],
         json!({ "input": 1, "cache_write": 0, "cache_read": 0, "output": 2 })
     );
+}
+
+const VAULT_TOKEN: &str = "demo-tok-AMORA-93";
+
+fn with_vault_token(run_id: i64, root: &Path) -> Value {
+    with(run_start(run_id, root), "env", json!({ "VAULT_TOKEN": VAULT_TOKEN }))
+}
+
+#[test]
+fn an_agent_secret_is_masked_in_stderr_error_and_tool_output_and_never_reaches_the_server() {
+    let instance = Instance::start();
+    let setup = Setup::new(&instance);
+    let tool_use = json!({ "type": "assistant", "message": { "role": "assistant", "content": [
+        { "type": "tool_use", "id": "t-1", "name": "Bash", "input": { "command": format!("echo {VAULT_TOKEN}") } },
+    ] } });
+    let tool_result = json!({ "type": "user", "message": { "role": "user", "content": [
+        { "type": "tool_result", "tool_use_id": "t-1", "content": format!("saida: {VAULT_TOKEN}") },
+    ] } });
+    let result = json!({
+        "type": "result", "subtype": "error_during_execution", "is_error": true,
+        "errors": [format!("token {VAULT_TOKEN} vencido")],
+        "usage": { "input_tokens": 1, "output_tokens": 2 },
+    });
+    setup.play_lines(&[
+        init("s-1"),
+        tool_use,
+        tool_result,
+        json!({ "stderr": format!("apiKeyHelper: {VAULT_TOKEN} vencido") }),
+        result,
+    ]);
+    let _daemon = setup.spawn();
+    instance.wait_for_hello();
+
+    instance.send(with_vault_token(1, &setup.dir("projeto")));
+    let events = instance.run_events(1);
+
+    let last = finished(&events);
+    assert_eq!(last["result"], "failed");
+    assert_eq!(last["stderr"], "apiKeyHelper: *** vencido");
+    assert_eq!(last["error"], "token *** vencido");
+    let tool = events
+        .iter()
+        .map(|(_, event)| event)
+        .find(|event| event["kind"] == "part.closed" && event["part"]["type"] == "tool")
+        .expect("a ferramenta fechou");
+    assert_eq!(tool["part"]["output"], "saida: ***");
+    let sent = serde_json::to_string(&*instance.shared.inbox.lock().unwrap()).unwrap();
+    assert!(!sent.contains(VAULT_TOKEN), "o segredo saiu do daemon: {sent}");
+}
+
+#[test]
+fn a_secret_split_between_two_text_deltas_is_masked_before_it_leaves_the_daemon() {
+    let instance = Instance::start();
+    let setup = Setup::new(&instance);
+    setup.play_lines(&[
+        init("s-1"),
+        stream(json!({ "type": "content_block_start", "index": 0, "content_block": { "type": "text", "text": "" } })),
+        text_delta("demo-tok-AM"),
+        json!({ "sleep_ms": 400 }),
+        text_delta("ORA-93 fim"),
+        stream(json!({ "type": "content_block_stop", "index": 0 })),
+        success([1, 2, 3, 4]),
+    ]);
+    let _daemon = setup.spawn();
+    instance.wait_for_hello();
+
+    instance.send(with_vault_token(2, &setup.dir("projeto")));
+    let events = instance.run_events(2);
+
+    let streamed: String = events
+        .iter()
+        .filter(|(_, event)| event["kind"] == "part.delta")
+        .map(|(_, event)| event["text"].as_str().unwrap())
+        .collect();
+    assert_eq!(streamed, "*** fim");
+    let sent = serde_json::to_string(&*instance.shared.inbox.lock().unwrap()).unwrap();
+    assert!(!sent.contains(VAULT_TOKEN), "o segredo saiu do daemon: {sent}");
+}
+
+#[test]
+fn a_secret_shorter_than_8_characters_is_not_masked() {
+    let instance = Instance::start();
+    let setup = Setup::new(&instance);
+    setup.play_lines(&[
+        init("s-1"),
+        json!({ "stderr": "pin 1234 recusado" }),
+        json!({ "exit": 1 }),
+    ]);
+    let _daemon = setup.spawn();
+    instance.wait_for_hello();
+
+    instance.send(with(
+        run_start(3, &setup.dir("projeto")),
+        "env",
+        json!({ "APP_PIN": "1234" }),
+    ));
+    let events = instance.run_events(3);
+
+    assert_eq!(finished(&events)["stderr"], "pin 1234 recusado");
+}
+
+#[test]
+fn the_stderr_of_a_failed_run_has_no_ansi_escape_sequences() {
+    let instance = Instance::start();
+    let setup = Setup::new(&instance);
+    setup.play_lines(&[
+        init("s-1"),
+        json!({ "stderr": "\u{1b}[31mERROR\u{1b}[0m codex: \u{1b}[2mfalhou\u{1b}[0m" }),
+        json!({ "exit": 2 }),
+    ]);
+    let _daemon = setup.spawn();
+    instance.wait_for_hello();
+
+    instance.send(run_start(4, &setup.dir("projeto")));
+    let events = instance.run_events(4);
+
+    assert_eq!(finished(&events)["stderr"], "ERROR codex: falhou");
+}
+
+#[test]
+fn the_stderr_sent_is_the_last_8_kb_cut_at_a_character() {
+    let instance = Instance::start();
+    let setup = Setup::new(&instance);
+    let noise = "ç".repeat(6000);
+    setup.play_lines(&[
+        init("s-1"),
+        json!({ "stderr": format!("{noise}FIM") }),
+        json!({ "exit": 1 }),
+    ]);
+    let _daemon = setup.spawn();
+    instance.wait_for_hello();
+
+    instance.send(run_start(5, &setup.dir("projeto")));
+    let events = instance.run_events(5);
+
+    let stderr = finished(&events)["stderr"].as_str().unwrap();
+    assert!(stderr.len() <= 8192, "{} bytes", stderr.len());
+    assert!(stderr.len() > 8000, "{} bytes", stderr.len());
+    assert!(stderr.ends_with("FIM"), "{stderr}");
 }
 
 #[test]

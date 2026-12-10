@@ -14,6 +14,7 @@ mod logging;
 mod mcp;
 mod pairing;
 mod power;
+mod redact;
 mod runner;
 mod status;
 

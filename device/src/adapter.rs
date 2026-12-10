@@ -173,12 +173,36 @@ pub fn finished(outcome: Option<Outcome>, stopped: bool, exit_code: Option<i32>,
             (FinishResult::Failed, Some(message), NO_TOKENS)
         }
     };
+    let tail = stderr.trim_end();
     RunEvent::Finished {
         result,
         exit_code,
         error,
         tokens,
+        stderr: (!tail.is_empty()).then(|| tail.to_owned()),
     }
+}
+
+/// Tira as sequências de escape (cores, cursor) que uma CLI escreve no `stderr`.
+pub fn strip_ansi(line: &str) -> String {
+    let mut plain = String::with_capacity(line.len());
+    let mut chars = line.chars();
+    while let Some(c) = chars.next() {
+        if c != '\u{1b}' {
+            plain.push(c);
+            continue;
+        }
+        match chars.next() {
+            Some('[') => {
+                chars.find(|c| ('@'..='~').contains(c));
+            }
+            Some(']') => {
+                chars.find(|c| *c == '\u{7}');
+            }
+            _ => {}
+        }
+    }
+    plain
 }
 
 pub fn cut_message(text: &str) -> String {
@@ -244,8 +268,17 @@ pub fn unified(path: &str, old: &str, new: &str) -> String {
 
 #[cfg(test)]
 mod tests {
-    use super::inside;
+    use super::{inside, strip_ansi};
     use std::path::Path;
+
+    #[test]
+    fn strip_ansi_removes_colors_and_cursor_moves_and_keeps_the_text() {
+        assert_eq!(
+            strip_ansi("\u{1b}[31mERROR\u{1b}[0m x \u{1b}[1;32mok\u{1b}[m \u{1b}]0;título\u{7}fim"),
+            "ERROR x ok fim"
+        );
+        assert_eq!(strip_ansi("sem cor"), "sem cor");
+    }
 
     #[test]
     fn a_path_is_inside_only_without_climbing_out() {

@@ -25,6 +25,9 @@ pub enum RunEvent {
         exit_code: Option<i32>,
         error: Option<String>,
         tokens: Tokens,
+        /// O fim do `stderr` da CLI, sem cores; os valores de `AgentSecret` saem como `***`. `None` sem `stderr`.
+        #[serde(default)]
+        stderr: Option<String>,
     },
     #[serde(other)]
     Unknown,

@@ -190,6 +190,7 @@ fn run_events_roundtrip() {
         "exit_code": 0,
         "error": null,
         "tokens": { "input": 10, "cache_write": 20, "cache_read": 30, "output": 40 },
+        "stderr": null,
     }));
     roundtrip::<RunEvent>(json!({
         "kind": "finished",
@@ -197,7 +198,24 @@ fn run_events_roundtrip() {
         "exit_code": null,
         "error": "falhou",
         "tokens": { "input": 0, "cache_write": 0, "cache_read": 0, "output": 0 },
+        "stderr": "linha 1\nfalhou feio\n",
     }));
+}
+
+#[test]
+fn a_finished_from_a_daemon_that_predates_the_stderr_field_has_none() {
+    let event: RunEvent = parse(json!({
+        "kind": "finished",
+        "result": "failed",
+        "exit_code": 1,
+        "error": "falhou",
+        "tokens": { "input": 0, "cache_write": 0, "cache_read": 0, "output": 0 },
+    }));
+
+    let RunEvent::Finished { stderr, .. } = event else {
+        panic!("esperava finished")
+    };
+    assert_eq!(stderr, None);
 }
 
 #[test]
