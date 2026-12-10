@@ -1,5 +1,5 @@
 import { Link, useHttp, usePage } from '@inertiajs/react';
-import { Fragment, memo } from 'react';
+import { Fragment, memo, useState } from 'react';
 
 import CliChip from '@/components/CliChip';
 import MessageMenu, { hoverAction, hoverBar } from '@/components/MessageMenu';
@@ -8,6 +8,7 @@ import ApprovalCard from '@/components/ApprovalCard';
 import Attachments from '@/components/Attachments';
 import MessageBody, { useWikiHref } from '@/components/MessageBody';
 import Preview from '@/components/Preview';
+import RunDetailsDrawer from '@/components/RunDetailsDrawer';
 import { PageTitle } from '@/components/WikiBody';
 import { ThreadLink, ThreadReply } from '@/components/ThreadLink';
 import { useApprovals } from '@/hooks/useApprovals';
@@ -15,6 +16,7 @@ import { useRunParts } from '@/hooks/useRunParts';
 import { WINDOW_LABEL } from '@/components/BudgetBar';
 import { formatDate, type Key, type Locale, translate, type Translate, useI18n } from '@/lib/i18n';
 import { knownZone } from '@/lib/routines';
+import { briefError } from '@/lib/runs';
 import { toolKind, toolName } from '@/lib/tools';
 import type { Shell } from '@/types/shell';
 import type { ApprovalPayload, ApprovalState } from '@/types/approvals';
@@ -138,8 +140,11 @@ function ending(run: RunPayload, locale: Locale, workspaceZone: string): string 
     switch (run.status) {
         case 'completed':
             return t('run.tokens', { total: spent(run) });
-        case 'failed':
-            return run.error ? t('run.failed_with', { error: run.error }) : t('run.failed');
+        case 'failed': {
+            const brief = briefError(run.error);
+
+            return brief ? t('run.failed_with', { error: brief }) : t('run.failed');
+        }
         case 'interrupted':
             return t(run.cause === 'process_lost' ? 'run.lost_process' : 'run.device_away');
         case 'stopped':
@@ -315,6 +320,7 @@ function AgentMessage({ message, author, runsUrl, onRun, onMarkUnread, onDelete,
     const active = !!run && (run.status === 'queued' || run.status === 'running');
     const end = run && footer(run, locale, shell.workspace.timezone);
     const seal = run && sessionSeal(run, t);
+    const [detailsOpen, setDetailsOpen] = useState(false);
 
     const stop = () => {
         if (run) {
@@ -419,6 +425,25 @@ function AgentMessage({ message, author, runsUrl, onRun, onMarkUnread, onDelete,
                             {end}
                         </p>
                     ))}
+                {run && end && run.status !== 'completed' && (
+                    <div className="-mt-1 flex items-center gap-3">
+                        <button
+                            type="button"
+                            onClick={() => setDetailsOpen(true)}
+                            className="min-h-11 text-sm text-accent underline"
+                        >
+                            {t('run.details')}
+                        </button>
+                        <span data-slot="rerun" />
+                    </div>
+                )}
+                {run && detailsOpen && (
+                    <RunDetailsDrawer
+                        url={`/workspaces/${shell.workspace.id}/channels/${run.channel_id}/runs/${run.id}`}
+                        timeZone={shell.workspace.timezone}
+                        onClose={() => setDetailsOpen(false)}
+                    />
+                )}
                 {run?.warnings.map((server) => (
                     <p key={server} className="text-xs text-(--warn-fg)">
                         {t('run.mcp_warning', { server })}

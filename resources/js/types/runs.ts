@@ -57,6 +57,29 @@ export type RunPayload = {
     first_in_session: boolean;
 };
 
+/** What started a `Run`: a `Message`, a `Task` notice that moved it, or a `Firing` of a `Routine`. */
+export type RunTriggerKind = 'message' | 'task' | 'firing';
+
+/** The `Run` as the "Detalhes do `Run`" panel reads it. Only a reader of the conversation gets it. */
+export type RunDetails = {
+    id: number;
+    trigger: RunTriggerKind;
+    agent_name: string;
+    device_name: string;
+    cli: Cli;
+    model: string | null;
+    status: RunStatus;
+    cause: RunCause | null;
+    error: string | null;
+    /** The end of the CLI's `stderr`, already without the `AgentSecret` values; `null` or empty when there was none. */
+    stderr: string | null;
+    exit_code: number | null;
+    tokens: RunTokens;
+    triggered_at: string;
+    started_at: string | null;
+    finished_at: string | null;
+};
+
 export type ToolState = 'running' | 'completed' | 'failed';
 export type PlanState = 'pending' | 'in_progress' | 'completed';
 export type PlanItem = { text: string; state: PlanState };
