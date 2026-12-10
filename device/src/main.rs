@@ -37,6 +37,7 @@ Comandos:
                        Declara um servidor MCP local que os Agents podem ligar
   mcp remove <nome>    Remove um servidor MCP local
   mcp list             Lista os servidores MCP locais
+  logs [--follow]      Shows today's daemon log; --follow keeps printing new lines
   --version            Mostra a versão do daemon e a do protocolo
 ";
 
@@ -71,6 +72,8 @@ fn main() -> ExitCode {
             .and_then(|paths| paths.remove_mcp_server(name))
             .map(|()| println!("Servidor MCP removido.\n{RESTART}")),
         ["mcp", "list"] => Paths::from_env().and_then(|paths| mcp_list(&paths)),
+        ["logs"] => logging::show(false),
+        ["logs", "--follow"] => logging::show(true),
         // A ponte que o `claude` de um `Run` inicia; não é um comando para pessoas.
         ["mcp", "--run", run_id] => Paths::from_env().and_then(|paths| mcp::bridge(&paths, run_id.parse()?)),
         _ => {
