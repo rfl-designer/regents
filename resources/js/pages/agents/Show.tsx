@@ -127,7 +127,7 @@ export default function Show({
             <Head title={`@${agent.name}`} />
             <header className="flex min-h-14 items-center gap-2 border-b border-line px-2 min-[821px]:px-4">
                 <BackToList className="flex min-h-11 items-center rounded-lg px-3 text-sm text-muted hover:text-ink min-[821px]:hidden" />
-                <h1 className="truncate font-display text-lg font-semibold">Agent</h1>
+                <h1 className="truncate font-display text-lg font-semibold">@{agent.name}</h1>
             </header>
             <div className="flex flex-col gap-6 overflow-y-auto p-4">
                 {agent.archived && (

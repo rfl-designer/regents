@@ -18,7 +18,7 @@ export default function AuditEntries({ rows, timeZone }: Props) {
     const zone = knownZone(timeZone);
 
     return (
-        <ul className="flex flex-col divide-y divide-line">
+        <ul className="flex max-w-4xl flex-col divide-y divide-line">
             {rows.map((row) => (
                 <li key={row.id} className="flex flex-col gap-1 py-3 text-sm">
                     <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between sm:gap-x-3">

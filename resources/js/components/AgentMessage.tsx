@@ -429,11 +429,7 @@ function AgentMessage({ message, author, runsUrl, onRun, onMarkUnread, onDelete,
                         </p>
                     ))}
                 {run && end && run.status !== 'completed' && (
-                    <div className="flex flex-wrap items-center gap-x-3">
-                        <RunRetryButton
-                            url={`${runsUrl}/${run.id}/retries`}
-                            className="flex min-h-11 items-center rounded-lg border border-line px-3 text-sm font-medium text-accent transition-colors duration-200 ease-ui hover:bg-canvas disabled:cursor-progress disabled:opacity-60"
-                        />
+                    <div className="mb-1 flex flex-wrap items-center gap-x-3 gap-y-1">
                         <button
                             type="button"
                             onClick={() => setDetailsOpen(true)}
@@ -441,12 +437,17 @@ function AgentMessage({ message, author, runsUrl, onRun, onMarkUnread, onDelete,
                         >
                             {t('run.details')}
                         </button>
+                        <RunRetryButton
+                            url={`${runsUrl}/${run.id}/retries`}
+                            className="flex min-h-11 items-center rounded-lg border border-accent/40 px-3 text-sm font-medium text-accent transition-colors duration-200 ease-ui hover:bg-canvas disabled:cursor-progress disabled:opacity-60"
+                        />
                     </div>
                 )}
                 {run && detailsOpen && (
                     <RunDetailsDrawer
                         url={`/workspaces/${shell.workspace.id}/channels/${run.channel_id}/runs/${run.id}`}
                         timeZone={shell.workspace.timezone}
+                        agentHref={`/workspaces/${shell.workspace.id}/agents/${author.agent_id}`}
                         onClose={() => setDetailsOpen(false)}
                     />
                 )}

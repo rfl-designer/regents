@@ -1,4 +1,4 @@
-import { useHttp, usePage } from '@inertiajs/react';
+import { Link, useHttp, usePage } from '@inertiajs/react';
 import { type ReactNode, useEffect, useRef, useState } from 'react';
 
 import { drawerClass } from '@/components/AgentFormParts';
@@ -16,6 +16,8 @@ type Props = {
     url: string;
     /** The zone of the `Workspace`, in which the times read. */
     timeZone: string;
+    /** The page of the `Agent`, where its `Budget` and its model change. */
+    agentHref?: string;
     onClose: () => void;
 };
 
@@ -34,7 +36,7 @@ function Group({ title, children }: { title: string; children: ReactNode }) {
     return (
         <section className="flex flex-col gap-2">
             <h3 className="text-xs font-medium tracking-wide text-muted uppercase">{title}</h3>
-            <dl className="grid grid-cols-[minmax(0,9rem)_minmax(0,1fr)] gap-x-4 gap-y-1.5 text-sm">{children}</dl>
+            <dl className="grid grid-cols-[minmax(0,7.5rem)_minmax(0,1fr)] gap-x-4 gap-y-1.5 text-sm">{children}</dl>
         </section>
     );
 }
@@ -50,7 +52,7 @@ function Row({ label, children }: { label: string; children: ReactNode }) {
 
 /** The "Detalhes do `Run`" panel of a `Message` of an `Agent`: the trigger, the `Device`, the CLI, the times, the tokens and
  * the end of the `stderr`, which only the readers of the conversation get. */
-export default function RunDetailsDrawer({ url, timeZone, onClose }: Props) {
+export default function RunDetailsDrawer({ url, timeZone, agentHref, onClose }: Props) {
     const { t, locale } = useI18n();
     const { shell } = usePage<{ shell: Shell }>().props;
     const dialog = useRef<HTMLDialogElement>(null);
@@ -106,7 +108,7 @@ export default function RunDetailsDrawer({ url, timeZone, onClose }: Props) {
                     <button
                         type="button"
                         onClick={() => dialog.current?.close()}
-                        className="-mr-2 min-h-11 shrink-0 rounded-lg px-3 text-sm text-muted hover:text-ink"
+                        className="min-h-11 shrink-0 rounded-lg px-3 text-sm text-muted hover:text-ink"
                     >
                         {t('common.close')}
                     </button>
@@ -159,8 +161,8 @@ export default function RunDetailsDrawer({ url, timeZone, onClose }: Props) {
                             </Row>
                             <Row label={t('run.tokens_cache_read')}>{formatNumber(locale, run.tokens.cache_read)}</Row>
                         </Group>
-                        {(RETRYABLE.includes(run.status) || shell.run_copy) && (
-                            <div className="flex flex-col gap-2 border-t border-line pt-4">
+                        {(RETRYABLE.includes(run.status) || shell.run_copy || agentHref) && (
+                            <div className="sticky -bottom-5 -mx-5 flex flex-col gap-2 border-t border-line bg-panel px-5 py-3">
                                 <div className="flex flex-wrap items-center gap-2">
                                     {RETRYABLE.includes(run.status) && (
                                         <RunRetryButton url={`${url}/retries`} className={PRIMARY} />
@@ -169,6 +171,14 @@ export default function RunDetailsDrawer({ url, timeZone, onClose }: Props) {
                                         <button type="button" onClick={copyDetails} className={SECONDARY}>
                                             {copy === 'copied' ? t('run.copied') : t('run.copy')}
                                         </button>
+                                    )}
+                                    {agentHref && (
+                                        <Link
+                                            href={agentHref}
+                                            className="flex min-h-11 items-center px-2 text-sm text-accent underline"
+                                        >
+                                            {t('run.edit_agent')}
+                                        </Link>
                                     )}
                                 </div>
                                 {copy === 'failed' && (

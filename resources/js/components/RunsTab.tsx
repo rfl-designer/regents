@@ -56,7 +56,7 @@ export default function RunsTab({ url, timeZone, showAgent }: Props) {
         formatDate(locale, moment, { dateStyle: 'short', timeStyle: 'short', timeZone: zone });
 
     return (
-        <section className="flex flex-col gap-3">
+        <section className="flex max-w-4xl flex-col gap-3">
             {data?.totals && <Totals totals={data.totals} />}
             <label className="flex min-h-11 items-center gap-2 text-sm">
                 <span className="text-muted">{t('runs_tab.status_filter')}</span>
@@ -145,33 +145,29 @@ function Entry({ run, showAgent, when }: { run: RunRow; showAgent: boolean; when
     const seconds = durationSeconds(run);
 
     return (
-        <article className="flex flex-col gap-1 pt-3 text-sm">
-            <div className="flex items-baseline justify-between gap-3">
-                <p className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
-                    <RunStatusChip status={run.status} />
-                    <span className="min-w-0 break-words">
-                        {showAgent && `@${run.agent_name} · `}
-                        {run.scope} · {t(TRIGGER_KEY[run.trigger])}
-                    </span>
-                </p>
-                <time dateTime={run.triggered_at} className="shrink-0 text-xs text-muted tabular-nums">
-                    {when(run.triggered_at)}
-                </time>
-            </div>
-            <div className="flex flex-wrap items-center justify-between gap-x-3">
+        <article className="grid grid-cols-[6.5rem_minmax(0,1fr)] gap-x-2 gap-y-1 py-3 text-sm">
+            <span>
+                <RunStatusChip status={run.status} />
+            </span>
+            <p className="min-w-0 break-words">
+                {showAgent && `@${run.agent_name} · `}
+                {run.scope} · {t(TRIGGER_KEY[run.trigger])}
+            </p>
+            <div className="col-start-2 flex flex-wrap items-center justify-between gap-x-3">
                 <p className="text-muted tabular-nums">
+                    <time dateTime={run.triggered_at}>{when(run.triggered_at)}</time> ·{' '}
                     {seconds === null ? '—' : t('run.duration_seconds', { seconds })} ·{' '}
                     {run.tokens === null ? '—' : t('run.tokens', { total: formatNumber(locale, run.tokens) })}
                 </p>
                 {run.href ? (
                     <Link
                         href={run.href}
-                        className="flex min-h-11 items-center font-medium text-accent hover:underline"
+                        className="-my-3 flex min-h-11 items-center font-medium text-accent hover:underline"
                     >
                         {t('runs_tab.open')}
                     </Link>
                 ) : (
-                    <p className="flex min-h-11 items-center text-xs text-muted">{t('runs_tab.no_access')}</p>
+                    <p className="text-xs text-muted">{t('runs_tab.no_access')}</p>
                 )}
             </div>
         </article>
