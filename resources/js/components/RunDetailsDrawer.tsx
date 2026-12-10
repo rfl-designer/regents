@@ -6,13 +6,16 @@ import { drawerClass } from '@/components/AgentFormParts';
 import CliChip from '@/components/CliChip';
 import { CheckIcon, CopyIcon } from '@/components/Icons';
 import ReadFailure from '@/components/ReadFailure';
+import RetryState from '@/components/RetryState';
 import RunRetryButton from '@/components/RunRetryButton';
 import RunStatusChip from '@/components/RunStatusChip';
+import { useStreamEvent } from '@/hooks/useWorkspaceStream';
+import { focusMessage } from '@/lib/focusMessage';
 import { formatDate, formatNumber, useI18n } from '@/lib/i18n';
 import { durationSeconds, runDetailsText, TRIGGER_KEY } from '@/lib/runDetails';
 import { knownZone } from '@/lib/routines';
 import { RETRYABLE } from '@/lib/runs';
-import type { RunDetails } from '@/types/runs';
+import type { RunDetails, RunPayload } from '@/types/runs';
 import type { Shell } from '@/types/shell';
 
 type Props = {
@@ -103,12 +106,25 @@ export default function RunDetailsDrawer({ url, timeZone, agentHref, messageHref
         dialog.current?.showModal();
     }, []);
 
+    // Another person may retry this `Run` while its panel is open: the panel follows, so nobody pays for it twice.
+    useStreamEvent<RunPayload>('run.updated', (updated) => {
+        if (run && (updated.id === run.id || updated.retry_of_id !== null)) {
+            setAttempt((current) => current + 1);
+        }
+    });
+
     useEffect(() => {
+        // An answer that arrives after a newer read was asked for is old news.
+        let stale = false;
         setUnavailable(false);
         http.get(url).then(
-            (response) => setRun(response.run),
-            () => setUnavailable(true),
+            (response) => !stale && setRun(response.run),
+            () => !stale && setUnavailable(true),
         );
+
+        return () => {
+            stale = true;
+        };
     }, [url, attempt]);
 
     useEffect(() => {
@@ -126,7 +142,10 @@ export default function RunDetailsDrawer({ url, timeZone, agentHref, messageHref
     const seconds = run ? durationSeconds(run) : null;
     const budgetStop = run?.cause === 'budget' && agentHref !== undefined;
     const block = run?.retry_block ?? null;
-    const retryable = run !== null && RETRYABLE.includes(run.status) && block === null;
+    const last = run?.last_retry ?? null;
+    const retrying = last !== null && !RETRYABLE.includes(last.status) && last.status !== 'completed';
+    const retryable = run !== null && RETRYABLE.includes(run.status) && block === null && !retrying;
+    const editHref = shell.member.role === 'member' ? undefined : agentHref;
 
     const copyDetails = async () => {
         if (!run) {
@@ -174,6 +193,24 @@ export default function RunDetailsDrawer({ url, timeZone, agentHref, messageHref
                                 <RunStatusChip status={run.status} />
                                 <CliChip cli={run.cli} />
                             </div>
+                            {last && (
+                                <div className="flex flex-wrap items-center gap-x-3">
+                                    <RetryState retry={last} zone={zone} />
+                                    <Link
+                                        href={last.href}
+                                        onClick={(event) => {
+                                            if (document.getElementById(`message-${last.message_id}`)) {
+                                                event.preventDefault();
+                                                dialog.current?.close();
+                                                focusMessage(last.message_id);
+                                            }
+                                        }}
+                                        className={LINK}
+                                    >
+                                        {t(last.status === 'completed' ? 'run.see_reply' : 'run.see_retry')}
+                                    </Link>
+                                </div>
+                            )}
                             {run.error ? (
                                 <p className="rounded-lg border border-danger/30 bg-danger/10 px-3 py-2 text-sm break-words text-danger">
                                     <span className="font-medium">{t('run.error')}: </span>
@@ -231,16 +268,16 @@ export default function RunDetailsDrawer({ url, timeZone, agentHref, messageHref
                             </Row>
                             <Row label={t('run.tokens_cache_read')}>{formatNumber(locale, run.tokens.cache_read)}</Row>
                         </Group>
-                        {block && <p className="text-sm text-muted">{t(`run.retry_block.${block}`)}</p>}
-                        {(messageHref || (agentHref && !budgetStop)) && (
+                        {block && !last && <p className="text-sm text-muted">{t(`run.retry_block.${block}`)}</p>}
+                        {(messageHref || (editHref && !budgetStop)) && (
                             <div className="-my-2 flex flex-wrap gap-x-4">
                                 {messageHref && (
                                     <Link href={messageHref} className={LINK}>
                                         {t('runs_tab.open')}
                                     </Link>
                                 )}
-                                {agentHref && !budgetStop && (
-                                    <Link href={agentHref} className={LINK}>
+                                {editHref && !budgetStop && (
+                                    <Link href={editHref} className={LINK}>
                                         {t('run.edit_agent')}
                                     </Link>
                                 )}
@@ -256,7 +293,7 @@ export default function RunDetailsDrawer({ url, timeZone, agentHref, messageHref
                                             <RunRetryButton
                                                 url={`${url}/retries`}
                                                 agentHref={agentHref}
-                                                className={budgetStop ? SECONDARY : PRIMARY}
+                                                className={budgetStop || last ? SECONDARY : PRIMARY}
                                                 onQueued={() => {
                                                     onRetried?.();
                                                     dialog.current?.close();

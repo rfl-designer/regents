@@ -6,7 +6,7 @@ use app::actions::devices::revoke_device;
 use app::actions::workspaces::create_workspace;
 use app::models::{
     Agent, BudgetWindow, Channel, ChannelVisibility, ConversationKind, Device, DeviceGrant, Member, Message, Run,
-    RunStatus, User, Workspace, window_start,
+    RunStatus, RunTrigger, User, Workspace, window_start,
 };
 use laravel::db;
 use laravel::model::{create, update};
@@ -31,6 +31,8 @@ const DEVICE_ROW_KEYS: &[&str] = &[
     "href",
     "details_url",
     "error",
+    "asked",
+    "last_retry",
 ];
 
 /// A `Run` of `agent` in `channel` that ended with `status`, with its reply `Message` and its token counts.
@@ -279,6 +281,91 @@ async fn a_retry_comes_first_and_says_it_is_one_although_its_request_is_older(ap
 }
 
 #[laravel::test]
+async fn a_failed_run_says_how_its_last_retry_ended_outside_its_conversation(app: Application) -> laravel::Result<()> {
+    let world = world().await?;
+    let agent = world.agent("nora", "/r").await?;
+    let failed = run_in(&agent, &world.general, RunStatus::Failed, 100).await?;
+    let mut again = run_in(&agent, &world.general, RunStatus::Failed, 101).await?;
+    update!(again { retry_of_id: failed.id }).await?;
+    let mut done = run_in(&agent, &world.general, RunStatus::Completed, 102).await?;
+    update!(done { retry_of_id: again.id }).await?;
+    let failures = format!("{}?status=failed", runs_url(&world, &agent));
+    let panel = format!(
+        "/workspaces/{}/channels/{}/runs/{}",
+        world.workspace.id, world.general.id, failed.id
+    );
+    let reply = format!("#message-{}", done.message_id);
+
+    // The retry of the retry answered the first request too.
+    app.get(&failures)
+        .acting_as(&world.owner)
+        .await
+        .assert_ok()
+        .assert_json_count_at("runs", 2)
+        .assert_json_path("runs.0.last_retry.status", "completed")
+        .assert_json_path("runs.1.id", failed.id)
+        .assert_json_path("runs.1.last_retry.status", "completed")
+        .assert_json_path_where::<String>("runs.1.last_retry.href", |href| href.ends_with(&reply));
+    app.get(&panel)
+        .acting_as(&world.owner)
+        .await
+        .assert_ok()
+        .assert_json_path("run.last_retry.status", "completed")
+        .assert_json_path("run.last_retry.message_id", done.message_id);
+
+    // A deleted reply leaves the `Run` before it, as in the conversation.
+    let mut reply = Message::find_or_fail(done.message_id).await?;
+    update!(reply {
+        deleted_at: Some(laravel::now())
+    })
+    .await?;
+    app.get(&failures)
+        .acting_as(&world.owner)
+        .await
+        .assert_json_path("runs.0.last_retry", Value::Null)
+        .assert_json_path("runs.1.last_retry.status", "failed");
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn a_row_says_what_was_asked_in_one_line(app: Application) -> laravel::Result<()> {
+    let world = world().await?;
+    let agent = world.agent("nora", "/r").await?;
+    let run = run_in(&agent, &world.general, RunStatus::Failed, 100).await?;
+    let mut request = create!(Message {
+        channel_id: world.general.id,
+        member_id: world.member.id,
+        sequence: 99,
+        body: format!("@nora **resuma**\no [plano](https://x.test) {}", "a".repeat(200)),
+    })
+    .await?;
+    create!(RunTrigger {
+        run_id: run.id,
+        message_id: request.id,
+    })
+    .await?;
+
+    app.get(runs_url(&world, &agent))
+        .acting_as(&world.owner)
+        .await
+        .assert_ok()
+        .assert_json_path_where::<String>("runs.0.asked", |asked| {
+            asked.starts_with("@nora resuma o plano aaa") && asked.chars().count() == 140
+        });
+    update!(request {
+        deleted_at: Some(laravel::now())
+    })
+    .await?;
+    app.get(runs_url(&world, &agent))
+        .acting_as(&world.owner)
+        .await
+        .assert_json_path("runs.0.asked", Value::Null);
+
+    Ok(())
+}
+
+#[laravel::test]
 async fn the_device_owner_sees_every_run_of_the_device_as_metadata_only(app: Application) -> laravel::Result<()> {
     let world = world().await?;
     let agent = world.agent("nora", "/r").await?;
@@ -322,7 +409,10 @@ async fn the_device_owner_sees_every_run_of_the_device_as_metadata_only(app: App
         .assert_json_path_where::<Vec<Value>>("runs", |rows| {
             let unread: Vec<_> = rows.iter().filter(|row| row["href"].is_null()).collect();
 
-            unread.len() == 1 && unread[0]["error"].is_null() && unread[0]["details_url"].is_null()
+            unread.len() == 1
+                && ["error", "details_url", "asked", "last_retry"]
+                    .iter()
+                    .all(|key| unread[0][key].is_null())
         });
 
     Ok(())

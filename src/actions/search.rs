@@ -565,7 +565,7 @@ fn marked(text: &str, terms: &[String]) -> Vec<Part> {
 
 /// The text as the `Message` shows it: no `**`, `~~` or backticks, a link as its words, no heading `#`, quote `>` or
 /// list marker at the start of a line, no rule line (`---`, `***`, `___`). A `#produto` stays.
-fn readable(body: &str) -> String {
+pub(crate) fn readable(body: &str) -> String {
     let mut text = String::with_capacity(body.len());
     for line in body.lines() {
         let mut line = line.trim_start();

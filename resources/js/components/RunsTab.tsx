@@ -2,6 +2,7 @@ import { useHttp, usePage } from '@inertiajs/react';
 import { useEffect, useState } from 'react';
 
 import ReadFailure from '@/components/ReadFailure';
+import RetryState from '@/components/RetryState';
 import RunDetailsDrawer from '@/components/RunDetailsDrawer';
 import RunStatusChip from '@/components/RunStatusChip';
 import { useQuery } from '@/hooks/useQuery';
@@ -40,7 +41,6 @@ export default function RunsTab({ url, timeZone, showAgent }: Props) {
     const page = Math.max(1, Math.trunc(Number(param('page'))) || 1);
     const setPage = (next: number) => setParams({ page: next === 1 ? null : String(next) });
     const [open, setOpen] = useState<RunRow | null>(null);
-    const [retried, setRetried] = useState(false);
     const [version, setVersion] = useState(0);
     const [data, setData] = useState<RunsPage | null>(null);
     // The filter and page that `data` answers; a new one dims the list until it arrives, a stream refresh does not.
@@ -84,10 +84,7 @@ export default function RunsTab({ url, timeZone, showAgent }: Props) {
                 <span className="text-muted">{t('runs_tab.status_filter')}</span>
                 <select
                     value={status}
-                    onChange={(event) => {
-                        setRetried(false);
-                        setParams({ status: event.target.value || null, page: null });
-                    }}
+                    onChange={(event) => setParams({ status: event.target.value || null, page: null })}
                     className="min-h-11 rounded-lg border border-line bg-canvas px-3 outline-none focus:border-accent focus:ring-2 focus:ring-accent/30"
                 >
                     <option value="">{t('runs_tab.all')}</option>
@@ -100,20 +97,6 @@ export default function RunsTab({ url, timeZone, showAgent }: Props) {
             </label>
             {unavailable && (
                 <ReadFailure text={t('runs_tab.unavailable')} onRetry={() => setVersion((current) => current + 1)} />
-            )}
-            {retried && (
-                <p role="status" className="flex flex-wrap items-center gap-x-3 text-sm">
-                    {t('runs_tab.retried')}
-                    {(status !== '' || page > 1) && (
-                        <button
-                            type="button"
-                            onClick={() => setParams({ status: null, page: null })}
-                            className="min-h-11 font-medium text-accent underline decoration-accent/40 hover:decoration-accent"
-                        >
-                            {t('runs_tab.see_all')}
-                        </button>
-                    )}
-                </p>
             )}
             {shown !== null && shown.runs.length === 0 && <p className="text-sm text-muted">{t('runs_tab.empty')}</p>}
             {data === null && !unavailable && (
@@ -164,10 +147,7 @@ export default function RunsTab({ url, timeZone, showAgent }: Props) {
                     timeZone={timeZone}
                     agentHref={agent && `/workspaces/${shell.workspace.id}/agents/${agent.id}`}
                     messageHref={open.href ?? undefined}
-                    onRetried={() => {
-                        setRetried(true);
-                        setVersion((current) => current + 1);
-                    }}
+                    onRetried={() => setVersion((current) => current + 1)}
                     onClose={() => setOpen(null)}
                 />
             )}
@@ -231,7 +211,8 @@ function Entry({ run, showAgent, zone, onOpen }: EntryProps) {
             ) : (
                 <p className="min-w-0 break-words">{title}</p>
             )}
-            <div className="col-start-2 flex flex-col gap-1">
+            <div className="col-start-2 flex min-w-0 flex-col gap-1">
+                {run.asked && <p className="truncate">{run.asked}</p>}
                 {error && <p className="line-clamp-2 break-words text-danger">{error}</p>}
                 <p className="text-muted tabular-nums">
                     <time dateTime={run.created_at}>
@@ -241,6 +222,7 @@ function Entry({ run, showAgent, zone, onOpen }: EntryProps) {
                     {run.tokens === null ? '—' : t('run.tokens', { total: formatNumber(locale, run.tokens) })}
                 </p>
                 {run.retry && <p className="text-muted tabular-nums">{t('runs_tab.retry', { when: asked })}</p>}
+                {run.last_retry && <RetryState retry={run.last_retry} zone={zone} />}
                 {!run.details_url && <p className="text-xs text-muted">{t('runs_tab.no_access')}</p>}
             </div>
         </article>

@@ -132,6 +132,27 @@ test('a deleted message says its channel and its date in the zone, and a hidden 
     expect(texts('regents:hidden')[0]).toBe('Channel: (oculto: só quem lê a conversa vê)');
 });
 
+test('a Routine of a conversation the reader does not read hides its name, and its changes still say what changed', () => {
+    const hidden = 'regents:hidden';
+    const edited = row({
+        subject_type: 'routine',
+        action: 'updated',
+        subject_name: hidden,
+        before: { instruction: hidden, cron: '0 9 * * *' },
+        after: { instruction: hidden, cron: '0 8 * * *' },
+    });
+    const removed = row({
+        subject_type: 'routine',
+        action: 'removed',
+        subject_name: hidden,
+        before: { name: hidden, instruction: hidden },
+    });
+
+    expect(auditSentence(t('pt-BR'), edited)).toBe('Ana editou Routine (oculto: só quem lê a conversa vê)');
+    expect(auditChanges(edited).map((change) => change.field)).toEqual(['instruction', 'cron']);
+    expect(auditChanges(removed).map((change) => change.field)).toEqual(['instruction']);
+});
+
 test('a field the interface does not name shows its key, not a property of the object', () => {
     expect(valueText(t('pt-BR'), 'pt-BR', 'constructor', 'x')).toBe('x');
     expect(auditChangeText(t('pt-BR'), 'pt-BR', { field: 'nova_coisa', before: 1, after: 2 })).toBe(

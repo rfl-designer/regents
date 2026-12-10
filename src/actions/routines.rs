@@ -8,7 +8,7 @@ use crate::actions::audit_events::{self, Subject};
 use crate::actions::budgets;
 use crate::actions::mentions;
 use crate::actions::messages::{lock, notice, recipient_user_ids};
-use crate::actions::runs::{create_run, dispatch, stop};
+use crate::actions::runs::{Origin, create_run, dispatch, stop};
 use crate::actions::threads::find_or_create;
 use crate::events::MessageCreated;
 use crate::models::{
@@ -627,10 +627,10 @@ async fn fire(
         &instruction,
         &agent,
         &mut thread,
-        None,
-        None,
-        Some(routine.id),
-        None,
+        Origin {
+            routine_id: Some(routine.id),
+            ..Origin::default()
+        },
     )
     .await?;
     create!(RoutineFiring {

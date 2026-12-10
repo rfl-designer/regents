@@ -658,10 +658,10 @@ async fn the_conversation_fields_read_only_for_a_reader_of_the_conversation(app:
 
     let hidden = "regents:hidden";
     for (reader, texts) in [
-        (&world.owner, ["texto um", "texto dois", "secreto"]),
-        (&admin, [hidden; 3]),
+        (&world.owner, ["texto um", "texto dois", "secreto", "Privada"]),
+        (&admin, [hidden; 4]),
     ] {
-        let [first, second, channel] = texts;
+        let [first, second, channel, name] = texts;
         app.get(audit_url(&world))
             .acting_as(reader)
             .await
@@ -669,6 +669,10 @@ async fn the_conversation_fields_read_only_for_a_reader_of_the_conversation(app:
             // The newest first: the removal, the edit and the creation of each one.
             .equals("audit.rows.0.before.instruction", second)
             .equals("audit.rows.0.before.channel", channel)
+            .equals("audit.rows.0.before.name", name)
+            .equals("audit.rows.0.subject_name", name)
+            .equals("audit.rows.1.subject_name", name)
+            .equals("audit.rows.3.subject_name", "Pública")
             .missing("audit.rows.0.before.channel_id")
             .equals("audit.rows.1.before.instruction", first)
             .equals("audit.rows.1.after.instruction", second)

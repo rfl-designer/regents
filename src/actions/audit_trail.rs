@@ -156,11 +156,14 @@ async fn rows(workspace_id: i64, reader: &Member, mut ids: Vec<i64>) -> laravel:
         .map(|event| AuditRow {
             before: event.before.map(|json| shown(json.0, hidden.contains(&event.id))),
             after: event.after.map(|json| shown(json.0, hidden.contains(&event.id))),
+            subject_name: match event.subject_type == AuditSubject::Routine && hidden.contains(&event.id) {
+                true => HIDDEN.to_owned(),
+                false => event.subject_name,
+            },
             href: pages.get(&(event.subject_type.as_str(), event.subject_id)).cloned(),
             id: event.id,
             author: event.user_name,
             subject_type: event.subject_type,
-            subject_name: event.subject_name,
             action: event.action,
             created_at: event.created_at,
         })
@@ -223,13 +226,13 @@ fn written_channels(event: &AuditEvent) -> impl Iterator<Item = i64> {
         .filter_map(|json| json.0.get("channel_id")?.as_i64())
 }
 
-/// The values the page gets: never the `channel_id`, and a mark in place of the text and the name of a `hidden`
-/// conversation.
+/// The values the page gets: never the `channel_id`, and a mark in place of the text and the names of a `hidden`
+/// conversation and its `Routine`.
 fn shown(mut value: Value, hidden: bool) -> Value {
     if let Some(fields) = value.as_object_mut() {
         fields.remove("channel_id");
         if hidden {
-            for key in ["instruction", "channel"] {
+            for key in ["name", "instruction", "channel"] {
                 if let Some(field) = fields.get_mut(key) {
                     *field = json!(HIDDEN);
                 }

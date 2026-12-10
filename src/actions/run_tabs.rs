@@ -4,16 +4,20 @@ use laravel::db;
 use laravel::time::Timestamp;
 use serde::Serialize;
 
+use crate::actions::run_retries::last_retries;
 use crate::actions::runs::trigger_kinds;
+use crate::actions::search::readable;
 use crate::features::Features;
 use crate::models::{
-    Agent, BudgetWindow, Channel, Device, Locale, Member, Run, RunStatus, RunTriggerKind, queue_label, window_end,
-    window_start,
+    Agent, BudgetWindow, Channel, Device, LastRetry, Locale, Member, Run, RunStatus, RunTriggerKind, queue_label,
+    window_end, window_start,
 };
 use crate::support::i18n::tr;
 
 pub const PAGE: i64 = 50;
 const MAX_PAGE: i64 = 10_000;
+/// The letters of the request a row carries: the page cuts it at one line.
+const ASKED: usize = 140;
 
 #[derive(Serialize)]
 pub struct RunsPage {
@@ -70,6 +74,9 @@ pub struct RunRow {
     /// The JSON of the "Detalhes do `Run`" panel and the error, only for a reader of the conversation.
     pub details_url: Option<String>,
     pub error: Option<String>,
+    /// The start of the request and the newest retry, also only for a reader of the conversation.
+    pub asked: Option<String>,
+    pub last_retry: Option<LastRetry>,
 }
 
 /// The `Run`s of `agent` in the conversations `member` reads now. The reading filter runs before the page is cut.
@@ -241,6 +248,13 @@ async fn rows(found: Vec<(i64, bool)>) -> laravel::Result<RunsPage> {
         .get()
         .await?;
     let kinds = trigger_kinds(&runs).await?;
+    let read_ids: Vec<i64> = found
+        .iter()
+        .filter(|(_, readable)| *readable)
+        .map(|(id, _)| *id)
+        .collect();
+    let mut requests = requests_of(&read_ids).await?;
+    let mut retries = last_retries(&read_ids).await?;
     let root_ids: Vec<i64> = runs.iter().filter_map(|run| run.channel.root_channel_id).collect();
     let roots: HashMap<i64, Channel> = Channel::query()
         .filter(Channel::id.is_in(&root_ids))
@@ -288,6 +302,8 @@ async fn rows(found: Vec<(i64, bool)>) -> laravel::Result<RunsPage> {
                 )
             }),
             error: run.error.clone().filter(|_| readable),
+            asked: requests.remove(&run.id),
+            last_retry: retries.remove(&run.id),
         });
     }
 
@@ -296,4 +312,29 @@ async fn rows(found: Vec<(i64, bool)>) -> laravel::Result<RunsPage> {
         has_more,
         totals: None,
     })
+}
+
+/// The start of the first `Message` that asked for each `Run`, in one line. A `Task` notice asks nothing in words.
+async fn requests_of(run_ids: &[i64]) -> laravel::Result<HashMap<i64, String>> {
+    if run_ids.is_empty() {
+        return Ok(HashMap::new());
+    }
+    let found: Vec<(i64, String)> = db::query!(
+        "SELECT DISTINCT ON (t.run_id) t.run_id, left(m.body, 1000)
+         FROM run_triggers t
+         JOIN messages m ON m.id = t.message_id
+         WHERE t.run_id IN ({...run_ids}) AND m.deleted_at IS NULL AND m.notice IS NULL
+         ORDER BY t.run_id, m.id"
+    )
+    .select_as::<(i64, String)>()
+    .await?;
+
+    Ok(found
+        .into_iter()
+        .filter_map(|(run_id, body)| {
+            let line = readable(&body).split_whitespace().collect::<Vec<_>>().join(" ");
+
+            (!line.is_empty()).then(|| (run_id, line.chars().take(ASKED).collect()))
+        })
+        .collect())
 }

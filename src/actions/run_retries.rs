@@ -6,10 +6,11 @@ use laravel::prelude::*;
 use crate::actions::budgets;
 use crate::actions::messages::lock;
 use crate::actions::routines;
-use crate::actions::runs::{add_trigger, create_run, dispatch};
+use crate::actions::runs::{Origin, add_trigger, create_run, dispatch};
 use crate::actions::tasks;
 use crate::models::{
-    Agent, AgentChannelParticipant, Channel, Message, RetryBlock, RetryOutlook, Run, RunPayload, RunStatus, RunTrigger,
+    Agent, AgentChannelParticipant, Channel, LastRetry, Message, RetryBlock, RetryOutlook, Run, RunPayload, RunStatus,
+    RunTrigger,
 };
 
 /// Why a `Run` does not retry. The text is what the `Member` reads in the response.
@@ -90,10 +91,12 @@ async fn queue(
         first,
         &agent,
         &mut conversation,
-        run.cascade_id,
-        run.task_entry,
-        run.routine_id,
-        Some(run),
+        Origin {
+            cascade_id: run.cascade_id,
+            task_entry: run.task_entry,
+            routine_id: run.routine_id,
+            retry_of: Some(run),
+        },
     ))
     .await?;
     for trigger in &triggers[1..] {
@@ -236,4 +239,49 @@ pub async fn retry_outlooks(runs: &[&Run]) -> laravel::Result<HashMap<i64, Retry
     }
 
     Ok(outlooks)
+}
+
+/// The [`LastRetry`] of each `Run` that has one, by its id. A deleted reply leaves its `Run` as if nobody had retried, as
+/// in the conversation.
+pub async fn last_retries(run_ids: &[i64]) -> laravel::Result<HashMap<i64, LastRetry>> {
+    if run_ids.is_empty() {
+        return Ok(HashMap::new());
+    }
+    let newest: Vec<(i64, i64)> = db::query!(
+        "WITH RECURSIVE attempts (first_id, id) AS (
+             SELECT ru.retry_of_id, ru.id
+             FROM runs ru JOIN messages m ON m.id = ru.message_id
+             WHERE ru.retry_of_id IN ({...run_ids}) AND m.deleted_at IS NULL
+             UNION ALL
+             SELECT a.first_id, ru.id
+             FROM attempts a
+             JOIN runs ru ON ru.retry_of_id = a.id
+             JOIN messages m ON m.id = ru.message_id
+             WHERE m.deleted_at IS NULL
+         )
+         SELECT first_id, max(id) FROM attempts GROUP BY first_id"
+    )
+    .select_as::<(i64, i64)>()
+    .await?;
+    let ids: Vec<i64> = newest.iter().map(|(_, id)| *id).collect();
+    let mut retries = HashMap::new();
+    for run in Run::query()
+        .with(Run::channel)
+        .filter(Run::id.is_in(&ids))
+        .get()
+        .await?
+    {
+        let last = LastRetry {
+            message_id: run.message_id,
+            status: run.status,
+            finished_at: run.finished_at,
+            href: run.channel.message_href(run.message_id).await?,
+        };
+        retries.insert(run.id, last);
+    }
+
+    Ok(newest
+        .into_iter()
+        .filter_map(|(first_id, id)| Some((first_id, retries.get(&id)?.clone())))
+        .collect())
 }

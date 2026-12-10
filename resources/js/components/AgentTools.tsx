@@ -1,4 +1,5 @@
 import { Form, Link, useForm } from '@inertiajs/react';
+import { useState } from 'react';
 
 import RiskPicker, { RISKS, type ToolRisk } from '@/components/RiskPicker';
 import { useI18n } from '@/lib/i18n';
@@ -188,8 +189,12 @@ function Tools({ base, workspaceId, tools }: Props) {
     );
 }
 
+/** The daemon does not replace a shorter value with `***`: it would match common text. See `MIN_CHARS` in `device/src/redact.rs`. */
+const MASKED_FROM = 8;
+
 function Secrets({ base, secrets }: { base: string; secrets: AgentToolsProps['secrets'] }) {
     const { t } = useI18n();
+    const [short, setShort] = useState(false);
 
     return (
         <section className="flex flex-col gap-2">
@@ -221,7 +226,13 @@ function Secrets({ base, secrets }: { base: string; secrets: AgentToolsProps['se
                     ))}
                 </ul>
             )}
-            <Form action={`${base}/secrets`} method="post" resetOnSuccess options={{ preserveScroll: true }}>
+            <Form
+                action={`${base}/secrets`}
+                method="post"
+                resetOnSuccess
+                options={{ preserveScroll: true }}
+                onSuccess={() => setShort(false)}
+            >
                 {({ errors, processing }) => (
                     <div className="flex flex-col gap-1">
                         <div className="flex flex-wrap gap-2">
@@ -240,6 +251,10 @@ function Secrets({ base, secrets }: { base: string; secrets: AgentToolsProps['se
                                 autoComplete="off"
                                 placeholder={t('agent_tools.value_placeholder')}
                                 aria-label={t('agent_tools.value')}
+                                onChange={(event) => {
+                                    const { length } = Array.from(event.target.value);
+                                    setShort(length > 0 && length < MASKED_FROM);
+                                }}
                                 className={`${field} flex-2 basis-48`}
                             />
                             <button
@@ -250,6 +265,9 @@ function Secrets({ base, secrets }: { base: string; secrets: AgentToolsProps['se
                                 {t('agent_tools.store')}
                             </button>
                         </div>
+                        <p role="status" className="text-sm text-(--warn-fg) empty:hidden">
+                            {short && t('agent_tools.value_short')}
+                        </p>
                         {(errors.name ?? errors.value) && (
                             <p role="alert" className="text-sm text-danger">
                                 {errors.name ?? errors.value}

@@ -77,6 +77,9 @@ const FIELDS = new Map<string, Key>([
     ['sent_at', 'audit.field.sent_at'],
 ]);
 
+/** In place of what the server keeps from who does not read the conversation. */
+const HIDDEN = 'regents:hidden';
+
 /** The words the server sends for a choice: a value that is not in this map reads as it is. */
 const VALUES = new Map<string, Key>([
     ['supervised', 'audit.value.supervised'],
@@ -94,7 +97,7 @@ const VALUES = new Map<string, Key>([
     ['allowed', 'audit.value.allowed'],
     ['approval', 'audit.value.approval'],
     ['blocked', 'audit.value.blocked'],
-    ['regents:hidden', 'audit.value.hidden'],
+    [HIDDEN, 'audit.value.hidden'],
 ]);
 
 /** A text longer than this reads cut, with "ver tudo". */
@@ -109,8 +112,11 @@ export type Change = { field: string; before?: unknown; after?: unknown };
 /** Stands in for the name while the sentence is built, so the name can be cut out of it. */
 const NAME_MARK = '\uE000';
 
+const nameOf = (t: Translate, row: AuditRow) =>
+    row.subject_name === HIDDEN ? t('audit.value.hidden') : row.subject_name;
+
 /** The sentence of a row in words: "Ana editou Agent nora". The author and the name come from the row. */
-export function auditSentence(t: Translate, row: AuditRow, name = row.subject_name): string {
+export function auditSentence(t: Translate, row: AuditRow, name = nameOf(t, row)): string {
     // A `Message` has no name: the row carries the name of its author.
     if (row.subject_type === 'message' && row.action === 'removed') {
         return t('audit.sentence_message_removed', { author: row.author, name });
@@ -147,6 +153,10 @@ function repeats(row: AuditRow, { field, before, after }: Change): boolean {
     }
     const same = before === undefined || after === undefined || before === after;
     const value = before ?? after;
+    // Every hidden value has the same mark: only the name is the one that the sentence says.
+    if (value === HIDDEN) {
+        return field === 'name' && (before === undefined || after === undefined);
+    }
 
     return same && (value === false || String(value).toLowerCase() === row.subject_name.toLowerCase());
 }

@@ -36,13 +36,18 @@ export function refusalOf(failure: unknown, fallback: string): { text: string; b
     }
 }
 
-/** The last retry of each `Run` of the conversation, by the id of the `Run` it retries. A deleted reply leaves its `Run` as
- * if nobody had retried. */
+/** The last retry of each `Run` of the conversation, by the id of the `Run` it retries. A retry of a retry counts for the
+ * first `Run` too. A deleted reply leaves its `Run` as if nobody had retried. */
 export function retriesOf(messages: MessagePayload[]): Map<number, RunPayload> {
     const retries = new Map<number, RunPayload>();
+    const retried = new Map<number, number>();
     for (const { run, deleted_at } of messages) {
-        if (run?.retry_of_id && !deleted_at) {
-            retries.set(run.retry_of_id, run);
+        if (!run?.retry_of_id || deleted_at) {
+            continue;
+        }
+        retried.set(run.id, run.retry_of_id);
+        for (let first: number | undefined = run.retry_of_id; first !== undefined; first = retried.get(first)) {
+            retries.set(first, run);
         }
     }
 
@@ -50,8 +55,8 @@ export function retriesOf(messages: MessagePayload[]): Map<number, RunPayload> {
 }
 
 /** The end of a retry, for the footer of the `Run` it retries; `null` while it waits or runs. */
-export function retryEnding(t: Translate, retry: RunPayload, when: string): string | null {
-    switch (retry.status) {
+export function retryEnding(t: Translate, status: RunStatus, when: string): string | null {
+    switch (status) {
         case 'completed':
             return t('run.retry_completed', { when });
         case 'failed':

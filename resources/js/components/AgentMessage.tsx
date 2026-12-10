@@ -2,7 +2,6 @@ import { Link, router, useHttp, usePage } from '@inertiajs/react';
 import { Fragment, memo, useState } from 'react';
 
 import CliChip from '@/components/CliChip';
-import { CheckIcon } from '@/components/Icons';
 import MessageMenu, { hoverAction, hoverBar } from '@/components/MessageMenu';
 import AgentAvatar, { type AvatarRing } from '@/components/AgentAvatar';
 import ApprovalCard from '@/components/ApprovalCard';
@@ -10,6 +9,7 @@ import Attachments from '@/components/Attachments';
 import BudgetAdvice from '@/components/BudgetAdvice';
 import MessageBody, { useWikiHref } from '@/components/MessageBody';
 import Preview from '@/components/Preview';
+import RetryState from '@/components/RetryState';
 import RunDetailsDrawer from '@/components/RunDetailsDrawer';
 import RunRetryButton from '@/components/RunRetryButton';
 import { PageTitle } from '@/components/WikiBody';
@@ -21,7 +21,7 @@ import { formatDate, type Key, type Locale, translate, type Translate, useI18n }
 import { knownZone } from '@/lib/routines';
 import { focusMessage } from '@/lib/focusMessage';
 import { withQuery } from '@/lib/query';
-import { briefError, clockOf, RETRYABLE, retryEnding } from '@/lib/runs';
+import { briefError, clockOf, RETRYABLE } from '@/lib/runs';
 import { toolKind, toolName } from '@/lib/tools';
 import type { Shell } from '@/types/shell';
 import type { ApprovalPayload, ApprovalState } from '@/types/approvals';
@@ -321,19 +321,11 @@ const textLink =
 
 /** In the place of "Reexecutar": how the new attempt goes and the way to its reply, so nobody retries twice by mistake. */
 function RetryLine({ retry }: { retry: RunPayload }) {
-    const { t, date } = useI18n();
-    const when = retry.finished_at ? clockOf(date, retry.finished_at, new Date().toISOString()) : '';
-    const ending = retryEnding(t, retry, when);
+    const { t } = useI18n();
 
     return (
         <>
-            <p
-                role="status"
-                className={`flex items-center gap-1.5 text-sm ${ending === null ? 'animate-pulse text-muted' : ''}`}
-            >
-                {retry.status === 'completed' && <CheckIcon />}
-                {ending ?? t('run.retry_running')}
-            </p>
+            <RetryState retry={retry} />
             <button type="button" onClick={() => focusMessage(retry.message_id)} className={textLink}>
                 {t(retry.status === 'completed' ? 'run.see_reply' : 'run.see_retry')}
             </button>
@@ -473,7 +465,7 @@ function AgentMessage({
                     (run?.status === 'failed' ? (
                         <p className="text-sm text-danger">
                             {end}
-                            {/model/i.test(run.error ?? '') && (
+                            {/model/i.test(run.error ?? '') && shell.member.role !== 'member' && (
                                 <>
                                     {' '}
                                     <Link href={agentHref} className="underline">

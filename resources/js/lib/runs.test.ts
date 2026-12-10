@@ -58,6 +58,15 @@ test('a Run points to its last retry, and a deleted reply does not count', () =>
     expect(retries.has(2)).toBe(false);
 });
 
+test('a retry of a retry counts for the first Run too', () => {
+    const reply = (id: number, retry_of_id: number | null) => ({ id, run: { id, retry_of_id } }) as MessagePayload;
+    const retries = retriesOf([reply(1, null), reply(2, 1), reply(3, null), reply(4, 2)]);
+
+    expect(retries.get(1)?.id).toBe(4);
+    expect(retries.get(2)?.id).toBe(4);
+    expect(retries.has(3)).toBe(false);
+});
+
 test('the clock of a request has its date only on another day', () => {
     const format = (moment: string, options: Intl.DateTimeFormatOptions) =>
         formatDate('pt-BR', moment, { ...options, timeZone: 'America/Sao_Paulo' });

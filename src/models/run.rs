@@ -294,10 +294,16 @@ pub struct RunDetails {
     pub started_at: Option<Timestamp>,
     pub finished_at: Option<Timestamp>,
     pub retry_block: Option<RetryBlock>,
+    pub last_retry: Option<LastRetry>,
 }
 
 impl RunDetails {
-    pub fn new(run: &Run, trigger: RunTriggerKind, retry_block: Option<RetryBlock>) -> Self {
+    pub fn new(
+        run: &Run,
+        trigger: RunTriggerKind,
+        retry_block: Option<RetryBlock>,
+        last_retry: Option<LastRetry>,
+    ) -> Self {
         Self {
             id: run.id,
             trigger,
@@ -320,8 +326,19 @@ impl RunDetails {
             started_at: run.started_at,
             finished_at: run.finished_at,
             retry_block,
+            last_retry,
         }
     }
+}
+
+/// The newest `Run` that came from "Reexecutar" on a `Run`, for the places outside its conversation. A retry of a retry
+/// counts. `href` is its `Message`.
+#[derive(Clone, Debug, PartialEq, Serialize)]
+pub struct LastRetry {
+    pub message_id: i64,
+    pub status: RunStatus,
+    pub finished_at: Option<Timestamp>,
+    pub href: String,
 }
 
 /// What started a `Run`: a `Message` that a person or an `Agent` wrote, a `Task` notice that moved it, or a `Firing`.

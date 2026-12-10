@@ -87,7 +87,11 @@ export type RunDetails = {
     started_at: string | null;
     finished_at: string | null;
     retry_block: RetryBlock | null;
+    last_retry: LastRetry | null;
 };
+
+/** The newest `Run` that came from "Reexecutar" on a `Run`, a retry of a retry included. `href` is its `Message`. */
+export type LastRetry = { message_id: number; status: RunStatus; finished_at: string | null; href: string };
 
 export type ToolState = 'running' | 'completed' | 'failed';
 export type PlanState = 'pending' | 'in_progress' | 'completed';
@@ -117,7 +121,7 @@ export type RunEvent =
 export type RunDelta = { run_id: number; message_id: number; sequence: number; event: RunEvent };
 
 /** A `Run` in the "Runs" tab of an `Agent` or of a `Device`. Only a reader of the conversation gets `href` (its `Message`),
- * `details_url` (its panel) and `error`. */
+ * `details_url` (its panel), `error`, `asked` (the start of the request) and `last_retry`. */
 export type RunRow = {
     id: number;
     agent_name: string;
@@ -134,6 +138,8 @@ export type RunRow = {
     href: string | null;
     details_url: string | null;
     error: string | null;
+    asked: string | null;
+    last_retry: LastRetry | null;
 };
 
 /** What the "Runs" tab sums over its window: every `Run` it lists, whatever the filter and the page. */

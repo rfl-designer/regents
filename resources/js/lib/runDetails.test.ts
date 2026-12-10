@@ -20,6 +20,7 @@ const failed: RunDetails = {
     started_at: '2026-12-10T14:03:02Z',
     finished_at: '2026-12-10T14:03:12Z',
     retry_block: null,
+    last_retry: null,
 };
 
 const SAO_PAULO = 'America/Sao_Paulo';

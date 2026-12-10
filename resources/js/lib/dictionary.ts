@@ -836,8 +836,6 @@ const ptBR = {
     'runs_tab.all': 'Todos',
     'runs_tab.open': 'Abrir a mensagem',
     'runs_tab.retry': 'nova tentativa · pedido de {when}',
-    'runs_tab.retried': 'Nova tentativa na fila.',
-    'runs_tab.see_all': 'Ver todos os Runs',
     'runs_tab.no_access': 'Conversa que você não lê',
     'runs_tab.empty': 'Nenhum Run aqui.',
     'runs_tab.previous': 'Página anterior',
@@ -964,12 +962,13 @@ const ptBR = {
     'agent_tools.saved': 'Salvo.',
     'agent_tools.secrets': 'Segredos',
     'agent_tools.secrets_intro':
-        'Variáveis de ambiente dos Runs deste Agent. Esta tela não mostra o valor, mas o Agent o lê: se ele o imprimir, quem lê a conversa vê. O nome termina em _TOKEN, _KEY, _KEY_ID, _SECRET, PASSWORD ou _PAT, ou é DATABASE_URL ou REDIS_URL.',
+        'Variáveis de ambiente dos Runs deste Agent. O Agent lê o valor. Se ele o imprimir, o Regents o troca por *** na conversa e nos detalhes do Run. Um valor com menos de 8 caracteres, ou codificado (base64, URL), não é trocado. O nome termina em _TOKEN, _KEY, _KEY_ID, _SECRET, PASSWORD ou _PAT, ou é DATABASE_URL ou REDIS_URL.',
     'agent_tools.remove_confirm': 'Remover {name}?',
     'agent_tools.remove_named': 'Remover {name}',
     'agent_tools.var_name': 'Nome da variável',
     'agent_tools.value': 'Valor',
     'agent_tools.value_placeholder': 'valor',
+    'agent_tools.value_short': 'Menos de 8 caracteres: se o Agent imprimir este valor, quem lê a conversa o vê.',
     'agent_tools.store': 'Gravar',
 
     'mcp.intro':
@@ -2008,8 +2007,6 @@ const en: Record<Key, string> = {
     'runs_tab.all': 'All',
     'runs_tab.open': 'Open the message',
     'runs_tab.retry': 'new attempt · request of {when}',
-    'runs_tab.retried': 'New attempt queued.',
-    'runs_tab.see_all': 'See all Runs',
     'runs_tab.no_access': 'Conversation you cannot read',
     'runs_tab.empty': 'No Runs here.',
     'runs_tab.previous': 'Previous page',
@@ -2136,12 +2133,14 @@ const en: Record<Key, string> = {
     'agent_tools.saved': 'Saved.',
     'agent_tools.secrets': 'Secrets',
     'agent_tools.secrets_intro':
-        'Environment variables of the Runs of this Agent. This screen does not show the value, but the Agent reads it: if it prints it, whoever reads the conversation sees it. The name ends in _TOKEN, _KEY, _KEY_ID, _SECRET, PASSWORD or _PAT, or is DATABASE_URL or REDIS_URL.',
+        'Environment variables of the Runs of this Agent. The Agent reads the value. If it prints it, Regents replaces it with *** in the conversation and in the Run details. A value with fewer than 8 characters, or an encoded one (base64, URL), is not replaced. The name ends in _TOKEN, _KEY, _KEY_ID, _SECRET, PASSWORD or _PAT, or is DATABASE_URL or REDIS_URL.',
     'agent_tools.remove_confirm': 'Remove {name}?',
     'agent_tools.remove_named': 'Remove {name}',
     'agent_tools.var_name': 'Variable name',
     'agent_tools.value': 'Value',
     'agent_tools.value_placeholder': 'value',
+    'agent_tools.value_short':
+        'Fewer than 8 characters: if the Agent prints this value, whoever reads the conversation sees it.',
     'agent_tools.store': 'Store',
 
     'mcp.intro':

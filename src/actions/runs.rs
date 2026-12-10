@@ -18,7 +18,7 @@ use crate::actions::message_pushes::schedule_pushes;
 use crate::actions::messages::{lock, lock_chain, recipient_user_ids, trigger_from_agent};
 use crate::actions::run_alerts;
 use crate::actions::run_input;
-use crate::actions::run_retries::{payload_of, retry_outlooks};
+use crate::actions::run_retries::{last_retries, payload_of, retry_outlooks};
 use crate::actions::tasks;
 use crate::actions::threads::summary;
 use crate::events::{AgentUpdated, MessageCreated, RunUpdated, ThreadUpdated};
@@ -75,9 +75,23 @@ pub async fn enqueue(
 
     let entry = task.as_ref().map(|(task, _)| task.entry);
     // Boxed: the future of `create_run` would grow every trigger until a debug build overflows the stack of a test thread.
-    let (_, device_id) = Box::pin(create_run(tx, trigger, &agent, channel, cascade_id, entry, None, None)).await?;
+    let origin = Origin {
+        cascade_id,
+        task_entry: entry,
+        ..Origin::default()
+    };
+    let (_, device_id) = Box::pin(create_run(tx, trigger, &agent, channel, origin)).await?;
 
     Ok(Some(device_id))
+}
+
+/// What a `Run` comes from, besides its trigger.
+#[derive(Default)]
+pub(crate) struct Origin<'a> {
+    pub(crate) cascade_id: Option<i64>,
+    pub(crate) task_entry: Option<i32>,
+    pub(crate) routine_id: Option<i64>,
+    pub(crate) retry_of: Option<&'a Run>,
 }
 
 /// Queues a new `Run` of `agent` in `channel`, with its reply `Message` and `trigger`. It checks nothing: the caller decides
@@ -87,10 +101,7 @@ pub(crate) async fn create_run(
     trigger: &Message,
     agent: &Agent,
     channel: &mut Channel,
-    cascade_id: Option<i64>,
-    task_entry: Option<i32>,
-    routine_id: Option<i64>,
-    retry_of: Option<&Run>,
+    origin: Origin<'_>,
 ) -> laravel::Result<(Run, i64)> {
     let before = activity(agent.id).await?;
     let sequence = channel.last_sequence + 1;
@@ -116,10 +127,10 @@ pub(crate) async fn create_run(
         device_name: device.name.clone(),
         cli: agent.cli,
         triggered_at: trigger.created_at,
-        cascade_id: cascade_id,
-        task_entry: task_entry,
-        routine_id: routine_id,
-        retry_of_id: retry_of.map(|run| run.id),
+        cascade_id: origin.cascade_id,
+        task_entry: origin.task_entry,
+        routine_id: origin.routine_id,
+        retry_of_id: origin.retry_of.map(|run| run.id),
     })
     .await?;
     add_trigger(tx, &run, trigger).await?;
@@ -135,7 +146,7 @@ pub(crate) async fn create_run(
         ConversationRef::of(channel).await?,
     );
     if let Some(shown) = &mut payload.run {
-        shown.retry_of_message_id = retry_of.map(|run| run.message_id);
+        shown.retry_of_message_id = origin.retry_of.map(|run| run.message_id);
     }
     MessageCreated {
         workspace_id: channel.workspace_id,
@@ -1312,8 +1323,9 @@ pub async fn details(run: &Run) -> laravel::Result<RunDetails> {
         .await?
         .remove(&run.id)
         .and_then(|outlook| outlook.block);
+    let last_retry = last_retries(&[run.id]).await?.remove(&run.id);
 
-    Ok(RunDetails::new(run, trigger, block))
+    Ok(RunDetails::new(run, trigger, block, last_retry))
 }
 
 /// What started each `Run`, read in two queries for all of them.
