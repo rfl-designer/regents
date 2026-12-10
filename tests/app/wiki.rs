@@ -1,4 +1,4 @@
-mod support;
+use crate::support;
 
 use app::actions::agent_memory;
 use app::actions::wiki::{self, Draft, Reach, WriteError, Writer};
