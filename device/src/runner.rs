@@ -211,7 +211,7 @@ impl Runner {
             .collect();
         let redaction = Redaction::new(secrets.iter().map(|(name, value)| (name.as_str(), value.as_str())));
         env.extend(secrets);
-        let gateway = match self.open_gateway(&start) {
+        let gateway = match self.open_gateway(&start, redaction.clone()) {
             Ok(gateway) => gateway,
             Err(error) => {
                 tracing::warn!("não abri o MCP `regents` do run {}: {error}", start.run_id);
@@ -378,7 +378,7 @@ impl Runner {
         }
     }
 
-    fn open_gateway(&self, start: &StartRun) -> config::Result<Gateway> {
+    fn open_gateway(&self, start: &StartRun, redaction: Redaction) -> config::Result<Gateway> {
         let run_id = start.run_id;
         self.paths.ensure_home()?;
         let socket = self.paths.socket(run_id);
@@ -415,6 +415,7 @@ impl Runner {
         let runner = self.clone();
         let server = mcp::serve(listener, move |method, params| {
             let runner = runner.clone();
+            let params = redaction.value(params);
             async move { runner.forward(run_id, method, params).await }
         });
         Ok(Gateway {

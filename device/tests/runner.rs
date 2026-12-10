@@ -1294,6 +1294,31 @@ fn a_secret_split_between_two_text_deltas_is_masked_before_it_leaves_the_daemon(
 }
 
 #[test]
+fn a_secret_posted_through_the_regents_bridge_is_masked_before_it_leaves_the_daemon() {
+    let instance = Instance::start();
+    let setup = Setup::new(&instance);
+    let talk = json!({ "mcp": [
+        { "jsonrpc": "2.0", "id": 1, "method": "tools/call",
+          "params": { "name": "post_message", "arguments": { "text": format!("o token é {VAULT_TOKEN}") } } },
+    ] });
+    setup.play_lines(&[init("s-1"), talk, success([1, 0, 0, 1])]);
+    let _daemon = setup.spawn();
+    instance.wait_for_hello();
+
+    instance.send(with_vault_token(3, &setup.dir("projeto")));
+    let inbox = instance.wait_until("mcp.request", |inbox| inbox.iter().any(|m| m["type"] == "mcp.request"));
+    let request = inbox.iter().find(|m| m["type"] == "mcp.request").unwrap();
+    assert_eq!(request["params"]["arguments"]["text"], "o token é ***");
+    instance.send(json!({
+        "type": "mcp.response", "run_id": 3, "request_id": request["request_id"],
+        "result": { "content": [{ "type": "text", "text": "ok" }] },
+    }));
+    instance.run_events(3);
+    let sent = serde_json::to_string(&*instance.shared.inbox.lock().unwrap()).unwrap();
+    assert!(!sent.contains(VAULT_TOKEN), "o segredo saiu do daemon: {sent}");
+}
+
+#[test]
 fn a_secret_shorter_than_8_characters_is_not_masked() {
     let instance = Instance::start();
     let setup = Setup::new(&instance);

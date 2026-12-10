@@ -58,6 +58,11 @@ impl Redaction {
         serde_json::from_value(value).expect("o evento trocado continua sendo um evento")
     }
 
+    pub fn value(&self, mut value: Value) -> Value {
+        self.mask(&mut value);
+        value
+    }
+
     fn mask(&self, value: &mut Value) {
         match value {
             Value::String(text) => *text = self.text(text),
