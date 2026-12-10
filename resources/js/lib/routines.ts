@@ -1,14 +1,14 @@
-import { type Locale, translate } from '@/lib/i18n';
+import { type Key, type Locale, translate } from '@/lib/i18n';
 import type { FiringStatus } from '@/types/routines';
 
 export type Preset = 'hourly' | 'daily' | 'weekdays' | 'weekly' | 'advanced';
 
-export const PRESETS: { value: Preset; label: string }[] = [
-    { value: 'hourly', label: 'A cada hora' },
-    { value: 'daily', label: 'Todo dia' },
-    { value: 'weekdays', label: 'Dias úteis' },
-    { value: 'weekly', label: 'Toda segunda' },
-    { value: 'advanced', label: 'Cron avançado' },
+export const PRESETS: { value: Preset; label: Key }[] = [
+    { value: 'hourly', label: 'routines.preset_hourly' },
+    { value: 'daily', label: 'routines.preset_daily' },
+    { value: 'weekdays', label: 'routines.preset_weekdays' },
+    { value: 'weekly', label: 'routines.preset_weekly' },
+    { value: 'advanced', label: 'routines.preset_advanced' },
 ];
 
 const DEFAULT_TIME = '09:00';
@@ -60,17 +60,15 @@ export function relativeIn(iso: string, now: Date = new Date(), locale: Locale =
     return translate(locale, 'time.in_days', { count: Math.floor(minutes / 1440) });
 }
 
-export const TOKENS = new Intl.NumberFormat('pt-BR');
-
-export const STATUS_LABEL: Record<FiringStatus, string> = {
-    pending: 'Pendente',
-    running: 'Rodando',
-    completed: 'Concluído',
-    failed: 'Falhou',
-    stopped: 'Parado',
-    stopped_by_budget: 'Parado por Budget',
-    skipped: 'Pulado',
-    dropped: 'Descartado',
+export const STATUS_LABEL: Record<FiringStatus, Key> = {
+    pending: 'routines.status_pending',
+    running: 'routines.status_running',
+    completed: 'routines.status_completed',
+    failed: 'routines.status_failed',
+    stopped: 'routines.status_stopped',
+    stopped_by_budget: 'routines.status_stopped_by_budget',
+    skipped: 'routines.status_skipped',
+    dropped: 'routines.status_dropped',
 };
 
 /** Theme tokens only: `ok` has none in the theme, so a finished `Firing` stays neutral. */
@@ -110,7 +108,7 @@ export function whenIn(iso: string, timezone: string, locale: Locale = 'pt-BR'):
 export function knownZone(timezone: string): string | undefined {
     try {
         return timezone
-            ? new Intl.DateTimeFormat('pt-BR', { timeZone: timezone }).resolvedOptions().timeZone
+            ? new Intl.DateTimeFormat(undefined, { timeZone: timezone }).resolvedOptions().timeZone
             : undefined;
     } catch {
         return undefined;

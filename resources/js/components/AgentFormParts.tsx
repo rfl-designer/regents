@@ -1,6 +1,7 @@
 import CliChip from '@/components/CliChip';
 import AgentAvatar from '@/components/AgentAvatar';
 import { APPROVAL_NOTE, type Cli, CLIS, cliProblem, LOGIN_HINT } from '@/lib/clis';
+import { type Key, useI18n } from '@/lib/i18n';
 import { COLORS, EYES, randomFreeKit, SHAPES } from '@/lib/kit';
 import type { AutonomyLevel, Kit } from '@/types/agents';
 import type { Inventory } from '@/types/devices';
@@ -14,29 +15,19 @@ export const fieldClass =
 
 export const AUTONOMY_LEVELS: {
     value: AutonomyLevel;
-    label: string;
-    hint: string;
+    label: Key;
+    hint: Key;
 }[] = [
-    {
-        value: 'supervised',
-        label: 'Supervisionado',
-        hint: 'Pede aprovação para edições, comandos e ferramentas sensíveis.',
-    },
-    {
-        value: 'edits_allowed',
-        label: 'Edições permitidas',
-        hint: 'Edita na raiz sem pedir. Pede aprovação para comandos e ferramentas sensíveis.',
-    },
-    { value: 'autonomous', label: 'Autônomo', hint: 'Não pede aprovação.' },
+    { value: 'supervised', label: 'autonomy.supervised', hint: 'autonomy.supervised_hint' },
+    { value: 'edits_allowed', label: 'autonomy.edits_allowed', hint: 'autonomy.edits_allowed_hint' },
+    { value: 'autonomous', label: 'autonomy.autonomous', hint: 'autonomy.autonomous_hint' },
 ];
 
-export const AUTONOMY_LABEL: Record<AutonomyLevel, string> = {
-    supervised: 'Supervisionado',
-    edits_allowed: 'Edições permitidas',
-    autonomous: 'Autônomo',
+export const AUTONOMY_LABEL: Record<AutonomyLevel, Key> = {
+    supervised: 'autonomy.supervised',
+    edits_allowed: 'autonomy.edits_allowed',
+    autonomous: 'autonomy.autonomous',
 };
-
-export const KIT_TAKEN = 'Já existe um Agent com este visual.';
 
 /** The `@name` that the server stores: trimmed, lowercase, without accents, spaces as `-`. */
 export function normalizeName(raw: string): string {
@@ -64,15 +55,16 @@ export function KitPicker({
     onChange: (kit: Kit) => void;
     error: string | undefined;
 }) {
+    const { t } = useI18n();
     const axes = [
-        { axis: 'shape', label: 'Forma', options: SHAPES },
-        { axis: 'color', label: 'Cor', options: COLORS },
-        { axis: 'eyes', label: 'Olhos', options: EYES },
+        { axis: 'shape', label: t('agent_form.shape'), options: SHAPES },
+        { axis: 'color', label: t('agent_form.color'), options: COLORS },
+        { axis: 'eyes', label: t('agent_form.eyes'), options: EYES },
     ] as const;
 
     return (
         <fieldset className="flex flex-col gap-3">
-            <legend className="pb-1 text-sm font-medium">Kit Aro</legend>
+            <legend className="pb-1 text-sm font-medium">{t('agent_form.kit')}</legend>
             <div className="flex items-center gap-4">
                 <AgentAvatar kit={kit} size={64} ring="idle" agentId={0} />
                 <button
@@ -80,7 +72,7 @@ export function KitPicker({
                     onClick={() => onChange(randomFreeKit(used))}
                     className="min-h-11 rounded-lg border border-line px-4 text-sm font-medium hover:bg-canvas"
                 >
-                    Sortear
+                    {t('agent_form.shuffle')}
                 </button>
             </div>
             {axes.map(({ axis, label, options }) => (
@@ -96,8 +88,8 @@ export function KitPicker({
                                     type="button"
                                     role="radio"
                                     aria-checked={kit[axis] === option.value}
-                                    aria-label={`${label}: ${option.label}`}
-                                    title={option.label}
+                                    aria-label={`${label}: ${t(option.label)}`}
+                                    title={t(option.label)}
                                     onClick={() => onChange(next)}
                                     className="flex size-11 items-center justify-center rounded-lg border border-line hover:bg-canvas aria-checked:border-accent aria-checked:ring-2 aria-checked:ring-accent/30"
                                 >
@@ -135,11 +127,13 @@ export function RootPicker({
     onSubfolder: (subfolder: string) => void;
     error: string | undefined;
 }) {
+    const { t } = useI18n();
+
     return (
         <fieldset className="flex flex-col gap-2">
-            <legend className="pb-1 text-sm font-medium">Raiz</legend>
+            <legend className="pb-1 text-sm font-medium">{t('agent_form.root')}</legend>
             <select
-                aria-label="Pasta do DeviceGrant"
+                aria-label={t('agent_form.grant_folder')}
                 value={folder}
                 onChange={(event) => onFolder(event.target.value)}
                 className={`${fieldClass} font-mono`}
@@ -151,9 +145,9 @@ export function RootPicker({
                 ))}
             </select>
             <label className="flex flex-col gap-1 text-sm text-muted">
-                Subpasta (opcional)
+                {t('agent_form.subfolder')}
                 <input
-                    placeholder="subpasta"
+                    placeholder={t('agent_form.subfolder_placeholder')}
                     value={subfolder}
                     onChange={(event) => onSubfolder(event.target.value)}
                     className={`${fieldClass} font-mono text-ink`}
@@ -182,11 +176,12 @@ export function AutonomyPicker({
     onChange: (level: AutonomyLevel) => void;
     error: string | undefined;
 }) {
+    const { t } = useI18n();
     const rank = (level: AutonomyLevel) => AUTONOMY_LEVELS.findIndex((option) => option.value === level);
 
     return (
         <fieldset className="flex flex-col gap-2">
-            <legend className="pb-1 text-sm font-medium">Autonomia</legend>
+            <legend className="pb-1 text-sm font-medium">{t('autonomy.title')}</legend>
             {AUTONOMY_LEVELS.map((option) => {
                 const above = rank(option.value) > rank(cap);
 
@@ -204,19 +199,21 @@ export function AutonomyPicker({
                             className="mt-1 size-4 shrink-0 accent-accent"
                         />
                         <span className="flex min-w-0 flex-col">
-                            <span className="font-medium">{option.label}</span>
-                            <span className="text-muted">{option.hint}</span>
+                            <span className="font-medium">{t(option.label)}</span>
+                            <span className="text-muted">{t(option.hint)}</span>
                             {above && option.value === value && (
-                                <span className="text-danger">acima do teto atual</span>
+                                <span className="text-danger">{t('autonomy.above')}</span>
                             )}
                             {above && option.value !== value && (
-                                <span className="text-muted">teto do DeviceGrant: {AUTONOMY_LABEL[cap]}</span>
+                                <span className="text-muted">
+                                    {t('autonomy.ceiling', { level: t(AUTONOMY_LABEL[cap]) })}
+                                </span>
                             )}
                         </span>
                     </label>
                 );
             })}
-            {value === 'supervised' && <p className="text-sm text-muted">{APPROVAL_NOTE[cli]}</p>}
+            {value === 'supervised' && <p className="text-sm text-muted">{t(APPROVAL_NOTE[cli])}</p>}
             <Problem text={error} />
         </fieldset>
     );
@@ -224,17 +221,15 @@ export function AutonomyPicker({
 
 /** How to make the CLI ready on the `Device`: the same text as the refusal of the server. */
 export function CliHint({ cli, problem }: { cli: Cli; problem: 'missing' | 'logged_out' }) {
+    const { t } = useI18n();
     if (problem === 'missing') {
-        return (
-            <>
-                O {cli} não está instalado: instale o {cli} na máquina do Device.
-            </>
-        );
+        return <>{t('agent_form.cli_missing', { cli })}</>;
     }
 
     return (
         <>
-            Rode <code className="font-mono">{LOGIN_HINT[cli].command}</code> {LOGIN_HINT[cli].tail}
+            {t('agent_form.run_login')} <code className="font-mono">{LOGIN_HINT[cli].command}</code>{' '}
+            {t(LOGIN_HINT[cli].tail)}
         </>
     );
 }
@@ -253,6 +248,7 @@ export function CliPicker({
     onChange: (cli: Cli) => void;
     error: string | undefined;
 }) {
+    const { t } = useI18n();
     const loggedOut = CLIS.filter((cli) => cliProblem(inventory, cli) === 'logged_out');
 
     return (
@@ -284,9 +280,10 @@ export function CliPicker({
                             <span
                                 className={`truncate text-xs ${problem && cli === value ? 'text-danger' : 'text-muted'}`}
                             >
-                                {problem === 'missing' && 'não instalada'}
-                                {problem === 'logged_out' && 'sem login'}
-                                {problem === null && (version ? `v${version.replace(/^v/, '')}` : 'pronta')}
+                                {problem === 'missing' && t('agent_form.not_installed')}
+                                {problem === 'logged_out' && t('agent_form.logged_out')}
+                                {problem === null &&
+                                    (version ? `v${version.replace(/^v/, '')}` : t('agent_form.ready'))}
                             </span>
                         </label>
                     );

@@ -7,8 +7,9 @@ import MessageBody from '@/components/MessageBody';
 import RoutineDrawer from '@/components/RoutineDrawer';
 import { useStreamEvent } from '@/hooks/useWorkspaceStream';
 import ShellLayout from '@/layouts/ShellLayout';
+import { useI18n } from '@/lib/i18n';
 import { PauseBadge } from '@/pages/routines/Index';
-import { knownZone, relativeIn, STATUS_CLASS, STATUS_LABEL, TOKENS, whenIn } from '@/lib/routines';
+import { knownZone, relativeIn, STATUS_CLASS, STATUS_LABEL, whenIn } from '@/lib/routines';
 import type { BudgetUsage } from '@/types/budgets';
 import type { RunPayload } from '@/types/runs';
 import type {
@@ -52,6 +53,7 @@ export default function Show({
     budget,
     grant_budget,
 }: Props) {
+    const { t, locale, date } = useI18n();
     const { shell, errors } = usePage<{
         shell: Shell;
         errors: Record<string, string>;
@@ -68,38 +70,30 @@ export default function Show({
     const [busy, setBusy] = useState(false);
     const [instructionOpen, setInstructionOpen] = useState(false);
     const longInstruction = routine.instruction.length > 400 || routine.instruction.split('\n').length > 8;
-    // A `Firing` moves Pendente → Rodando → Parado on this screen, without a reload.
+    // A `Firing` moves Pending → Running → Stopped on this screen, without a reload.
     useStreamEvent<RunPayload>('run.updated', (run) => {
         if (run.agent_id === routine.agent.id) {
             router.reload({ only: ['routine', 'firings', 'can_run_now', 'run_now_reason', 'budget', 'grant_budget'] });
         }
     });
-    // Automatic pauses ("O Agent saiu do canal.") need their cause fixed before "Retomar" works.
-    const autoPaused = routine.paused && !!routine.pause_reason && !routine.pause_reason.startsWith('Pausada');
+    // Automatic pauses ("The Agent left the channel.") need their cause fixed before "Retomar" works.
+    const autoPaused =
+        routine.paused && !!routine.pause_reason && !routine.pause_reason.startsWith(t('routines.paused'));
     const act = {
         preserveScroll: true,
         onStart: () => setBusy(true),
         onFinish: () => setBusy(false),
     };
-    const when = new Intl.DateTimeFormat('pt-BR', {
-        dateStyle: 'short',
-        timeStyle: 'short',
-        timeZone: knownZone(timezone),
-    });
-    const firedAt = new Intl.DateTimeFormat('pt-BR', {
+    const zone = knownZone(timezone);
+    const firedAt: Intl.DateTimeFormatOptions = {
         day: '2-digit',
         month: '2-digit',
         hour: '2-digit',
         minute: '2-digit',
-        timeZone: knownZone(timezone),
-    });
-    const firedAtFull = new Intl.DateTimeFormat('pt-BR', {
-        dateStyle: 'short',
-        timeStyle: 'medium',
-        timeZone: knownZone(timezone),
-    });
+        timeZone: zone,
+    };
     const destroy = () => {
-        if (window.confirm(`Apagar a Routine “${routine.name}”? O histórico de disparos some junto.`)) {
+        if (window.confirm(t('routines.delete_confirm', { name: routine.name }))) {
             router.delete(url, act);
         }
     };
@@ -125,13 +119,20 @@ export default function Show({
                             <p className="text-sm text-muted">
                                 {routine.schedule}
                                 {routine.next_at &&
-                                    ` · próximo ${whenIn(routine.next_at, timezone)} (${relativeIn(routine.next_at)})`}
+                                    ` · ${t('routines.next', { when: whenIn(routine.next_at, timezone, locale), relative: relativeIn(routine.next_at, new Date(), locale) })}`}
                             </p>
                             <p className="break-words text-sm text-muted">
                                 @{routine.agent.name} · {routine.destination.label}
                             </p>
                             <p className="text-xs text-muted">
-                                criada por {routine.creator.name} em {when.format(new Date(routine.created_at))}
+                                {t('routines.created_by', {
+                                    name: routine.creator.name,
+                                    date: date(routine.created_at, {
+                                        dateStyle: 'short',
+                                        timeStyle: 'short',
+                                        timeZone: zone,
+                                    }),
+                                })}
                             </p>
                             <div className="flex flex-wrap gap-1.5">
                                 <PauseBadge routine={routine} />
@@ -148,7 +149,7 @@ export default function Show({
                                         onClick={() => router.delete(`${url}/pause`, act)}
                                         className={autoPaused ? button : primary}
                                     >
-                                        Retomar
+                                        {t('routines.resume')}
                                     </button>
                                 ) : (
                                     <>
@@ -158,7 +159,7 @@ export default function Show({
                                             onClick={() => router.post(`${url}/firings`, {}, act)}
                                             className={primary}
                                         >
-                                            Run now
+                                            {t('routines.run_now')}
                                         </button>
                                         <button
                                             type="button"
@@ -166,29 +167,32 @@ export default function Show({
                                             onClick={() => router.post(`${url}/pause`, {}, act)}
                                             className={button}
                                         >
-                                            Pausar
+                                            {t('routines.pause')}
                                         </button>
                                     </>
                                 )}
                                 <button type="button" onClick={() => setEditing(true)} className={button}>
-                                    Editar
+                                    {t('common.edit')}
                                 </button>
                             </>
                         )}
                         {destinations.length > 0 && (
                             <button type="button" onClick={() => setCopying(true)} className={button}>
-                                Duplicar
+                                {t('routines.duplicate_action')}
                             </button>
                         )}
                     </div>
                     {can_edit && autoPaused && (
                         <p className="text-sm text-muted">
-                            Pausada sozinha: {routine.pause_reason} Resolva a causa (por exemplo, adicione @
-                            {routine.agent.name} a {routine.destination.label} ou edite a Routine) e depois retome.
+                            {t('routines.auto_paused', {
+                                reason: routine.pause_reason ?? '',
+                                agent: routine.agent.name,
+                                destination: routine.destination.label,
+                            })}
                         </p>
                     )}
                     {can_edit && !routine.paused && run_now_reason && (
-                        <p className="text-sm text-muted">Run now: {run_now_reason}</p>
+                        <p className="text-sm text-muted">{t('routines.run_now_reason', { reason: run_now_reason })}</p>
                     )}
                     {errors.routine && (
                         <p role="alert" className="text-sm text-danger">
@@ -197,15 +201,20 @@ export default function Show({
                     )}
                     {(budget || grant_budget) && (
                         <div className="flex flex-col gap-3 rounded-xl border border-line bg-panel p-3">
-                            {budget && <BudgetBar budget={budget} label={`Budget de @${routine.agent.name}`} />}
-                            {grant_budget && <BudgetBar budget={grant_budget} label="Budget do Device" />}
+                            {budget && (
+                                <BudgetBar
+                                    budget={budget}
+                                    label={t('routines.budget_of', { name: routine.agent.name })}
+                                />
+                            )}
+                            {grant_budget && <BudgetBar budget={grant_budget} label={t('routines.device_budget')} />}
                         </div>
                     )}
                 </section>
 
                 <section className="flex flex-col gap-2" aria-labelledby="routine-instruction">
                     <h2 id="routine-instruction" className="font-display text-base font-semibold">
-                        Instrução
+                        {t('routines.instruction')}
                     </h2>
                     <div className="rounded-xl border border-line bg-panel p-3 text-sm">
                         <div className={longInstruction && !instructionOpen ? 'line-clamp-6' : undefined}>
@@ -218,7 +227,7 @@ export default function Show({
                                 onClick={() => setInstructionOpen(!instructionOpen)}
                                 className="-ml-2 min-h-11 rounded-lg px-2 text-sm text-accent hover:underline"
                             >
-                                {instructionOpen ? 'Mostrar menos' : 'Mostrar a instrução toda'}
+                                {instructionOpen ? t('routine_root.show_less') : t('routine_root.show_all')}
                             </button>
                         )}
                     </div>
@@ -226,10 +235,10 @@ export default function Show({
 
                 <section className="flex flex-col gap-2" aria-labelledby="routine-history">
                     <h2 id="routine-history" className="font-display text-base font-semibold">
-                        Histórico de disparos
+                        {t('routines.history')}
                     </h2>
                     {firings.data.length === 0 ? (
-                        <p className="text-sm text-muted">Nenhum disparo ainda.</p>
+                        <p className="text-sm text-muted">{t('routines.no_firings')}</p>
                     ) : (
                         <ul className="flex flex-col divide-y divide-line rounded-xl border border-line bg-panel">
                             {firings.data.map((firing) => (
@@ -237,24 +246,28 @@ export default function Show({
                                     <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
                                         <time
                                             dateTime={firing.scheduled_at}
-                                            title={firedAtFull.format(new Date(firing.scheduled_at))}
+                                            title={date(firing.scheduled_at, {
+                                                dateStyle: 'short',
+                                                timeStyle: 'medium',
+                                                timeZone: zone,
+                                            })}
                                             className="font-medium tabular-nums"
                                         >
-                                            {firedAt.format(new Date(firing.scheduled_at))}
+                                            {date(firing.scheduled_at, firedAt)}
                                         </time>
                                         <span className="text-xs text-muted">
-                                            {firing.manual ? 'manual' : 'agendado'}
+                                            {firing.manual ? t('routines.manual') : t('routines.scheduled')}
                                         </span>
                                         <span
                                             className={`rounded-full border px-2 py-0.5 text-xs ${STATUS_CLASS[firing.status]}`}
                                         >
-                                            {STATUS_LABEL[firing.status]}
+                                            {t(STATUS_LABEL[firing.status])}
                                         </span>
                                     </div>
                                     {(firing.tokens !== null || firing.reason || firing.thread_url) && (
                                         <div className="flex flex-wrap items-center justify-between gap-x-3 text-xs text-muted">
                                             <span className="min-w-0 break-words tabular-nums">
-                                                {firing.tokens !== null && `${TOKENS.format(firing.tokens)} tokens`}
+                                                {firing.tokens !== null && t('run.tokens', { total: firing.tokens })}
                                                 {firing.tokens !== null && firing.reason && ' · '}
                                                 {firing.reason}
                                             </span>
@@ -263,7 +276,7 @@ export default function Show({
                                                     href={firing.thread_url}
                                                     className="flex min-h-11 shrink-0 items-center text-sm text-accent underline"
                                                 >
-                                                    Abrir Thread
+                                                    {t('routines.open_thread')}
                                                 </Link>
                                             )}
                                         </div>
@@ -274,22 +287,22 @@ export default function Show({
                     )}
                     {firings.last_page > 1 && (
                         <nav
-                            aria-label="Páginas do histórico"
+                            aria-label={t('routines.history_pages')}
                             className="flex items-center justify-between gap-2 text-sm"
                         >
                             {firings.prev_page_url ? (
                                 <Link href={firings.prev_page_url} preserveScroll className={button}>
-                                    ← Mais recentes
+                                    {t('routines.newer')}
                                 </Link>
                             ) : (
                                 <span />
                             )}
                             <span className="text-muted">
-                                Página {firings.current_page} de {firings.last_page}
+                                {t('routines.page_of', { page: firings.current_page, last: firings.last_page })}
                             </span>
                             {firings.next_page_url ? (
                                 <Link href={firings.next_page_url} preserveScroll className={button}>
-                                    Mais antigos →
+                                    {t('routines.older')}
                                 </Link>
                             ) : (
                                 <span />
@@ -300,7 +313,7 @@ export default function Show({
                 {can_edit && (
                     <div className="border-t border-line pt-4">
                         <button type="button" disabled={busy} onClick={destroy} className={`${button} text-danger`}>
-                            Apagar Routine
+                            {t('routines.delete')}
                         </button>
                     </div>
                 )}

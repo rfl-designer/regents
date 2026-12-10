@@ -7,6 +7,7 @@ import MessageList from '@/components/MessageList';
 import type { MemberMention } from '@/components/MentionAutocomplete';
 import NotificationBell from '@/components/NotificationBell';
 import { drawerDialogClass, useDrawerMessages } from '@/components/ThreadDrawer';
+import { type Key, useI18n } from '@/lib/i18n';
 import type { ChannelAgent } from '@/types/agents';
 import { type Board, type BoardTask, type OpenTask, waitsForAPerson } from '@/types/board';
 import type { Shell } from '@/types/shell';
@@ -27,6 +28,7 @@ type Props = {
 
 /** A `Task`: where it is, what a person can do with it, and its `Thread`. Keyed by the `Task`. */
 export default function TaskDrawer({ task, open, board, url, agents, members, onClose }: Props) {
+    const { t } = useI18n();
     const { shell, errors } = usePage<{ shell: Shell; errors: Record<string, string> }>().props;
     // A refusal of "Mover para" or "Pausar" has no field of its own.
     const refusal = errors.column_id ?? errors.task;
@@ -53,17 +55,18 @@ export default function TaskDrawer({ task, open, board, url, agents, members, on
                             <StateChip state={task.state} />
                         </span>
                         Task {task.id}
-                        {task.handoffs > 0 && ` · ${task.handoffs} de ${board.handoff_limit} Handoffs`}
+                        {task.handoffs > 0 &&
+                            ` · ${t('task.handoffs', { count: task.handoffs, limit: board.handoff_limit })}`}
                     </p>
                 </div>
                 <NotificationBell url={threadUrl} initial={open.notification_level} />
                 <button type="button" onClick={onClose} className={quiet}>
-                    Fechar
+                    {t('common.close')}
                 </button>
             </header>
             <div className="flex max-h-[55%] shrink-0 flex-col [@media(max-height:500px)]:max-h-[45%] gap-3 overflow-y-auto border-b border-line p-4">
                 <ol
-                    aria-label="Caminho no Board"
+                    aria-label={t('task.path')}
                     className="flex flex-wrap items-center gap-1 [@media(max-height:500px)]:hidden"
                 >
                     {board.columns.map((item) => (
@@ -77,13 +80,13 @@ export default function TaskDrawer({ task, open, board, url, agents, members, on
                         </li>
                     ))}
                 </ol>
-                {REASONS[task.state] && <p className="text-sm text-muted">{REASONS[task.state]}</p>}
+                {REASONS[task.state] && <p className="text-sm text-muted">{t(REASONS[task.state]!)}</p>}
                 {column?.kind === 'review' && !task.paused && (
                     <ReviewActions key={task.column_id} task={task} board={board} url={url} />
                 )}
                 <div className="flex flex-wrap items-center gap-2">
                     <label className="flex items-center gap-2 text-sm text-muted">
-                        Mover para
+                        {t('task.move_to')}
                         <select
                             value=""
                             onChange={(event) =>
@@ -96,7 +99,7 @@ export default function TaskDrawer({ task, open, board, url, agents, members, on
                             className={field}
                         >
                             <option value="" disabled>
-                                coluna…
+                                {t('task.column_placeholder')}
                             </option>
                             {board.columns
                                 .filter((item) => item.id !== task.column_id)
@@ -113,7 +116,7 @@ export default function TaskDrawer({ task, open, board, url, agents, members, on
                             onClick={() => router.delete(`${url}/tasks/${task.id}/pause`, { preserveScroll: true })}
                             className={`border border-line ${quiet}`}
                         >
-                            Rodar de novo
+                            {t('task.rerun')}
                         </button>
                     )}
                     {(task.paused || column?.kind === 'agent') && (
@@ -127,7 +130,7 @@ export default function TaskDrawer({ task, open, board, url, agents, members, on
                             }
                             className={`ml-auto ${quiet}`}
                         >
-                            {task.paused ? 'Retomar' : 'Pausar'}
+                            {task.paused ? t('task.resume') : t('task.pause')}
                         </button>
                     )}
                 </div>
@@ -138,7 +141,9 @@ export default function TaskDrawer({ task, open, board, url, agents, members, on
                 )}
                 {task.description !== '' && (
                     <details className="text-sm [@media(max-height:500px)]:hidden">
-                        <summary className="min-h-11 cursor-pointer content-center text-muted">Descrição</summary>
+                        <summary className="min-h-11 cursor-pointer content-center text-muted">
+                            {t('task.description')}
+                        </summary>
                         <p className="mt-1 whitespace-pre-wrap break-words">{task.description}</p>
                     </details>
                 )}
@@ -160,15 +165,15 @@ export default function TaskDrawer({ task, open, board, url, agents, members, on
             />
             <Composer
                 draftKey={`regents:draft:task:${task.id}`}
-                placeholder="Escrever nesta Task…"
+                placeholder={t('task.write_placeholder')}
                 agents={agents}
                 members={members}
                 hint={
                     task.paused
-                        ? 'Task pausada: as Messages não disparam Run'
+                        ? t('task.hint_paused')
                         : agent
-                          ? `Responde para @${agent.name} sem precisar de @`
-                          : 'Use @ para chamar um Agent'
+                          ? t('task.hint_agent', { name: agent.name })
+                          : t('task.hint_mention')
                 }
                 uploadUrl={`${threadUrl}/attachments`}
                 onSend={send}
@@ -177,20 +182,21 @@ export default function TaskDrawer({ task, open, board, url, agents, members, on
     );
 }
 
-const REASONS: Partial<Record<BoardTask['state'], string>> = {
-    no_signal: 'O Agent terminou sem concluir a etapa. Responda abaixo, rode de novo ou mova.',
-    no_destination: 'A etapa terminou, mas a coluna não tem destino. Mova a Task.',
-    rejected: 'Um Agent devolveu a Task para cá. Leia o motivo abaixo antes de decidir.',
-    held: 'O Agent concluiu quando a Task não podia andar. Mova ou rode de novo.',
-    limit: 'Muitos Handoffs seguidos sem uma pessoa. Escreva, rode de novo ou mova.',
-    failed: 'O Run falhou. Veja o motivo na conversa.',
-    not_started: 'O Agent desta coluna não rodou nesta Task. Confira se ele está no canal e rode de novo.',
-    blocked: 'O Agent está pausado ou o Device está offline. O Run começa quando ele voltar.',
-    queued: 'O Agent está ocupado com outro Run. Este começa quando aquele terminar.',
-    approval: 'O Agent pede permissão para continuar. Responda no pedido, na conversa abaixo.',
+const REASONS: Partial<Record<BoardTask['state'], Key>> = {
+    no_signal: 'task.reason_no_signal',
+    no_destination: 'task.reason_no_destination',
+    rejected: 'task.reason_rejected',
+    held: 'task.reason_held',
+    limit: 'task.reason_limit',
+    failed: 'task.reason_failed',
+    not_started: 'task.reason_not_started',
+    blocked: 'task.reason_blocked',
+    queued: 'task.reason_queued',
+    approval: 'task.reason_approval',
 };
 
 function ReviewActions({ task, board, url }: { task: BoardTask; board: Board; url: string }) {
+    const { t } = useI18n();
     // After a rejection of an `Agent`, sending it back is the likely act, and approving is the exception.
     const rejected = task.state === 'rejected';
     const [rejecting, setRejecting] = useState(false);
@@ -215,10 +221,10 @@ function ReviewActions({ task, board, url }: { task: BoardTask; board: Board; ur
                         onClick={() => approval.post(`${url}/tasks/${task.id}/reviews`, { preserveScroll: true })}
                         className={`min-h-11 rounded-lg px-4 text-sm font-semibold disabled:opacity-50 ${rejected ? 'order-last border border-line bg-panel' : 'bg-accent text-on-accent'}`}
                     >
-                        {rejected ? 'Aprovar mesmo assim' : 'Aprovar'} → {next.name}
+                        {rejected ? t('task.approve_anyway') : t('approval.approve')} → {next.name}
                     </button>
                 ) : (
-                    <p className="text-sm text-muted">Sem destino: mova a Task para aprovar.</p>
+                    <p className="text-sm text-muted">{t('task.no_destination')}</p>
                 )}
                 {back.length > 0 && (
                     <button
@@ -229,14 +235,14 @@ function ReviewActions({ task, board, url }: { task: BoardTask; board: Board; ur
                             rejected ? 'min-h-11 rounded-lg bg-accent px-4 text-sm font-semibold text-on-accent' : quiet
                         }
                     >
-                        Devolver…
+                        {t('task.send_back_open')}
                     </button>
                 )}
             </div>
             {rejecting && (
                 <form onSubmit={submit} className="flex flex-col gap-2">
                     <label className="flex items-center gap-2 text-sm">
-                        Para
+                        {t('task.to')}
                         <select
                             value={form.data.column_id ?? ''}
                             onChange={(event) => form.setData('column_id', Number(event.target.value))}
@@ -245,7 +251,7 @@ function ReviewActions({ task, board, url }: { task: BoardTask; board: Board; ur
                             {back.map((item) => (
                                 <option key={item.id} value={item.id}>
                                     {item.name}
-                                    {item.kind === 'agent' ? ' (Agent)' : ''}
+                                    {item.kind === 'agent' ? ` ${t('task.agent_suffix')}` : ''}
                                 </option>
                             ))}
                         </select>
@@ -255,8 +261,8 @@ function ReviewActions({ task, board, url }: { task: BoardTask; board: Board; ur
                         required
                         rows={3}
                         maxLength={8000}
-                        aria-label="O que precisa mudar"
-                        placeholder="O que precisa mudar"
+                        aria-label={t('task.needs')}
+                        placeholder={t('task.needs')}
                         value={form.data.instruction}
                         onChange={(event) => form.setData('instruction', event.target.value)}
                         className={`${field} py-2`}
@@ -271,7 +277,7 @@ function ReviewActions({ task, board, url }: { task: BoardTask; board: Board; ur
                         disabled={form.processing}
                         className="min-h-11 self-start rounded-lg border border-line bg-panel px-4 text-sm font-semibold"
                     >
-                        Devolver
+                        {t('task.send_back')}
                     </button>
                 </form>
             )}

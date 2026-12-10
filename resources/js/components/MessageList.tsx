@@ -76,7 +76,7 @@ export default function MessageList({
     onOpenThread,
     threads = {},
 }: Props) {
-    const { date } = useI18n();
+    const { date, t } = useI18n();
     const [older, setOlder] = useState<MessagePayload[]>([]);
     const [hasOlder, setHasOlder] = useState(initialHasOlder);
     const http = useHttp<object, Page>();
@@ -138,8 +138,11 @@ export default function MessageList({
 
     if (loaded.length === 0 && pending.length === 0) {
         return (
-            <section aria-label="Mensagens" className="flex flex-1 items-center justify-center overflow-y-auto p-6">
-                <p className="text-sm text-muted">Nenhuma mensagem ainda.</p>
+            <section
+                aria-label={t('messages.label')}
+                className="flex flex-1 items-center justify-center overflow-y-auto p-6"
+            >
+                <p className="text-sm text-muted">{t('messages.none')}</p>
             </section>
         );
     }
@@ -148,7 +151,7 @@ export default function MessageList({
         // `flex-col-reverse` opens at the newest Message and keeps the position when older ones load.
         <section
             ref={listRef}
-            aria-label="Mensagens"
+            aria-label={t('messages.label')}
             className="flex flex-1 flex-col-reverse overflow-y-auto bg-canvas"
         >
             <ol ref={top} className="flex flex-col gap-1 p-2 min-[821px]:p-4">
@@ -160,7 +163,7 @@ export default function MessageList({
                             disabled={http.processing}
                             className="min-h-11 rounded-full bg-accent px-4 text-sm font-semibold text-on-accent shadow disabled:opacity-70"
                         >
-                            {http.processing ? 'Carregando…' : 'Mais de 50 novas'}
+                            {http.processing ? t('messages.loading') : t('messages.more_than_50')}
                         </button>
                     </li>
                 ) : (
@@ -172,7 +175,7 @@ export default function MessageList({
                                 disabled={http.processing}
                                 className="min-h-11 rounded-lg px-4 text-sm text-accent hover:underline disabled:text-muted"
                             >
-                                {http.processing ? 'Carregando…' : 'Carregar anteriores'}
+                                {http.processing ? t('messages.loading') : t('messages.load_older')}
                             </button>
                         </li>
                     )
@@ -186,7 +189,7 @@ export default function MessageList({
                                 className="flex items-center gap-3 px-2 text-xs font-semibold text-danger"
                             >
                                 <span className="h-px flex-1 bg-danger" />
-                                Novas
+                                {t('messages.new')}
                                 <span className="h-px flex-1 bg-danger" />
                             </li>
                         )}
@@ -423,10 +426,10 @@ const MessageItem = memo(function MessageItem({
                             onClick={() => onRetry?.(clientId)}
                             className="min-h-11 text-sm text-danger underline"
                         >
-                            Não enviada — tentar de novo
+                            {t('messages.not_sent')}
                         </button>
                     ) : (
-                        <p className="text-xs text-muted">Enviando…</p>
+                        <p className="text-xs text-muted">{t('messages.sending')}</p>
                     ))}
             </div>
             {/* Below the text on a phone, so a mention keeps the full width. */}

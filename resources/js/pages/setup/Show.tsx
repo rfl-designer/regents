@@ -1,6 +1,7 @@
 import { Form, Head, usePage } from '@inertiajs/react';
 
 import AuthLayout from '@/layouts/AuthLayout';
+import { useI18n } from '@/lib/i18n';
 
 const input =
     'min-h-11 w-full rounded-lg border border-line bg-canvas px-3 text-base text-ink outline-none focus:border-accent focus:ring-2 focus:ring-accent/30';
@@ -27,20 +28,19 @@ function Field({
 }
 
 export default function Show() {
+    const { t } = useI18n();
     const { url } = usePage();
 
     return (
         <AuthLayout>
-            <Head title="Configurar a instância" />
-            <h1 className="font-display text-xl font-semibold">Configure esta instância</h1>
-            <p className="mt-2 mb-6 text-sm text-muted">
-                Este link de uso único cria o primeiro Owner e o primeiro Workspace da instância. Ele vale por 24 h.
-            </p>
+            <Head title={t('setup.title')} />
+            <h1 className="font-display text-xl font-semibold">{t('setup.heading')}</h1>
+            <p className="mt-2 mb-6 text-sm text-muted">{t('setup.intro')}</p>
             <Form action={url} method="post" resetOnError={['password']} className="flex flex-col gap-4">
                 {({ errors, processing }) => (
                     <>
                         <Field
-                            label="Seu nome"
+                            label={t('auth.your_name')}
                             name="name"
                             autoComplete="name"
                             maxLength={80}
@@ -48,27 +48,27 @@ export default function Show() {
                             error={errors.name}
                         />
                         <Field
-                            label="E-mail (é o seu login)"
+                            label={t('auth.email_login')}
                             name="email"
                             type="email"
                             autoComplete="email"
                             error={errors.email}
                         />
                         <Field
-                            label="Senha"
+                            label={t('auth.password')}
                             name="password"
                             type="password"
                             autoComplete="new-password"
                             minLength={8}
                             maxLength={128}
-                            hint="Ao menos 8 caracteres."
+                            hint={t('auth.password_hint')}
                             error={errors.password}
                         />
                         <Field
-                            label="Nome do Workspace"
+                            label={t('setup.workspace_name')}
                             name="workspace_name"
                             maxLength={80}
-                            hint="Você será o Owner dele."
+                            hint={t('setup.workspace_hint')}
                             error={errors.workspace_name}
                         />
                         <button
@@ -76,7 +76,7 @@ export default function Show() {
                             disabled={processing}
                             className="min-h-11 rounded-lg bg-accent px-4 font-medium text-on-accent disabled:opacity-60"
                         >
-                            Criar conta e Workspace
+                            {t('setup.submit')}
                         </button>
                     </>
                 )}

@@ -3,6 +3,7 @@ import type { ReactNode } from 'react';
 
 import MemberAvatar from '@/components/MemberAvatar';
 import ShellLayout, { BackToList } from '@/layouts/ShellLayout';
+import { useI18n } from '@/lib/i18n';
 import type { MemberRole, Shell } from '@/types/shell';
 
 type MemberItem = { id: number; name: string; role: MemberRole; can_remove: boolean };
@@ -14,30 +15,34 @@ const ROLE_LABELS: Record<MemberRole, string> = { owner: 'Owner', admin: 'Admin'
 const button = 'flex min-h-11 shrink-0 items-center rounded-lg px-4 text-sm font-medium';
 
 export default function Index({ members, can_change_roles }: Props) {
+    const { t } = useI18n();
     const { shell, errors } = usePage<{ shell: Shell; errors: Record<string, string> }>().props;
     const base = `/workspaces/${shell.workspace.id}/members`;
 
     return (
         <>
-            <Head title="Membros" />
+            <Head title={t('common.members')} />
             <header className="flex min-h-14 items-center gap-2 border-b border-line px-2 min-[821px]:px-4">
                 <BackToList className="flex min-h-11 items-center rounded-lg px-3 text-sm text-muted hover:text-ink min-[821px]:hidden" />
                 <h1 className="truncate font-display text-lg font-semibold">{shell.workspace.name}</h1>
             </header>
-            <nav aria-label="Seções do Workspace" className="flex gap-1 border-b border-line px-2 min-[821px]:px-4">
+            <nav
+                aria-label={t('workspace_nav.label')}
+                className="flex gap-1 border-b border-line px-2 min-[821px]:px-4"
+            >
                 <Link
                     href={base}
                     aria-current="page"
                     className="flex min-h-11 items-center border-b-2 border-accent px-3 text-sm font-medium"
                 >
-                    Membros
+                    {t('common.members')}
                 </Link>
                 {shell.member.role !== 'member' && (
                     <Link
                         href={`/workspaces/${shell.workspace.id}/invitations`}
                         className="flex min-h-11 items-center border-b-2 border-transparent px-3 text-sm text-muted hover:text-ink"
                     >
-                        Convites
+                        {t('invitations.title')}
                     </Link>
                 )}
             </nav>
@@ -55,14 +60,14 @@ export default function Index({ members, can_change_roles }: Props) {
                         <MemberAvatar memberId={member.id} name={member.name} size={32} />
                         <span className="min-w-0 flex-1 truncate">
                             {member.name}
-                            {member.id === shell.member.id && <span className="text-muted"> (você)</span>}
+                            {member.id === shell.member.id && <span className="text-muted"> {t('members.you')}</span>}
                         </span>
                         {can_change_roles ? (
                             <Form action={`${base}/${member.id}`} method="put" className="flex items-center gap-2">
                                 {({ processing }) => (
                                     <>
                                         <label className="sr-only" htmlFor={`role-${member.id}`}>
-                                            Papel de {member.name}
+                                            {t('members.role_of', { name: member.name })}
                                         </label>
                                         <select
                                             id={`role-${member.id}`}
@@ -81,7 +86,7 @@ export default function Index({ members, can_change_roles }: Props) {
                                             disabled={processing}
                                             className={`${button} border border-line hover:bg-panel disabled:opacity-60`}
                                         >
-                                            Mudar
+                                            {t('members.change')}
                                         </button>
                                     </>
                                 )}
@@ -93,16 +98,16 @@ export default function Index({ members, can_change_roles }: Props) {
                             <Form
                                 action={`${base}/${member.id}`}
                                 method="delete"
-                                onBefore={() => window.confirm(`Remover ${member.name} do Workspace?`)}
+                                onBefore={() => window.confirm(t('members.remove_confirm', { name: member.name }))}
                             >
                                 {({ processing }) => (
                                     <button
                                         type="submit"
                                         disabled={processing}
-                                        aria-label={`Remover ${member.name}`}
+                                        aria-label={t('members.remove_named', { name: member.name })}
                                         className={`${button} text-danger hover:bg-panel disabled:opacity-60`}
                                     >
-                                        Remover
+                                        {t('members.remove')}
                                     </button>
                                 )}
                             </Form>

@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 
+import { useI18n } from '@/lib/i18n';
 import laravel from '../../images/laravel.svg';
 import sky from '../../images/sky.webp';
 
@@ -10,6 +11,8 @@ interface Props {
 const docs = 'https://laravel.com/rust/docs';
 
 export default function Welcome({ laravelVersion }: Props) {
+    const { t } = useI18n();
+
     return (
         <>
             <div className="relative flex min-h-screen flex-col items-center justify-center overflow-hidden bg-white text-[#706f6c]">
@@ -19,7 +22,7 @@ export default function Welcome({ laravelVersion }: Props) {
                     <img
                         src={laravel}
                         alt="Laravel"
-                        title={`Laravel for Rust v${laravelVersion}`}
+                        title={t('welcome.version', { version: laravelVersion })}
                         className="h-6 w-auto opacity-65"
                     />
                     <a
@@ -27,7 +30,7 @@ export default function Welcome({ laravelVersion }: Props) {
                         target="_blank"
                         className="font-medium text-zinc-450 underline decoration-zinc-500/30 underline-offset-4 transition hover:decoration-zinc-500 text-[11px]"
                     >
-                        Documentation
+                        {t('welcome.docs')}
                     </a>
                 </footer>
             </div>

@@ -474,6 +474,7 @@ pub static TEXTS: &[(&str, &str)] = &[
         "Só quem criou a Routine, um Owner ou um Admin pode alterá-la.",
         "Only who created the Routine, an Owner or an Admin can change it.",
     ),
+    ("Pausada por {}.", "Paused by {}."),
     ("O criador deixou o Workspace.", "The creator left the Workspace."),
     ("O Agent saiu do canal.", "The Agent left the channel."),
     (

@@ -1,11 +1,13 @@
+import { type Key, useI18n } from '@/lib/i18n';
+
 export type ToolRisk = 'allowed' | 'approval' | 'blocked';
 
 export const RISKS: ToolRisk[] = ['allowed', 'approval', 'blocked'];
 
-export const RISK_LABEL: Record<ToolRisk, string> = {
-    allowed: 'Livre',
-    approval: 'Pede aprovação',
-    blocked: 'Bloqueada',
+export const RISK_LABEL: Record<ToolRisk, Key> = {
+    allowed: 'risk.allowed',
+    approval: 'risk.approval',
+    blocked: 'risk.blocked',
 };
 
 const CHOSEN: Record<ToolRisk, string> = {
@@ -27,6 +29,8 @@ type Props = {
 
 /** The three risks of a tool as one segmented control. */
 export default function RiskPicker({ name, label, value, min = 'allowed', disabled = false, onChange }: Props) {
+    const { t } = useI18n();
+
     return (
         <fieldset
             disabled={disabled}
@@ -45,7 +49,7 @@ export default function RiskPicker({ name, label, value, min = 'allowed', disabl
                         onChange={() => onChange(risk)}
                         className="sr-only"
                     />
-                    {RISK_LABEL[risk]}
+                    {t(RISK_LABEL[risk])}
                 </label>
             ))}
         </fieldset>

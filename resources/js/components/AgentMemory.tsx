@@ -2,8 +2,8 @@ import { router, useForm, usePage } from '@inertiajs/react';
 import { type FormEvent, useState } from 'react';
 
 import { useDraft, useUnsavedGuard } from '@/hooks/useUnsavedGuard';
+import { useI18n } from '@/lib/i18n';
 import type { Shell } from '@/types/shell';
-import { WHEN } from '@/types/wiki';
 
 /** The server sends the first 600 characters of each revision. */
 const PREVIEW = 600;
@@ -23,6 +23,7 @@ const button =
 
 /** The one document the `Agent` keeps across its conversations. Only an `Owner` or `Admin` gets it. */
 export default function AgentMemory({ memory, url, agentName }: { memory: Memory; url: string; agentName: string }) {
+    const { t, date, number } = useI18n();
     const form = useForm({ content: memory.content, base_revision: memory.revision });
     const [restoring, setRestoring] = useState(false);
     const { shell } = usePage<{ shell: Shell }>().props;
@@ -62,7 +63,7 @@ export default function AgentMemory({ memory, url, agentName }: { memory: Memory
     };
     const restore = (revision: number) =>
         window.confirm(
-            `Trocar a memória de @${agentName} pelo texto da revisão ${revision}? O texto gravado fica no histórico.${form.isDirty ? ' O texto que você não gravou se perde.' : ''}`,
+            `${t('memory.restore_confirm', { name: agentName, revision })}${form.isDirty ? ` ${t('memory.restore_unsaved')}` : ''}`,
         ) &&
         router.post(
             `${url}/restorations`,
@@ -77,18 +78,15 @@ export default function AgentMemory({ memory, url, agentName }: { memory: Memory
 
     return (
         <section className="flex max-w-3xl flex-col gap-2">
-            <h2 className="font-display text-base font-semibold">Memória</h2>
-            <p className="max-w-prose text-sm text-muted">
-                O que @{agentName} guarda entre todas as conversas. Uma sessão nova recebe o texto inteiro; uma sessão
-                retomada recebe o texto só quando ele muda. O próprio Agent a reescreve com memory_write.
-            </p>
+            <h2 className="font-display text-base font-semibold">{t('memory.title')}</h2>
+            <p className="max-w-prose text-sm text-muted">{t('memory.intro', { name: agentName })}</p>
             <form onSubmit={submit} className="flex flex-col gap-2">
                 {draft.recovered && (
                     <div
                         role="status"
                         className="flex flex-wrap items-center gap-2 rounded-lg border border-line p-3 text-sm"
                     >
-                        <p className="min-w-0 flex-1">Rascunho recuperado: o texto que você não gravou voltou.</p>
+                        <p className="min-w-0 flex-1">{t('draft.recovered')}</p>
                         <button
                             type="button"
                             onClick={() => {
@@ -97,19 +95,16 @@ export default function AgentMemory({ memory, url, agentName }: { memory: Memory
                             }}
                             className={button}
                         >
-                            Descartar rascunho
+                            {t('draft.discard')}
                         </button>
                     </div>
                 )}
                 {moved && (
                     <div role="alert" className="flex flex-col gap-2 rounded-lg border border-danger p-3 text-sm">
-                        <p>
-                            {form.errors.base_revision ??
-                                `A memória está agora na revisão ${memory.revision}. Seu texto continua aqui.`}
-                        </p>
+                        <p>{form.errors.base_revision ?? t('memory.moved', { revision: memory.revision })}</p>
                         <details>
                             <summary className="min-h-11 cursor-pointer py-2 font-medium">
-                                Ver o texto da revisão {memory.revision}
+                                {t('memory.view_revision', { revision: memory.revision })}
                             </summary>
                             <pre className="max-h-64 overflow-auto whitespace-pre-wrap rounded-md border border-line p-2 font-mono text-xs">
                                 {memory.content}
@@ -123,26 +118,29 @@ export default function AgentMemory({ memory, url, agentName }: { memory: Memory
                             }}
                             className={`${button} self-start`}
                         >
-                            Usar a revisão {memory.revision} como base
+                            {t('memory.use_base', { revision: memory.revision })}
                         </button>
                     </div>
                 )}
                 <label className="flex flex-col gap-1 text-sm">
-                    <span className="sr-only">Texto da memória</span>
+                    <span className="sr-only">{t('memory.text')}</span>
                     <textarea
                         value={form.data.content}
                         onChange={(event) => form.setData('content', event.target.value)}
                         rows={10}
-                        placeholder="Vazia. O Agent escreve aqui o que quer lembrar."
+                        placeholder={t('memory.empty_placeholder')}
                         aria-invalid={over || form.errors.content ? true : undefined}
                         aria-describedby="memory-bytes"
                         className="min-h-11 w-full min-w-0 rounded-lg border border-line bg-canvas px-3 py-2 font-mono text-sm text-ink outline-none focus:border-accent focus:ring-2 focus:ring-accent/30"
                     />
                 </label>
                 <p id="memory-bytes" className={`text-sm ${over ? 'text-danger' : 'text-muted'}`}>
-                    {bytes.toLocaleString('pt-BR')} de {memory.limit.toLocaleString('pt-BR')} bytes · revisão{' '}
-                    {memory.revision}
-                    {over && '. Condense o texto antes de gravar.'}
+                    {t('memory.bytes', {
+                        bytes: number(bytes),
+                        limit: number(memory.limit),
+                        revision: memory.revision,
+                    })}
+                    {over && `. ${t('memory.condense')}`}
                 </p>
                 {form.errors.content && <p className="text-sm text-danger">{form.errors.content}</p>}
                 <button
@@ -150,17 +148,17 @@ export default function AgentMemory({ memory, url, agentName }: { memory: Memory
                     disabled={form.processing || over || !form.isDirty}
                     className="flex min-h-11 items-center self-start rounded-lg bg-accent px-4 text-sm font-medium text-on-accent disabled:opacity-60"
                 >
-                    Gravar memória
+                    {t('memory.save')}
                 </button>
             </form>
             {memory.revisions.length > 0 && (
                 <details className="text-sm">
                     <summary className="min-h-11 cursor-pointer py-2 font-medium">
-                        Revisões ({memory.revisions.length})
+                        {t('memory.revisions', { count: memory.revisions.length })}
                     </summary>
                     {memory.revision > memory.revisions.length && (
                         <p className="py-1 text-muted">
-                            Mostrando as {memory.revisions.length} revisões mais novas de {memory.revision}.
+                            {t('memory.showing', { count: memory.revisions.length, total: memory.revision })}
                         </p>
                     )}
                     <ul className="flex flex-col gap-2">
@@ -171,10 +169,12 @@ export default function AgentMemory({ memory, url, agentName }: { memory: Memory
                             >
                                 <div className="flex flex-wrap items-center gap-2">
                                     <span className="min-w-0 flex-1">
-                                        <span className="font-medium">Revisão {revision.revision}</span>
-                                        {revision.revision === memory.revision && ' (atual)'} ·{' '}
+                                        <span className="font-medium">
+                                            {t('memory.revision', { revision: revision.revision })}
+                                        </span>
+                                        {revision.revision === memory.revision && ` ${t('memory.current')}`} ·{' '}
                                         {revision.by_agent ? `@${revision.author ?? agentName}` : revision.author} ·{' '}
-                                        {WHEN.format(new Date(revision.created_at))}
+                                        {date(revision.created_at)}
                                     </span>
                                     {revision.content.length >= PREVIEW && (
                                         <button
@@ -192,7 +192,9 @@ export default function AgentMemory({ memory, url, agentName }: { memory: Memory
                                             }
                                             className={button}
                                         >
-                                            {whole[revision.revision] === undefined ? 'Ver inteira' : 'Recolher'}
+                                            {whole[revision.revision] === undefined
+                                                ? t('memory.read_whole')
+                                                : t('memory.collapse')}
                                         </button>
                                     )}
                                     {revision.revision !== memory.revision && (
@@ -202,13 +204,13 @@ export default function AgentMemory({ memory, url, agentName }: { memory: Memory
                                             onClick={() => restore(revision.revision)}
                                             className={button}
                                         >
-                                            Restaurar
+                                            {t('memory.restore')}
                                         </button>
                                     )}
                                 </div>
                                 {unread === revision.revision && (
                                     <p role="alert" className="text-danger">
-                                        Não foi possível ler a revisão {revision.revision}. Tente de novo.
+                                        {t('memory.unread', { revision: revision.revision })}
                                     </p>
                                 )}
                                 <pre
@@ -217,7 +219,7 @@ export default function AgentMemory({ memory, url, agentName }: { memory: Memory
                                     {whole[revision.revision] ??
                                         (revision.content
                                             ? `${revision.content}${revision.content.length >= PREVIEW ? '…' : ''}`
-                                            : '(vazia)')}
+                                            : t('memory.empty'))}
                                 </pre>
                             </li>
                         ))}

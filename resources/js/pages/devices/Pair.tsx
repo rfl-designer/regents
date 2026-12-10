@@ -3,6 +3,7 @@ import { type FormEvent } from 'react';
 
 import PairingNotice from '@/components/PairingNotice';
 import AuthLayout from '@/layouts/AuthLayout';
+import { useI18n } from '@/lib/i18n';
 
 type PairingRequest = { hostname: string; platform: 'macos' | 'linux'; user_code: string };
 
@@ -12,6 +13,7 @@ const input =
     'min-h-11 w-full rounded-lg border border-line bg-canvas px-3 font-mono text-base uppercase text-ink outline-none focus:border-accent focus:ring-2 focus:ring-accent/30';
 
 export default function Pair({ code, request }: { code: string; request?: PairingRequest }) {
+    const { t } = useI18n();
     const { errors } = usePage<{ errors: Record<string, string> }>().props;
 
     const check = (event: FormEvent<HTMLFormElement>) => {
@@ -24,11 +26,11 @@ export default function Pair({ code, request }: { code: string; request?: Pairin
 
     return (
         <AuthLayout>
-            <Head title="Parear Device" />
-            <h1 className="mb-6 font-display text-xl font-semibold">Parear Device</h1>
+            <Head title={t('pair.title')} />
+            <h1 className="mb-6 font-display text-xl font-semibold">{t('pair.title')}</h1>
             <form onSubmit={check} className="flex flex-col gap-4">
                 <label className="flex flex-col gap-1.5 text-sm font-medium">
-                    Código do terminal
+                    {t('pair.code')}
                     <input
                         name="code"
                         required
@@ -48,7 +50,7 @@ export default function Pair({ code, request }: { code: string; request?: Pairin
                     type="submit"
                     className="min-h-11 rounded-lg border border-line px-4 font-medium hover:bg-canvas"
                 >
-                    Conferir
+                    {t('pair.check')}
                 </button>
             </form>
             {request && (
@@ -66,20 +68,20 @@ export default function Pair({ code, request }: { code: string; request?: Pairin
                             <p className="text-center font-mono text-4xl font-semibold tracking-widest">
                                 {request.user_code}
                             </p>
-                            <p className="text-center text-sm">Confira se é o mesmo código do terminal.</p>
+                            <p className="text-center text-sm">{t('pair.match')}</p>
                             <PairingNotice />
                             <button
                                 type="submit"
                                 disabled={processing}
                                 className="min-h-11 rounded-lg bg-accent px-4 font-medium text-on-accent disabled:opacity-60"
                             >
-                                Aprovar
+                                {t('pair.approve')}
                             </button>
                             <Link
                                 href="/"
                                 className="flex min-h-11 items-center justify-center text-sm text-muted hover:text-ink"
                             >
-                                Cancelar
+                                {t('common.cancel')}
                             </Link>
                         </>
                     )}

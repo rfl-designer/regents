@@ -1119,7 +1119,7 @@ function AttentionList({ shell, onOpen }: { shell: Shell; onOpen: () => void }) 
             >
                 <span className="truncate text-sm text-ink">{task.title}</span>
                 <span className="truncate text-xs text-muted">
-                    {TASK_STATES[task.state]} · #{task.channel_name}
+                    {TASK_STATES[task.state] && t(TASK_STATES[task.state]!)} · #{task.channel_name}
                 </span>
             </Link>
         )),
@@ -1174,6 +1174,7 @@ function AttentionList({ shell, onOpen }: { shell: Shell; onOpen: () => void }) 
 }
 
 function AttentionItem({ approval, onClick }: { approval: ApprovalPayload; onClick: () => void }) {
+    const { t } = useI18n();
     const seconds = useSecondsLeft(approval.expires_at, true);
     const urgent = seconds <= URGENT_MINUTES * 60;
     const start = summary(approval.action, approval.root).replace(/\s+/g, ' ').trim();
@@ -1187,14 +1188,14 @@ function AttentionItem({ approval, onClick }: { approval: ApprovalPayload; onCli
             <AgentAvatar kit={approval.agent.kit} size={24} ring="approval" agentId={approval.agent.id} />
             <span className="flex min-w-0 flex-1 flex-col leading-tight">
                 <span className="truncate text-sm text-ink">
-                    {approval.agent.name} · {title(approval.action)}
+                    {approval.agent.name} · {title(approval.action, t)}
                 </span>
                 <span className="line-clamp-2 break-words font-mono text-xs text-ink" title={start}>
                     {start}
                 </span>
                 <span className="truncate text-xs text-muted" title={`${approval.device_name} · ${approval.root}`}>
                     <span className={urgent ? 'font-medium text-(--warn-fg)' : 'text-(--warn-fg)'}>
-                        expira em <span className="tabular-nums">{expiresIn(seconds)}</span>
+                        <span className="tabular-nums">{t('approval.expires_in', { time: expiresIn(seconds) })}</span>
                     </span>
                     {` · ${approval.conversation_label} · ${shortRoot(approval.root)}`}
                 </span>

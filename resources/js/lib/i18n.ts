@@ -4,6 +4,7 @@ import { dictionaries, type Key, type Locale, LOCALES } from '@/lib/dictionary';
 
 export type { Key, Locale };
 export type Params = Record<string, string | number>;
+export type Translate = (key: Key, params?: Params) => string;
 
 /** A language the server sent that the interface does not speak reads as Portuguese. */
 export function localeOf(value: unknown): Locale {

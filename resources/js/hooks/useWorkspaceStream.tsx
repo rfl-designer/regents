@@ -3,6 +3,7 @@ import { createContext, type ReactNode, useContext, useEffect, useRef, useState 
 
 import { approvalStore } from '@/hooks/useApprovals';
 import { runStore } from '@/hooks/useRunParts';
+import { useI18n } from '@/lib/i18n';
 import type { MessagePayload } from '@/types/messages';
 import type { RunDelta } from '@/types/runs';
 
@@ -176,15 +177,16 @@ export function WorkspaceStreamProvider({ workspaceId, children }: { workspaceId
 
 /** Shows the page, or the notice that the `User` left the `Workspace` once the stream says so. */
 export function WorkspaceStreamGate({ children }: { children: ReactNode }) {
+    const { t } = useI18n();
     if (!useContext(Gone)) {
         return children;
     }
 
     return (
         <div className="flex flex-1 flex-col items-center justify-center gap-4 p-6 text-center">
-            <p className="font-display text-lg font-semibold">Você não faz mais parte deste Workspace</p>
+            <p className="font-display text-lg font-semibold">{t('workspace.gone')}</p>
             <Link href="/" className="flex min-h-11 items-center rounded-lg px-4 text-accent hover:underline">
-                Ir para o início
+                {t('workspace.go_home')}
             </Link>
         </div>
     );

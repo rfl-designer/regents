@@ -4,11 +4,11 @@ import { useEffect, useRef, useState } from 'react';
 import { drawerClass, fieldClass, Problem } from '@/components/AgentFormParts';
 import BudgetBar from '@/components/BudgetBar';
 import { useUnsavedGuard } from '@/hooks/useUnsavedGuard';
-import { cronOf, type Preset, PRESETS, presetOf, TOKENS, whenIn } from '@/lib/routines';
+import { useI18n } from '@/lib/i18n';
+import { cronOf, type Preset, PRESETS, presetOf, whenIn } from '@/lib/routines';
 import type { RoutineAgentOption, RoutineDestinationOption, RoutineDetail, SchedulePreview } from '@/types/routines';
 
 const MAX_BYTES = 8192;
-const COPY = ' (cópia)';
 
 type Fields = {
     name: string;
@@ -35,12 +35,13 @@ type Props = {
 
 /** The drawer of "Nova Routine" and "Editar", on the right, and a bottom sheet up to 430 px. */
 export default function RoutineDrawer(props: Props) {
+    const { t } = useI18n();
     const dialog = useRef<HTMLDialogElement>(null);
     const { open, onClose, routine, copy } = props;
-    const title = routine ? 'Editar Routine' : copy ? 'Duplicar Routine' : 'Nova Routine';
+    const title = t(routine ? 'routines.edit' : copy ? 'routines.duplicate' : 'routines.new');
     const dirty = useRef(false);
     const close = () => {
-        if (!dirty.current || window.confirm('Fechar sem gravar? O que você escreveu se perde.')) {
+        if (!dirty.current || window.confirm(t('routines.close_confirm'))) {
             dirty.current = false;
             onClose();
         }
@@ -76,7 +77,7 @@ export default function RoutineDrawer(props: Props) {
                     onClick={close}
                     className="flex min-h-11 items-center rounded-lg px-3 text-sm text-muted hover:text-ink"
                 >
-                    Fechar
+                    {t('common.close')}
                 </button>
             </div>
             {open && <RoutineForm {...props} onCancel={close} onDirty={(value) => (dirty.current = value)} />}
@@ -87,12 +88,14 @@ export default function RoutineDrawer(props: Props) {
 type FormProps = Props & { onCancel: () => void; onDirty: (dirty: boolean) => void };
 
 function RoutineForm(props: FormProps) {
+    const { t, locale, number } = useI18n();
     const { workspaceId, timezone, agents, destinations, routine, copy, channelId, onClose, onCancel, onDirty } = props;
     const first =
         destinations.find((destination) => destination.id === (copy?.destination.id ?? channelId)) ?? destinations[0];
     const copiedAgent = copy && first?.agent_ids.includes(copy.agent.id) ? copy.agent.id : undefined;
+    const copySuffix = ` ${t('routines.copy')}`;
     const form = useForm<Fields>({
-        name: routine?.name ?? (copy ? `${copy.name.slice(0, 80 - COPY.length)}${COPY}` : ''),
+        name: routine?.name ?? (copy ? `${copy.name.slice(0, 80 - copySuffix.length)}${copySuffix}` : ''),
         instruction: (routine ?? copy)?.instruction ?? '',
         agent_id: routine?.agent.id ?? copiedAgent ?? first?.agent_ids[0] ?? 0,
         channel_id: routine?.destination.id ?? first?.id ?? 0,
@@ -128,15 +131,15 @@ function RoutineForm(props: FormProps) {
     const cronError = preview?.error ?? errors.cron;
     const missing =
         form.data.name.trim() === ''
-            ? 'Falta o nome.'
+            ? t('routines.missing_name')
             : options.length === 0
-              ? 'Nenhum Agent neste destino.'
+              ? t('routines.no_agent')
               : preview?.error
-                ? 'Corrija a agenda.'
+                ? t('routines.fix_schedule')
                 : form.data.instruction.trim() === ''
-                  ? 'Falta a instrução.'
+                  ? t('routines.missing_instruction')
                   : bytes > MAX_BYTES
-                    ? `A instrução passa de ${TOKENS.format(MAX_BYTES)} bytes.`
+                    ? t('routines.instruction_over', { max: MAX_BYTES })
                     : null;
     const dirty = form.isDirty && !form.processing;
     useUnsavedGuard(dirty);
@@ -155,17 +158,13 @@ function RoutineForm(props: FormProps) {
     };
 
     if (destinations.length === 0) {
-        return (
-            <p className="text-sm text-muted">
-                Nenhum canal ou DirectMessage com Agent. Convide um Agent para um canal e volte aqui.
-            </p>
-        );
+        return <p className="text-sm text-muted">{t('routines.no_destinations')}</p>;
     }
 
     return (
         <form onSubmit={submit} className="flex flex-col gap-5">
             <label className="flex flex-col gap-1.5 text-sm font-medium">
-                Nome
+                {t('common.name')}
                 <input
                     name="name"
                     required
@@ -178,7 +177,7 @@ function RoutineForm(props: FormProps) {
             </label>
 
             <label className="flex flex-col gap-1.5 text-sm font-medium">
-                Destino
+                {t('routines.destination')}
                 <select
                     name="channel_id"
                     value={form.data.channel_id}
@@ -205,7 +204,7 @@ function RoutineForm(props: FormProps) {
                     {options.map((agent) => (
                         <option key={agent.id} value={agent.id}>
                             @{agent.name}
-                            {agent.paused ? ' (pausado)' : ''}
+                            {agent.paused ? ` (${t('shell.paused')})` : ''}
                         </option>
                     ))}
                 </select>
@@ -217,14 +216,15 @@ function RoutineForm(props: FormProps) {
                     role="note"
                     className="rounded-lg border border-(--warn-border) bg-(--warn-bg) p-3 text-sm text-(--warn-fg)"
                 >
-                    @{target.name} roda em modo Supervisionado: toda ação pede aprovação. Aprovações sem resposta
-                    expiram em 30 min como rejeição.
+                    {t('routines.supervised', { name: target.name })}
                 </p>
             )}
-            {target?.budget && <BudgetBar budget={target.budget} label={`Budget de @${target.name}`} />}
+            {target?.budget && (
+                <BudgetBar budget={target.budget} label={t('routines.budget_of', { name: target.name })} />
+            )}
 
             <fieldset className="flex flex-col gap-2">
-                <legend className="pb-1 text-sm font-medium">Agenda</legend>
+                <legend className="pb-1 text-sm font-medium">{t('routines.schedule')}</legend>
                 <div className="flex flex-wrap gap-1.5">
                     {PRESETS.map((item) => (
                         <button
@@ -234,13 +234,13 @@ function RoutineForm(props: FormProps) {
                             onClick={() => schedule({ preset: item.value })}
                             className="min-h-11 rounded-lg border border-line px-3 text-sm hover:bg-canvas aria-pressed:border-accent aria-pressed:font-semibold aria-pressed:text-accent focus-visible:ring-2 focus-visible:ring-accent/40 focus-visible:outline-none"
                         >
-                            {item.label}
+                            {t(item.label)}
                         </button>
                     ))}
                 </div>
                 {preset === 'advanced' ? (
                     <label className="flex flex-col gap-1.5 text-sm">
-                        Cron de 5 campos
+                        {t('routines.cron')}
                         <input
                             name="cron"
                             value={advanced}
@@ -249,12 +249,12 @@ function RoutineForm(props: FormProps) {
                             spellCheck={false}
                             className={`${fieldClass} font-mono`}
                         />
-                        <span className="text-muted">minuto hora dia-do-mês mês dia-da-semana</span>
+                        <span className="text-muted">{t('routines.cron_fields')}</span>
                     </label>
                 ) : (
                     preset !== 'hourly' && (
                         <label className="flex flex-col gap-1.5 text-sm">
-                            Hora
+                            {t('routines.time')}
                             <input
                                 type="time"
                                 name="time"
@@ -275,8 +275,9 @@ function RoutineForm(props: FormProps) {
                         preview &&
                         preview.upcoming.length > 0 && (
                             <p className="text-muted">
-                                <span className="font-medium text-ink">{preview.schedule}.</span> Próximas:{' '}
-                                {preview.upcoming.map((moment) => whenIn(moment, timezone)).join(', ')}
+                                <span className="font-medium text-ink">{preview.schedule}.</span>{' '}
+                                {t('routines.upcoming')}{' '}
+                                {preview.upcoming.map((moment) => whenIn(moment, timezone, locale)).join(', ')}
                             </p>
                         )
                     )}
@@ -284,7 +285,7 @@ function RoutineForm(props: FormProps) {
             </fieldset>
 
             <label className="flex flex-col gap-1.5 text-sm font-medium">
-                Instrução
+                {t('routines.instruction')}
                 <textarea
                     name="instruction"
                     required
@@ -294,9 +295,9 @@ function RoutineForm(props: FormProps) {
                     className={`${fieldClass} py-2 font-mono text-sm`}
                 />
                 <span className="flex flex-wrap justify-between gap-x-3 font-normal text-muted">
-                    <span>Markdown. @menções aqui não acionam outros Agents.</span>
+                    <span>{t('routines.instruction_hint')}</span>
                     <span className={bytes > MAX_BYTES ? 'text-danger' : undefined}>
-                        {TOKENS.format(bytes)} / {TOKENS.format(MAX_BYTES)} bytes
+                        {t('routines.bytes', { bytes: number(bytes), max: number(MAX_BYTES) })}
                     </span>
                 </span>
                 <Problem text={errors.instruction} />
@@ -314,7 +315,7 @@ function RoutineForm(props: FormProps) {
                     onClick={onCancel}
                     className="min-h-11 rounded-lg px-4 text-sm text-muted hover:text-ink"
                 >
-                    Cancelar
+                    {t('common.cancel')}
                 </button>
                 <button
                     type="submit"
@@ -322,7 +323,7 @@ function RoutineForm(props: FormProps) {
                     aria-describedby={missing ? 'routine-missing' : undefined}
                     className="min-h-11 rounded-lg bg-accent px-4 font-medium text-on-accent disabled:opacity-60"
                 >
-                    {routine ? 'Salvar' : 'Criar'}
+                    {routine ? t('common.save') : t('common.create')}
                 </button>
             </div>
         </form>

@@ -5,6 +5,7 @@ import AgentAvatar from '@/components/AgentAvatar';
 import { ColumnDialog, LineDialog, NewTaskDialog } from '@/components/BoardForms';
 import { MoreIcon } from '@/components/Icons';
 import { ringOf } from '@/layouts/ShellLayout';
+import { useI18n } from '@/lib/i18n';
 import type { ChannelAgent } from '@/types/agents';
 import { type Board, type BoardColumn, type BoardTask, TASK_STATES, waitsForAPerson } from '@/types/board';
 
@@ -34,7 +35,9 @@ export function Responsible({ column, agents, size }: { column: BoardColumn; age
 }
 
 export function StateChip({ state }: { state: BoardTask['state'] }) {
-    if (state === 'idle') {
+    const { t } = useI18n();
+    const label = TASK_STATES[state];
+    if (label === null) {
         return null;
     }
     const tone =
@@ -49,7 +52,7 @@ export function StateChip({ state }: { state: BoardTask['state'] }) {
             {state === 'running' && (
                 <span aria-hidden="true" className="size-1.5 animate-pulse rounded-full bg-accent" />
             )}
-            {TASK_STATES[state]}
+            {t(label)}
         </span>
     );
 }
@@ -66,26 +69,25 @@ export function BoardStrip({
     onOpenTask: (id: number) => void;
     onOpenBoard: () => void;
 }) {
+    const { t } = useI18n();
     const waiting = board.tasks.filter((task) => waitsForAPerson(task.state)).length;
 
     return (
-        <nav aria-label="Colunas do Board" className="border-b border-line short:sm:hidden">
+        <nav aria-label={t('board.columns')} className="border-b border-line short:sm:hidden">
             <button
                 type="button"
                 onClick={onOpenBoard}
                 className="flex min-h-11 w-full items-center gap-2 px-3 text-sm min-[821px]:hidden"
             >
                 <span className="font-semibold">Board</span>
-                <span className="text-muted">
-                    {board.tasks.length} {board.tasks.length === 1 ? 'Task' : 'Tasks'}
-                </span>
+                <span className="text-muted">{t('board.tasks', { count: board.tasks.length })}</span>
                 {waiting > 0 && (
                     <span className="rounded-full border border-(--warn-border) bg-(--warn-badge-bg) px-2 py-0.5 text-xs text-(--warn-fg)">
-                        {waiting} esperando você
+                        {t('board.waiting', { count: waiting })}
                     </span>
                 )}
                 <span aria-hidden="true" className="ml-auto text-accent">
-                    Abrir ›
+                    {t('board.open_short')}
                 </span>
             </button>
             <div className="hidden items-center gap-1.5 overflow-x-auto px-4 py-2 min-[821px]:flex">
@@ -117,7 +119,7 @@ export function BoardStrip({
                                 style={{ positionAnchor: `--${popover}`, positionArea: 'bottom span-right' }}
                                 className="m-0 mt-1 max-h-[50dvh] w-72 overflow-y-auto rounded-xl border border-line bg-panel p-1.5 text-ink shadow-lg"
                             >
-                                {tasks.length === 0 && <p className="p-2 text-sm text-muted">Nenhuma Task aqui.</p>}
+                                {tasks.length === 0 && <p className="p-2 text-sm text-muted">{t('board.none_here')}</p>}
                                 {tasks.map((task) => (
                                     <button
                                         key={task.id}
@@ -135,7 +137,7 @@ export function BoardStrip({
                     );
                 })}
                 <button type="button" onClick={onOpenBoard} className={`ml-auto shrink-0 ${quiet}`}>
-                    Abrir Board
+                    {t('board.open')}
                 </button>
             </div>
         </nav>
@@ -156,6 +158,7 @@ export function BoardLens({
     onOpenTask: (id: number) => void;
     onClose: () => void;
 }) {
+    const { t } = useI18n();
     const [over, setOver] = useState<number | null>(null);
     const [editing, setEditing] = useState<BoardColumn | 'new' | null>(null);
     const [adding, setAdding] = useState<number | null>(null);
@@ -179,28 +182,25 @@ export function BoardLens({
                 onClick={onClose}
                 className={`shrink-0 border-b border-line min-[821px]:hidden ${quiet}`}
             >
-                ‹ Conversa
+                {t('board.back')}
             </button>
             {noAgentYet && board.can_configure && agents.length === 0 && (
                 <p className="m-3 rounded-xl border border-accent/40 bg-accent/10 p-4 text-sm">
-                    Adicione um Agent ao canal (botão no topo) para montar a esteira.
+                    {t('board.add_agent')}
                 </p>
             )}
             {noAgentYet && board.can_configure && agents.length > 0 && (
                 <div className="m-3 flex flex-wrap items-center gap-3 rounded-xl border border-accent/40 bg-accent/10 p-4">
-                    <p className="min-w-48 flex-1 text-sm">
-                        Dê uma coluna a um Agent: quando uma Task entrar nela, ele começa a trabalhar. Ao terminar, a
-                        Task segue para a próxima.
-                    </p>
+                    <p className="min-w-48 flex-1 text-sm">{t('board.give_column')}</p>
                     <button
                         type="button"
                         onClick={() => setLining(true)}
                         className="min-h-11 rounded-lg bg-accent px-4 text-sm font-semibold text-on-accent"
                     >
-                        Montar esteira pronta
+                        {t('board.build_line')}
                     </button>
                     <button type="button" onClick={() => setEditing('new')} className={quiet}>
-                        Montar à mão
+                        {t('board.build_by_hand')}
                     </button>
                 </div>
             )}
@@ -232,10 +232,10 @@ export function BoardLens({
                                         {column.kind === 'agent'
                                             ? agent
                                                 ? `@${agent.name}`
-                                                : 'Agent fora do canal'
+                                                : t('board.agent_out')
                                             : column.kind === 'review'
-                                              ? 'Uma pessoa'
-                                              : 'Sem responsável'}
+                                              ? t('board.a_person')
+                                              : t('board.nobody')}
                                         {next && ` → ${next.name}`}
                                     </p>
                                 </div>
@@ -243,7 +243,7 @@ export function BoardLens({
                                     <button
                                         type="button"
                                         onClick={() => setEditing(column)}
-                                        aria-label={`Editar a coluna ${column.name}`}
+                                        aria-label={t('board.edit_column', { name: column.name })}
                                         className="flex size-11 shrink-0 items-center justify-center rounded-lg text-muted hover:text-ink min-[821px]:absolute min-[821px]:top-1 min-[821px]:right-1 [@media(max-height:500px)]:hidden"
                                     >
                                         <MoreIcon />
@@ -256,7 +256,7 @@ export function BoardLens({
                                 ))}
                             </ul>
                             <button type="button" onClick={() => setAdding(column.id)} className={quiet}>
-                                + Task
+                                {t('board.add_task')}
                             </button>
                         </li>
                     );
@@ -265,7 +265,7 @@ export function BoardLens({
             {board.can_configure && (
                 <footer className="flex flex-wrap items-center gap-x-4 border-t border-line px-3 py-1.5 [@media(max-height:500px)]:hidden">
                     <button type="button" onClick={() => setEditing('new')} className={quiet}>
-                        + Coluna
+                        {t('board.add_column')}
                     </button>
                     <HandoffLimit url={url} limit={board.handoff_limit} />
                 </footer>
@@ -294,6 +294,7 @@ export function BoardLens({
 }
 
 function TaskCard({ task, onOpen }: { task: BoardTask; onOpen: () => void }) {
+    const { t } = useI18n();
     const attention = waitsForAPerson(task.state) || task.state === 'approval';
 
     return (
@@ -309,7 +310,7 @@ function TaskCard({ task, onOpen }: { task: BoardTask; onOpen: () => void }) {
                 <span className="flex w-full flex-wrap items-center gap-2">
                     <StateChip state={task.state} />
                     {task.handoffs > 0 && (
-                        <span className="ml-auto font-mono text-xs text-muted" title="Handoffs sem ação humana">
+                        <span className="ml-auto font-mono text-xs text-muted" title={t('board.handoffs_title')}>
                             ↪ {task.handoffs}
                         </span>
                     )}
@@ -320,12 +321,13 @@ function TaskCard({ task, onOpen }: { task: BoardTask; onOpen: () => void }) {
 }
 
 function HandoffLimit({ url, limit }: { url: string; limit: number }): ReactNode {
+    const { t } = useI18n();
     const form = useForm({ handoff_limit: limit });
     const input = useRef<HTMLInputElement>(null);
 
     return (
         <label className="flex items-center gap-2 text-xs text-muted">
-            Handoffs sem uma pessoa
+            {t('board.handoff_limit')}
             <input
                 ref={input}
                 type="number"

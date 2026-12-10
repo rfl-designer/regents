@@ -181,6 +181,7 @@ export default function ThreadDrawer({
     pausedNotice,
     onClose,
 }: Props) {
+    const { t } = useI18n();
     const { shell } = usePage<{ shell: Shell }>().props;
     const parentId = thread.parent.id;
     const threadUrl = thread.id === null ? '' : `/workspaces/${shell.workspace.id}/channels/${thread.id}`;
@@ -224,7 +225,7 @@ export default function ThreadDrawer({
                     onClick={onClose}
                     className="flex min-h-11 items-center rounded-lg px-3 text-sm text-muted hover:text-ink"
                 >
-                    Fechar
+                    {t('common.close')}
                 </button>
             </header>
             <div className="max-h-[40%] shrink-0 overflow-y-auto border-b border-line [@media(max-height:480px)]:max-h-[20%]">
@@ -259,7 +260,7 @@ export default function ThreadDrawer({
                         )}
                         <Composer
                             draftKey={`regents:draft:thread:${parentId}`}
-                            placeholder="Responder nesta Thread…"
+                            placeholder={t('thread.reply_placeholder')}
                             agents={agents}
                             members={members}
                             mentions={composer.mentions}

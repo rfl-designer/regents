@@ -1,5 +1,6 @@
 import { usePage } from '@inertiajs/react';
 
+import type { Key } from '@/lib/i18n';
 import type { Inventory } from '@/types/devices';
 import type { Shell } from '@/types/shell';
 
@@ -8,10 +9,10 @@ export const CLIS = ['claude', 'codex', 'agy'] as const;
 export type Cli = (typeof CLIS)[number];
 
 /** How each CLI asks for approval when the autonomy is not `autonomous`: the adapters differ, and the card shows it. */
-export const APPROVAL_NOTE: Record<Cli, string> = {
-    claude: 'claude pede aprovação para edições, comandos e ferramentas sensíveis, com “Aprovar até o fim do Run”.',
-    codex: 'codex pede aprovação para cada comando, também cat e ls. Sem “Aprovar até o fim do Run”.',
-    agy: 'agy pede uma aprovação para cada arquivo que edita. Sem “Aprovar até o fim do Run”.',
+export const APPROVAL_NOTE: Record<Cli, Key> = {
+    claude: 'cli.note_claude',
+    codex: 'cli.note_codex',
+    agy: 'cli.note_agy',
 };
 
 /** One model name that the CLI accepts, as the example of the model field. */
@@ -22,10 +23,10 @@ export const MODEL_EXAMPLE: Record<Cli, string> = {
 };
 
 /** What the owner of the `Device` runs to log in, as in the refusal of the server. */
-export const LOGIN_HINT: Record<Cli, { command: string; tail: string }> = {
-    claude: { command: 'claude', tail: 'e faça login na máquina.' },
-    codex: { command: 'codex login', tail: 'na máquina.' },
-    agy: { command: 'agy', tail: 'e faça login na máquina.' },
+export const LOGIN_HINT: Record<Cli, { command: string; tail: Key }> = {
+    claude: { command: 'claude', tail: 'cli.login_and' },
+    codex: { command: 'codex login', tail: 'cli.login_on' },
+    agy: { command: 'agy', tail: 'cli.login_and' },
 };
 
 export function cliProblem(inventory: Inventory | null, cli: Cli): 'missing' | 'logged_out' | null {

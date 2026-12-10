@@ -7,13 +7,13 @@ import {
     drawerClass,
     fieldClass,
     joinRoot,
-    KIT_TAKEN,
     KitPicker,
     normalizeName,
     Problem,
     RootPicker,
 } from '@/components/AgentFormParts';
 import { type Cli, MODEL_EXAMPLE } from '@/lib/clis';
+import { useI18n } from '@/lib/i18n';
 import { sameKit } from '@/lib/kit';
 import type { AutonomyLevel, Kit } from '@/types/agents';
 import type { Inventory } from '@/types/devices';
@@ -66,6 +66,7 @@ export default function EditAgentDrawer({
     usedKits: Kit[];
     className: string;
 }) {
+    const { t } = useI18n();
     const dialog = useRef<HTMLDialogElement>(null);
     const [opened, setOpened] = useState(0);
 
@@ -77,19 +78,19 @@ export default function EditAgentDrawer({
     return (
         <>
             <button type="button" onClick={open} className={className}>
-                Editar
+                {t('common.edit')}
             </button>
             <dialog ref={dialog} aria-labelledby="edit-agent-title" className={drawerClass}>
                 <div className="flex items-center justify-between gap-2 pb-4">
                     <h2 id="edit-agent-title" className="font-display text-lg font-semibold">
-                        Editar @{agent.name}
+                        {t('agent_edit.title', { name: agent.name })}
                     </h2>
                     <button
                         type="button"
                         onClick={() => dialog.current?.close()}
                         className="flex min-h-11 items-center rounded-lg px-3 text-sm text-muted hover:text-ink"
                     >
-                        Fechar
+                        {t('common.close')}
                     </button>
                 </div>
                 {opened > 0 && (
@@ -123,6 +124,7 @@ function EditForm({
     usedKits: Kit[];
     onDone: () => void;
 }) {
+    const { t } = useI18n();
     const form = useForm<Fields>({
         name: agent.name,
         cli: agent.cli,
@@ -150,7 +152,7 @@ function EditForm({
     return (
         <form onSubmit={submit} className="flex flex-col gap-5">
             <label className="flex flex-col gap-1.5 text-sm font-medium">
-                Nome
+                {t('common.name')}
                 <input
                     name="name"
                     required
@@ -160,7 +162,7 @@ function EditForm({
                     className={fieldClass}
                 />
                 <span className="font-mono text-muted" aria-live="polite">
-                    @{preview || 'nome'}
+                    @{preview || t('agent_form.name_fallback')}
                 </span>
                 <Problem text={errors.name} />
             </label>
@@ -190,34 +192,34 @@ function EditForm({
                 >
                     {form.data.cli !== agent.cli ? (
                         <>
-                            Cada conversa recomeça no <code className="font-mono">{form.data.cli}</code>
-                            {root !== agent.root && ', na pasta nova'}.
+                            {t('agent_edit.restart_in')} <code className="font-mono">{form.data.cli}</code>
+                            {root !== agent.root && t('agent_edit.new_folder_suffix')}.
                         </>
                     ) : (
-                        'Cada conversa recomeça na pasta nova.'
+                        t('agent_edit.restart_folder')
                     )}{' '}
-                    A próxima resposta recebe o histórico da conversa como contexto.
+                    {t('agent_edit.context')}
                     {form.data.cli !== agent.cli && agent.model && (
                         <>
                             {' '}
-                            O modelo <code className="font-mono">{agent.model}</code> sai: vazio usa o padrão do{' '}
-                            <code className="font-mono">{form.data.cli}</code>.
+                            {t('agent_edit.model_before')} <code className="font-mono">{agent.model}</code>{' '}
+                            {t('agent_edit.model_after')} <code className="font-mono">{form.data.cli}</code>.
                         </>
                     )}
                 </p>
             )}
 
             <label className="flex flex-col gap-1.5 text-sm font-medium">
-                Modelo (opcional)
+                {t('agent_form.model')}
                 <input
                     name="model"
                     maxLength={100}
                     value={form.data.model}
                     onChange={(event) => form.setData('model', event.target.value)}
-                    placeholder={`ex.: ${MODEL_EXAMPLE[form.data.cli]}`}
+                    placeholder={t('agent_form.model_example', { model: MODEL_EXAMPLE[form.data.cli] })}
                     className={`${fieldClass} font-mono`}
                 />
-                <span className="font-normal text-muted">vazio usa o modelo padrão do {form.data.cli}</span>
+                <span className="font-normal text-muted">{t('agent_form.model_default', { cli: form.data.cli })}</span>
                 <Problem text={errors.model} />
             </label>
 
@@ -233,7 +235,7 @@ function EditForm({
                 kit={form.data.kit}
                 used={usedKits}
                 onChange={(kit) => form.setData('kit', kit)}
-                error={kitTaken ? KIT_TAKEN : errors.kit}
+                error={kitTaken ? t('agent_form.kit_taken') : errors.kit}
             />
 
             <Problem text={errors.form} />
@@ -243,14 +245,14 @@ function EditForm({
                     onClick={onDone}
                     className="min-h-11 rounded-lg px-4 text-sm text-muted hover:text-ink"
                 >
-                    Cancelar
+                    {t('common.cancel')}
                 </button>
                 <button
                     type="submit"
                     disabled={form.processing || kitTaken || preview === ''}
                     className="min-h-11 rounded-lg bg-accent px-4 font-medium text-on-accent disabled:opacity-60"
                 >
-                    Salvar
+                    {t('common.save')}
                 </button>
             </div>
         </form>

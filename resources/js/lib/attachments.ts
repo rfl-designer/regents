@@ -28,7 +28,7 @@ type Sized = { name: string; size: number };
  * Splits what the person chose: what goes up, what is too big (each with its own error), and how many
  * files did not fit in the 10 of a `Message`. `taken` is how many files the `Composer` already holds.
  */
-export function planUploads<T extends Sized>(taken: number, files: T[], tooBig = 'Maior que 25 MB.') {
+export function planUploads<T extends Sized>(taken: number, files: T[], tooBig: string) {
     const refused: (Sized & { error: string })[] = [];
     const accepted: T[] = [];
     let over = 0;

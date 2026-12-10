@@ -5,6 +5,7 @@ import WikiBody, { type WikiLink } from '@/components/WikiBody';
 import { useDraft, useUnsavedGuard } from '@/hooks/useUnsavedGuard';
 import { useStreamEvent } from '@/hooks/useWorkspaceStream';
 import ShellLayout from '@/layouts/ShellLayout';
+import { useI18n } from '@/lib/i18n';
 import type { Shell } from '@/types/shell';
 import { authorName, type WikiPage, type WikiScope, type WikiUpdate } from '@/types/wiki';
 
@@ -26,6 +27,7 @@ const button =
     'flex min-h-11 shrink-0 items-center rounded-lg border border-line px-4 text-sm font-medium hover:bg-canvas disabled:opacity-60';
 
 export default function Edit({ page, scopes, channel, title, backlinks, missing }: Props) {
+    const { t, number } = useI18n();
     const { shell } = usePage<{ shell: Shell }>().props;
     const base = `/workspaces/${shell.workspace.id}/wiki`;
     const form = useForm({
@@ -94,16 +96,17 @@ export default function Edit({ page, scopes, channel, title, backlinks, missing 
 
     return (
         <>
-            <Head title={page ? `Editar ${page.title}` : 'Nova página'} />
+            <Head title={page ? t('wiki.edit_title', { title: page.title }) : t('wiki.new_page')} />
             <header className="flex min-h-14 items-center gap-2 border-b border-line px-2 min-[821px]:px-4">
                 <Link
                     href={cancel}
                     className="flex min-h-11 shrink-0 items-center gap-1 rounded-lg px-2 text-sm text-muted hover:text-ink"
                 >
-                    <span aria-hidden="true">←</span>Voltar
+                    <span aria-hidden="true">←</span>
+                    {t('common.back')}
                 </Link>
                 <h1 className="truncate font-display text-lg font-semibold">
-                    {page ? 'Editar página' : 'Nova página'}
+                    {page ? t('wiki.edit_page') : t('wiki.new_page')}
                 </h1>
             </header>
             <form onSubmit={submit} className="flex max-w-3xl flex-col gap-4 overflow-y-auto px-4 pt-4">
@@ -112,32 +115,32 @@ export default function Edit({ page, scopes, channel, title, backlinks, missing 
                         role="status"
                         className="flex flex-wrap items-center gap-2 rounded-lg border border-line p-3 text-sm"
                     >
-                        <p className="min-w-0 flex-1">Rascunho recuperado: o texto que você não gravou voltou.</p>
+                        <p className="min-w-0 flex-1">{t('draft.recovered')}</p>
                         <button type="button" onClick={discardDraft} className={button}>
-                            Descartar rascunho
+                            {t('draft.discard')}
                         </button>
                     </div>
                 )}
-                {!page && missing && (
-                    <p className="text-sm text-muted">Não há página com o título “{title}”. Você pode criá-la.</p>
-                )}
+                {!page && missing && <p className="text-sm text-muted">{t('wiki.missing_title', { title })}</p>}
                 {gone && (
                     <div role="alert" className="flex flex-col gap-2 rounded-lg border border-danger p-3 text-sm">
-                        <p>
-                            Outra pessoa apagou esta página agora. Seu texto continua aqui: “Criar a página de novo”
-                            grava o texto como uma página nova.
-                        </p>
+                        <p>{t('wiki.gone')}</p>
                     </div>
                 )}
                 {moved && (
                     <div role="alert" className="flex flex-col gap-2 rounded-lg border border-danger p-3 text-sm">
                         <p>
                             {form.errors.base_revision ??
-                                `${page.revised_by ? authorName(page.revised_by.name, page.revised_by.by_agent) : 'Outra pessoa'} gravou a revisão ${page.revision} enquanto você edita. Seu texto continua aqui.`}
+                                t('wiki.moved', {
+                                    who: page.revised_by
+                                        ? authorName(page.revised_by.name, page.revised_by.by_agent, t('wiki.someone'))
+                                        : t('wiki.someone_else'),
+                                    revision: page.revision,
+                                })}
                         </p>
                         <details>
                             <summary className="min-h-11 cursor-pointer py-2 font-medium">
-                                Ver o texto da revisão {page.revision}
+                                {t('wiki.view_revision', { revision: page.revision })}
                             </summary>
                             <p className="break-words font-medium">{page.title}</p>
                             <p className="break-words text-muted">{page.summary}</p>
@@ -145,10 +148,7 @@ export default function Edit({ page, scopes, channel, title, backlinks, missing 
                                 {page.content}
                             </pre>
                         </details>
-                        <p className="text-muted">
-                            Junte as mudanças no seu texto e grave sobre a revisão {page.revision}. A revisão de outra
-                            pessoa não se perde: ela fica no histórico.
-                        </p>
+                        <p className="text-muted">{t('wiki.merge_hint', { revision: page.revision })}</p>
                         <button
                             type="button"
                             onClick={() => {
@@ -167,39 +167,41 @@ export default function Edit({ page, scopes, channel, title, backlinks, missing 
                             }}
                             className={`${button} self-start`}
                         >
-                            Continuar a partir da revisão {page.revision}
+                            {t('wiki.continue_from', { revision: page.revision })}
                         </button>
                     </div>
                 )}
                 <label className="flex flex-col gap-1 text-sm">
                     <span className="flex justify-between gap-2">
-                        <span className="font-medium">Título</span>
-                        <span className="text-muted">{form.data.title.length} de 120</span>
+                        <span className="font-medium">{t('wiki.title_field')}</span>
+                        <span className="text-muted">
+                            {t('wiki.length', { count: form.data.title.length, max: 120 })}
+                        </span>
                     </span>
                     <input
                         value={form.data.title}
                         onChange={(event) => form.setData('title', event.target.value)}
                         maxLength={120}
                         required
-                        aria-label="Título"
+                        aria-label={t('wiki.title_field')}
                         autoFocus={!page}
                         aria-invalid={form.errors.title ? true : undefined}
                         className={field}
                     />
-                    <span className="text-muted">Outras páginas citam esta como [[Título]]. Sem colchetes.</span>
+                    <span className="text-muted">{t('wiki.title_hint')}</span>
                     {page && backlinks > 0 && form.data.title.trim() !== page.title && (
                         <span role="status" className="text-danger">
-                            {backlinks === 1
-                                ? '1 página cita o título antigo; o link dela deixa de abrir esta página.'
-                                : `${backlinks} páginas citam o título antigo; os links delas deixam de abrir esta página.`}
+                            {t('wiki.old_title', { count: backlinks })}
                         </span>
                     )}
                     {form.errors.title && <span className="text-danger">{form.errors.title}</span>}
                 </label>
                 <label className="flex flex-col gap-1 text-sm">
                     <span className="flex justify-between gap-2">
-                        <span className="font-medium">Resumo</span>
-                        <span className="text-muted">{form.data.summary.length} de 200</span>
+                        <span className="font-medium">{t('wiki.summary')}</span>
+                        <span className="text-muted">
+                            {t('wiki.length', { count: form.data.summary.length, max: 200 })}
+                        </span>
                     </span>
                     {/* One line, so a line break of a paste becomes a space; the box wraps so the whole line shows. */}
                     <textarea
@@ -209,24 +211,21 @@ export default function Edit({ page, scopes, channel, title, backlinks, missing 
                         maxLength={200}
                         rows={3}
                         required
-                        aria-label="Resumo"
+                        aria-label={t('wiki.summary')}
                         aria-invalid={form.errors.summary ? true : undefined}
                         className={`${field} resize-none py-2`}
                     />
-                    <span className="text-muted">
-                        Uma linha. O índice que os Agents recebem mostra só o título e o resumo.
-                    </span>
+                    <span className="text-muted">{t('wiki.summary_hint')}</span>
                     {form.errors.summary && <span className="text-danger">{form.errors.summary}</span>}
                 </label>
                 {page && (
                     <p className="text-sm text-muted">
-                        Escopo: {page.channel_name ? `#${page.channel_name}` : 'Workspace'}. Para mudar, crie a página
-                        no outro escopo e apague esta; as revisões não vão junto.
+                        {t('wiki.scope_fixed', { scope: page.channel_name ? `#${page.channel_name}` : 'Workspace' })}
                     </p>
                 )}
                 {!page && (
                     <label className="flex flex-col gap-1 text-sm">
-                        <span className="font-medium">Escopo</span>
+                        <span className="font-medium">{t('wiki.scope')}</span>
                         <select
                             value={form.data.channel_id ?? ''}
                             onChange={(event) =>
@@ -234,11 +233,15 @@ export default function Edit({ page, scopes, channel, title, backlinks, missing 
                             }
                             className={field}
                         >
-                            <option value="">Workspace: todos veem</option>
+                            <option value="">{t('wiki.scope_workspace')}</option>
                             {scopes.map((scope) => (
                                 <option key={scope.id} value={scope.id}>
-                                    {scope.visibility === 'private' ? `${scope.name} (privado)` : `#${scope.name}`}:
-                                    quem vê o canal
+                                    {t('wiki.scope_channel', {
+                                        name:
+                                            scope.visibility === 'private'
+                                                ? t('wiki.scope_private', { name: scope.name })
+                                                : `#${scope.name}`,
+                                    })}
                                 </option>
                             ))}
                         </select>
@@ -247,7 +250,7 @@ export default function Edit({ page, scopes, channel, title, backlinks, missing 
                 <div className="flex flex-col gap-1 text-sm">
                     <div className="flex items-center justify-between gap-2">
                         <label htmlFor="wiki-content" className="font-medium">
-                            Conteúdo
+                            {t('wiki.content')}
                         </label>
                         <button
                             type="button"
@@ -256,7 +259,7 @@ export default function Edit({ page, scopes, channel, title, backlinks, missing 
                             onClick={() => (previewed ? setPreviewed(null) : showPreview())}
                             className={button}
                         >
-                            {previewed ? 'Voltar ao texto' : 'Ver como fica'}
+                            {previewed ? t('wiki.back_to_text') : t('wiki.preview')}
                         </button>
                     </div>
                     {previewed ? (
@@ -270,7 +273,7 @@ export default function Edit({ page, scopes, channel, title, backlinks, missing 
                                     channelId={form.data.channel_id}
                                 />
                             ) : (
-                                <p className="text-muted">Sem conteúdo, só o resumo.</p>
+                                <p className="text-muted">{t('wiki.empty_preview')}</p>
                             )}
                         </div>
                     ) : (
@@ -283,12 +286,10 @@ export default function Edit({ page, scopes, channel, title, backlinks, missing 
                             className={`${field} py-2 font-mono text-sm min-[821px]:min-h-96`}
                         />
                     )}
-                    <span className="text-muted">
-                        Markdown. Cite outra página com [[Título]]. O título já aparece no topo da página.
-                    </span>
+                    <span className="text-muted">{t('wiki.markdown_hint')}</span>
                     <span className={contentBytes > CONTENT_LIMIT ? 'text-danger' : 'text-muted'}>
-                        {contentBytes.toLocaleString('pt-BR')} de {CONTENT_LIMIT.toLocaleString('pt-BR')} bytes
-                        {contentBytes > CONTENT_LIMIT && '. Encurte o texto antes de gravar.'}
+                        {t('wiki.bytes', { bytes: number(contentBytes), limit: number(CONTENT_LIMIT) })}
+                        {contentBytes > CONTENT_LIMIT && `. ${t('wiki.shorten')}`}
                     </span>
                     {form.errors.content && <span className="text-danger">{form.errors.content}</span>}
                 </div>
@@ -298,10 +299,10 @@ export default function Edit({ page, scopes, channel, title, backlinks, missing 
                         disabled={form.processing || contentBytes > CONTENT_LIMIT}
                         className="flex min-h-11 items-center rounded-lg bg-accent px-4 text-sm font-medium text-on-accent disabled:opacity-60"
                     >
-                        {gone ? 'Criar a página de novo' : page ? 'Gravar' : 'Criar página'}
+                        {gone ? t('wiki.create_again') : page ? t('wiki.save') : t('wiki.create_page')}
                     </button>
                     <Link href={cancel} className={button}>
-                        Cancelar
+                        {t('common.cancel')}
                     </Link>
                 </div>
             </form>

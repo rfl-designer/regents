@@ -1,8 +1,7 @@
+import { useI18n } from '@/lib/i18n';
+
 export default function PairingNotice() {
-    return (
-        <p className="rounded-lg border border-line bg-canvas p-3 text-sm text-muted">
-            Parear dá ao Regents a execução de comandos como você nesta máquina. O DeviceRoot limita a pasta inicial,
-            mas não é sandbox: a CLI pode rodar comandos fora dela.
-        </p>
-    );
+    const { t } = useI18n();
+
+    return <p className="rounded-lg border border-line bg-canvas p-3 text-sm text-muted">{t('pairing.notice')}</p>;
 }

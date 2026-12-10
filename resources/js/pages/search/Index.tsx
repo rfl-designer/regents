@@ -146,10 +146,12 @@ export default function Index(props: Props) {
                         </label>
                     </div>
                     <p className="text-xs text-muted">
-                        {t('search.help_before')} <code className="font-mono">in:#canal</code>,{' '}
-                        <code className="font-mono">from:nome</code>, <code className="font-mono">from:me</code>,{' '}
-                        <code className="font-mono">in:aqui</code>, <code className="font-mono">after:2026-12-01</code>{' '}
-                        {t('search.help_and')} <code className="font-mono">before:2026-12-31</code>
+                        {t('search.help_before')} <code className="font-mono">{t('search.example_channel')}</code>,{' '}
+                        <code className="font-mono">{t('search.example_author')}</code>,{' '}
+                        <code className="font-mono">from:me</code>,{' '}
+                        <code className="font-mono">{t('search.example_here')}</code>,{' '}
+                        <code className="font-mono">after:2026-12-01</code> {t('search.help_and')}{' '}
+                        <code className="font-mono">before:2026-12-31</code>
                         {t('search.help_after')}
                     </p>
                 </form>

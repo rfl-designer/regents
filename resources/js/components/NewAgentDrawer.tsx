@@ -7,13 +7,13 @@ import {
     drawerClass,
     fieldClass,
     joinRoot,
-    KIT_TAKEN,
     KitPicker,
     normalizeName,
     Problem,
     RootPicker,
 } from '@/components/AgentFormParts';
 import { type Cli, CLIS, cliProblem, MODEL_EXAMPLE } from '@/lib/clis';
+import { useI18n } from '@/lib/i18n';
 import { sameKit } from '@/lib/kit';
 import type { AutonomyLevel, Kit } from '@/types/agents';
 import type { DeviceState, Inventory } from '@/types/devices';
@@ -65,6 +65,7 @@ function usable(grant: FormGrant): boolean {
 
 /** The "Novo Agent" button and its drawer: on the right, and a bottom sheet up to 430 px. */
 export default function NewAgentDrawer({ workspaceId, className }: { workspaceId: number; className: string }) {
+    const { t } = useI18n();
     const dialog = useRef<HTMLDialogElement>(null);
     const [data, setData] = useState<FormData | null>(null);
     const [loadFailed, setLoadFailed] = useState(false);
@@ -80,27 +81,27 @@ export default function NewAgentDrawer({ workspaceId, className }: { workspaceId
     return (
         <>
             <button type="button" onClick={open} className={className}>
-                Novo Agent
+                {t('agent_new.title')}
             </button>
             <dialog ref={dialog} aria-labelledby="new-agent-title" className={drawerClass}>
                 <div className="flex items-center justify-between gap-2 pb-4">
                     <h2 id="new-agent-title" className="font-display text-lg font-semibold">
-                        Novo Agent
+                        {t('agent_new.title')}
                     </h2>
                     <button
                         type="button"
                         onClick={() => dialog.current?.close()}
                         className="flex min-h-11 items-center rounded-lg px-3 text-sm text-muted hover:text-ink"
                     >
-                        Fechar
+                        {t('common.close')}
                     </button>
                 </div>
                 {loadFailed && (
                     <p role="alert" className="text-sm text-danger">
-                        Não foi possível abrir o formulário. Feche e tente de novo.
+                        {t('agent_new.load_failed')}
                     </p>
                 )}
-                {data === null && !loadFailed && <p className="text-sm text-muted">Carregando…</p>}
+                {data === null && !loadFailed && <p className="text-sm text-muted">{t('messages.loading')}</p>}
                 {data !== null && (
                     <AgentForm
                         key={data.form_id}
@@ -115,6 +116,7 @@ export default function NewAgentDrawer({ workspaceId, className }: { workspaceId
 }
 
 function AgentForm({ workspaceId, data, onCancel }: { workspaceId: number; data: FormData; onCancel: () => void }) {
+    const { t } = useI18n();
     const [grants, setGrants] = useState(data.grants);
     const first = grants.find(usable) ?? grants[0];
     const form = useForm<Fields>({
@@ -156,7 +158,7 @@ function AgentForm({ workspaceId, data, onCancel }: { workspaceId: number; data:
     return (
         <form onSubmit={submit} className="flex flex-col gap-5">
             <label className="flex flex-col gap-1.5 text-sm font-medium">
-                Nome
+                {t('common.name')}
                 <input
                     name="name"
                     required
@@ -166,18 +168,14 @@ function AgentForm({ workspaceId, data, onCancel }: { workspaceId: number; data:
                     className={fieldClass}
                 />
                 <span className="font-mono text-muted" aria-live="polite">
-                    @{preview || 'nome'}
+                    @{preview || t('agent_form.name_fallback')}
                 </span>
                 <Problem text={errors.name} />
             </label>
 
             <fieldset className="flex flex-col gap-2">
                 <legend className="pb-1 text-sm font-medium">DeviceGrant</legend>
-                {grants.length === 0 && (
-                    <p className="text-sm text-muted">
-                        Nenhum DeviceGrant ativo neste Workspace. Crie um em Meus Devices.
-                    </p>
-                )}
+                {grants.length === 0 && <p className="text-sm text-muted">{t('agent_new.no_grants')}</p>}
                 {grants.map((candidate) => {
                     const offline = candidate.device.state !== 'online';
 
@@ -197,12 +195,14 @@ function AgentForm({ workspaceId, data, onCancel }: { workspaceId: number; data:
                             <span className="flex min-w-0 flex-col">
                                 <span className="font-medium">
                                     {candidate.device.name} · {candidate.owner_name}
-                                    <span className="ml-2 text-muted">{offline ? 'Offline' : 'Online'}</span>
+                                    <span className="ml-2 text-muted">
+                                        {offline ? t('agent_new.offline') : t('agent_new.online')}
+                                    </span>
                                 </span>
                                 <span className="break-all font-mono text-muted">{candidate.folders.join(', ')}</span>
                                 {offline && (
                                     <span className="text-muted">
-                                        inicie o daemon na máquina com{' '}
+                                        {t('agent_new.start_daemon')}{' '}
                                         <code className="font-mono">regents-device run</code>
                                     </span>
                                 )}
@@ -249,16 +249,16 @@ function AgentForm({ workspaceId, data, onCancel }: { workspaceId: number; data:
             )}
 
             <label className="flex flex-col gap-1.5 text-sm font-medium">
-                Modelo (opcional)
+                {t('agent_form.model')}
                 <input
                     name="model"
                     maxLength={100}
                     value={form.data.model}
                     onChange={(event) => form.setData('model', event.target.value)}
-                    placeholder={`ex.: ${MODEL_EXAMPLE[form.data.cli]}`}
+                    placeholder={t('agent_form.model_example', { model: MODEL_EXAMPLE[form.data.cli] })}
                     className={`${fieldClass} font-mono`}
                 />
-                <span className="font-normal text-muted">vazio usa o modelo padrão do {form.data.cli}</span>
+                <span className="font-normal text-muted">{t('agent_form.model_default', { cli: form.data.cli })}</span>
                 <Problem text={errors.model} />
             </label>
 
@@ -276,7 +276,7 @@ function AgentForm({ workspaceId, data, onCancel }: { workspaceId: number; data:
                 kit={form.data.kit}
                 used={data.used_kits}
                 onChange={(kit) => form.setData('kit', kit)}
-                error={kitTaken ? KIT_TAKEN : errors.kit}
+                error={kitTaken ? t('agent_form.kit_taken') : errors.kit}
             />
 
             {data.default_channel && (
@@ -287,7 +287,7 @@ function AgentForm({ workspaceId, data, onCancel }: { workspaceId: number; data:
                         onChange={(event) => form.setData('invite_default', event.target.checked)}
                         className="size-4 accent-accent"
                     />
-                    Convidar para #{data.default_channel.name}
+                    {t('agent_new.invite', { name: data.default_channel.name })}
                 </label>
             )}
 
@@ -298,14 +298,14 @@ function AgentForm({ workspaceId, data, onCancel }: { workspaceId: number; data:
                     onClick={onCancel}
                     className="min-h-11 rounded-lg px-4 text-sm text-muted hover:text-ink"
                 >
-                    Cancelar
+                    {t('common.cancel')}
                 </button>
                 <button
                     type="submit"
                     disabled={form.processing || blocked || kitTaken || preview === ''}
                     className="min-h-11 rounded-lg bg-accent px-4 font-medium text-on-accent disabled:opacity-60"
                 >
-                    Criar
+                    {t('common.create')}
                 </button>
             </div>
         </form>
@@ -322,6 +322,7 @@ function CliCheck({
     grant: FormGrant;
     onChecked: (inventory: Inventory | null) => void;
 }) {
+    const { t } = useI18n();
     const http = useHttp<object, { inventory: Inventory | null; answered: boolean }>();
     const [answered, setAnswered] = useState(true);
     const someOff = CLIS.some((cli) => cliProblem(grant.inventory, cli) !== null);
@@ -333,7 +334,7 @@ function CliCheck({
 
     return (
         <>
-            {!answered && <p className="text-muted">O Device não respondeu. Mostrando a última verificação.</p>}
+            {!answered && <p className="text-muted">{t('agent_new.unanswered')}</p>}
             {someOff && (
                 <button
                     type="button"
@@ -341,7 +342,7 @@ function CliCheck({
                     disabled={http.processing}
                     className="min-h-11 self-start rounded-lg border border-line px-4 font-medium hover:bg-canvas disabled:opacity-60"
                 >
-                    {http.processing ? 'Verificando…' : 'Verificar de novo'}
+                    {http.processing ? t('agent_new.checking') : t('agent_new.check_again')}
                 </button>
             )}
         </>

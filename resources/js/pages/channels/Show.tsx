@@ -19,6 +19,7 @@ import { approvalStore } from '@/hooks/useApprovals';
 import { runStore } from '@/hooks/useRunParts';
 import { useStreamEvent } from '@/hooks/useWorkspaceStream';
 import ShellLayout, { BackToList, LockIcon, ringOf } from '@/layouts/ShellLayout';
+import { type Translate, useI18n } from '@/lib/i18n';
 import type { AddableAgent, AgentUpdate, ChannelAgent } from '@/types/agents';
 import type { ApprovalPayload } from '@/types/approvals';
 import type { Board, OpenTask } from '@/types/board';
@@ -61,6 +62,7 @@ type ShowProps = {
 };
 
 export default function Show({ conversation, board = null, task = null, can_create_board = false }: ShowProps) {
+    const { t } = useI18n();
     const { shell } = usePage<{ shell: Shell }>().props;
     const page = usePage();
     const { channel } = conversation;
@@ -141,15 +143,15 @@ export default function Show({ conversation, board = null, task = null, can_crea
                 {board && (
                     <div
                         role="group"
-                        aria-label="Visão do canal"
+                        aria-label={t('channel.view')}
                         className="flex rounded-lg border border-line max-sm:hidden"
                     >
                         {[
-                            { label: 'Conversa', query: '', on: !lens },
-                            { label: 'Board', query: '?view=board', on: lens },
+                            { id: 'conversation', label: t('channel.conversation'), query: '', on: !lens },
+                            { id: 'board', label: 'Board', query: '?view=board', on: lens },
                         ].map((view) => (
                             <button
-                                key={view.label}
+                                key={view.id}
                                 type="button"
                                 aria-pressed={view.on}
                                 onClick={() => visit(view.query, ['conversation', 'board', 'task'])}
@@ -176,7 +178,7 @@ export default function Show({ conversation, board = null, task = null, can_crea
                         </Link>
                         {!board && can_create_board && (
                             <Link href={`${url}/board`} method="post" as="button" className={wide}>
-                                Criar Board
+                                {t('channel.create_board')}
                             </Link>
                         )}
                         {channel.visibility === 'private' && (
@@ -185,7 +187,7 @@ export default function Show({ conversation, board = null, task = null, can_crea
                         <ChannelAgents url={`${url}/agents`} agents={agents} />
                         <AddAgent url={`${url}/agents`} agents={conversation.addable_agents} openSignal={addAgent} />
                         <Link href={`${url}/participation`} method="delete" as="button" className={wide}>
-                            Sair do canal
+                            {t('channel.leave')}
                         </Link>
                         <SessionMenu
                             url={`${url}/agents`}
@@ -198,7 +200,7 @@ export default function Show({ conversation, board = null, task = null, can_crea
                                     as="button"
                                     className={`${entry} text-danger`}
                                 >
-                                    Sair do canal
+                                    {t('channel.leave')}
                                 </Link>
                             }
                         >
@@ -216,17 +218,17 @@ export default function Show({ conversation, board = null, task = null, can_crea
                             </Link>
                             {!board && can_create_board && (
                                 <Link href={`${url}/board`} method="post" as="button" className={entry}>
-                                    Criar Board
+                                    {t('channel.create_board')}
                                 </Link>
                             )}
                             {channel.visibility === 'private' && (
                                 <button type="button" popoverTarget="add-people" className={entry}>
-                                    Adicionar pessoas
+                                    {t('channel.add_people')}
                                 </button>
                             )}
                             {agents.length > 0 && (
                                 <button type="button" popoverTarget="channel-agents" className={entry}>
-                                    Agents ({agents.length})
+                                    {t('channel.agents_count', { count: agents.length })}
                                 </button>
                             )}
                             <button
@@ -237,7 +239,7 @@ export default function Show({ conversation, board = null, task = null, can_crea
                                 }}
                                 className={entry}
                             >
-                                Adicionar Agent
+                                {t('channel.add_agent')}
                             </button>
                         </SessionMenu>
                     </div>
@@ -277,14 +279,14 @@ export default function Show({ conversation, board = null, task = null, can_crea
             )}
             {!channel.is_participant && (
                 <div className="flex flex-col items-center gap-2 border-t border-line p-4 text-center">
-                    <p className="text-sm text-muted">Você não participa deste canal.</p>
+                    <p className="text-sm text-muted">{t('channel.not_in')}</p>
                     <Link
                         href={`${url}/participation`}
                         method="post"
                         as="button"
                         className="flex min-h-11 items-center rounded-lg bg-accent px-6 font-medium text-on-accent"
                     >
-                        Entrar
+                        {t('channel.join')}
                     </Link>
                 </div>
             )}
@@ -321,6 +323,7 @@ function useSessionAgents(conversation: Conversation): SessionAgent[] {
 
 /** The header of a `DirectMessage` with an `Agent`: who it is and where its `Message`s go. */
 function DirectAgentHeader({ agent }: { agent: NonNullable<DirectInfo['agent']> }) {
+    const { t } = useI18n();
     const { shell } = usePage<{ shell: Shell }>().props;
     const live = shell.agents.find((item) => item.id === agent.id);
 
@@ -332,32 +335,35 @@ function DirectAgentHeader({ agent }: { agent: NonNullable<DirectInfo['agent']> 
                     @{agent.name} {live && <CliChip cli={live.cli} />}
                 </h1>
                 <p className="truncate text-xs text-muted">
-                    As Messages vão para o Device {agent.device_name} de {agent.owner_name}
+                    {t('channel.messages_go', { device: agent.device_name, owner: agent.owner_name })}
                 </p>
             </div>
         </div>
     );
 }
 
-function composerPlaceholder(channelName: string, otherName?: string, agentName?: string): string {
+function composerPlaceholder(t: Translate, channelName: string, otherName?: string, agentName?: string): string {
     if (agentName) {
-        return `Mensagem para @${agentName}`;
+        return t('channel.message_to_agent', { name: agentName });
     }
 
-    return otherName ? `Mensagem para ${otherName}` : `Mensagem para #${channelName}`;
+    return otherName
+        ? t('channel.message_to', { name: otherName })
+        : t('channel.message_to_channel', { name: channelName });
 }
 
 /** The name of the conversation that holds a `Thread`. */
-function rootLabel(channel: Conversation['channel'], other: { name: string } | null): string {
+function rootLabel(t: Translate, channel: Conversation['channel'], other: { name: string } | null): string {
     if (channel.direct?.agent) {
-        return `DirectMessage com @${channel.direct.agent.name}`;
+        return t('channel.dm_agent', { name: channel.direct.agent.name });
     }
 
-    return other ? `DirectMessage com ${other.name}` : `#${channel.name}`;
+    return other ? t('channel.dm_member', { name: other.name }) : `#${channel.name}`;
 }
 
 /** What the composer of a `Thread` offers, by its root: no `@` in a `DirectMessage`, a hint of who answers in a `Channel`. */
 function threadComposer(
+    t: Translate,
     channel: Conversation['channel'],
     agents: ChannelAgent[],
     agentIds: number[],
@@ -365,13 +371,16 @@ function threadComposer(
 ): { mentions: boolean; hint: string | null } {
     const directAgent = channel.direct?.agent;
     if (channel.kind === 'direct') {
-        return { mentions: false, hint: directAgent && !paused ? `Toda Message aciona @${directAgent.name}` : null };
+        return {
+            mentions: false,
+            hint: directAgent && !paused ? t('channel.every_message', { name: directAgent.name }) : null,
+        };
     }
     const only = agentIds.length === 1 ? agents.find((agent) => agent.id === agentIds[0]) : undefined;
 
     return {
         mentions: true,
-        hint: only ? `Responde para @${only.name} sem precisar de @` : 'Use @ para chamar um Agent',
+        hint: only ? t('task.hint_agent', { name: only.name }) : t('task.hint_mention'),
     };
 }
 
@@ -407,6 +416,8 @@ function useChannelAgents(conversation: Conversation): ChannelAgent[] {
 }
 
 function AddPeople({ url, members }: { url: string; members: Conversation['addable_members'] }) {
+    const { t } = useI18n();
+
     return (
         <>
             <button
@@ -414,16 +425,16 @@ function AddPeople({ url, members }: { url: string; members: Conversation['addab
                 popoverTarget="add-people"
                 className="flex min-h-11 items-center rounded-lg px-3 text-sm text-muted hover:text-ink max-lg:hidden"
             >
-                Adicionar pessoas
+                {t('channel.add_people')}
             </button>
             <div
                 id="add-people"
                 popover="auto"
-                aria-label="Adicionar pessoas"
+                aria-label={t('channel.add_people')}
                 className="inset-auto top-14 right-2 m-0 max-h-[60dvh] w-64 overflow-y-auto rounded-xl border border-line bg-panel p-2 text-ink shadow-lg"
             >
                 {members.length === 0 ? (
-                    <p className="p-2 text-sm text-muted">Todos os membros já participam.</p>
+                    <p className="p-2 text-sm text-muted">{t('channel.all_members_in')}</p>
                 ) : (
                     members.map((member) => (
                         <Link
@@ -445,6 +456,7 @@ function AddPeople({ url, members }: { url: string; members: Conversation['addab
 
 /** The `Agent`s of the `Channel`, each with the action to remove it. */
 function ChannelAgents({ url, agents }: { url: string; agents: ChannelAgent[] }) {
+    const { t } = useI18n();
     if (agents.length === 0) {
         return null;
     }
@@ -456,12 +468,12 @@ function ChannelAgents({ url, agents }: { url: string; agents: ChannelAgent[] })
                 popoverTarget="channel-agents"
                 className="flex min-h-11 items-center rounded-lg px-3 text-sm text-muted hover:text-ink max-lg:hidden"
             >
-                Agents ({agents.length})
+                {t('channel.agents_count', { count: agents.length })}
             </button>
             <div
                 id="channel-agents"
                 popover="auto"
-                aria-label="Agents do canal"
+                aria-label={t('channel.agents_of')}
                 className="inset-auto top-14 right-2 m-0 max-h-[60dvh] w-[min(22rem,calc(100vw-1rem))] overflow-y-auto rounded-xl border border-line bg-panel p-2 text-ink shadow-lg"
             >
                 {agents.map((agent) => (
@@ -469,7 +481,7 @@ function ChannelAgents({ url, agents }: { url: string; agents: ChannelAgent[] })
                         <AgentAvatar kit={agent.kit} size={24} ring={ringOf(agent)} agentId={agent.id} />
                         <span className="min-w-0 flex-1 truncate text-sm">
                             {agent.name} <CliChip cli={agent.cli} />
-                            {agent.paused && <span className="ml-1.5 text-xs text-muted">pausado</span>}
+                            {agent.paused && <span className="ml-1.5 text-xs text-muted">{t('shell.paused')}</span>}
                         </span>
                         <RemoveAgent url={`${url}/${agent.id}`} agent={agent} />
                     </div>
@@ -481,14 +493,15 @@ function ChannelAgents({ url, agents }: { url: string; agents: ChannelAgent[] })
 
 /** Removes the `Agent` from the `Channel`. With a `Run` in progress it asks first, because removing stops the `Run`. */
 function RemoveAgent({ url, agent }: { url: string; agent: ChannelAgent }) {
+    const { t } = useI18n();
     const dialog = useRef<HTMLDialogElement>(null);
     const style = 'flex min-h-11 shrink-0 items-center rounded-lg px-2 text-sm text-muted hover:text-ink';
-    const label = `Remover ${agent.name} do Channel`;
+    const label = t('channel.remove_named', { name: agent.name });
 
     if (!agent.has_active_run) {
         return (
             <Link href={url} method="delete" as="button" aria-label={label} className={style}>
-                Remover do Channel
+                {t('channel.remove')}
             </Link>
         );
     }
@@ -496,7 +509,7 @@ function RemoveAgent({ url, agent }: { url: string; agent: ChannelAgent }) {
     return (
         <>
             <button type="button" aria-label={label} onClick={() => dialog.current?.showModal()} className={style}>
-                Remover do Channel
+                {t('channel.remove')}
             </button>
             <dialog
                 ref={dialog}
@@ -504,18 +517,16 @@ function RemoveAgent({ url, agent }: { url: string; agent: ChannelAgent }) {
                 className="m-auto w-[min(26rem,calc(100vw-2rem))] max-w-full rounded-xl border border-line bg-panel p-5 text-ink shadow-lg backdrop:bg-black/40"
             >
                 <h2 id={`remove-agent-${agent.id}`} className="font-display text-lg font-semibold">
-                    Remover {agent.name} do Channel
+                    {label}
                 </h2>
-                <p className="mt-2 text-sm text-muted">
-                    {agent.name} tem um Run em andamento neste Channel. Se você remover o Agent, o Run para.
-                </p>
+                <p className="mt-2 text-sm text-muted">{t('channel.remove_busy', { name: agent.name })}</p>
                 <div className="mt-4 flex justify-end gap-2">
                     <button
                         type="button"
                         onClick={() => dialog.current?.close()}
                         className="min-h-11 rounded-lg px-4 text-sm text-muted hover:text-ink"
                     >
-                        Cancelar
+                        {t('common.cancel')}
                     </button>
                     <Link
                         href={url}
@@ -524,7 +535,7 @@ function RemoveAgent({ url, agent }: { url: string; agent: ChannelAgent }) {
                         onSuccess={() => dialog.current?.close()}
                         className="min-h-11 rounded-lg border border-danger px-4 text-sm font-medium text-danger"
                     >
-                        Remover e parar o Run
+                        {t('channel.remove_stop')}
                     </Link>
                 </div>
             </dialog>
@@ -534,6 +545,7 @@ function RemoveAgent({ url, agent }: { url: string; agent: ChannelAgent }) {
 
 /** The dialog that lists the active `Agent`s outside the `Channel` and warns where the `Message`s go before it adds one. */
 function AddAgent({ url, agents, openSignal }: { url: string; agents: AddableAgent[]; openSignal: number }) {
+    const { t } = useI18n();
     const dialog = useRef<HTMLDialogElement>(null);
     const form = useForm<{ agent_id: number | null }>({ agent_id: null });
     const chosen = agents.find((agent) => agent.id === form.data.agent_id);
@@ -557,7 +569,7 @@ function AddAgent({ url, agents, openSignal }: { url: string; agents: AddableAge
                 onClick={open}
                 className="flex min-h-11 items-center rounded-lg px-3 text-sm text-muted hover:text-ink max-lg:hidden"
             >
-                Adicionar Agent
+                {t('channel.add_agent')}
             </button>
             <dialog
                 ref={dialog}
@@ -566,21 +578,21 @@ function AddAgent({ url, agents, openSignal }: { url: string; agents: AddableAge
             >
                 <div className="flex items-center justify-between gap-2 pb-3">
                     <h2 id="add-agent-title" className="font-display text-lg font-semibold">
-                        Adicionar Agent
+                        {t('channel.add_agent')}
                     </h2>
                     <button
                         type="button"
                         onClick={() => dialog.current?.close()}
                         className="flex min-h-11 items-center rounded-lg px-3 text-sm text-muted hover:text-ink"
                     >
-                        Fechar
+                        {t('common.close')}
                     </button>
                 </div>
                 {agents.length === 0 ? (
-                    <p className="text-sm text-muted">Não há Agents ativos fora deste Channel.</p>
+                    <p className="text-sm text-muted">{t('channel.none_to_add')}</p>
                 ) : (
                     <fieldset className="flex flex-col gap-1">
-                        <legend className="sr-only">Agents ativos</legend>
+                        <legend className="sr-only">{t('channel.active_agents')}</legend>
                         {agents.map((agent) => (
                             <label
                                 key={agent.id}
@@ -604,7 +616,7 @@ function AddAgent({ url, agents, openSignal }: { url: string; agents: AddableAge
                 )}
                 {chosen && (
                     <p className="mt-3 rounded-lg border border-line p-3 text-sm">
-                        As Messages deste Channel vão para o Device {chosen.device_name} de {chosen.owner_name}.
+                        {t('channel.add_warning', { device: chosen.device_name, owner: chosen.owner_name })}
                     </p>
                 )}
                 {form.errors.agent_id && (
@@ -618,7 +630,7 @@ function AddAgent({ url, agents, openSignal }: { url: string; agents: AddableAge
                     onClick={() => form.post(url, { onSuccess: () => dialog.current?.close() })}
                     className="mt-4 min-h-11 w-full rounded-lg bg-accent px-4 text-sm font-semibold text-on-accent disabled:opacity-50"
                 >
-                    Adicionar
+                    {t('channel.add')}
                 </button>
             </dialog>
         </>
@@ -632,6 +644,7 @@ function useFocus(): string {
 }
 
 function Messages({ conversation, agents }: { conversation: Conversation; agents: ChannelAgent[] }) {
+    const { t } = useI18n();
     const focus = useFocus();
     const { shell } = usePage<{ shell: Shell }>().props;
     const { channel } = conversation;
@@ -695,7 +708,7 @@ function Messages({ conversation, agents }: { conversation: Conversation; agents
     useStreamEvent<SessionReset>('session.reset', (reset) => {
         if (reset.conversation_id === channel.id) {
             const name = shell.agents.find((agent) => agent.id === reset.agent_id)?.name ?? 'Agent';
-            setNotices((current) => [...current, `${reset.member_name} reiniciou a Session de @${name}`]);
+            setNotices((current) => [...current, t('channel.session_reset', { member: reset.member_name, name })]);
         }
     });
 
@@ -826,7 +839,7 @@ function Messages({ conversation, agents }: { conversation: Conversation; agents
                 onOpenThread={openThread}
             />
             {notices.length > 0 && (
-                <ul aria-label="Avisos da conversa" className="px-4 pb-2 text-center text-xs text-muted">
+                <ul aria-label={t('channel.notices')} className="px-4 pb-2 text-center text-xs text-muted">
                     {notices.map((notice, index) => (
                         <li key={index}>{notice}</li>
                     ))}
@@ -837,40 +850,40 @@ function Messages({ conversation, agents }: { conversation: Conversation; agents
                     key={`${conversation.thread.parent.id}:${focus}`}
                     thread={conversation.thread}
                     rootUrl={channelUrl}
-                    rootLabel={rootLabel(channel, other)}
-                    closedNotice={other?.removed ? `${other.name} não faz mais parte do Workspace` : null}
+                    rootLabel={rootLabel(t, channel, other)}
+                    closedNotice={other?.removed ? t('channel.gone', { name: other.name }) : null}
                     agents={agents}
                     members={conversation.members}
                     composer={
                         channel.is_participant
-                            ? threadComposer(channel, agents, conversation.thread.agent_ids, paused)
+                            ? threadComposer(t, channel, agents, conversation.thread.agent_ids, paused)
                             : null
                     }
-                    pausedNotice={
-                        directAgent && paused ? `@${directAgent.name} está pausado: as Messages não disparam Run` : null
-                    }
+                    pausedNotice={directAgent && paused ? t('channel.agent_paused', { name: directAgent.name }) : null}
                     onClose={closeThread}
                 />
             )}
             {channel.is_participant &&
                 (other?.removed ? (
                     <p className="border-t border-line p-4 text-center text-sm text-muted">
-                        {other.name} não faz mais parte do Workspace
+                        {t('channel.gone', { name: other.name })}
                     </p>
                 ) : (
                     <>
                         {directAgent && paused && (
                             <p role="status" className="border-t border-line bg-canvas px-4 py-2 text-sm text-muted">
-                                @{directAgent.name} está pausado: as Messages não disparam Run
+                                {t('channel.agent_paused', { name: directAgent.name })}
                             </p>
                         )}
                         <Composer
                             draftKey={`regents:draft:${channel.id}`}
-                            placeholder={composerPlaceholder(channel.name, other?.name, directAgent?.name)}
+                            placeholder={composerPlaceholder(t, channel.name, other?.name, directAgent?.name)}
                             agents={agents}
                             members={conversation.members}
                             mentions={channel.kind === 'channel'}
-                            hint={directAgent && !paused ? `Toda Message aciona @${directAgent.name}` : null}
+                            hint={
+                                directAgent && !paused ? t('channel.every_message', { name: directAgent.name }) : null
+                            }
                             uploadUrl={`${channelUrl}/attachments`}
                             onSend={send}
                         />

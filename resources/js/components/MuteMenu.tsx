@@ -2,14 +2,14 @@ import { router, useHttp } from '@inertiajs/react';
 import { useId, useRef, useState } from 'react';
 
 import { MoreIcon } from '@/components/Icons';
-
+import { type Key, useI18n } from '@/lib/i18n';
 import type { EffectiveLevel } from '@/types/shell';
 
-const MUTES: { label: string; duration?: '1h' | '8h' | 'tomorrow' }[] = [
-    { label: 'Silenciar por 1 h', duration: '1h' },
-    { label: 'Silenciar por 8 h', duration: '8h' },
-    { label: 'Silenciar até amanhã 08:00', duration: 'tomorrow' },
-    { label: 'Silenciar até eu reativar' },
+const MUTES: { label: Key; duration?: '1h' | '8h' | 'tomorrow' }[] = [
+    { label: 'mute.for_1h', duration: '1h' },
+    { label: 'mute.for_8h', duration: '8h' },
+    { label: 'mute.until_tomorrow', duration: 'tomorrow' },
+    { label: 'mute.until_back' },
 ];
 
 const MENU_WIDTH = 240;
@@ -30,6 +30,7 @@ export default function MuteMenu({
     muted: boolean;
     current: boolean;
 }) {
+    const { t } = useI18n();
     const id = useId();
     const menu = useRef<HTMLDivElement>(null);
     const http = useHttp<{ level: 'nothing'; for?: string }, EffectiveLevel>();
@@ -65,7 +66,7 @@ export default function MuteMenu({
                 type="button"
                 popoverTarget={id}
                 onClick={(event) => open(event.currentTarget)}
-                aria-label={`Avisos de ${name}`}
+                aria-label={t('mute.label', { name })}
                 className={`flex size-11 shrink-0 items-center justify-center rounded-lg text-muted transition-colors duration-200 ease-ui hover:bg-canvas hover:text-ink group-has-[:popover-open]:text-ink ${current ? '' : 'pointer-fine:opacity-0 pointer-fine:group-focus-within:opacity-100 pointer-fine:group-hover:opacity-100 pointer-fine:group-has-[:popover-open]:opacity-100'}`}
             >
                 <MoreIcon />
@@ -74,12 +75,12 @@ export default function MuteMenu({
                 id={id}
                 ref={menu}
                 popover="auto"
-                aria-label={`Avisos de ${name}`}
+                aria-label={t('mute.label', { name })}
                 style={{ top: place.top, left: place.left, width: MENU_WIDTH }}
                 className="fixed inset-auto m-0 rounded-xl border border-line bg-panel p-1 text-ink shadow-lg"
             >
                 <p className="px-2 pt-1 pb-1 text-xs font-medium uppercase tracking-wide text-muted">
-                    Avisos de {name}
+                    {t('mute.label', { name })}
                 </p>
                 {MUTES.map((choice) => (
                     <button
@@ -89,17 +90,17 @@ export default function MuteMenu({
                         onClick={() => mute(choice.duration)}
                         className={item}
                     >
-                        {choice.label}
+                        {t(choice.label)}
                     </button>
                 ))}
                 {muted && (
                     <button type="button" disabled={http.processing} onClick={unmute} className={`${item} font-medium`}>
-                        Reativar
+                        {t('mute.unmute')}
                     </button>
                 )}
                 {failed && (
                     <p role="alert" className="px-2 py-1 text-sm text-danger">
-                        Não deu para salvar. Tente de novo.
+                        {t('mute.failed')}
                     </p>
                 )}
             </div>

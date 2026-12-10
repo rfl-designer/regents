@@ -2,6 +2,7 @@ import { useEffect, useRef } from 'react';
 
 import { drawerClass } from '@/components/AgentFormParts';
 import ApprovalCard from '@/components/ApprovalCard';
+import { useI18n } from '@/lib/i18n';
 import type { ApprovalPayload } from '@/types/approvals';
 
 type Props = {
@@ -12,6 +13,7 @@ type Props = {
 
 /** The request outside any `Channel` the `Member` sees: the card alone, with the `Agent` and the `Channel` when it has one. */
 export default function ApprovalDrawer({ approval, onClose, onDecided }: Props) {
+    const { t } = useI18n();
     const dialog = useRef<HTMLDialogElement>(null);
     const open = approval !== null;
 
@@ -39,7 +41,7 @@ export default function ApprovalDrawer({ approval, onClose, onDecided }: Props) 
                             onClick={() => dialog.current?.close()}
                             className="min-h-11 shrink-0 rounded-lg px-3 text-sm text-muted hover:text-ink"
                         >
-                            Fechar
+                            {t('common.close')}
                         </button>
                     </div>
                     <ApprovalCard approval={approval} onDecided={onDecided} />

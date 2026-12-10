@@ -30,11 +30,11 @@ test('only png, jpeg, gif and webp show a preview; svg is a download', () => {
 });
 
 test('a file over 25 MB is refused with its own error and the others go on', () => {
-    const plan = planUploads(0, [
-        file('a.png', 10),
-        file('big.zip', MAX_FILE_BYTES + 1),
-        file('b.txt', MAX_FILE_BYTES),
-    ]);
+    const plan = planUploads(
+        0,
+        [file('a.png', 10), file('big.zip', MAX_FILE_BYTES + 1), file('b.txt', MAX_FILE_BYTES)],
+        'Maior que 25 MB.',
+    );
 
     expect(plan.accepted.map((item) => item.name)).toEqual(['a.png', 'b.txt']);
     expect(plan.refused).toEqual([{ name: 'big.zip', size: MAX_FILE_BYTES + 1, error: 'Maior que 25 MB.' }]);
@@ -43,7 +43,7 @@ test('a file over 25 MB is refused with its own error and the others go on', () 
 
 test('a Message takes at most 10 files: the surplus is counted, not uploaded', () => {
     const files = Array.from({ length: 5 }, (_, index) => file(`${index}.txt`, 1));
-    const plan = planUploads(MAX_FILES - 2, files);
+    const plan = planUploads(MAX_FILES - 2, files, 'Maior que 25 MB.');
 
     expect(plan.accepted.map((item) => item.name)).toEqual(['0.txt', '1.txt']);
     expect(plan.over).toBe(3);

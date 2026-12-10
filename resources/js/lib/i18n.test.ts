@@ -53,3 +53,14 @@ test('every key of Portuguese has an English text with the same values and forms
     }
     expect(Object.keys(en).length).toBe(Object.keys(ptBR).length);
 });
+
+test('each text takes the same values and has the same forms in both languages', () => {
+    const shape = (text: string) => ({
+        values: [...new Set(text.match(/\{\w+\}/g) ?? [])].sort(),
+        forms: text.split('|').length,
+    });
+
+    for (const [key, text] of Object.entries(dictionaries['pt-BR'])) {
+        expect(shape(dictionaries.en[key as keyof typeof dictionaries.en]), key).toEqual(shape(text));
+    }
+});
