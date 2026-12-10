@@ -75,7 +75,7 @@ export default function SessionMenu({ url, agents, onMissing, children, leave }:
                 type="button"
                 popoverTarget="session-menu"
                 aria-label={t('session.more_actions')}
-                className={`flex min-h-11 min-w-11 items-center justify-center rounded-lg text-muted transition-colors duration-200 ease-ui hover:bg-canvas hover:text-ink ${agents.length === 0 ? 'lg:hidden' : ''}`}
+                className={`flex min-h-11 min-w-11 items-center justify-center rounded-lg text-muted transition-colors duration-200 ease-ui hover:bg-canvas hover:text-ink ${agents.length === 0 ? 'roomy:hidden' : ''}`}
             >
                 <MoreIcon />
             </button>
@@ -85,8 +85,8 @@ export default function SessionMenu({ url, agents, onMissing, children, leave }:
                 aria-label={t('session.more_actions')}
                 className="inset-auto top-14 right-2 m-0 max-h-[calc(100dvh-4.5rem)] w-[min(18rem,calc(100vw-1rem))] overflow-y-auto rounded-xl border border-line bg-panel p-2 text-ink shadow-lg max-sm:inset-x-2 max-sm:w-auto"
             >
-                {children && <div className="flex flex-col lg:hidden">{children}</div>}
-                {children && agents.length > 0 && <hr className="my-1 border-line lg:hidden" />}
+                {children && <div className="flex flex-col roomy:hidden">{children}</div>}
+                {children && agents.length > 0 && <hr className="my-1 border-line roomy:hidden" />}
                 {agents.length > 0 &&
                     agents.map((agent) => (
                         <button key={agent.id} type="button" onClick={() => choose(agent)} className={style}>
@@ -94,7 +94,7 @@ export default function SessionMenu({ url, agents, onMissing, children, leave }:
                         </button>
                     ))}
                 {leave && (
-                    <div className="flex flex-col lg:hidden">
+                    <div className="flex flex-col roomy:hidden">
                         <hr className="my-1 border-line" />
                         {leave}
                     </div>

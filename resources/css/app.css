@@ -10,6 +10,9 @@
 @custom-variant compact (@media (width < 821px));
 /* Landscape phone: the pinned sidebar footer would leave the list about 135px. */
 @custom-variant short (@media (height < 501px));
+/* The channel header holds every action in one line only from here; below, they live in its "⋯". */
+@custom-variant roomy (@media (width >= 1440px));
+@custom-variant cramped (@media (width < 1440px));
 
 @theme {
     --font-display: 'Bricolage Grotesque', ui-sans-serif, system-ui, sans-serif;

@@ -26,6 +26,7 @@ import type { Board, OpenTask } from '@/types/board';
 import type { MessagePayload, OutgoingMessage, PendingMessage, ThreadSummary } from '@/types/messages';
 import type { RunPayload } from '@/types/runs';
 import type { ChannelVisibility, ConversationKind, DirectInfo, EffectiveLevel, Shell } from '@/types/shell';
+import { queryParam } from '@/lib/query';
 
 type SessionReset = { agent_id: number; conversation_id: number; member_name: string; at: string };
 
@@ -78,7 +79,7 @@ export default function Show({ conversation, board = null, task = null, can_crea
     useStreamEvent<ApprovalPayload>('approval.updated', (approval) => approvalStore.apply(approval));
     const sessionAgents = useSessionAgents(conversation);
     const [addAgent, setAddAgent] = useState(0);
-    const wide = 'flex min-h-11 items-center rounded-lg px-3 text-sm text-muted hover:text-ink max-lg:hidden';
+    const wide = 'flex min-h-11 items-center rounded-lg px-3 text-sm text-muted hover:text-ink cramped:hidden';
     const entry =
         'flex min-h-11 w-full items-center rounded-lg px-2 text-left text-sm transition-colors duration-200 ease-ui hover:bg-canvas';
     useEffect(() => {
@@ -90,7 +91,7 @@ export default function Show({ conversation, board = null, task = null, can_crea
     const other = otherMember(conversation, shell);
     const directAgent = channel.direct?.agent ?? null;
     const focus = useFocus();
-    const lens = board !== null && new URLSearchParams(page.url.split('?')[1]).get('view') === 'board';
+    const lens = board !== null && queryParam(page.url, 'view') === 'board';
     const openedTask = task && board?.tasks.find((item) => item.id === task.id);
     const visit = (query: string, only: string[]) =>
         router.visit(`${url}${query}`, { only, preserveState: true, preserveScroll: true });
@@ -449,7 +450,7 @@ function AddPeople({ url, members }: { url: string; members: Conversation['addab
             <button
                 type="button"
                 popoverTarget="add-people"
-                className="flex min-h-11 items-center rounded-lg px-3 text-sm text-muted hover:text-ink max-lg:hidden"
+                className="flex min-h-11 items-center rounded-lg px-3 text-sm text-muted hover:text-ink cramped:hidden"
             >
                 {t('channel.add_people')}
             </button>
@@ -492,7 +493,7 @@ function ChannelAgents({ url, agents }: { url: string; agents: ChannelAgent[] })
             <button
                 type="button"
                 popoverTarget="channel-agents"
-                className="flex min-h-11 items-center rounded-lg px-3 text-sm text-muted hover:text-ink max-lg:hidden"
+                className="flex min-h-11 items-center rounded-lg px-3 text-sm text-muted hover:text-ink cramped:hidden"
             >
                 {t('channel.agents_count', { count: agents.length })}
             </button>
@@ -593,7 +594,7 @@ function AddAgent({ url, agents, openSignal }: { url: string; agents: AddableAge
             <button
                 type="button"
                 onClick={open}
-                className="flex min-h-11 items-center rounded-lg px-3 text-sm text-muted hover:text-ink max-lg:hidden"
+                className="flex min-h-11 items-center rounded-lg px-3 text-sm text-muted hover:text-ink cramped:hidden"
             >
                 {t('channel.add_agent')}
             </button>
@@ -666,7 +667,7 @@ function AddAgent({ url, agents, openSignal }: { url: string; agents: AddableAge
 /** Keyed by `Channel`, so the pending and loaded `Message`s never leak into another one. */
 /** The `Message` a search result opens, from the URL. */
 function useFocus(): string {
-    return new URLSearchParams(usePage().url.split('?')[1]).get('message') ?? '';
+    return queryParam(usePage().url, 'message') ?? '';
 }
 
 function Messages({ conversation, agents }: { conversation: Conversation; agents: ChannelAgent[] }) {

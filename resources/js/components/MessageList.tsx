@@ -14,6 +14,7 @@ import AgentMessage from '@/components/AgentMessage';
 import Attachments from '@/components/Attachments';
 import MemberAvatar from '@/components/MemberAvatar';
 import MessageBody from '@/components/MessageBody';
+import { PaperclipIcon } from '@/components/Icons';
 import MessageMenu, { hoverAction, hoverBar } from '@/components/MessageMenu';
 import RoutineRoot from '@/components/RoutineRoot';
 import { currentThread, ThreadLink, type ThreadUpdate, ThreadReply } from '@/components/ThreadLink';
@@ -25,6 +26,7 @@ import { applyChange } from '@/lib/messageChanges';
 import type { AttachmentPayload, MessageChange, MessagePayload, PendingMessage, ThreadSummary } from '@/types/messages';
 import type { RunPayload } from '@/types/runs';
 import type { Shell } from '@/types/shell';
+import { queryParam } from '@/lib/query';
 
 const NOTICE_TIME: Intl.DateTimeFormatOptions = {
     day: '2-digit',
@@ -94,7 +96,7 @@ export default function MessageList({
     const top = useRef<HTMLOListElement>(null);
     const divider = useRef<HTMLLIElement>(null);
     // A search result opens as `?message=<id>`; a link from a push, as `#message-<id>`.
-    const focused = new URLSearchParams(usePage().url.split('?')[1]).get('message');
+    const focused = queryParam(usePage().url, 'message');
 
     // The marker's `Message` is in the window, or the window starts right after it.
     const markerInWindow = marker !== null && loaded.length > 0 && marker >= loaded[0].sequence - 1;
@@ -250,6 +252,7 @@ export default function MessageList({
                         author={author}
                         body={message.body}
                         clientId={message.client_id}
+                        pendingFiles={message.attachment_ids.length}
                         failed={message.failed}
                         onRetry={onRetry}
                     />
@@ -302,6 +305,8 @@ type ItemProps = {
     onEdit?: (messageId: number, body: string) => Promise<boolean>;
     onDelete?: (messageId: number) => void;
     clientId?: string;
+    /** Files of a pending `Message`, still on their way. */
+    pendingFiles?: number;
     failed?: boolean;
     onRetry?: (clientId: string) => void;
     messageId?: number;
@@ -319,6 +324,7 @@ const MessageItem = memo(function MessageItem({
     onEdit,
     onDelete,
     clientId,
+    pendingFiles = 0,
     failed,
     onRetry,
     messageId,
@@ -356,7 +362,7 @@ const MessageItem = memo(function MessageItem({
     return (
         <li
             id={messageId === undefined ? undefined : `message-${messageId}`}
-            className="group relative grid scroll-mt-4 grid-cols-[auto_minmax(0,1fr)] gap-x-3 rounded-lg px-2 py-1.5 transition-colors duration-500 data-[focused=true]:bg-accent/15 data-[focused=true]:ring-2 data-[focused=true]:ring-accent/50 lg:grid-cols-[auto_minmax(0,1fr)_auto]"
+            className="group relative grid scroll-mt-4 grid-cols-[auto_minmax(0,1fr)] gap-x-3 rounded-lg px-2 py-1.5 transition-colors lg:pointer-fine:hover:bg-panel duration-500 data-[focused=true]:bg-accent/15 data-[focused=true]:ring-2 data-[focused=true]:ring-accent/50 lg:grid-cols-[auto_minmax(0,1fr)_auto]"
         >
             <MemberAvatar memberId={author.member_id} name={author.name} size={36} />
             <div className="min-w-0 flex-1">
@@ -429,7 +435,12 @@ const MessageItem = memo(function MessageItem({
                             {t('messages.not_sent')}
                         </button>
                     ) : (
-                        <p className="text-xs text-muted">{t('messages.sending')}</p>
+                        <p className="flex items-center gap-1 text-xs text-muted">
+                            {pendingFiles > 0 && <PaperclipIcon />}
+                            {pendingFiles > 0
+                                ? t('messages.sending_files', { count: pendingFiles })
+                                : t('messages.sending')}
+                        </p>
                     ))}
             </div>
             {/* Below the text on a phone, so a mention keeps the full width. */}

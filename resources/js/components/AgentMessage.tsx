@@ -325,7 +325,7 @@ function AgentMessage({ message, author, runsUrl, onRun, onMarkUnread, onDelete,
     return (
         <li
             id={`message-${message.id}`}
-            className="group relative flex scroll-mt-4 gap-3 rounded-lg px-2 py-1.5 transition-colors duration-500 data-[focused=true]:bg-accent/15 data-[focused=true]:ring-2 data-[focused=true]:ring-accent/50"
+            className="group relative flex scroll-mt-4 gap-3 rounded-lg px-2 py-1.5 transition-colors lg:pointer-fine:hover:bg-panel duration-500 data-[focused=true]:bg-accent/15 data-[focused=true]:ring-2 data-[focused=true]:ring-accent/50"
         >
             <AgentAvatar kit={author.kit} size={32} ring={run ? ringOf(run) : 'idle'} agentId={author.agent_id} />
             <div className="min-w-0 max-w-[80ch] flex-1">

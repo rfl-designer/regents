@@ -11,6 +11,7 @@ import { relativeIn, STATUS_CLASS, STATUS_LABEL, whenIn } from '@/lib/routines';
 import type { RunPayload } from '@/types/runs';
 import type { RoutineAgentOption, RoutineDestinationOption, RoutineItem } from '@/types/routines';
 import type { Shell } from '@/types/shell';
+import { queryParam } from '@/lib/query';
 
 type Props = {
     timezone: string;
@@ -108,7 +109,7 @@ export default function Index({ timezone, can_change_timezone, routines, agents,
     const { shell } = page.props;
     const base = `/workspaces/${shell.workspace.id}/routines`;
     const [creating, setCreating] = useState(false);
-    const filter = Number(new URLSearchParams(page.url.split('?')[1] ?? '').get('channel')) || null;
+    const filter = Number(queryParam(page.url, 'channel')) || null;
     const chosen = destinations.find((destination) => destination.id === filter);
     const shown = filter ? routines.filter((routine) => routine.destination.id === filter) : routines;
     useStreamEvent<RunPayload>('run.updated', (run) => {

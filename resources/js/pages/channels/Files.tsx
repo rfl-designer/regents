@@ -2,6 +2,7 @@ import { Head, Link, usePage } from '@inertiajs/react';
 import { type ReactNode, useState } from 'react';
 
 import { FileCard, Viewer } from '@/components/Attachments';
+import { PaperclipIcon } from '@/components/Icons';
 import ShellLayout from '@/layouts/ShellLayout';
 import { isPreviewable } from '@/lib/attachments';
 import { useI18n } from '@/lib/i18n';
@@ -42,7 +43,10 @@ export default function Files({ channel, files }: Props) {
             </header>
             <div className="flex min-h-0 flex-1 flex-col gap-6 overflow-y-auto p-4">
                 {files.length === 0 && (
-                    <p className="max-w-prose rounded-xl border border-dashed border-line p-6 text-center text-sm text-muted">
+                    <p className="flex max-w-prose flex-col items-center gap-2 rounded-xl border border-dashed border-line p-6 text-center text-sm text-muted">
+                        <span className="flex size-10 items-center justify-center rounded-full bg-accent/10 text-accent">
+                            <PaperclipIcon />
+                        </span>
                         {t('files.none')}
                     </p>
                 )}
@@ -51,20 +55,20 @@ export default function Files({ channel, files }: Props) {
                         <h2 id="files-images" className="text-sm font-semibold">
                             {t('files.images')} <span className="font-normal text-muted">{images.length}</span>
                         </h2>
-                        <ul className="grid grid-cols-[repeat(auto-fill,minmax(9rem,1fr))] gap-3">
+                        <ul className="grid grid-cols-[repeat(auto-fill,minmax(12rem,1fr))] gap-3">
                             {images.map((file) => (
                                 <li key={file.id} className="flex min-w-0 flex-col gap-1">
                                     <button
                                         type="button"
                                         onClick={() => setViewing(file)}
                                         aria-label={t('attachments.open', { name: file.name })}
-                                        className="block aspect-square overflow-hidden rounded-lg border border-line bg-canvas transition-colors duration-200 ease-ui hover:border-accent"
+                                        className="block aspect-[4/3] overflow-hidden rounded-lg border border-line bg-ink/5 transition-colors duration-200 ease-ui hover:border-accent"
                                     >
                                         <img
                                             src={file.url}
                                             alt={file.name}
                                             loading="lazy"
-                                            className="size-full object-cover"
+                                            className="size-full object-contain"
                                         />
                                     </button>
                                     <Meta file={file} />

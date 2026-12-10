@@ -99,6 +99,8 @@ const ptBR = {
     'search.after': 'Depois de',
     'search.before': 'Antes de',
     'search.order': 'Ordem',
+    'search.filters': 'Filtros',
+    'search.filters_active': 'Filtros ({count})',
     'search.order_date': 'Mais recentes',
     'search.order_relevance': 'Relevância',
     'search.help_before': 'Também vale digitar',
@@ -252,6 +254,7 @@ const ptBR = {
     'messages.new': 'Novas',
     'messages.not_sent': 'Não enviada — tentar de novo',
     'messages.sending': 'Enviando…',
+    'messages.sending_files': 'Enviando {count} arquivo…|Enviando {count} arquivos…',
 
     'wiki_body.missing_channel':
         'Nenhuma página com este título neste canal, no Workspace ou em outro canal que você vê. Abrir para criar.',
@@ -1090,6 +1093,8 @@ const en: Record<Key, string> = {
     'search.after': 'After',
     'search.before': 'Before',
     'search.order': 'Order',
+    'search.filters': 'Filters',
+    'search.filters_active': 'Filters ({count})',
     'search.order_date': 'Newest',
     'search.order_relevance': 'Relevance',
     'search.help_before': 'You can also type',
@@ -1243,6 +1248,7 @@ const en: Record<Key, string> = {
     'messages.new': 'New',
     'messages.not_sent': 'Not sent — try again',
     'messages.sending': 'Sending…',
+    'messages.sending_files': 'Sending {count} file…|Sending {count} files…',
 
     'wiki_body.missing_channel':
         'No page with this title in this channel, in the Workspace or in another channel you can see. Open to create it.',

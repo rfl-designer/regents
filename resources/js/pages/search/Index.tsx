@@ -1,8 +1,9 @@
 import { Head, Link, router, usePage } from '@inertiajs/react';
 import { type FormEvent, type ReactNode, useEffect, useState } from 'react';
 
-import { SearchIcon } from '@/components/Icons';
+import { PaperclipIcon, SearchIcon } from '@/components/Icons';
 import ShellLayout, { BackToList } from '@/layouts/ShellLayout';
+import { isPreviewable } from '@/lib/attachments';
 import { formatNumber, type Locale, useI18n } from '@/lib/i18n';
 import { rememberSearch } from '@/lib/recentSearches';
 import type { SearchResult } from '@/types/search';
@@ -72,6 +73,10 @@ export default function Index(props: Props) {
         }
     }, [shell.recent_searches, shell.workspace.id, q]);
     const [form, setForm] = useState({ q, channel, from, after, before, order });
+    const active = [channel, from, after, before].filter(Boolean).length + (order === 'relevance' ? 1 : 0);
+    // On a phone the filters would push the first result below the fold: after a search they fold into one button.
+    const [filtersOpen, setFiltersOpen] = useState(!searched);
+    const folded = filtersOpen ? '' : 'compact:hidden short:hidden';
     const set = (name: keyof typeof form) => (event: { target: { value: string } }) =>
         setForm({ ...form, [name]: event.target.value });
     const visit = (data: Record<string, string | number | null | undefined>) =>
@@ -93,7 +98,7 @@ export default function Index(props: Props) {
                 <h1 className="truncate font-display text-lg font-semibold">{t('search.title')}</h1>
             </header>
             <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto p-4">
-                <form onSubmit={submit} role="search" className="flex max-w-4xl flex-col gap-3">
+                <form onSubmit={submit} role="search" className="@container flex max-w-4xl flex-col gap-3">
                     <div className="flex gap-2">
                         <label htmlFor="search-q" className="sr-only">
                             {t('search.words')}
@@ -116,7 +121,18 @@ export default function Index(props: Props) {
                             {t('search.submit')}
                         </button>
                     </div>
-                    <div className="grid grid-cols-[repeat(auto-fit,minmax(10rem,1fr))] gap-3">
+                    {!filtersOpen && (
+                        <button
+                            type="button"
+                            aria-expanded={false}
+                            aria-controls="search-filters"
+                            onClick={() => setFiltersOpen(true)}
+                            className="hidden min-h-11 self-start items-center rounded-lg border border-line px-3 text-sm text-muted transition-colors duration-200 ease-ui hover:text-ink compact:flex short:flex"
+                        >
+                            {active > 0 ? t('search.filters_active', { count: active }) : t('search.filters')}
+                        </button>
+                    )}
+                    <div id="search-filters" className={`grid grid-cols-2 gap-3 @4xl:grid-cols-5 ${folded}`}>
                         <label className="flex min-w-0 flex-col gap-1 text-sm">
                             <span className="font-medium">{t('search.conversation')}</span>
                             <input
@@ -143,7 +159,7 @@ export default function Index(props: Props) {
                             <span className="font-medium">{t('search.before')}</span>
                             <input type="date" value={form.before} onChange={set('before')} className={field} />
                         </label>
-                        <label className="flex min-w-0 flex-col gap-1 text-sm">
+                        <label className="col-span-2 flex min-w-0 flex-col gap-1 text-sm @4xl:col-span-1">
                             <span className="font-medium">{t('search.order')}</span>
                             <select value={form.order} onChange={set('order')} className={field}>
                                 <option value="date">{t('search.order_date')}</option>
@@ -151,7 +167,7 @@ export default function Index(props: Props) {
                             </select>
                         </label>
                     </div>
-                    <p className="text-xs text-muted">
+                    <p className={`text-xs text-muted ${folded}`}>
                         {t('search.help_before')} <code className="font-mono">{t('search.example_channel')}</code>,{' '}
                         <code className="font-mono">{t('search.example_author')}</code>,{' '}
                         <code className="font-mono">from:me</code>,{' '}
@@ -164,7 +180,10 @@ export default function Index(props: Props) {
                 {!searched ? (
                     <p className="max-w-prose text-sm text-muted">{t('search.intro')}</p>
                 ) : results.length === 0 ? (
-                    <p className="rounded-xl border border-dashed border-line p-6 text-center text-sm text-muted">
+                    <p className="flex max-w-4xl flex-col items-center gap-2 rounded-xl border border-dashed border-line p-6 text-center text-sm text-muted">
+                        <span className="flex size-10 items-center justify-center rounded-full bg-accent/10 text-accent">
+                            <SearchIcon />
+                        </span>
                         {page > 1 ? t('search.no_more') : t('search.none')}
                     </p>
                 ) : (
@@ -232,8 +251,20 @@ function Result({ result }: { result: SearchResult }) {
                     {result.files.map((file) => (
                         <span
                             key={file.id}
-                            className="flex min-w-0 max-w-full items-center gap-1 rounded-md border border-line px-2 py-0.5 text-xs"
+                            className="flex min-w-0 max-w-full items-center gap-2 rounded-md border border-line bg-panel py-1 pr-2 pl-1 text-xs"
                         >
+                            {isPreviewable(file.content_type) ? (
+                                <img
+                                    src={file.url}
+                                    alt=""
+                                    loading="lazy"
+                                    className="size-10 shrink-0 rounded object-cover"
+                                />
+                            ) : (
+                                <span className="flex size-10 shrink-0 items-center justify-center rounded bg-canvas text-muted">
+                                    <PaperclipIcon />
+                                </span>
+                            )}
                             <span className="truncate">
                                 <Marked parts={file.marked} />
                             </span>
