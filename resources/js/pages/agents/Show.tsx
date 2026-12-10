@@ -29,6 +29,7 @@ type Agent = {
     kit: Kit;
     paused: boolean;
     paused_reason: string | null;
+    archived: boolean;
     root: string;
     autonomy: AutonomyLevel;
     effective: AutonomyLevel;
@@ -129,6 +130,11 @@ export default function Show({
                 <h1 className="truncate font-display text-lg font-semibold">Agent</h1>
             </header>
             <div className="flex flex-col gap-6 overflow-y-auto p-4">
+                {agent.archived && (
+                    <p role="status" className="rounded-lg border border-line px-4 py-3 text-sm">
+                        {t('agent.archived_notice', { name: agent.name })}
+                    </p>
+                )}
                 <TabBar
                     label={t('agent.tabs_label')}
                     value={tab}
@@ -196,6 +202,23 @@ export default function Show({
                                         .map((other) => other.kit)}
                                     className="ml-auto flex min-h-11 shrink-0 items-center rounded-lg border border-line px-4 text-sm font-medium hover:bg-canvas"
                                 />
+                            )}
+                            {edit && !agent.archived && (
+                                <Form
+                                    action={`/workspaces/${shell.workspace.id}/agents/${agent.id}/archive`}
+                                    method="post"
+                                    onBefore={() => window.confirm(t('agent.archive_confirm', { name: agent.name }))}
+                                >
+                                    {({ processing }) => (
+                                        <button
+                                            type="submit"
+                                            disabled={processing}
+                                            className="flex min-h-11 shrink-0 items-center rounded-lg px-4 text-sm font-medium text-danger hover:bg-canvas disabled:opacity-60"
+                                        >
+                                            {t('agent.archive')}
+                                        </button>
+                                    )}
+                                </Form>
                             )}
                         </section>
                         <section className="flex max-w-3xl flex-col gap-3">

@@ -787,6 +787,11 @@ const ptBR = {
     'agent.device_offline': 'Offline',
     'agent.device_revoked': 'Revogado',
     'agent.paused': 'Pausado',
+    'agent.archived_notice':
+        '@{name} está arquivado. Ele sai das listas e dos convites, não recebe mais gatilhos, e as mensagens dele ficam.',
+    'agent.archive': 'Arquivar',
+    'agent.archive_confirm':
+        'Arquivar @{name}? Ele sai das listas e dos convites e não recebe mais gatilhos. As mensagens dele ficam.',
     'agent.model_named': 'modelo {model}',
     'agent.model_default': 'modelo padrão',
     'agent.device_line': 'Device {name} · {state}',
@@ -1830,6 +1835,11 @@ const en: Record<Key, string> = {
     'agent.device_offline': 'Offline',
     'agent.device_revoked': 'Revoked',
     'agent.paused': 'Paused',
+    'agent.archived_notice':
+        '@{name} is archived. It leaves the lists and the invitations, takes no more triggers, and its messages stay.',
+    'agent.archive': 'Archive',
+    'agent.archive_confirm':
+        'Archive @{name}? It leaves the lists and the invitations and takes no more triggers. Its messages stay.',
     'agent.model_named': 'model {model}',
     'agent.model_default': 'default model',
     'agent.device_line': 'Device {name} · {state}',

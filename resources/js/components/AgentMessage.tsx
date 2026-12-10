@@ -334,7 +334,9 @@ function AgentMessage({ message, author, runsUrl, onRun, onMarkUnread, onDelete,
             id={`message-${message.id}`}
             className="group relative flex scroll-mt-4 gap-3 rounded-lg px-2 py-1.5 transition-colors lg:pointer-fine:not-data-[focused=true]:hover:bg-panel duration-500 data-[focused=true]:bg-accent/15 data-[focused=true]:ring-2 data-[focused=true]:ring-accent/50"
         >
-            <AgentAvatar kit={author.kit} size={32} ring={run ? ringOf(run) : 'idle'} agentId={author.agent_id} />
+            <span className={author.archived ? 'shrink-0 grayscale opacity-60' : 'shrink-0'}>
+                <AgentAvatar kit={author.kit} size={32} ring={run ? ringOf(run) : 'idle'} agentId={author.agent_id} />
+            </span>
             <div className="min-w-0 max-w-[80ch] flex-1">
                 <div className="flex items-center">
                     <p className="flex min-w-0 flex-wrap items-baseline gap-x-2 gap-y-1 text-sm font-semibold">
