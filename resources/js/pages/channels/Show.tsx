@@ -110,7 +110,7 @@ export default function Show({ conversation, board = null, task = null, can_crea
                         <span className="truncate">{other.name}</span>
                     </h1>
                 ) : (
-                    <h1 className="min-w-0 truncate font-display text-lg font-semibold [@media(min-width:821px)_and_(max-height:500px)]:max-w-[50%] [@media(min-width:821px)_and_(max-height:500px)]:shrink-0">
+                    <h1 className="min-w-0 truncate font-display text-lg font-semibold max-[299px]:wrap-anywhere max-[299px]:whitespace-normal [@media(min-width:821px)_and_(max-height:500px)]:max-w-[50%] [@media(min-width:821px)_and_(max-height:500px)]:shrink-0">
                         <span aria-hidden="true" className="mr-1 font-mono text-muted">
                             {channel.visibility === 'private' ? <LockIcon /> : '#'}
                         </span>

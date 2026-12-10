@@ -36,7 +36,7 @@ export default function Files({ channel, files }: Props) {
                 >
                     {t('files.back')}
                 </Link>
-                <h1 className="min-w-0 truncate font-display text-lg font-semibold">
+                <h1 className="min-w-0 truncate font-display text-lg font-semibold max-[299px]:wrap-anywhere max-[299px]:whitespace-normal">
                     {t('files.title')}
                     {name && <span className="font-normal text-muted"> · {name}</span>}
                 </h1>
