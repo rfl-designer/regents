@@ -221,6 +221,63 @@ impl RunPayload {
     }
 }
 
+/// The `Run` as its "Detalhes do `Run`" panel reads it. Only here does the `stderr` leave the database: `RunPayload` has
+/// no field for it, so the stream and the `Message`s never carry it.
+#[derive(Clone, Debug, PartialEq, Serialize)]
+pub struct RunDetails {
+    pub id: i64,
+    pub trigger: RunTriggerKind,
+    pub agent_name: String,
+    pub device_name: String,
+    pub cli: AgentCli,
+    pub model: Option<String>,
+    pub status: RunStatus,
+    pub cause: Option<RunCause>,
+    pub error: Option<String>,
+    pub stderr: Option<String>,
+    pub exit_code: Option<i32>,
+    pub tokens: RunTokens,
+    pub triggered_at: Timestamp,
+    pub started_at: Option<Timestamp>,
+    pub finished_at: Option<Timestamp>,
+}
+
+impl RunDetails {
+    pub fn new(run: &Run, trigger: RunTriggerKind) -> Self {
+        Self {
+            id: run.id,
+            trigger,
+            agent_name: run.agent_name.clone(),
+            device_name: run.device_name.clone(),
+            cli: run.cli,
+            model: run.model.clone(),
+            status: run.status,
+            cause: run.cause,
+            error: run.error.clone(),
+            stderr: run.stderr.clone(),
+            exit_code: run.exit_code,
+            tokens: RunTokens {
+                input: run.input_tokens,
+                cache_write: run.cache_write_tokens,
+                cache_read: run.cache_read_tokens,
+                output: run.output_tokens,
+            },
+            triggered_at: run.triggered_at,
+            started_at: run.started_at,
+            finished_at: run.finished_at,
+        }
+    }
+}
+
+/// What started a `Run`: a `Message` that a person or an `Agent` wrote, a `Task` notice that moved it, or a `Firing`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum RunTriggerKind {
+    Message,
+    Task,
+    Firing,
+}
+
 #[factory(Run)]
 pub struct RunFactory;
 

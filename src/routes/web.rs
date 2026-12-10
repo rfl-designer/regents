@@ -151,6 +151,10 @@ pub fn routes(route: &mut Router) {
             "/workspaces/{workspace}/channels/{channel}/agents/{agent}/session",
             agent_sessions::destroy,
         );
+        route.get(
+            "/workspaces/{workspace}/channels/{channel}/runs/{run}",
+            channel_runs::show,
+        );
         route.delete(
             "/workspaces/{workspace}/channels/{channel}/runs/{run}",
             channel_runs::destroy,

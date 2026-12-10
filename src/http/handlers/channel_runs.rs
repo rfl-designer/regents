@@ -1,9 +1,24 @@
 use laravel::prelude::*;
 use serde_json::json;
 
-use crate::actions::runs::stop;
+use crate::actions::runs::{details, stop};
 use crate::http::current_member::CurrentMember;
 use crate::models::{Run, RunPayload};
+
+/// The "Detalhes do `Run`" panel: the readers of the conversation see it, with the `stderr`; everyone else gets a 404.
+pub async fn show(
+    current: CurrentMember,
+    Params((_, channel_id, run_id)): Params<(i64, i64, i64)>,
+) -> laravel::Result<Json<serde_json::Value>> {
+    laravel::abort_unless(current.reads(channel_id).await?, 404)?;
+    let run = Run::query()
+        .filter(Run::id.eq(run_id) & Run::channel_id.eq(channel_id))
+        .first()
+        .await?
+        .or_abort(404)?;
+
+    Ok(Json(json!({ "run": details(&run).await? })))
+}
 
 pub async fn destroy(
     current: CurrentMember,
