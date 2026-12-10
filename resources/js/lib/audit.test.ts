@@ -1,0 +1,117 @@
+import { expect, test } from 'vite-plus/test';
+
+import { auditChangeText, auditChanges, auditQuery, auditSentence, cutText, valueText } from '@/lib/audit';
+import { type Locale, type Params, translate } from '@/lib/i18n';
+import type { AuditRow } from '@/types/audit';
+
+const t = (locale: Locale) => (key: Parameters<typeof translate>[1], params?: Params) => translate(locale, key, params);
+
+function row(fields: Partial<AuditRow> & Pick<AuditRow, 'subject_type' | 'action'>): AuditRow {
+    return {
+        id: 1,
+        author: 'Ana',
+        subject_name: 'nora',
+        before: null,
+        after: null,
+        created_at: '2026-12-10T12:00:00Z',
+        ...fields,
+    };
+}
+
+test('a row reads as a sentence of its author, its action, its type and its name', () => {
+    const created = row({ subject_type: 'agent', action: 'created' });
+
+    expect(auditSentence(t('pt-BR'), created)).toBe('Ana criou Agent nora');
+    expect(auditSentence(t('en'), created)).toBe('Ana created Agent nora');
+});
+
+test('a budget change reads each value before and after, with the words of the language', () => {
+    const budget = row({
+        subject_type: 'agent_budget',
+        action: 'updated',
+        before: { budget_tokens: 50_000, budget_window: 'daily' },
+        after: { budget_tokens: 200_000, budget_window: 'weekly' },
+    });
+    const texts = (locale: Locale) => auditChanges(budget).map((change) => auditChangeText(t(locale), locale, change));
+
+    expect(texts('pt-BR')).toEqual([
+        'Limite de tokens: 50.000 tokens → 200.000 tokens',
+        'Janela do Budget: diária → semanal',
+    ]);
+    expect(texts('en')).toEqual(['Token limit: 50,000 tokens → 200,000 tokens', 'Budget window: daily → weekly']);
+});
+
+test('a pairing has no before, so each field shows only its value after', () => {
+    const paired = row({
+        subject_type: 'device',
+        action: 'paired',
+        subject_name: 'mac-da-ana',
+        after: { name: 'mac-da-ana', state: 'online' },
+    });
+
+    expect(auditSentence(t('pt-BR'), paired)).toBe('Ana pareou Device mac-da-ana');
+    expect(auditChanges(paired).map((change) => auditChangeText(t('pt-BR'), 'pt-BR', change))).toEqual([
+        'Nome: mac-da-ana',
+        'Estado: online',
+    ]);
+});
+
+test('a secret change says the name and shows no value, because the event has none', () => {
+    const secret = row({ subject_type: 'agent_secret', action: 'value_changed', subject_name: 'VAULT_TOKEN' });
+
+    expect(auditSentence(t('pt-BR'), secret)).toBe('Ana mudou o valor de AgentSecret VAULT_TOKEN');
+    expect(auditChanges(secret)).toEqual([]);
+});
+
+test('a field that stays the same shows once, and a field that was empty reads as a dash', () => {
+    const risk = row({
+        subject_type: 'mcp_server',
+        action: 'risk_changed',
+        subject_name: 'github',
+        before: { tool: 'get_issue', risk: null },
+        after: { tool: 'get_issue', risk: 'approval' },
+    });
+
+    expect(auditChanges(risk).map((change) => auditChangeText(t('pt-BR'), 'pt-BR', change))).toEqual([
+        'Ferramenta: get_issue',
+        'Risco: — → pede aprovação',
+    ]);
+});
+
+test('a revoked invitation shows the flag that changed and keeps the role', () => {
+    const revoked = row({
+        subject_type: 'invitation',
+        action: 'revoked',
+        subject_name: 'Member',
+        before: { role: 'member', revoked: false },
+        after: { role: 'member', revoked: true },
+    });
+
+    expect(auditSentence(t('en'), revoked)).toBe('Ana revoked Invitation Member');
+    expect(auditChanges(revoked).map((change) => auditChangeText(t('en'), 'en', change))).toEqual([
+        'Role: Member',
+        'Revoked: no → yes',
+    ]);
+});
+
+test('a field the interface does not name shows its key, not a property of the object', () => {
+    expect(valueText(t('pt-BR'), 'pt-BR', 'constructor', 'x')).toBe('x');
+    expect(auditChangeText(t('pt-BR'), 'pt-BR', { field: 'nova_coisa', before: 1, after: 2 })).toBe(
+        'nova_coisa: 1 → 2',
+    );
+});
+
+test('a text over 160 characters reads cut, and a short one reads whole', () => {
+    const long = cutText('a'.repeat(200));
+
+    expect(long.cut).toBe(true);
+    expect(long.head).toHaveLength(160);
+    expect(cutText('abc')).toEqual({ head: 'abc', cut: false });
+});
+
+test('the query of the audit keeps the filters and adds the page only past the first', () => {
+    const filters = { subject: 'agent_budget', author: 7, after: '2026-12-01', before: null } as const;
+
+    expect(auditQuery(filters, 2)).toBe('?subject=agent_budget&author=7&after=2026-12-01&page=2');
+    expect(auditQuery({ subject: null, author: null, after: null, before: null }, 1)).toBe('');
+});

@@ -1,6 +1,7 @@
 import { Head, usePage } from '@inertiajs/react';
 import { type ReactNode, useState } from 'react';
 
+import AuditTab from '@/components/AuditTab';
 import RunsTab from '@/components/RunsTab';
 import TabBar from '@/components/TabBar';
 import ShellLayout, { BackToList } from '@/layouts/ShellLayout';
@@ -16,11 +17,11 @@ const STATES: Record<DeviceState, Key> = {
     revoked: 'agent.device_revoked',
 };
 
-/** The page of a `Device` of its owner. Its tabs show the `Run`s of the `Device`; the history joins them later. */
+/** The page of a `Device` of its owner: its `Run`s and its `AuditEvent`s, in tabs. */
 export default function Show({ device }: Props) {
     const { t } = useI18n();
     const { shell } = usePage<{ shell: Shell }>().props;
-    const [tab, setTab] = useState<'runs'>('runs');
+    const [tab, setTab] = useState<'runs' | 'audit'>('runs');
 
     return (
         <>
@@ -37,13 +38,22 @@ export default function Show({ device }: Props) {
                     label={t('device.tabs_label')}
                     value={tab}
                     onChange={setTab}
-                    tabs={[{ id: 'runs', label: t('device.tab_runs') }]}
+                    tabs={[
+                        { id: 'runs', label: t('device.tab_runs') },
+                        { id: 'audit', label: t('device.tab_audit') },
+                    ]}
                 />
                 {tab === 'runs' && (
                     <RunsTab
                         url={`/workspaces/${shell.workspace.id}/devices/${device.id}/runs`}
                         timeZone={shell.workspace.timezone}
                         showAgent
+                    />
+                )}
+                {tab === 'audit' && (
+                    <AuditTab
+                        url={`/workspaces/${shell.workspace.id}/devices/${device.id}/audit-events`}
+                        timeZone={shell.workspace.timezone}
                     />
                 )}
             </div>

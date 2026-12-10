@@ -598,6 +598,18 @@ function WorkspaceMenu({ shell, onOpen }: { shell: Shell; onOpen: () => void }) 
                 >
                     {t('common.members')}
                 </Link>
+                {shell.member.role !== 'member' && (
+                    <Link
+                        href={`/workspaces/${shell.workspace.id}/audit-events`}
+                        onClick={() => {
+                            menu.current?.hidePopover();
+                            onOpen();
+                        }}
+                        className={item}
+                    >
+                        {t('audit.title')}
+                    </Link>
+                )}
                 <button
                     type="button"
                     onClick={() => {
