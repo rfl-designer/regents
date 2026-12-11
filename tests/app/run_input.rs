@@ -1368,3 +1368,228 @@ async fn a_direct_message_has_no_colleagues(app: Application) -> laravel::Result
 
     Ok(())
 }
+
+/// What can happen to one conversation between an `Owner` and the CLI.
+#[derive(Clone, Copy, Debug)]
+enum Step {
+    Write,
+    Remove,
+    Run,
+    LostResume,
+    DiesBeforeStarted,
+    Reset,
+    RootChange,
+}
+
+const STEPS: [Step; 7] = [
+    Step::Write,
+    Step::Remove,
+    Step::Run,
+    Step::LostResume,
+    Step::DiesBeforeStarted,
+    Step::Reset,
+    Step::RootChange,
+];
+
+/// What Spec #142 (4.2) says the server knows, and what the CLI really saw.
+#[derive(Default)]
+struct Model {
+    revision: i32,
+    has_text: bool,
+    /// `Session.instructions_revision`.
+    received: i32,
+    /// The server has a native session id to resume.
+    native: bool,
+    reseed: bool,
+    resume_lost: bool,
+    /// The revision of the instructions the context of the CLI holds and was never told to drop.
+    context: Option<i32>,
+    /// The context holds removed instructions that no `Run` will retract.
+    stale: bool,
+}
+
+impl Model {
+    /// Every revision the server may compare, reduced to: none, the current one, or an older one.
+    fn relation(&self, revision: i32) -> u8 {
+        match revision {
+            0 => 0,
+            current if current == self.revision && self.has_text => 1,
+            _ => 2,
+        }
+    }
+
+    fn state(&self) -> (bool, u8, bool, bool, bool, u8, bool) {
+        (
+            self.has_text,
+            self.relation(self.received),
+            self.native,
+            self.reseed,
+            self.resume_lost,
+            self.relation(self.context.unwrap_or(0)),
+            self.stale,
+        )
+    }
+}
+
+/// Takes the steps of `path` with a new `Agent`, checking every input and every `Session` row on the way.
+async fn walk(
+    app: &Application,
+    world: &World,
+    daemon: &mut FakeDaemon,
+    number: usize,
+    path: &[Step],
+) -> laravel::Result<Model> {
+    let name: &'static str = String::leak(format!("andar{number}"));
+    let agent = world.agent(name, String::leak(format!("/r/{name}"))).await?;
+    let identity = IDENTITY.replace("@revisor", &format!("@{name}"));
+    let mention = format!("@{name} oi");
+    let mut model = Model::default();
+
+    for (index, step) in path.iter().enumerate() {
+        let context = format!("step {index} of {path:?}");
+        match step {
+            Step::Write => {
+                let text = format!("segredo-{name}-r{}", model.revision + 1);
+                instruct(world, &agent, &text).await?;
+                model.revision += 1;
+                model.has_text = true;
+            }
+            Step::Remove => {
+                instruct(world, &agent, "").await?;
+                model.revision += i32::from(model.has_text);
+                model.has_text = false;
+            }
+            Step::Reset => {
+                if reset_session(&world.general, agent.id, &world.member).await.is_ok() {
+                    model.native = false;
+                    model.reseed = false;
+                }
+            }
+            Step::RootChange => {
+                let current = Agent::find_or_fail(agent.id).await?;
+                change_root_to(&current, &format!("/r/{name}-{index}")).await;
+                model.reseed |= model.native;
+            }
+            Step::DiesBeforeStarted => {
+                world.say(app, &world.general, &mention).await.assert_status(201);
+                let run_id = start(daemon).await.run_id;
+                event(daemon, run_id, 1, finished(FinishResult::Failed)).await;
+                ack(daemon, run_id, 1).await;
+            }
+            Step::Run | Step::LostResume => {
+                world.say(app, &world.general, &mention).await.assert_status(201);
+                let sent = start(daemon).await;
+                let resumed = sent.native_session_id.clone();
+                assert_eq!(resumed.is_some(), model.native && !model.reseed, "{context}");
+
+                // The table of Spec 4.2.
+                let new = !model.native || model.reseed || model.resume_lost;
+                let received = if new { 0 } else { model.received };
+                let revision = model.revision;
+                let text = format!("segredo-{name}-r{revision}");
+                let expected = match (model.has_text, received) {
+                    (true, 0) => delivered(revision, &text),
+                    (true, held) if held == revision => format!("{REMINDER}\n\n"),
+                    (true, _) => changed(revision, &text),
+                    (false, 0) => String::new(),
+                    (false, _) => REMOVED.to_owned(),
+                };
+                let rest = sent
+                    .input
+                    .strip_prefix(&identity)
+                    .unwrap_or_else(|| panic!("{context}: {}", sent.input));
+                assert!(rest.starts_with(&expected), "{context}: {}", sent.input);
+                let whole = model.has_text && received != revision;
+                // One's own text exactly when it is due, and never the text of another `Agent`.
+                assert_eq!(
+                    sent.input.matches("segredo-").count(),
+                    usize::from(whole),
+                    "{context}: {}",
+                    sent.input
+                );
+                if expected.is_empty() {
+                    assert!(
+                        !sent.input.contains("## Your instructions"),
+                        "{context}: {}",
+                        sent.input
+                    );
+                    assert!(!sent.input.contains(REMINDER), "{context}: {}", sent.input);
+                }
+
+                let lost = matches!(step, Step::LostResume) && resumed.is_some();
+                let native_id = match &resumed {
+                    Some(id) if !lost => id.clone(),
+                    _ => format!("{name}-sessao-{index}"),
+                };
+                event(daemon, sent.run_id, 1, started(&native_id)).await;
+                event(daemon, sent.run_id, 2, finished(FinishResult::Completed)).await;
+                ack(daemon, sent.run_id, 2).await;
+
+                if resumed.is_none() || lost {
+                    model.context = None;
+                    model.stale = false;
+                }
+                if whole {
+                    model.context = Some(revision);
+                    model.stale = false;
+                } else if expected == REMOVED {
+                    model.context = None;
+                    model.stale = false;
+                }
+                // The known gap: the session a lost resume opened got the text of that `Run`, and the next `Run`
+                // treats it as new, so it never hears that the text was removed.
+                model.stale |= model.resume_lost && !model.has_text && model.context.is_some();
+                model.native = true;
+                model.reseed = false;
+                model.resume_lost = lost;
+                model.received = if lost || !model.has_text { 0 } else { revision };
+
+                // After a resume that held, the CLI has the current instructions or none: nothing old, nothing missing.
+                if !lost && !model.stale {
+                    assert_eq!(model.context, model.has_text.then_some(revision), "{context}");
+                }
+                let session = session_of(&agent, world).await?;
+                assert_eq!(session.instructions_revision, model.received, "{context}");
+                assert_eq!(session.resume_lost, model.resume_lost, "{context}");
+            }
+        }
+    }
+
+    Ok(model)
+}
+
+/// Breadth first over every state one conversation can reach, with the real server and a fake daemon.
+#[laravel::test]
+#[ignore = "takes 100 s; verify/ledger.tsv runs it when the code it covers changes"]
+async fn every_reachable_state_of_a_session_gets_what_the_table_says(app: Application) -> laravel::Result<()> {
+    let world = world().await?;
+    let mut daemon = daemon_of(&world).await;
+    let mut seen = std::collections::HashSet::from([Model::default().state()]);
+    let mut paths = std::collections::VecDeque::from([Vec::<Step>::new()]);
+    let mut walked = 0;
+    let mut first_stale: Option<Vec<Step>> = None;
+
+    while let Some(path) = paths.pop_front() {
+        for step in STEPS {
+            let mut next = path.clone();
+            next.push(step);
+            walked += 1;
+            let model = walk(&app, &world, &mut daemon, walked, &next).await?;
+            if model.stale && first_stale.is_none() {
+                first_stale = Some(next.clone());
+            }
+            if seen.insert(model.state()) {
+                paths.push_back(next);
+            }
+        }
+    }
+
+    println!(
+        "states {}, transitions {walked}, first stale path {first_stale:?}",
+        seen.len()
+    );
+    // Pins the gap above. When it is closed, this and `Model.stale` go away.
+    assert!(first_stale.is_some_and(|path| path.iter().any(|step| matches!(step, Step::LostResume))));
+
+    Ok(())
+}
