@@ -10,11 +10,17 @@ import type { Inventory } from '@/types/devices';
 export const drawerClass =
     'drawer m-0 mt-auto max-h-[92dvh] w-full max-w-full overflow-y-auto rounded-t-2xl border border-line bg-panel p-5 text-ink shadow-lg backdrop:bg-black/40 min-[431px]:mt-0 min-[431px]:mr-0 min-[431px]:ml-auto min-[431px]:h-dvh min-[431px]:max-h-dvh min-[431px]:w-[min(28rem,100vw)] min-[431px]:rounded-none min-[431px]:border-y-0 min-[431px]:border-r-0';
 
-/** After a refusal, brings the first message to the screen: the button that was pressed can be far from its field. */
+/** After a refusal, brings the first message to the screen and puts the keyboard on its field: the button that was pressed can be far away. */
 export function showFirstProblem() {
-    requestAnimationFrame(() =>
-        document.querySelector('dialog[open] form [role="alert"]')?.scrollIntoView({ block: 'center' }),
-    );
+    // Late on purpose: Inertia resets the scroll and React draws the messages after it calls onError.
+    setTimeout(() => {
+        const problem = document.querySelector('dialog[open] form [role="alert"]');
+        problem?.scrollIntoView({ block: 'center' });
+        problem
+            ?.closest('label')
+            ?.querySelector<HTMLElement>('input, textarea, select')
+            ?.focus({ preventScroll: true });
+    }, 150);
 }
 
 export const fieldClass =
