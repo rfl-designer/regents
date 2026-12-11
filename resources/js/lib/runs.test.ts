@@ -1,7 +1,16 @@
 import { expect, test } from 'vite-plus/test';
 
 import { formatDate, type Translate } from '@/lib/i18n';
-import { briefError, budgetNoticeAgent, clockOf, refusalOf, retriesOf, retryEnding } from '@/lib/runs';
+import {
+    briefError,
+    budgetNoticeAgent,
+    clockOf,
+    elapsed,
+    latestRun,
+    refusalOf,
+    retriesOf,
+    retryEnding,
+} from '@/lib/runs';
 import type { MessagePayload } from '@/types/messages';
 
 test('the message of the footer is the first line of the error', () => {
@@ -98,4 +107,22 @@ test('a Budget notice names its Agent, in pt and in en', () => {
 test('another notice names no Agent', () => {
     expect(budgetNoticeAgent('@nora não rodou: o acesso do Device foi revogado (Routine diária)')).toBeNull();
     expect(budgetNoticeAgent('Ana entrou no canal.')).toBeNull();
+});
+
+test('the Run tab of a Task follows the newest Run, and a deleted reply or a Message of a person does not count', () => {
+    const message = (id: number, run: boolean, deleted_at: string | null = null) =>
+        ({ id, deleted_at, run: run ? { id } : null }) as MessagePayload;
+
+    expect(latestRun([message(1, true), message(2, true), message(3, false)])?.id).toBe(2);
+    expect(latestRun([message(1, true), message(2, true, '2026-12-11T12:00:00Z')])?.id).toBe(1);
+    expect(latestRun([message(1, false)])).toBeUndefined();
+});
+
+test('the time of a running Run counts minutes and seconds from its start', () => {
+    const start = '2026-12-11T12:00:00Z';
+
+    expect(elapsed(start, Date.parse('2026-12-11T12:02:14Z'))).toBe('2:14');
+    expect(elapsed(start, Date.parse('2026-12-11T12:00:05Z'))).toBe('0:05');
+    expect(elapsed(start, Date.parse('2026-12-11T11:59:58Z'))).toBe('0:00');
+    expect(elapsed(start, Date.parse('2026-12-11T13:02:14Z'))).toBe('1:02:14');
 });

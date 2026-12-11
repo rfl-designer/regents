@@ -2319,7 +2319,7 @@ dependencies = [
 
 [[package]]
 name = "laravel-rust-app"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "axum",
  "base64 0.22.1",
@@ -3485,7 +3485,7 @@ dependencies = [
 
 [[package]]
 name = "regents-device"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "axum",
  "base64 0.22.1",
