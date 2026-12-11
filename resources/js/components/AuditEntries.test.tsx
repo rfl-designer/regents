@@ -31,7 +31,7 @@ function render(instructions: string) {
 
 test('a short text of several lines keeps its line breaks', () => {
     expect(render('Revise os PRs.\n\n- Responda curto.')).toMatch(
-        /<p class="[^"]*whitespace-pre-wrap[^"]*">Instruções, depois: Revise os PRs\.\n\n- Responda curto\.<\/p>/,
+        /<p class="[^"]*whitespace-pre-wrap[^"]*"><span class="block select-none">Instruções, depois: <\/span>Revise os PRs\.\n\n- Responda curto\.<\/p>/,
     );
 });
 
@@ -39,5 +39,6 @@ test('a long text reads cut and closed, without the line breaks', () => {
     const html = render(`início\n${'a'.repeat(200)}\nfim`);
 
     expect(html).toContain('Ver tudo');
-    expect(html).not.toMatch(/<p class="[^"]*whitespace-pre-wrap[^"]*">Instruções, depois/);
+    // The short "antes" line keeps the class; the cut "depois" line does not.
+    expect(html).not.toMatch(/<p class="[^"]*whitespace-pre-wrap[^"]*">(<span[^>]*>)?Instruções, depois/);
 });
