@@ -194,11 +194,12 @@ export function auditChangeText(t: Translate, locale: Locale, change: Change, ti
     });
 }
 
-/** The lines of one change: the two values on one line when they fit, else one line for each. */
+/** The lines of one change: the two values on one line when they fit, else one line for each. Instructions always get two, to be copied. */
 export function auditChangeTexts(t: Translate, locale: Locale, change: Change, timeZone = 'UTC'): string[] {
     const whole = auditChangeText(t, locale, change, timeZone);
     const { before, after } = change;
-    if (!cutText(whole).cut || before === undefined || after === undefined || before === after) {
+    const split = change.field === 'instructions' || (cutText(whole).cut && before !== after);
+    if (!split || before === undefined || after === undefined) {
         return [whole];
     }
     const field = fieldLabel(t, change.field);

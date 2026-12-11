@@ -69,7 +69,9 @@ function CutLine({ text }: { text: string }) {
 
     return (
         <div className="flex flex-col items-start">
-            <p className="break-words text-muted">{open ? text : short}</p>
+            <p className={`break-words text-muted ${open || !cut ? 'whitespace-pre-wrap' : ''}`}>
+                {open ? text : short}
+            </p>
             {cut && (
                 <button
                     type="button"

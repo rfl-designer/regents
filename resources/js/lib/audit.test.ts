@@ -202,3 +202,14 @@ test('the query of the audit keeps the filters and adds the page only past the f
     expect(auditQuery(filters, 2)).toBe('?subject=agent_budget&author=7&after=2026-12-01&page=2');
     expect(auditQuery({ subject: null, author: null, after: null, before: null }, 1)).toBe('');
 });
+
+test('a change of instructions has one line for each value even when short, and a short rename has one', () => {
+    const texts = (field: string, before: string | null, after: string) =>
+        auditChangeTexts(t('pt-BR'), 'pt-BR', { field, before, after });
+
+    expect(texts('instructions', null, 'Revise.')).toEqual(['Instruções, antes: —', 'Instruções, depois: Revise.']);
+    expect(texts('name', 'lia', 'nora')).toEqual(['Nome: lia → nora']);
+    expect(auditChangeTexts(t('pt-BR'), 'pt-BR', { field: 'instructions', after: 'Revise.' })).toEqual([
+        'Instruções: Revise.',
+    ]);
+});
