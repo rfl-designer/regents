@@ -1,5 +1,5 @@
 import { useForm, useHttp } from '@inertiajs/react';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 
 import {
     AutonomyPicker,
@@ -12,8 +12,10 @@ import {
     Problem,
     RootPicker,
 } from '@/components/AgentFormParts';
+import InstructionsField from '@/components/InstructionsField';
 import { type Cli, CLIS, cliProblem, MODEL_EXAMPLE } from '@/lib/clis';
 import { useI18n } from '@/lib/i18n';
+import { instructionsBytes } from '@/lib/instructions';
 import { sameKit } from '@/lib/kit';
 import type { AutonomyLevel, Kit } from '@/types/agents';
 import type { DeviceState, Inventory } from '@/types/devices';
@@ -31,6 +33,7 @@ type FormData = {
     form_id: string;
     suggested_kit: Kit;
     used_kits: Kit[];
+    instructions_limit: number;
     default_channel: { id: number; name: string } | null;
     grants: FormGrant[];
 };
@@ -38,6 +41,7 @@ type FormData = {
 type Fields = {
     name: string;
     description: string;
+    instructions: string;
     device_grant_id: number | null;
     folder: string;
     subfolder: string;
@@ -136,13 +140,22 @@ export function NewAgentForm(props: FormProps) {
     );
 }
 
-function AgentForm({ workspaceId, firstRun = false, data, onCancel, onCreated }: FormProps & { data: FormData }) {
+export function AgentForm({
+    workspaceId,
+    firstRun = false,
+    data,
+    onCancel,
+    onCreated,
+}: FormProps & { data: FormData }) {
     const { t } = useI18n();
+    // The drawer and the guide may both keep a form mounted.
+    const instructionsId = useId();
     const [grants, setGrants] = useState(data.grants);
     const first = grants.find(usable) ?? grants[0];
     const form = useForm<Fields>({
         name: '',
         description: '',
+        instructions: '',
         device_grant_id: first?.id ?? null,
         folder: first?.folders[0] ?? '',
         subfolder: '',
@@ -156,6 +169,7 @@ function AgentForm({ workspaceId, firstRun = false, data, onCancel, onCreated }:
     const blocked =
         grant === undefined || grant.device.state !== 'online' || cliProblem(grant.inventory, form.data.cli) !== null;
     const kitTaken = data.used_kits.some((used) => sameKit(used, form.data.kit));
+    const instructionsOver = instructionsBytes(form.data.instructions) > data.instructions_limit;
     const preview = normalizeName(form.data.name);
     const errors: Partial<Record<string, string>> = form.errors;
 
@@ -309,6 +323,15 @@ function AgentForm({ workspaceId, firstRun = false, data, onCancel, onCreated }:
                 />
             )}
 
+            <InstructionsField
+                id={instructionsId}
+                label={t('agent_form.instructions')}
+                value={form.data.instructions}
+                limit={data.instructions_limit}
+                error={errors.instructions}
+                onChange={(instructions) => form.setData('instructions', instructions)}
+            />
+
             <KitPicker
                 kit={form.data.kit}
                 used={data.used_kits}
@@ -339,7 +362,7 @@ function AgentForm({ workspaceId, firstRun = false, data, onCancel, onCreated }:
                 </button>
                 <button
                     type="submit"
-                    disabled={form.processing || blocked || kitTaken || preview === ''}
+                    disabled={form.processing || blocked || kitTaken || instructionsOver || preview === ''}
                     className="min-h-11 rounded-lg bg-accent px-4 font-medium text-on-accent disabled:opacity-60"
                 >
                     {t('common.create')}

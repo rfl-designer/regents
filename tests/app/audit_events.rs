@@ -180,6 +180,8 @@ async fn creating_an_agent_writes_its_state_in_the_same_request(app: Application
         .acting_as(&world.owner)
         .json(json!({
             "name": "ana-novo",
+            "description": "Revisa os PRs.",
+            "instructions": "Revise com calma.",
             "device_grant_id": grant.id,
             "root": "/srv/api",
             "model": "",
@@ -196,10 +198,10 @@ async fn creating_an_agent_writes_its_state_in_the_same_request(app: Application
     assert_eq!(created.action, AuditAction::Created);
     assert_eq!(created.subject_name, "ana-novo");
     assert_eq!(before(&created), None);
-    assert_eq!(
-        after(&created).map(|after| after["name"].clone()),
-        Some(json!("ana-novo"))
-    );
+    let state = after(&created).expect("the state after the creation");
+    assert_eq!(state["name"], "ana-novo");
+    assert_eq!(state["description"], "Revisa os PRs.");
+    assert_eq!(state["instructions"], "Revise com calma.");
 
     Ok(())
 }

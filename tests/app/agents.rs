@@ -113,6 +113,7 @@ fn new_agent(grant: &DeviceGrant, name: &str, kit: Kit) -> NewAgent {
     NewAgent {
         name: name.to_owned(),
         description: None,
+        instructions: None,
         device_grant_id: grant.id,
         root: "/srv/api".to_owned(),
         cli: AgentCli::Claude,
@@ -242,6 +243,7 @@ async fn the_form_lists_the_active_grants_the_used_kits_and_a_free_suggestion(ap
     response.assert_ok();
     let form = response.json();
     assert_eq!(form["used_kits"], json!([first_kit()]));
+    assert_eq!(form["instructions_limit"], json!(8192));
     assert_ne!(form["suggested_kit"], json!(first_kit()));
     assert!(form["form_id"].as_str().is_some_and(|id| !id.is_empty()));
     assert_eq!(form["default_channel"]["id"], json!(general));
@@ -1729,6 +1731,85 @@ async fn a_plain_member_reads_the_description_and_cannot_change_it(app: Applicat
         .await
         .assert_forbidden();
     assert_eq!(description_of(&agent).await?.as_deref(), Some("Revisa os PRs."));
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn creating_with_instructions_starts_at_revision_1_and_without_them_at_0(
+    app: Application,
+) -> laravel::Result<()> {
+    let Setup {
+        owner,
+        workspace,
+        grant,
+        ..
+    } = setup().await?;
+    let cases = [
+        (
+            "as-duas",
+            AgentEyes::Grain,
+            Some("Revisa os PRs."),
+            Some("  Revise com calma.\n"),
+        ),
+        ("so-descricao", AgentEyes::Moon, Some("Revisa os PRs."), None),
+        ("so-instrucoes", AgentEyes::Bean, None, Some("Revise com calma.")),
+        ("nenhuma", AgentEyes::Pill, None, Some(" \n ")),
+    ];
+
+    for (name, eyes, description, instructions) in cases {
+        let mut body = body(&grant, name, &kit(AgentShape::Square, AgentColor::Pink, eyes));
+        body["description"] = json!(description);
+        body["instructions"] = json!(instructions);
+        app.post(agents_url(&workspace))
+            .acting_as(&owner)
+            .json(body)
+            .await
+            .assert_redirect();
+    }
+
+    let agents = agents_of(&workspace).await?;
+    assert_eq!(
+        agents
+            .iter()
+            .map(|agent| (
+                agent.description.as_deref(),
+                agent.instructions.as_deref(),
+                agent.instructions_revision
+            ))
+            .collect::<Vec<_>>(),
+        [
+            (Some("Revisa os PRs."), Some("Revise com calma."), 1),
+            (Some("Revisa os PRs."), None, 0),
+            (None, Some("Revise com calma."), 1),
+            (None, None, 0),
+        ]
+    );
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn instructions_over_8192_bytes_refuse_the_agent(app: Application) -> laravel::Result<()> {
+    let Setup {
+        owner,
+        workspace,
+        grant,
+        ..
+    } = setup().await?;
+    let mut over = body(&grant, "revisor", &first_kit());
+    over["instructions"] = json!(format!("{}a", "é".repeat(4096)));
+
+    app.post(agents_url(&workspace))
+        .acting_as(&owner)
+        .json(over)
+        .await
+        .assert_invalid_messages(&[(
+            "instructions",
+            "As instruções têm 8193 bytes e o limite é 8192. Nada foi gravado.",
+        )]);
+
+    assert!(agents_of(&workspace).await?.is_empty());
 
     Ok(())
 }

@@ -23,6 +23,7 @@ use crate::models::{
 pub struct StoreAgent {
     pub name: String,
     pub description: Option<String>,
+    pub instructions: Option<String>,
     pub device_grant_id: i64,
     pub root: String,
     pub cli: Option<AgentCli>,
@@ -54,6 +55,7 @@ pub async fn create(current: CurrentMember) -> laravel::Result<Response> {
         "form_id": form_id,
         "suggested_kit": suggested_kit,
         "used_kits": used,
+        "instructions_limit": INSTRUCTIONS_LIMIT,
         "default_channel": default_channel.map(|channel| json!({ "id": channel.id, "name": channel.name })),
         "grants": grants.iter().map(|grant| json!({
             "id": grant.id,
@@ -73,6 +75,7 @@ pub async fn store(current: CurrentMember, Valid(form): Valid<StoreAgent>) -> la
     let input = NewAgent {
         name: form.name,
         description: form.description,
+        instructions: form.instructions,
         device_grant_id: form.device_grant_id,
         root: form.root,
         cli: form.cli.unwrap_or(AgentCli::Claude),
@@ -332,6 +335,7 @@ fn field_of(refusal: &AgentError) -> &'static str {
         AgentError::RootOutside => "root",
         AgentError::InvalidModel => "model",
         AgentError::DescriptionTooLong(_) => "description",
+        AgentError::InstructionsTooLong(_) => "instructions",
         AgentError::AboveCap(_) => "autonomy",
         AgentError::CliMissing(_) | AgentError::CliLoggedOut(_) => "cli",
         _ => "form",

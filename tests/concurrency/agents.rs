@@ -84,6 +84,7 @@ fn attempt(grant: &DeviceGrant, name: &str, eyes: AgentEyes) -> NewAgent {
     NewAgent {
         name: name.to_owned(),
         description: None,
+        instructions: None,
         device_grant_id: grant.id,
         root: "/a/b".to_owned(),
         cli: AgentCli::Claude,
