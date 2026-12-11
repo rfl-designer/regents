@@ -48,6 +48,13 @@ export default function RunsTab({ url, timeZone, showAgent }: Props) {
     const wanted = `${status}|${page}`;
     const [unavailable, setUnavailable] = useState(false);
     useStreamEvent('run.updated', () => setVersion((current) => current + 1));
+    useEffect(() => {
+        // The stream tells only the participants of a conversation: who just reads it catches up on coming back.
+        const refresh = () => setVersion((current) => current + 1);
+        window.addEventListener('focus', refresh);
+
+        return () => window.removeEventListener('focus', refresh);
+    }, []);
 
     useEffect(() => {
         const query = new URLSearchParams({ page: String(page) });

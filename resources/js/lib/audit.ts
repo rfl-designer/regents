@@ -146,7 +146,7 @@ const FLAGS: Partial<Record<AuditAction, string>> = {
     revoked: 'revoked',
 };
 
-/** What the sentence of the row already says: the name, the flag of its action, and a flag that nobody turned on. */
+/** What the sentence of the row already says: the name, the flag of its action, a flag that nobody turned on, and an empty field. */
 function repeats(row: AuditRow, { field, before, after }: Change): boolean {
     if (FLAGS[row.action] === field) {
         return true;
@@ -158,7 +158,7 @@ function repeats(row: AuditRow, { field, before, after }: Change): boolean {
         return field === 'name' && (before === undefined || after === undefined);
     }
 
-    return same && (value === false || String(value).toLowerCase() === row.subject_name.toLowerCase());
+    return same && ((value ?? false) === false || String(value).toLowerCase() === row.subject_name.toLowerCase());
 }
 
 /** The fields of the event that its sentence does not say, each with its values before and after. */

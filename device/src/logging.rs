@@ -46,7 +46,7 @@ pub fn show(follow: bool) -> Result<()> {
     let mut day = newest_day(&dir).ok_or_else(|| format!("Nenhum log do daemon em {}.", dir.display()))?;
     let mut file = open_day(&dir, &day)?;
     if day != today() {
-        eprintln!("O daemon não gravou log hoje; este é o de {day} (UTC).");
+        eprintln!("Este é o log mais novo: {day} (UTC).");
     }
     let stdout = io::stdout();
     let mut out = stdout.lock();

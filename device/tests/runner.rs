@@ -1975,11 +1975,19 @@ fn a_codex_or_agy_that_ignores_the_stop_dies_with_its_group_after_the_grace() {
                 .iter()
                 .any(|m| m["run_id"] == run_id && m["event"]["kind"] == "started")
         });
-        let pids: Vec<i64> = setup
-            .log()
-            .iter()
-            .filter_map(|entry| entry["pid"].as_i64().or(entry["grandchild"].as_i64()))
-            .collect();
+        // The fake CLI writes its grandchild to the log after the `Run` started.
+        let started_by = Instant::now() + Duration::from_secs(10);
+        let pids: Vec<i64> = loop {
+            let pids: Vec<i64> = setup
+                .log()
+                .iter()
+                .filter_map(|entry| entry["pid"].as_i64().or(entry["grandchild"].as_i64()))
+                .collect();
+            if pids.len() >= 2 || Instant::now() > started_by {
+                break pids;
+            }
+            std::thread::sleep(Duration::from_millis(50));
+        };
 
         let stopped_at = Instant::now();
         instance.send(json!({ "type": "run.stop", "run_id": run_id }));

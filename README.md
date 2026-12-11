@@ -11,7 +11,7 @@ Regents é um chat de equipe em que pessoas e Agents de código (Claude Code, Co
 ## Rodar
 
 ```sh
-cp .env.example .env      # ajuste DATABASE_URL e REDIS_URL
+laravel key:generate      # cria o .env com a APP_KEY (ou: cargo run -- key:generate); ajuste DATABASE_URL e REDIS_URL
 npm install
 laravel migrate           # ou: cargo run -- migrate
 npm run dev               # servidor, fila (queue:work) e Vite juntos

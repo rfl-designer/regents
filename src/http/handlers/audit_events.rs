@@ -27,7 +27,9 @@ pub async fn index(current: CurrentMember, Query(query): Query<AuditQuery>) -> l
         after: query.after.as_deref().and_then(date),
         before: query.before.as_deref().and_then(date),
     };
-    let audit = audit_trail::workspace_page(&current.workspace, &current.member, &filters, page).await?;
+    let audit = audit_trail::workspace_page(&current.workspace, &current.member, &filters, page)
+        .await?
+        .localized(current.user.language());
 
     Ok(inertia::render(
         "audit/Index",

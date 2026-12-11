@@ -5,7 +5,7 @@ use app::actions::channels::join_channel;
 use app::actions::devices::revoke_device;
 use app::actions::workspaces::create_workspace;
 use app::models::{
-    AuditAction, AuditEvent, AuditSubject, Channel, ChannelVisibility, Device, DeviceGrant, Invitation, Member,
+    AuditAction, AuditEvent, AuditSubject, Channel, ChannelVisibility, Device, DeviceGrant, Invitation, Locale, Member,
     MemberRole, Message, Routine, User, Workspace,
 };
 use laravel::db;
@@ -681,6 +681,47 @@ async fn the_conversation_fields_read_only_for_a_reader_of_the_conversation(app:
             .equals("audit.rows.4.after.instruction", "texto dois")
             .equals("audit.rows.5.after.instruction", "texto um");
     }
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn the_reason_of_a_pause_reads_in_the_language_of_the_reader(app: Application) -> laravel::Result<()> {
+    let world = world().await?;
+    let agent = world.agent("ana-api", "/r").await?;
+    app.post(format!("/workspaces/{}/routines", world.workspace.id))
+        .acting_as(&world.owner)
+        .json(json!({
+            "name": "Resumo",
+            "instruction": "Resuma o canal",
+            "agent_id": agent.id,
+            "channel_id": world.general.id,
+            "cron": "0 9 * * *",
+        }))
+        .await;
+    let routine = Routine::query().first_or_fail().await?;
+    app.post(format!(
+        "/workspaces/{}/routines/{}/pause",
+        world.workspace.id, routine.id
+    ))
+    .acting_as(&world.owner)
+    .await
+    .assert_redirect();
+
+    let name = &world.owner.name;
+    app.get(audit_url(&world))
+        .acting_as(&world.owner)
+        .await
+        .assert_inertia()
+        .equals("audit.rows.0.after.pause_reason", format!("Pausada por {name}."));
+
+    let mut reader = world.owner.clone();
+    update!(reader { locale: Locale::En }).await?;
+    app.get(audit_url(&world))
+        .acting_as(&reader)
+        .await
+        .assert_inertia()
+        .equals("audit.rows.0.after.pause_reason", format!("Paused by {name}."));
 
     Ok(())
 }

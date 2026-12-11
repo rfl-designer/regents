@@ -12,8 +12,9 @@ use crate::actions::run_tabs::{PAGE, offset_of};
 use crate::features::Features;
 use crate::models::{
     Agent, AgentSecret, AuditAction, AuditEvent, AuditSubject, Channel, ChannelParticipant, ChannelVisibility,
-    ConversationKind, Device, DeviceGrant, Invitation, McpServer, Member, Message, Routine, Task, Workspace,
+    ConversationKind, Device, DeviceGrant, Invitation, Locale, McpServer, Member, Message, Routine, Task, Workspace,
 };
+use crate::support::i18n::tr;
 
 /// The filters of the "Auditoria": the type, the author's `User` id, and the first and last day as `YYYY-MM-DD`.
 #[derive(Default)]
@@ -28,6 +29,24 @@ pub struct Filters {
 pub struct AuditPage {
     pub rows: Vec<AuditRow>,
     pub has_more: bool,
+}
+
+impl AuditPage {
+    /// The page as a reader of `locale` sees it: the reason of a pause that Regents wrote is in their language.
+    pub fn localized(mut self, locale: Locale) -> Self {
+        for value in self
+            .rows
+            .iter_mut()
+            .flat_map(|row| [&mut row.before, &mut row.after])
+            .flatten()
+        {
+            if let Some(Value::String(reason)) = value.get_mut("pause_reason") {
+                *reason = tr(locale, reason).into_owned();
+            }
+        }
+
+        self
+    }
 }
 
 /// Stands in for what only the readers of a conversation see: the page says it in words.

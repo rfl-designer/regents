@@ -109,11 +109,12 @@ test('a row does not repeat what its sentence says: the name and the flag of its
     expect(auditChanges(revoked)).toEqual([]);
 });
 
-test('a new flag shows only when it is on, and a rename keeps both names', () => {
+test('a new flag shows only when it is on, an empty field does not show, and a rename keeps both names', () => {
     const fields = (before: AuditRow['before'], after: AuditRow['after']) =>
         auditChanges(row({ subject_type: 'agent', action: 'updated', before, after })).map(({ field }) => field);
 
     expect(fields(null, { archived: false, default: true })).toEqual(['default']);
+    expect(fields(null, { cron: '0 9 * * *', pause_reason: null })).toEqual(['cron']);
     expect(fields({ name: 'lia' }, { name: 'nora' })).toEqual(['name']);
     expect(fields({ paused: true }, { paused: false })).toEqual(['paused']);
 });
