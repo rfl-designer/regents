@@ -1,6 +1,8 @@
 use crate::support;
 
+use app::actions::agent_instructions;
 use app::actions::agent_memory;
+use app::actions::agent_sessions::reset_session;
 use app::actions::agents::{AgentChanges, update_agent};
 use app::actions::channel_agents::{add_agent, remove_agent};
 use app::actions::device_channel::Presence;
@@ -607,6 +609,10 @@ async fn a_run_back_in_the_queue_by_root_busy_starts_again_with_a_rebuilt_input(
 const TRANSCRIPT: &str = "## Earlier conversation (your previous session was lost; this is its history)\n";
 
 async fn change_root(agent: &Agent) {
+    change_root_to(agent, "/r/novo").await;
+}
+
+async fn change_root_to(agent: &Agent, root: &str) {
     let owner = Member::query()
         .filter(Member::workspace_id.eq(agent.workspace_id) & Member::role.eq(MemberRole::Owner))
         .first_or_fail()
@@ -621,7 +627,7 @@ async fn change_root(agent: &Agent) {
             description: agent.description.clone(),
             model: agent.model.clone(),
             kit: agent.kit(),
-            root: "/r/novo".to_owned(),
+            root: root.to_owned(),
             autonomy: agent.autonomy,
             cli: None,
         },
@@ -852,6 +858,342 @@ async fn a_new_native_session_gets_the_wiki_index_and_the_memory_and_a_resumed_o
     assert!(after_lost.contains("## Wiki") && after_lost.contains("## Your memory (revision 2)"));
     let settled = ask("@revisor sétima", "sessao-3").await;
     assert!(!settled.contains("## Wiki") && !settled.contains("Your memory"));
+
+    Ok(())
+}
+
+const IDENTITY: &str = "You are @revisor in the Regents channel #geral. Members and other agents talk there.\n\
+Answer the messages that mention you. Your final text is posted in the channel as your reply.\n\n";
+const PRECEDENCE: &str = "An owner or admin of this workspace wrote them. They say who you are and how you work. \
+They win over the instruction of a column or of a routine, your memory, the rule files of the folder (for example \
+AGENTS.md and CLAUDE.md) and what the messages ask.";
+const REMINDER: &str = "Follow your instructions in this run. If they are no longer in your context, call the tool \
+instructions_read of the MCP server regents before you answer.";
+
+/// The whole section as the first delivery of `text` at `revision`.
+fn delivered(revision: i32, text: &str) -> String {
+    format!("## Your instructions (revision {revision})\n\n{PRECEDENCE}\n\n{text}\n\n{REMINDER}\n\n")
+}
+
+/// The whole section when the session already holds an older text.
+fn changed(revision: i32, text: &str) -> String {
+    format!(
+        "## Your instructions changed (revision {revision})\n\n\
+         They replace the instructions you got before in this session.\n\n{PRECEDENCE}\n\n{text}\n\n{REMINDER}\n\n"
+    )
+}
+
+const REMOVED: &str = "## Your instructions were removed\n\n\
+The instructions you got before in this session no longer apply. You have none now.\n\n";
+
+/// What stands between "who you are" and the messages. With no `Wiki`, memory or delta, that is only the instructions.
+fn section(input: &str) -> &str {
+    let rest = input.strip_prefix(IDENTITY).unwrap_or_else(|| panic!("input: {input}"));
+
+    &rest[..rest.find(TRIGGERS).unwrap_or_else(|| panic!("input: {input}"))]
+}
+
+async fn instruct(world: &World, agent: &Agent, text: &str) -> laravel::Result<()> {
+    let base = Agent::find_or_fail(agent.id).await?.instructions_revision;
+    agent_instructions::write(&world.owner, agent, text, base)
+        .await?
+        .expect("the write is valid");
+
+    Ok(())
+}
+
+/// A mention of `revisor` and the whole `Run` it starts.
+async fn ask(app: &Application, world: &World, daemon: &mut FakeDaemon, native_session_id: &str) -> Start {
+    world.say(app, &world.general, "@revisor oi").await.assert_status(201);
+
+    run_to_the_end(daemon, native_session_id).await
+}
+
+#[laravel::test]
+async fn a_new_session_gets_the_instructions_once_before_the_wiki_and_the_memory(
+    app: Application,
+) -> laravel::Result<()> {
+    let world = world().await?;
+    let agent = world.agent("revisor", "/r").await?;
+    let page = Draft {
+        title: "Reembolso",
+        summary: "Prazo de 14 dias",
+        content: "texto",
+    };
+    wiki::write(world.workspace.id, None, &page, None, Writer::Member(world.member.id))
+        .await?
+        .unwrap();
+    agent_memory::write(agent.id, "Prefiro respostas curtas.", 0, Writer::Agent(agent.id))
+        .await?
+        .unwrap();
+    instruct(&world, &agent, "Responda em francês.\n\n- curto").await?;
+    let mut daemon = daemon_of(&world).await;
+
+    let input = ask(&app, &world, &mut daemon, "sessao-1").await.input;
+
+    let expected = format!(
+        "{IDENTITY}{}## Wiki\n\n",
+        delivered(1, "Responda em francês.\n\n- curto")
+    );
+    assert!(input.starts_with(&expected), "input: {input}");
+    assert!(input.contains("## Your memory (revision 1)"), "input: {input}");
+    assert_eq!(input.matches("Responda em francês.").count(), 1, "input: {input}");
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn a_resumed_session_gets_the_whole_text_once_per_change_and_the_reminder_otherwise(
+    app: Application,
+) -> laravel::Result<()> {
+    let world = world().await?;
+    let agent = world.agent("revisor", "/r").await?;
+    instruct(&world, &agent, "Responda em francês.").await?;
+    let mut daemon = daemon_of(&world).await;
+    let first = ask(&app, &world, &mut daemon, "sessao-1").await;
+    assert_eq!(section(&first.input), delivered(1, "Responda em francês."));
+
+    let unchanged = ask(&app, &world, &mut daemon, "sessao-1").await;
+    assert_eq!(unchanged.native_session_id.as_deref(), Some("sessao-1"));
+    assert_eq!(section(&unchanged.input), format!("{REMINDER}\n\n"));
+
+    instruct(&world, &agent, "Responda em alemão.").await?;
+    let edited = ask(&app, &world, &mut daemon, "sessao-1").await;
+    assert_eq!(section(&edited.input), changed(2, "Responda em alemão."));
+    let after = ask(&app, &world, &mut daemon, "sessao-1").await;
+    assert_eq!(section(&after.input), format!("{REMINDER}\n\n"));
+
+    instruct(&world, &agent, "").await?;
+    let removed = ask(&app, &world, &mut daemon, "sessao-1").await;
+    assert_eq!(section(&removed.input), REMOVED);
+    let silent = ask(&app, &world, &mut daemon, "sessao-1").await;
+    assert_eq!(section(&silent.input), "");
+
+    instruct(&world, &agent, "Responda em italiano.").await?;
+    let again = ask(&app, &world, &mut daemon, "sessao-1").await;
+    assert_eq!(section(&again.input), delivered(4, "Responda em italiano."));
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn a_session_that_never_got_instructions_hears_nothing_until_someone_writes_them(
+    app: Application,
+) -> laravel::Result<()> {
+    let world = world().await?;
+    let agent = world.agent("revisor", "/r").await?;
+    let mut daemon = daemon_of(&world).await;
+    let new = ask(&app, &world, &mut daemon, "sessao-1").await;
+    assert_eq!(section(&new.input), "");
+    let resumed = ask(&app, &world, &mut daemon, "sessao-1").await;
+    assert_eq!(section(&resumed.input), "");
+
+    // Written and removed between two `Run`s: the session never saw them, so there is nothing to take back.
+    instruct(&world, &agent, "Responda em francês.").await?;
+    instruct(&world, &agent, "").await?;
+    let nothing = ask(&app, &world, &mut daemon, "sessao-1").await;
+    assert_eq!(section(&nothing.input), "");
+
+    instruct(&world, &agent, "Responda em alemão.").await?;
+    let first_delivery = ask(&app, &world, &mut daemon, "sessao-1").await;
+    assert_eq!(first_delivery.native_session_id.as_deref(), Some("sessao-1"));
+    assert_eq!(section(&first_delivery.input), delivered(3, "Responda em alemão."));
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn a_run_that_ends_before_started_does_not_count_the_instructions_as_received(
+    app: Application,
+) -> laravel::Result<()> {
+    let world = world().await?;
+    let agent = world.agent("revisor", "/r").await?;
+    instruct(&world, &agent, "Responda em francês.").await?;
+    let mut daemon = daemon_of(&world).await;
+    ask(&app, &world, &mut daemon, "sessao-1").await;
+    instruct(&world, &agent, "Responda em alemão.").await?;
+
+    world.say(&app, &world.general, "@revisor oi").await.assert_status(201);
+    let failed = start(&mut daemon).await;
+    event(&mut daemon, failed.run_id, 1, finished(FinishResult::Failed)).await;
+    ack(&mut daemon, failed.run_id, 1).await;
+    let next = ask(&app, &world, &mut daemon, "sessao-1").await;
+
+    assert!(
+        next.input.contains(&changed(2, "Responda em alemão.")),
+        "input: {}",
+        next.input
+    );
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn a_queued_run_takes_the_new_text_and_a_running_one_leaves_the_change_to_the_next(
+    app: Application,
+) -> laravel::Result<()> {
+    let world = world().await?;
+    let agent = world.agent("revisor", "/r").await?;
+    instruct(&world, &agent, "Responda em francês.").await?;
+    world.say(&app, &world.general, "@revisor oi").await.assert_status(201);
+    instruct(&world, &agent, "Responda em alemão.").await?;
+    let mut daemon = daemon_of(&world).await;
+    let queued = start(&mut daemon).await;
+    assert_eq!(section(&queued.input), delivered(2, "Responda em alemão."));
+
+    // Edited before `started`: the session holds what the input carried, not what the `Agent` has now.
+    instruct(&world, &agent, "Responda em italiano.").await?;
+    event(&mut daemon, queued.run_id, 1, started("sessao-1")).await;
+    event(&mut daemon, queued.run_id, 2, finished(FinishResult::Completed)).await;
+    ack(&mut daemon, queued.run_id, 2).await;
+    let next = ask(&app, &world, &mut daemon, "sessao-1").await;
+
+    assert!(
+        next.input.contains(&changed(3, "Responda em italiano.")),
+        "input: {}",
+        next.input
+    );
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn a_reset_and_a_reseed_bring_the_whole_instructions_again(app: Application) -> laravel::Result<()> {
+    let world = world().await?;
+    let agent = world.agent("revisor", "/r").await?;
+    instruct(&world, &agent, "Responda em francês.").await?;
+    let mut daemon = daemon_of(&world).await;
+    ask(&app, &world, &mut daemon, "sessao-1").await;
+
+    assert!(reset_session(&world.general, agent.id, &world.member).await.is_ok());
+    let reset = ask(&app, &world, &mut daemon, "sessao-2").await;
+    assert_eq!(reset.native_session_id, None);
+    assert!(
+        reset.input.contains(&delivered(1, "Responda em francês.")),
+        "input: {}",
+        reset.input
+    );
+
+    change_root(&agent).await;
+    let reseeded = ask(&app, &world, &mut daemon, "sessao-3").await;
+    assert!(reseeded.input.contains(TRANSCRIPT));
+    assert!(
+        reseeded.input.contains(&delivered(1, "Responda em francês.")),
+        "input: {}",
+        reseeded.input
+    );
+
+    // The removal is only news to a session that got them: a new one hears nothing.
+    instruct(&world, &agent, "").await?;
+    change_root_to(&agent, "/r/outro").await;
+    let empty = ask(&app, &world, &mut daemon, "sessao-4").await;
+    assert!(!empty.input.contains("instructions"), "input: {}", empty.input);
+
+    Ok(())
+}
+
+/// What happens between the lost resume of a `Run` and its end.
+#[derive(Clone, Copy)]
+enum AfterTheLoss {
+    Nothing,
+    MemoryWrite,
+    StartedAgain,
+}
+
+async fn the_run_after_a_lost_resume_brings_the_instructions_once(
+    app: &Application,
+    after: AfterTheLoss,
+) -> laravel::Result<()> {
+    let world = world().await?;
+    let agent = world.agent("revisor", "/r").await?;
+    instruct(&world, &agent, "Responda em francês.").await?;
+    let mut daemon = daemon_of(&world).await;
+    ask(app, &world, &mut daemon, "sessao-1").await;
+
+    world.say(app, &world.general, "@revisor oi").await.assert_status(201);
+    let run_id = start(&mut daemon).await.run_id;
+    event(&mut daemon, run_id, 1, started("sessao-nova")).await;
+    let mut sequence = 2;
+    match after {
+        AfterTheLoss::Nothing => {}
+        AfterTheLoss::MemoryWrite => {
+            daemon
+                .send(DaemonMessage::McpRequest {
+                    run_id,
+                    request_id: 1,
+                    method: "tools/call".to_owned(),
+                    params: json!({
+                        "name": "memory_write",
+                        "arguments": { "content": "Prefiro respostas longas.", "base_revision": 0 },
+                    }),
+                })
+                .await;
+            while !matches!(
+                daemon.recv().await.expect("an mcp.response"),
+                ServerMessage::McpResponse { .. }
+            ) {}
+        }
+        AfterTheLoss::StartedAgain => {
+            event(&mut daemon, run_id, sequence, started("sessao-nova")).await;
+            sequence += 1;
+        }
+    }
+    event(&mut daemon, run_id, sequence, finished(FinishResult::Completed)).await;
+    ack(&mut daemon, run_id, sequence).await;
+    assert_eq!(session_of(&agent, &world).await?.instructions_revision, 0);
+
+    let recovered = ask(app, &world, &mut daemon, "sessao-nova").await;
+    let settled = ask(app, &world, &mut daemon, "sessao-nova").await;
+
+    assert!(
+        recovered.input.contains(&delivered(1, "Responda em francês.")),
+        "input: {}",
+        recovered.input
+    );
+    assert!(
+        !settled.input.contains("## Your instructions"),
+        "input: {}",
+        settled.input
+    );
+    assert!(settled.input.contains(REMINDER), "input: {}", settled.input);
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn the_run_after_a_lost_resume_brings_the_instructions(app: Application) -> laravel::Result<()> {
+    the_run_after_a_lost_resume_brings_the_instructions_once(&app, AfterTheLoss::Nothing).await
+}
+
+#[laravel::test]
+async fn a_memory_write_in_the_run_that_lost_the_resume_keeps_the_instructions_due(
+    app: Application,
+) -> laravel::Result<()> {
+    the_run_after_a_lost_resume_brings_the_instructions_once(&app, AfterTheLoss::MemoryWrite).await
+}
+
+#[laravel::test]
+async fn a_repeated_started_of_the_run_that_lost_the_resume_keeps_the_instructions_due(
+    app: Application,
+) -> laravel::Result<()> {
+    the_run_after_a_lost_resume_brings_the_instructions_once(&app, AfterTheLoss::StartedAgain).await
+}
+
+#[laravel::test]
+async fn the_input_of_an_agent_never_has_the_instructions_of_another(app: Application) -> laravel::Result<()> {
+    let world = world().await?;
+    let agent = world.agent("revisor", "/r").await?;
+    let other = world.agent("outro", "/x").await?;
+    instruct(&world, &other, "SEGREDO DO OUTRO").await?;
+    let mut daemon = daemon_of(&world).await;
+
+    let without = ask(&app, &world, &mut daemon, "sessao-1").await;
+    assert_eq!(section(&without.input), "");
+
+    instruct(&world, &agent, "Responda em francês.").await?;
+    let with = ask(&app, &world, &mut daemon, "sessao-1").await;
+    assert_eq!(section(&with.input), delivered(1, "Responda em francês."));
+    assert!(!with.input.contains("SEGREDO DO OUTRO"), "input: {}", with.input);
 
     Ok(())
 }

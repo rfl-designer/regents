@@ -1,5 +1,5 @@
-//! The native tools of the gateway: `read_messages`, `search_messages`, `post_message` and `fetch_attachment`, as the
-//! `Agent` itself.
+//! The native tools of the gateway: `read_messages`, `search_messages`, `post_message`, `fetch_attachment` and
+//! `instructions_read`, as the `Agent` itself.
 
 use laravel::model::Relation as _;
 use laravel::time::Timestamp;
@@ -99,6 +99,11 @@ pub(crate) async fn definitions(agent: &Agent) -> laravel::Result<Vec<Value>> {
                 "id": { "type": "integer", "description": "The id of the file." },
             } },
         }),
+        json!({
+            "name": "instructions_read",
+            "description": "Read your own instructions as they are now: who you are and how you work. An owner or admin of the workspace wrote them.",
+            "inputSchema": { "type": "object", "properties": {} },
+        }),
     ])
 }
 
@@ -168,6 +173,16 @@ pub(crate) async fn run(run: &Run, agent: &Agent, name: &str, arguments: &Value)
             }
         }
         "fetch_attachment" => return fetch(agent, arguments).await,
+        "instructions_read" => {
+            let current = Agent::find_or_fail(agent.id).await?;
+            match current.instructions {
+                Some(text) => format!(
+                    "Your instructions (revision {}):\n\n{text}",
+                    current.instructions_revision
+                ),
+                None => "You have no instructions.".to_owned(),
+            }
+        }
         _ => return Err(Failure::Tool(format!("There is no tool named {name}."))),
     };
 

@@ -1,5 +1,6 @@
 use crate::support;
 
+use app::actions::agent_instructions;
 use app::actions::device_channel::Presence;
 use app::actions::routines::{fire_due, fire_now};
 use app::models::{
@@ -550,6 +551,38 @@ async fn control_an_agent_without_budget_is_not_cut_and_a_due_firing_over_a_runn
     assert_eq!(firings.len(), 2);
     assert_eq!(firings[1].outcome, Some(FiringOutcome::Skipped));
     assert_eq!(runs_of(&agent).await?.len(), 1, "a Skipped Firing is not a second Run");
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn the_instructions_of_the_agent_come_before_the_routine_run_and_its_instruction(
+    app: Application,
+) -> laravel::Result<()> {
+    let world = world().await?;
+    let agent = world.agent("nora", "/r").await?;
+    agent_instructions::write(&world.owner, &agent, "Responda em francês.", 0)
+        .await?
+        .expect("the write is valid");
+    let routine = world.routine(&agent, "Resuma o dia anterior.").await?;
+    due_at(&app, &routine, EIGHT_AM).await?;
+    let mut daemon = daemon_of(&world).await;
+
+    fire_due().await?;
+
+    let input = start(&mut daemon).await.input;
+    let opening = "You are @nora, running the routine \"Resumo da manhã\" in #geral.\n\
+                   A schedule started this run, so no person waits for the answer. Your final text is posted in a new thread as your reply.\n\n\
+                   ## Your instructions (revision 1)\n\n";
+    assert!(input.starts_with(opening), "input: {input}");
+    assert!(
+        input.contains("before you answer.\n\n## Routine run\n\nRoutine: Resumo da manhã\n"),
+        "input: {input}"
+    );
+    assert!(
+        input.find("## Routine run") < input.find("## Instruction"),
+        "input: {input}"
+    );
 
     Ok(())
 }

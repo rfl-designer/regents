@@ -1,5 +1,6 @@
 use crate::support;
 
+use app::actions::agent_instructions;
 use app::actions::device_channel::Presence;
 use app::actions::direct_messages::{DirectTarget, open_direct_message};
 use app::actions::tasks::{TaskState, state_of};
@@ -913,6 +914,33 @@ async fn a_task_rejected_to_a_person_does_not_look_ready_to_approve(app: Applica
 
     assert_eq!(fresh(&task).await?.column_id, line.approval);
     assert_eq!(state(&task).await?, TaskState::Rejected);
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn the_instructions_of_the_agent_come_before_the_task_and_the_stage(app: Application) -> laravel::Result<()> {
+    let line = line(&app).await?;
+    agent_instructions::write(&line.world.owner, &line.dev, "Responda em francês.", 0)
+        .await?
+        .expect("the write is valid");
+    let mut daemon = line.daemon().await;
+    let task = line.create(&app, line.build, "Olá").await?;
+
+    let input = start_of(&mut daemon).await.input;
+
+    let opening = format!(
+        "You are @dev, working on task {} of the board of #geral.\n\
+         Your final text is posted in the thread of the task as your reply.\n\n\
+         ## Your instructions (revision 1)\n\n",
+        task.id
+    );
+    assert!(input.starts_with(&opening), "input: {input}");
+    let after = format!(
+        "before you answer.\n\n## Task {}: Olá\n\nEscreva ola.txt\n\n## Your stage: Implementação\n\nCrie o arquivo.",
+        task.id
+    );
+    assert!(input.contains(&after), "input: {input}");
 
     Ok(())
 }

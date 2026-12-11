@@ -2,6 +2,7 @@ use crate::support;
 
 use std::collections::BTreeMap;
 
+use app::actions::agent_instructions;
 use app::actions::approvals::{Decision, decide};
 use app::actions::device_channel::Presence;
 use app::actions::mcp_servers::{self, EnabledServer};
@@ -224,6 +225,7 @@ async fn the_list_has_the_native_tools_and_the_namespaced_ones_without_the_block
             "search_messages",
             "post_message",
             "fetch_attachment",
+            "instructions_read",
             "wiki_search",
             "wiki_read",
             "wiki_write",
@@ -409,6 +411,7 @@ async fn a_server_that_is_down_leaves_the_run_with_a_warning(app: Application) -
             "search_messages",
             "post_message",
             "fetch_attachment",
+            "instructions_read",
             "wiki_search",
             "wiki_read",
             "wiki_write",
@@ -1022,6 +1025,38 @@ async fn with_no_channel_an_agent_reads_no_page_of_another_private_channel_and_n
         )
         .await;
     assert!(text(&named).contains("in the workspace"), "{named}");
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn instructions_read_gives_the_agent_of_the_run_its_current_text_and_writes_nothing(
+    app: Application,
+) -> laravel::Result<()> {
+    let _http = remote();
+    let mut live = live(&app).await?;
+    let neighbour = live.world.agent("vizinho", "/v").await?;
+    agent_instructions::write(&live.world.owner, &neighbour, "SEGREDO DO VIZINHO", 0)
+        .await?
+        .expect("the write is valid");
+
+    let none = live.call("instructions_read", json!({})).await;
+    assert_eq!(text(&none), "You have no instructions.");
+
+    // Written during the `Run`: its input did not carry them, and the tool reads them as they are now.
+    agent_instructions::write(&live.world.owner, &live.agent, "Responda em francês.", 0)
+        .await?
+        .expect("the write is valid");
+    let first = live.call("instructions_read", json!({ "agent": "vizinho" })).await;
+    assert_eq!(text(&first), "Your instructions (revision 1):\n\nResponda em francês.");
+    agent_instructions::write(&live.world.owner, &live.agent, "Responda em alemão.", 1)
+        .await?
+        .expect("the write is valid");
+    let second = live.call("instructions_read", json!({})).await;
+    assert_eq!(text(&second), "Your instructions (revision 2):\n\nResponda em alemão.");
+
+    assert_eq!(Run::find_or_fail(live.run.id).await?.instructions_revision, Some(0));
+    assert_eq!(ApprovalRequest::query().count().await?, 0);
 
     Ok(())
 }

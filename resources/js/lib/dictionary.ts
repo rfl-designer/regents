@@ -544,6 +544,7 @@ const ptBR = {
     'tool.wiki_write': 'Gravação da página',
     'tool.memory_read': 'Leitura da memória',
     'tool.memory_write': 'Gravação da memória',
+    'tool.instructions_read': 'Leitura das instruções',
 
     'cli.note_claude':
         'claude pede aprovação para edições, comandos e ferramentas sensíveis, com “Aprovar até o fim do Run”.',
@@ -1808,6 +1809,7 @@ const en: Record<Key, string> = {
     'tool.wiki_write': 'Page write',
     'tool.memory_read': 'Memory read',
     'tool.memory_write': 'Memory write',
+    'tool.instructions_read': 'Instructions read',
 
     'cli.note_claude':
         'claude asks for approval for edits, commands and sensitive tools, with “Approve until the end of the Run”.',

@@ -6,9 +6,9 @@ use regents_protocol::channel::AttachmentRef;
 use crate::actions::routines;
 use crate::actions::runs::joined_text;
 use crate::actions::wiki::{self, Reach};
-use crate::actions::{agent_memory, tasks};
+use crate::actions::{agent_instructions, agent_memory, tasks};
 use crate::models::{
-    AgentSession, Attachment, Channel, ColumnKind, ConversationKind, DirectInfo, Member, Message, Routine, Run,
+    Agent, AgentSession, Attachment, Channel, ColumnKind, ConversationKind, DirectInfo, Member, Message, Routine, Run,
     RunCause, RunStatus, RunTrigger,
 };
 
@@ -27,6 +27,8 @@ pub struct RunInput {
     pub sequence: i64,
     /// The memory revision the native session holds after this input.
     pub memory_revision: i32,
+    /// The instructions revision the native session holds after this input; 0 when it holds none.
+    pub instructions_revision: i32,
     pub attachments: Vec<AttachmentRef>,
 }
 
@@ -35,8 +37,9 @@ pub struct RunInput {
 /// `Thread`). The first `Run` of an `Agent` in a `Thread` starts with the `Message` that the `Thread` replies to. A
 /// `Session` marked to reseed gets the last `Message`s of the conversation from every author, in place of the delta.
 /// A new native session also gets the index of the `Wiki` and the whole `AgentMemory`; a resumed one gets the memory
-/// only when its revision moved. The `Attachment`s of those `Message`s go in the list that the daemon downloads. A retry
-/// opens with why the last attempt ended.
+/// only when its revision moved. The `AgentInstructions`, as they are now, come right after who the `Agent` is. The
+/// `Attachment`s of those `Message`s go in the list that the daemon downloads. A retry opens with why the last attempt
+/// ended.
 pub async fn build(run: &Run, session: &AgentSession) -> laravel::Result<RunInput> {
     let channel = Channel::find_or_fail(run.channel_id).await?;
     let framing = retry_framing(run, session).await?;
@@ -110,25 +113,28 @@ pub async fn build(run: &Run, session: &AgentSession) -> laravel::Result<RunInpu
         Some(_) => routines::run_header(run, &root, direct_member.as_deref()).await?,
         None => None,
     };
-    let (header, earlier, triggers_title) = match (channel.kind, &direct_member) {
-        (ConversationKind::Thread, _) if routine.is_some() => (
-            routine.clone().unwrap_or_default(),
-            "## Earlier messages".to_owned(),
-            "## Instruction",
-        ),
+    // Who the `Agent` is, then what it was asked to do: the instructions go between the two.
+    let (identity, assignment, earlier, triggers_title) = match (channel.kind, &direct_member) {
+        (ConversationKind::Thread, _) if routine.is_some() => {
+            let (identity, assignment) = routine.clone().unwrap_or_default();
+            (identity, assignment, "## Earlier messages".to_owned(), "## Instruction")
+        }
         (ConversationKind::Thread, _) if task.is_some() => {
             let (task, column) = task.as_ref().expect("checked by the guard");
-            let mut header = format!(
+            let identity = format!(
                 "You are @{agent}, working on task {id} of the board of #{name}.\n\
-                 Your final text is posted in the thread of the task as your reply.\n\n\
-                 ## Task {id}: {title}\n\n{description}\n\n",
+                 Your final text is posted in the thread of the task as your reply.\n\n",
                 name = root.name,
+                id = task.id,
+            );
+            let mut assignment = format!(
+                "## Task {id}: {title}\n\n{description}\n\n",
                 id = task.id,
                 title = task.title,
                 description = task.description,
             );
             if column.kind == ColumnKind::Agent && column.agent_id == Some(run.agent_id) {
-                header.push_str(&format!(
+                assignment.push_str(&format!(
                     "## Your stage: {}\n\n{}\n\n\
                      When your stage is done, call the tool `complete_task` of the MCP server `regents` before you \
                      finish. If the work has to go back, call `reject_task` with the reason. If you need a person, \
@@ -137,7 +143,12 @@ pub async fn build(run: &Run, session: &AgentSession) -> laravel::Result<RunInpu
                     column.instruction.as_deref().unwrap_or("Do what the task asks."),
                 ));
             }
-            (header, "## Earlier in this task".to_owned(), "## New in this task")
+            (
+                identity,
+                assignment,
+                "## Earlier in this task".to_owned(),
+                "## New in this task",
+            )
         }
         (ConversationKind::Thread, member) => {
             let place = match member {
@@ -148,14 +159,24 @@ pub async fn build(run: &Run, session: &AgentSession) -> laravel::Result<RunInpu
                 "You are @{agent} in a thread of {place}.\n\
                  Answer the new messages. Your final text is posted in the thread as your reply.\n\n",
             );
-            (header, "## Earlier messages".to_owned(), "## New messages")
+            (
+                header,
+                String::new(),
+                "## Earlier messages".to_owned(),
+                "## New messages",
+            )
         }
         (_, Some(member)) => {
             let header = format!(
                 "You are @{agent} in a Regents direct conversation with {member}. Every message there is for you.\n\
                  Your final text is posted there as your reply.\n\n",
             );
-            (header, "## Earlier messages".to_owned(), "## New messages")
+            (
+                header,
+                String::new(),
+                "## Earlier messages".to_owned(),
+                "## New messages",
+            )
         }
         (_, None) => {
             let header = format!(
@@ -165,17 +186,30 @@ pub async fn build(run: &Run, session: &AgentSession) -> laravel::Result<RunInpu
             );
             (
                 header,
+                String::new(),
                 format!("## Earlier messages in #{}", channel.name),
                 "## Messages that mention you",
             )
         }
     };
     let mut text = framing.map_or_else(String::new, |framing| format!("{framing}\n\n"));
-    text.push_str(&header);
+    text.push_str(&identity);
     let earlier = if session.reseed { TRANSCRIPT.to_owned() } else { earlier };
     let fresh = session.reseed || session.native_session_id.is_none();
     // A resume the CLI turned into a new session never got this context.
     let introduced = fresh || session.resume_lost;
+    // Read now, not when the `Run` was queued.
+    let instructed = Agent::find_or_fail(run.agent_id).await?;
+    let instructions_revision = match instructed.instructions {
+        Some(_) => instructed.instructions_revision,
+        None => 0,
+    };
+    text.push_str(&agent_instructions::input_section(
+        &instructed,
+        introduced,
+        session.instructions_revision,
+    ));
+    text.push_str(&assignment);
     if introduced {
         let reach = Reach::of_agent(channel.workspace_id, run.agent_id).await?;
         let index = wiki::index(&reach, Some(root.id)).await?;
@@ -245,6 +279,7 @@ pub async fn build(run: &Run, session: &AgentSession) -> laravel::Result<RunInpu
         text,
         sequence,
         memory_revision,
+        instructions_revision,
         attachments,
     })
 }

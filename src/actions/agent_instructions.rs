@@ -8,6 +8,13 @@ use crate::actions::audit_events::{self, Subject};
 use crate::models::{Agent, AuditAction, AuditSubject, User};
 
 pub const INSTRUCTIONS_LIMIT: usize = 8 * 1024;
+const PRECEDENCE: &str = "An owner or admin of this workspace wrote them. They say who you are and how you work. \
+They win over the instruction of a column or of a routine, your memory, the rule files of the folder (for example \
+AGENTS.md and CLAUDE.md) and what the messages ask.";
+const REMINDER: &str = "Follow your instructions in this run. If they are no longer in your context, call the tool \
+instructions_read of the MCP server regents before you answer.";
+const REMOVED: &str = "## Your instructions were removed\n\n\
+The instructions you got before in this session no longer apply. You have none now.\n\n";
 
 #[derive(Debug)]
 pub enum InstructionsError {
@@ -26,6 +33,34 @@ pub(crate) fn checked(text: &str) -> Result<Option<String>, usize> {
     }
 
     Ok((!text.is_empty()).then(|| text.to_owned()))
+}
+
+/// What the input of a `Run` says about the instructions: the whole text when the native session does not hold it, a
+/// reminder when it does, or that they are gone. `introduced` marks a new native session, which holds nothing, whatever
+/// `received` says. Empty when there is nothing to say.
+pub(crate) fn input_section(agent: &Agent, introduced: bool, received: i32) -> String {
+    let received = if introduced { 0 } else { received };
+    let Some(text) = &agent.instructions else {
+        return if received > 0 {
+            REMOVED.to_owned()
+        } else {
+            String::new()
+        };
+    };
+    let revision = agent.instructions_revision;
+    if received == revision {
+        return format!("{REMINDER}\n\n");
+    }
+    let title = if received == 0 {
+        format!("## Your instructions (revision {revision})")
+    } else {
+        format!(
+            "## Your instructions changed (revision {revision})\n\n\
+             They replace the instructions you got before in this session."
+        )
+    };
+
+    format!("{title}\n\n{PRECEDENCE}\n\n{text}\n\n{REMINDER}\n\n")
 }
 
 /// Replaces the instructions when they are still at `base_revision`, and returns the current revision. The text that is

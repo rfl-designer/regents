@@ -22,6 +22,7 @@ const KINDS: Record<string, Key> = {
     grep_search: 'tool.search',
     list_dir: 'tool.search',
     list_directory: 'tool.search',
+    mcp__regents__instructions_read: 'tool.instructions_read',
     mcp__regents__wiki_search: 'tool.wiki_search',
     mcp__regents__wiki_read: 'tool.wiki_read',
     mcp__regents__wiki_write: 'tool.wiki_write',
