@@ -28,6 +28,7 @@ export type AgentItem = {
 export type ChannelAgent = {
     id: number;
     name: string;
+    description: string | null;
     cli: Cli;
     kit: Kit;
     paused: boolean;

@@ -35,7 +35,7 @@ export function useUnsavedGuard(dirty: boolean, onLeave?: () => void) {
     }, [dirty, locale]);
 }
 
-const DRAFTS = ['wiki-draft:', 'memory-draft:'];
+const DRAFTS = ['wiki-draft:', 'memory-draft:', 'instructions-draft:'];
 
 /** Drops every draft kept in this tab, so the next person to sign in here does not get it. */
 export function forgetDrafts() {

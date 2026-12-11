@@ -1,0 +1,29 @@
+FAIL
+defeito plantado: uma edição vira só o lembrete (src/actions/agent_instructions.rs)
+comando: DATABASE_URL=postgres://postgres@127.0.0.1/regents_agentinstr_test CARGO_INCREMENTAL=0 cargo test -q --test app every_reachable_state -- --ignored --nocapture
+
+running 1 test
+run_input::every_reachable_state_of_a_session_gets_what_the_table_says --- FAILED
+
+failures:
+
+failures:
+    run_input::every_reachable_state_of_a_session_gets_what_the_table_says
+
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 922 filtered out; finished in 4.14s
+
+  |
+
+
+thread 'run_input::every_reachable_state_of_a_session_gets_what_the_table_says' (9198710) panicked at tests/app/run_input.rs:1501:17:
+step 3 of [Write, Run, Write, Run]: You are @andar52 in the Regents channel #geral. Members and other agents talk there.
+Answer the messages that mention you. Your final text is posted in the channel as your reply.
+
+Follow your instructions in this run. If they are no longer in your context, call the tool instructions_read of the MCP server regents before you answer.
+
+## Messages that mention you
+
+### Ana (member) at 2026-12-11T16:48:34.669337Z
+@andar52 oi
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+error: test failed, to rerun pass `--test app`

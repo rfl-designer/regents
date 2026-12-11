@@ -718,9 +718,12 @@ async fn record_session(run_id: i64, native_session_id: &str) -> laravel::Result
             .lock_for_update()
             .first_or_fail()
             .await?;
-        // A resume the CLI turned into a new session: that session never got the memory, so the next `Run` brings it.
-        let lost = run.session_start == Some(SessionStart::Resumed)
-            && run.resumed_session_id.as_deref() != Some(native_session_id);
+        // A resume the CLI turned into a new session never got the context, so the next `Run` brings it. A repeated
+        // `started` must find it again: `resumed_session_id` does not change during the `Run`, `session_start` does.
+        let lost = run
+            .resumed_session_id
+            .as_deref()
+            .is_some_and(|resumed| resumed != native_session_id);
         let session_start = if lost {
             SessionStart::Fresh
         } else {
@@ -738,6 +741,9 @@ async fn record_session(run_id: i64, native_session_id: &str) -> laravel::Result
                 reseed: false,
                 has_started: true,
                 memory_revision: if lost { None } else { run.memory_revision },
+                // Kept on a lost resume: the new session got this input, so a removal still has to be told to it.
+                instructions_revision: run.instructions_revision.unwrap_or(0),
+                resume_lost: lost,
             })
             .await?;
         } else {
@@ -1036,6 +1042,7 @@ async fn start_runs(device_id: i64, release: bool) -> laravel::Result<Vec<Server
                 update!(run {
                     input_sequence: input.sequence,
                     memory_revision: input.memory_revision,
+                    instructions_revision: input.instructions_revision,
                     session_version: session.version,
                     resumed_session_id: resume.clone(),
                     session_start: session_start,

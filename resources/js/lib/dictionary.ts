@@ -430,6 +430,17 @@ const ptBR = {
     'dndset.turn_on_schedule': 'Ligar horário',
     'dndset.turn_off_schedule': 'Desligar horário',
 
+    'instructions.title': 'Instruções',
+    'instructions.intro':
+        'Dizem a @{name} quem é e como trabalha em toda conversa. Valem a partir do próximo Run de cada Session.',
+    'instructions.secrets': 'Todo Member do Workspace lê este texto. Não escreva segredos aqui.',
+    'instructions.empty': 'Este Agent não tem instruções.',
+    'instructions.text': 'Texto das instruções',
+    'instructions.placeholder': 'Ex.: Você revisa nossos textos.\nResponda em frases curtas.',
+    'instructions.bytes': '{bytes} de {limit} bytes',
+    'instructions.too_long': 'Encurte o texto antes de gravar.',
+    'instructions.moved': 'As instruções estão agora na revisão {revision}. Seu texto continua aqui.',
+    'instructions.save': 'Gravar instruções',
     'memory.title': 'Memória',
     'memory.intro':
         'O que @{name} guarda entre todas as conversas. Uma sessão nova recebe o texto inteiro; uma sessão retomada recebe o texto só quando ele muda. O próprio Agent a reescreve com memory_write.',
@@ -534,6 +545,8 @@ const ptBR = {
     'tool.wiki_write': 'Gravação da página',
     'tool.memory_read': 'Leitura da memória',
     'tool.memory_write': 'Gravação da memória',
+    'tool.instructions_read': 'Leitura das instruções',
+    'tool.list_agents': 'Lista de agentes',
 
     'cli.note_claude':
         'claude pede aprovação para edições, comandos e ferramentas sensíveis, com “Aprovar até o fim do Run”.',
@@ -786,6 +799,9 @@ const ptBR = {
     'autonomy.above': 'acima do teto atual',
     'autonomy.ceiling': 'teto do DeviceGrant: {level}',
 
+    'agent_form.description': 'Descrição (opcional)',
+    'agent_form.description_hint': 'Uma linha sobre o que o Agent faz. Os outros Agents da conversa leem este texto.',
+    'agent_form.instructions': 'Instruções (opcional)',
     'agent_form.kit_taken': 'Já existe um Agent com este visual.',
     'agent_form.kit': 'Kit Aro',
     'agent_form.shape': 'Forma',
@@ -914,6 +930,8 @@ const ptBR = {
     'audit.action.credential_changed': 'mudou a credencial de',
     'audit.action.value_changed': 'mudou o valor de',
     'audit.field.name': 'Nome',
+    'audit.field.description': 'Descrição',
+    'audit.field.instructions': 'Instruções',
     'audit.field.cli': 'CLI',
     'audit.field.model': 'Modelo',
     'audit.field.root': 'Pasta raiz',
@@ -1678,6 +1696,17 @@ const en: Record<Key, string> = {
     'dndset.turn_on_schedule': 'Turn on schedule',
     'dndset.turn_off_schedule': 'Turn off schedule',
 
+    'instructions.title': 'Instructions',
+    'instructions.intro':
+        'They tell @{name} who it is and how it works in every conversation. They apply from the next Run of each Session.',
+    'instructions.secrets': 'Every Member of the Workspace reads this text. Do not write secrets here.',
+    'instructions.empty': 'This Agent has no instructions.',
+    'instructions.text': 'Text of the instructions',
+    'instructions.placeholder': 'E.g. You review our texts.\nAnswer in short sentences.',
+    'instructions.bytes': '{bytes} of {limit} bytes',
+    'instructions.too_long': 'Shorten the text before you save.',
+    'instructions.moved': 'The instructions are now at revision {revision}. Your text is still here.',
+    'instructions.save': 'Save instructions',
     'memory.title': 'Memory',
     'memory.intro':
         'What @{name} keeps across all conversations. A new session gets the whole text; a resumed session gets the text only when it changes. The Agent rewrites it itself with memory_write.',
@@ -1783,6 +1812,8 @@ const en: Record<Key, string> = {
     'tool.wiki_write': 'Page write',
     'tool.memory_read': 'Memory read',
     'tool.memory_write': 'Memory write',
+    'tool.instructions_read': 'Instructions read',
+    'tool.list_agents': 'Agent list',
 
     'cli.note_claude':
         'claude asks for approval for edits, commands and sensitive tools, with “Approve until the end of the Run”.',
@@ -2039,6 +2070,9 @@ const en: Record<Key, string> = {
     'autonomy.above': 'above the current ceiling',
     'autonomy.ceiling': 'DeviceGrant ceiling: {level}',
 
+    'agent_form.description': 'Description (optional)',
+    'agent_form.description_hint': 'One line about what the Agent does. The other Agents of the conversation read it.',
+    'agent_form.instructions': 'Instructions (optional)',
     'agent_form.kit_taken': 'An Agent with this look already exists.',
     'agent_form.kit': 'Aro Kit',
     'agent_form.shape': 'Shape',
@@ -2167,6 +2201,8 @@ const en: Record<Key, string> = {
     'audit.action.credential_changed': 'changed the credential of',
     'audit.action.value_changed': 'changed the value of',
     'audit.field.name': 'Name',
+    'audit.field.description': 'Description',
+    'audit.field.instructions': 'Instructions',
     'audit.field.cli': 'CLI',
     'audit.field.model': 'Model',
     'audit.field.root': 'Root folder',

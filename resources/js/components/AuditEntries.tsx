@@ -66,10 +66,19 @@ function CutLine({ text }: { text: string }) {
     const { t } = useI18n();
     const [open, setOpen] = useState(false);
     const { short, cut } = cutText(text);
+    const whole = open || !cut;
+    const lines = whole && text.includes('\n');
+    // The bar keeps a text of several lines apart from the next value.
+    const block = lines ? 'border-l-2 border-line pl-3' : '';
+    // "Instruções, antes: " gets its own line and stays out of a selection, so the copy is the value alone.
+    const label = lines ? text.slice(0, text.indexOf(': ') + 2) : '';
 
     return (
         <div className="flex flex-col items-start">
-            <p className="break-words text-muted">{open ? text : short}</p>
+            <p className={`[overflow-wrap:anywhere] text-muted ${whole ? 'whitespace-pre-wrap' : ''} ${block}`}>
+                {label && <span className="block select-none">{label}</span>}
+                {(open ? text : short).slice(label.length)}
+            </p>
             {cut && (
                 <button
                     type="button"

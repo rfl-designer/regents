@@ -47,6 +47,8 @@ const ACTIONS: Record<AuditAction, Key> = {
 /** A `Map`, not an object: a field named like a property of `Object.prototype` must not find a key. */
 const FIELDS = new Map<string, Key>([
     ['name', 'audit.field.name'],
+    ['description', 'audit.field.description'],
+    ['instructions', 'audit.field.instructions'],
     ['cli', 'audit.field.cli'],
     ['model', 'audit.field.model'],
     ['root', 'audit.field.root'],
@@ -99,6 +101,9 @@ const VALUES = new Map<string, Key>([
     ['blocked', 'audit.value.blocked'],
     [HIDDEN, 'audit.value.hidden'],
 ]);
+
+/** The fields a person writes: a text equal to a word of `VALUES` stays as written. */
+const FREE_TEXT = new Set(['description', 'instructions']);
 
 /** A text longer than this reads cut, with "ver tudo". */
 export const CUT_AT = 160;
@@ -189,11 +194,12 @@ export function auditChangeText(t: Translate, locale: Locale, change: Change, ti
     });
 }
 
-/** The lines of one change: the two values on one line when they fit, else one line for each. */
+/** The lines of one change: the two values on one line when they fit, else one line for each. Instructions always get two, to be copied. */
 export function auditChangeTexts(t: Translate, locale: Locale, change: Change, timeZone = 'UTC'): string[] {
     const whole = auditChangeText(t, locale, change, timeZone);
     const { before, after } = change;
-    if (!cutText(whole).cut || before === undefined || after === undefined || before === after) {
+    const split = change.field === 'instructions' || (cutText(whole).cut && before !== after);
+    if (!split || before === undefined || after === undefined) {
         return [whole];
     }
     const field = fieldLabel(t, change.field);
@@ -219,7 +225,7 @@ export function valueText(t: Translate, locale: Locale, field: string, value: un
         if (field === 'sent_at') {
             return formatDate(locale, value, { dateStyle: 'short', timeStyle: 'short', timeZone });
         }
-        const key = VALUES.get(value);
+        const key = FREE_TEXT.has(field) ? undefined : VALUES.get(value);
 
         return key ? t(key) : value;
     }

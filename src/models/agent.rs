@@ -15,6 +15,11 @@ pub struct Agent {
     pub workspace_id: i64,
     pub device_grant_id: i64,
     pub name: String,
+    pub description: Option<String>,
+    pub instructions: Option<String>,
+    /// Grows with each write that changes the `instructions`.
+    #[default]
+    pub instructions_revision: i32,
     pub cli: AgentCli,
     pub model: Option<String>,
     pub root: String,

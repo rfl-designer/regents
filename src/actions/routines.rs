@@ -667,12 +667,13 @@ async fn record(
 
 /// The opening of the input of a `Run` that a `Firing` started: the name of the `Routine`, the scheduled hour, whether a
 /// person asked for it, and the hour and `Thread` of the last `Firing` that completed. `None` for any other `Run`.
+/// It comes in two parts: who the `Agent` is and where, then the data of this execution.
 /// `direct_member` is the person of a `DirectMessage`, and `root` the conversation that holds the `Thread`.
 pub(crate) async fn run_header(
     run: &Run,
     root: &Channel,
     direct_member: Option<&str>,
-) -> laravel::Result<Option<String>> {
+) -> laravel::Result<Option<(String, String)>> {
     let Some(firing) = firing_of(run).await? else {
         return Ok(None);
     };
@@ -698,19 +699,24 @@ pub(crate) async fn run_header(
         None => "none yet".to_owned(),
     };
 
-    Ok(Some(format!(
+    let identity = format!(
         "You are @{agent}, running the routine \"{name}\" in {place}.\n\
-         A schedule started this run, so no person waits for the answer. Your final text is posted in a new thread as your reply.\n\n\
-         ## Routine run\n\n\
+         A schedule started this run, so no person waits for the answer. Your final text is posted in a new thread as your reply.\n\n",
+        agent = run.agent_name,
+        name = routine.name,
+    );
+    let execution = format!(
+        "## Routine run\n\n\
          Routine: {name}\n\
          Scheduled for: {scheduled}\n\
          Manual run: {manual}\n\
          Last completed run: {last}\n\n",
-        agent = run.agent_name,
         name = routine.name,
         scheduled = local(firing.scheduled_at, timezone)?,
         manual = if firing.manual { "yes" } else { "no" },
-    )))
+    );
+
+    Ok(Some((identity, execution)))
 }
 
 /// The `Firing` that opened `run`, or the one that opened the `Run` it retries, so a retry keeps the header of its `Routine`.

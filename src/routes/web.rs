@@ -14,8 +14,8 @@ use crate::http::handlers::{
     service_workers, sessions, streams, thread_replies, workspace_timezones, workspaces,
 };
 use crate::http::handlers::{
-    agent_memories, agent_memory_restorations, agent_memory_revisions, wiki_links, wiki_page_restorations, wiki_pages,
-    wiki_previews,
+    agent_instructions, agent_memories, agent_memory_restorations, agent_memory_revisions, wiki_links,
+    wiki_page_restorations, wiki_pages, wiki_previews,
 };
 use crate::http::handlers::{board_lines, boards, columns, task_moves, task_pauses, task_reviews, tasks};
 use crate::http::handlers::{do_not_disturb, do_not_disturb_schedules, notification_settings, notifications};
@@ -106,6 +106,10 @@ pub fn routes(route: &mut Router) {
         route.get("/workspaces/{workspace}/agents/{agent}/runs", agent_runs::index);
         route.delete("/workspaces/{workspace}/agents/{agent}/runs", agent_runs::destroy);
         route.put("/workspaces/{workspace}/agents/{agent}/tools", agent_tools::update);
+        route.put(
+            "/workspaces/{workspace}/agents/{agent}/instructions",
+            agent_instructions::update,
+        );
         route.put("/workspaces/{workspace}/agents/{agent}/memory", agent_memories::update);
         route.post(
             "/workspaces/{workspace}/agents/{agent}/memory/restorations",

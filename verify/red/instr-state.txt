@@ -1,0 +1,37 @@
+FAIL
+defeito plantado: um texto de 8193 bytes é gravado (src/actions/agent_instructions.rs)
+comando: DATABASE_URL=postgres://postgres@127.0.0.1/regents_agentinstr_test CARGO_INCREMENTAL=0 cargo test -q --test app agent_instructions::
+
+running 9 tests
+.... 4/9
+agent_instructions::the_limit_counts_bytes_after_the_edges_are_cut --- FAILED
+. 6/9
+agent_instructions::the_notice_and_the_refusals_read_in_english --- FAILED
+..
+failures:
+
+---- agent_instructions::the_limit_counts_bytes_after_the_edges_are_cut stdout ----
+
+thread 'agent_instructions::the_limit_counts_bytes_after_the_edges_are_cut' (9204173) panicked at tests/app/agent_instructions.rs:133:10:
+expected a validation error for `content` containing `As instruções têm 8193 bytes e o limite é 8192. Nada foi gravado.`
+
+302 Found, redirecting to /workspaces/1/agents/1
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+---- agent_instructions::the_notice_and_the_refusals_read_in_english stdout ----
+
+thread 'agent_instructions::the_notice_and_the_refusals_read_in_english' (9204174) panicked at tests/app/agent_instructions.rs:291:17:
+expected status 422 Unprocessable Entity, got 302 Found
+
+302 Found, redirecting to /workspaces/1/agents/1
+
+
+failures:
+    agent_instructions::the_limit_counts_bytes_after_the_edges_are_cut
+    agent_instructions::the_notice_and_the_refusals_read_in_english
+
+test result: FAILED. 7 passed; 2 failed; 0 ignored; 0 measured; 914 filtered out; finished in 1.20s
+
+  |
+
+error: test failed, to rerun pass `--test app`

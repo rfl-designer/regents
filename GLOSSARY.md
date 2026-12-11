@@ -37,8 +37,12 @@ An explicit authorization by a **Device**'s owning **User** exposing that **Devi
 _Avoid_: Device share, mount, folder binding, device link
 
 **Agent**:
-A CLI-backed AI collaborator belonging to a **Workspace**, bound to a fixed root directory within an authorized **DeviceGrant**, that participates in **Channels**, **DirectMessages**, and **Columns**.
+A CLI-backed AI collaborator belonging to a **Workspace**, known to **Members** and to other **Agents** by its name and a short description of what it does, bound to a fixed root directory within an authorized **DeviceGrant**, that participates in **Channels**, **DirectMessages**, and **Columns**.
 _Avoid_: Bot, assistant, worker, participant, actor
+
+**AgentInstructions**:
+A single, size-bounded Markdown document, written only by `Owner` and `Admin` **Members**, readable by every **Member** of the **Workspace** and never by other **Agents**, that tells one **Agent** who it is and how it works in every **Session**; it prevails over the instruction of a **Column** or **Routine**, the **AgentMemory**, the rules of the root directory and the **Messages** of **Members**, and it never replaces the **AutonomyLevel** as the limit of what the **Agent** can do.
+_Avoid_: Identity, persona, system prompt, profile, role
 
 **AgentSecret**:
 A named, write-only value that a **Workspace** injects into the environment of an **Agent**'s **Runs**; it never replaces the local login of the CLI on the **Device**.

@@ -2,7 +2,7 @@ use laravel::db;
 
 use crate::actions::routines;
 use crate::actions::runs::stop;
-use crate::models::{Agent, AgentChannelParticipant, Channel, Routine, Run, RunStatus};
+use crate::models::{Agent, AgentChannelParticipant, Channel, ConversationKind, Routine, Run, RunStatus};
 
 #[derive(Debug, thiserror::Error)]
 pub enum ChannelAgentError {
@@ -106,4 +106,41 @@ pub async fn remove_agent(channel: &Channel, agent: &Agent) -> laravel::Result<(
     }
 
     Ok(())
+}
+
+/// The other `Agent`s of a `Channel` that are not archived, by name. A `DirectMessage` has none.
+pub(crate) async fn colleagues(root: &Channel, agent_id: i64) -> laravel::Result<Vec<Agent>> {
+    if root.kind != ConversationKind::Channel {
+        return Ok(Vec::new());
+    }
+    let ids: Vec<i64> = AgentChannelParticipant::query()
+        .filter(AgentChannelParticipant::channel_id.eq(root.id) & AgentChannelParticipant::agent_id.ne(agent_id))
+        .get()
+        .await?
+        .into_iter()
+        .map(|participant| participant.agent_id)
+        .collect();
+    let mut agents = Agent::query()
+        .filter(Agent::id.is_in(&ids) & Agent::active())
+        .get()
+        .await?;
+    agents.sort_by(|a, b| a.name.cmp(&b.name));
+
+    Ok(agents)
+}
+
+/// What an `Agent` learns about each colleague: never the instructions.
+pub(crate) fn colleague_lines(agents: &[Agent]) -> String {
+    let lines: Vec<String> = agents
+        .iter()
+        .map(|agent| {
+            let paused = if agent.is_paused() { " (paused)" } else { "" };
+            match &agent.description {
+                Some(description) => format!("- @{}{paused}: {description}", agent.name),
+                None => format!("- @{}{paused}", agent.name),
+            }
+        })
+        .collect();
+
+    lines.join("\n")
 }

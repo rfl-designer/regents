@@ -1,5 +1,5 @@
-//! The native tools of the gateway: `read_messages`, `search_messages`, `post_message` and `fetch_attachment`, as the
-//! `Agent` itself.
+//! The native tools of the gateway: `read_messages`, `search_messages`, `post_message`, `fetch_attachment`,
+//! `instructions_read` and `list_agents`, as the `Agent` itself.
 
 use laravel::model::Relation as _;
 use laravel::time::Timestamp;
@@ -7,6 +7,7 @@ use regents_protocol::channel::AttachmentRef;
 use serde_json::{Value, json};
 
 use crate::actions::attachments::{self, MAX_PER_MESSAGE};
+use crate::actions::channel_agents::{colleague_lines, colleagues};
 use crate::actions::mcp_gateway::Failure;
 use crate::actions::messages::{AgentPostRefused, PublishTarget, publish_from_agent};
 use crate::actions::search::{self, Reader};
@@ -99,14 +100,25 @@ pub(crate) async fn definitions(agent: &Agent) -> laravel::Result<Vec<Value>> {
                 "id": { "type": "integer", "description": "The id of the file." },
             } },
         }),
+        json!({
+            "name": "instructions_read",
+            "description": "Read your own instructions as they are now: who you are and how you work. An owner or admin of the workspace wrote them.",
+            "inputSchema": { "type": "object", "properties": {} },
+        }),
+        json!({
+            "name": "list_agents",
+            "description": "List the other agents of a conversation you are in, with what each one does.",
+            "inputSchema": { "type": "object", "properties": { "conversation": conversation } },
+        }),
     ])
 }
 
-/// The root, and the root `Message` of the `Thread` when the call is about one.
-async fn target(run: &Run, agent: &Agent, arguments: &Value) -> Result<(Channel, Option<Message>), Failure> {
+/// The conversation the call names, or the one of the `Run`, only when the `Agent` is in it.
+async fn root_of(run: &Run, agent: &Agent, arguments: &Value) -> Result<Channel, Failure> {
     let current = Channel::find_or_fail(run.channel_id).await?;
     let asked = arguments["conversation"].as_str();
-    let root = roots(agent)
+
+    roots(agent)
         .await?
         .into_iter()
         .find(|(name, channel)| match asked {
@@ -114,7 +126,14 @@ async fn target(run: &Run, agent: &Agent, arguments: &Value) -> Result<(Channel,
             None => channel.id == current.root_id(),
         })
         .map(|(_, channel)| channel)
-        .ok_or_else(|| Failure::Tool("You are not in that conversation.".to_owned()))?;
+        .ok_or_else(|| Failure::Tool("You are not in that conversation.".to_owned()))
+}
+
+/// The root, and the root `Message` of the `Thread` when the call is about one.
+async fn target(run: &Run, agent: &Agent, arguments: &Value) -> Result<(Channel, Option<Message>), Failure> {
+    let root = root_of(run, agent, arguments).await?;
+    let current = Channel::find_or_fail(run.channel_id).await?;
+    let asked = arguments["conversation"].as_str();
     // The conversation of a `Run` of a `Task` is its `Thread`, which has no root `Message`.
     if current.is_task_thread() && asked.is_none() && arguments["thread"].is_null() {
         return Ok((current, None));
@@ -168,6 +187,24 @@ pub(crate) async fn run(run: &Run, agent: &Agent, name: &str, arguments: &Value)
             }
         }
         "fetch_attachment" => return fetch(agent, arguments).await,
+        "instructions_read" => {
+            let current = Agent::find_or_fail(agent.id).await?;
+            match current.instructions {
+                Some(text) => format!(
+                    "Your instructions (revision {}):\n\n{text}",
+                    current.instructions_revision
+                ),
+                None => "You have no instructions.".to_owned(),
+            }
+        }
+        "list_agents" => {
+            let others = colleagues(&root_of(run, agent, arguments).await?, agent.id).await?;
+            if others.is_empty() {
+                "There are no other agents in that conversation.".to_owned()
+            } else {
+                colleague_lines(&others)
+            }
+        }
         _ => return Err(Failure::Tool(format!("There is no tool named {name}."))),
     };
 

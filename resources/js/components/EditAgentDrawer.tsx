@@ -11,6 +11,7 @@ import {
     normalizeName,
     Problem,
     RootPicker,
+    showFirstProblem,
 } from '@/components/AgentFormParts';
 import { type Cli, MODEL_EXAMPLE } from '@/lib/clis';
 import { useI18n } from '@/lib/i18n';
@@ -21,6 +22,7 @@ import type { Inventory } from '@/types/devices';
 type EditableAgent = {
     id: number;
     name: string;
+    description: string | null;
     cli: Cli;
     model: string | null;
     kit: Kit;
@@ -31,6 +33,7 @@ type EditableAgent = {
 
 type Fields = {
     name: string;
+    description: string;
     cli: Cli;
     model: string;
     kit: Kit;
@@ -127,6 +130,7 @@ function EditForm({
     const { t } = useI18n();
     const form = useForm<Fields>({
         name: agent.name,
+        description: agent.description ?? '',
         cli: agent.cli,
         model: agent.model ?? '',
         kit: agent.kit,
@@ -146,6 +150,7 @@ function EditForm({
         }));
         form.put(`/workspaces/${workspaceId}/agents/${agent.id}`, {
             onSuccess: onDone,
+            onError: showFirstProblem,
         });
     };
 
@@ -165,6 +170,18 @@ function EditForm({
                     @{preview || t('agent_form.name_fallback')}
                 </span>
                 <Problem text={errors.name} />
+            </label>
+
+            <label className="flex flex-col gap-1.5 text-sm font-medium">
+                {t('agent_form.description')}
+                <input
+                    name="description"
+                    value={form.data.description}
+                    onChange={(event) => form.setData('description', event.target.value)}
+                    className={fieldClass}
+                />
+                <span className="font-normal text-muted">{t('agent_form.description_hint')}</span>
+                <Problem text={errors.description} />
             </label>
 
             <RootPicker

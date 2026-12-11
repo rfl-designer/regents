@@ -5,6 +5,7 @@ use laravel::prelude::*;
 use laravel::validation::InvalidInput;
 use serde_json::json;
 
+use crate::actions::agent_instructions::INSTRUCTIONS_LIMIT;
 use crate::actions::agent_memory;
 use crate::actions::agents::{AgentChanges, AgentError, NewAgent, create_agent, update_agent};
 use crate::actions::approvals::pending_counts;
@@ -21,6 +22,8 @@ use crate::models::{
 #[validate(authenticated)]
 pub struct StoreAgent {
     pub name: String,
+    pub description: Option<String>,
+    pub instructions: Option<String>,
     pub device_grant_id: i64,
     pub root: String,
     pub cli: Option<AgentCli>,
@@ -52,6 +55,7 @@ pub async fn create(current: CurrentMember) -> laravel::Result<Response> {
         "form_id": form_id,
         "suggested_kit": suggested_kit,
         "used_kits": used,
+        "instructions_limit": INSTRUCTIONS_LIMIT,
         "default_channel": default_channel.map(|channel| json!({ "id": channel.id, "name": channel.name })),
         "grants": grants.iter().map(|grant| json!({
             "id": grant.id,
@@ -70,6 +74,8 @@ pub async fn store(current: CurrentMember, Valid(form): Valid<StoreAgent>) -> la
     let first_run = form.first_run == Some(true);
     let input = NewAgent {
         name: form.name,
+        description: form.description,
+        instructions: form.instructions,
         device_grant_id: form.device_grant_id,
         root: form.root,
         cli: form.cli.unwrap_or(AgentCli::Claude),
@@ -93,6 +99,7 @@ pub async fn store(current: CurrentMember, Valid(form): Valid<StoreAgent>) -> la
 #[validate(authenticated)]
 pub struct UpdateAgent {
     pub name: String,
+    pub description: Option<String>,
     pub root: String,
     pub model: Option<String>,
     pub kit: Kit,
@@ -109,6 +116,7 @@ pub async fn update(
     laravel::abort_unless(current.member.can_manage_agents(), 403)?;
     let input = AgentChanges {
         name: form.name,
+        description: form.description,
         model: trimmed(form.model),
         kit: form.kit,
         root: form.root,
@@ -142,6 +150,7 @@ pub async fn show(current: CurrentMember, Params((_, id)): Params<(i64, i64)>) -
             agent => json!({
                 "id": agent.id,
                 "name": agent.name,
+                "description": agent.description,
                 "cli": agent.cli,
                 "model": agent.model,
                 "kit": agent.kit(),
@@ -167,6 +176,11 @@ pub async fn show(current: CurrentMember, Params((_, id)): Params<(i64, i64)>) -
                 true => Some(tools_of(&agent, &grant).await?),
                 false => None,
             },
+            instructions => json!({
+                "content": agent.instructions.as_deref().unwrap_or_default(),
+                "revision": agent.instructions_revision,
+                "limit": INSTRUCTIONS_LIMIT,
+            }),
             memory => match current.member.can_manage_agents() {
                 true => Some(serde_json::json!({
                     "content": agent_memory::of(agent.id).await?.map(|memory| memory.content).unwrap_or_default(),
@@ -320,6 +334,8 @@ fn field_of(refusal: &AgentError) -> &'static str {
         AgentError::KitTaken => "kit",
         AgentError::RootOutside => "root",
         AgentError::InvalidModel => "model",
+        AgentError::DescriptionTooLong(_) => "description",
+        AgentError::InstructionsTooLong(_) => "instructions",
         AgentError::AboveCap(_) => "autonomy",
         AgentError::CliMissing(_) | AgentError::CliLoggedOut(_) => "cli",
         _ => "form",
