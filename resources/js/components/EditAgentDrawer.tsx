@@ -11,6 +11,7 @@ import {
     normalizeName,
     Problem,
     RootPicker,
+    showFirstProblem,
 } from '@/components/AgentFormParts';
 import { type Cli, MODEL_EXAMPLE } from '@/lib/clis';
 import { useI18n } from '@/lib/i18n';
@@ -149,6 +150,7 @@ function EditForm({
         }));
         form.put(`/workspaces/${workspaceId}/agents/${agent.id}`, {
             onSuccess: onDone,
+            onError: showFirstProblem,
         });
     };
 

@@ -75,7 +75,7 @@ function CutLine({ text }: { text: string }) {
 
     return (
         <div className="flex flex-col items-start">
-            <p className={`break-words text-muted ${whole ? 'whitespace-pre-wrap' : ''} ${block}`}>
+            <p className={`[overflow-wrap:anywhere] text-muted ${whole ? 'whitespace-pre-wrap' : ''} ${block}`}>
                 {label && <span className="block select-none">{label}</span>}
                 {(open ? text : short).slice(label.length)}
             </p>

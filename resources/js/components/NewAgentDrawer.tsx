@@ -11,6 +11,7 @@ import {
     normalizeName,
     Problem,
     RootPicker,
+    showFirstProblem,
 } from '@/components/AgentFormParts';
 import InstructionsField from '@/components/InstructionsField';
 import { type Cli, CLIS, cliProblem, MODEL_EXAMPLE } from '@/lib/clis';
@@ -191,6 +192,7 @@ export function AgentForm({
         }));
         form.post(`/workspaces/${workspaceId}/agents`, {
             onSuccess: () => onCreated(form.data.invite_default),
+            onError: showFirstProblem,
         });
     };
 
