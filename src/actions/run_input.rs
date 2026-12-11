@@ -3,6 +3,7 @@ use std::collections::HashMap;
 use laravel::model::Relation as _;
 use regents_protocol::channel::AttachmentRef;
 
+use crate::actions::channel_agents::{colleague_lines, colleagues};
 use crate::actions::routines;
 use crate::actions::runs::joined_text;
 use crate::actions::wiki::{self, Reach};
@@ -18,6 +19,8 @@ const ATTACHMENT_LIMIT: usize = 20;
 const WIKI: &str = "## Wiki\n\nThe pages of the wiki of this workspace you can reach, the most recent first. When a \
 question may be answered there, find the page with `wiki_search` and read it with `wiki_read` (MCP server \
 `regents`) before you answer, and cite it as [[Title]].";
+const COLLEAGUES: &str = "## Other agents here\n\nThe other agents of this channel and what each one does. An @name \
+in what you post asks that agent to work. For the current list, call the tool list_agents of the MCP server regents.";
 const TRANSCRIPT: &str = "## Earlier conversation (your previous session was lost; this is its history)";
 
 /// What `run.start` carries about the input of a `Run`.
@@ -36,8 +39,8 @@ pub struct RunInput {
 /// after `session.last_sequence`, then the `Message`s that trigger the `Agent` (all of them, in a `DirectMessage` or a
 /// `Thread`). The first `Run` of an `Agent` in a `Thread` starts with the `Message` that the `Thread` replies to. A
 /// `Session` marked to reseed gets the last `Message`s of the conversation from every author, in place of the delta.
-/// A new native session also gets the index of the `Wiki` and the whole `AgentMemory`; a resumed one gets the memory
-/// only when its revision moved. The `AgentInstructions`, as they are now, come right after who the `Agent` is. The
+/// A new native session also gets its colleagues in the `Channel`, the index of the `Wiki` and the whole `AgentMemory`;
+/// a resumed one gets the memory only when its revision moved. The `AgentInstructions`, as they are now, come right after who the `Agent` is. The
 /// `Attachment`s of those `Message`s go in the list that the daemon downloads. A retry opens with why the last attempt
 /// ended.
 pub async fn build(run: &Run, session: &AgentSession) -> laravel::Result<RunInput> {
@@ -211,6 +214,10 @@ pub async fn build(run: &Run, session: &AgentSession) -> laravel::Result<RunInpu
     ));
     text.push_str(&assignment);
     if introduced {
+        let others = colleagues(&root, run.agent_id).await?;
+        if !others.is_empty() {
+            text.push_str(&format!("{COLLEAGUES}\n\n{}\n\n", colleague_lines(&others)));
+        }
         let reach = Reach::of_agent(channel.workspace_id, run.agent_id).await?;
         let index = wiki::index(&reach, Some(root.id)).await?;
         if !index.is_empty() {

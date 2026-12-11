@@ -5,6 +5,7 @@ use std::collections::BTreeMap;
 use app::actions::agent_instructions;
 use app::actions::approvals::{Decision, decide};
 use app::actions::device_channel::Presence;
+use app::actions::direct_messages::{DirectTarget, open_direct_message};
 use app::actions::mcp_servers::{self, EnabledServer};
 use app::actions::wiki::{self, Draft, Writer};
 use app::models::{
@@ -226,6 +227,7 @@ async fn the_list_has_the_native_tools_and_the_namespaced_ones_without_the_block
             "post_message",
             "fetch_attachment",
             "instructions_read",
+            "list_agents",
             "wiki_search",
             "wiki_read",
             "wiki_write",
@@ -412,6 +414,7 @@ async fn a_server_that_is_down_leaves_the_run_with_a_warning(app: Application) -
             "post_message",
             "fetch_attachment",
             "instructions_read",
+            "list_agents",
             "wiki_search",
             "wiki_read",
             "wiki_write",
@@ -1057,6 +1060,51 @@ async fn instructions_read_gives_the_agent_of_the_run_its_current_text_and_write
 
     assert_eq!(Run::find_or_fail(live.run.id).await?.instructions_revision, Some(0));
     assert_eq!(ApprovalRequest::query().count().await?, 0);
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn list_agents_gives_the_current_colleagues_of_a_conversation_the_agent_is_in(
+    app: Application,
+) -> laravel::Result<()> {
+    const NOBODY: &str = "There are no other agents in that conversation.";
+    let _http = remote();
+    let mut live = live(&app).await?;
+    assert_eq!(text(&live.call("list_agents", json!({})).await), NOBODY);
+
+    // Joined during the `Run`.
+    let mut neighbour = live.world.agent("vizinho", "/v").await?;
+    update!(neighbour {
+        description: Some("Escreve os testes".to_owned())
+    })
+    .await?;
+    agent_instructions::write(&live.world.owner, &neighbour, "SEGREDO DO VIZINHO", 0)
+        .await?
+        .expect("the write is valid");
+    assert_eq!(
+        text(&live.call("list_agents", json!({})).await),
+        "- @vizinho: Escreve os testes"
+    );
+
+    let other = live.world.channel().await?;
+    let distant = live.world.agent_outside("distante", "/d").await?;
+    live.world.enroll(&other, &distant).await?;
+    let refused = live.call("list_agents", json!({ "conversation": other.name })).await;
+    assert_eq!(refused["isError"], true);
+    assert_eq!(text(&refused), "You are not in that conversation.");
+
+    live.world.enroll(&other, &live.agent).await?;
+    for conversation in [other.name.clone(), format!("#{}", other.name)] {
+        let listed = live.call("list_agents", json!({ "conversation": conversation })).await;
+        assert_eq!(text(&listed), "- @distante");
+    }
+
+    let direct = open_direct_message(&live.world.member, DirectTarget::Agent(live.agent.clone())).await?;
+    let in_direct = live
+        .call("list_agents", json!({ "conversation": format!("dm:{}", direct.id) }))
+        .await;
+    assert_eq!(text(&in_direct), NOBODY);
 
     Ok(())
 }

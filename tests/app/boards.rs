@@ -941,6 +941,8 @@ async fn the_instructions_of_the_agent_come_before_the_task_and_the_stage(app: A
         task.id
     );
     assert!(input.contains(&after), "input: {input}");
+    let (_, rest) = input.split_once("Crie o arquivo.").expect("the stage");
+    assert!(rest.contains("## Other agents here\n\n"), "input: {input}");
 
     Ok(())
 }

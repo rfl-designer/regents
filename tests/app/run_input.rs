@@ -6,10 +6,12 @@ use app::actions::agent_sessions::reset_session;
 use app::actions::agents::{AgentChanges, update_agent};
 use app::actions::channel_agents::{add_agent, remove_agent};
 use app::actions::device_channel::Presence;
+use app::actions::direct_messages::{DirectTarget, open_direct_message};
 use app::actions::runs::stop;
 use app::actions::wiki::{self, Draft, Writer};
 use app::models::{Agent, AgentSession, Message, Run, RunStatus};
 use app::models::{Member, MemberRole, User};
+use laravel::model::update;
 use laravel::task;
 use laravel::testing::prelude::*;
 use regents_protocol::channel::{DaemonMessage, RejectReason, ServerMessage};
@@ -883,6 +885,17 @@ fn changed(revision: i32, text: &str) -> String {
     )
 }
 
+const OTHERS: &str = "## Other agents here";
+
+/// The whole section of the colleagues, one line for each.
+fn colleagues(lines: &[&str]) -> String {
+    format!(
+        "{OTHERS}\n\nThe other agents of this channel and what each one does. An @name in what you post asks that agent \
+         to work. For the current list, call the tool list_agents of the MCP server regents.\n\n{}\n\n",
+        lines.join("\n")
+    )
+}
+
 const REMOVED: &str = "## Your instructions were removed\n\n\
 The instructions you got before in this session no longer apply. You have none now.\n\n";
 
@@ -1106,6 +1119,7 @@ async fn the_run_after_a_lost_resume_brings_the_instructions_once(
 ) -> laravel::Result<()> {
     let world = world().await?;
     let agent = world.agent("revisor", "/r").await?;
+    world.agent("outro", "/x").await?;
     instruct(&world, &agent, "Responda em francês.").await?;
     let mut daemon = daemon_of(&world).await;
     ask(app, &world, &mut daemon, "sessao-1").await;
@@ -1156,6 +1170,9 @@ async fn the_run_after_a_lost_resume_brings_the_instructions_once(
         settled.input
     );
     assert!(settled.input.contains(REMINDER), "input: {}", settled.input);
+    let list = colleagues(&["- @outro"]);
+    assert!(recovered.input.contains(&list), "input: {}", recovered.input);
+    assert!(!settled.input.contains(OTHERS), "input: {}", settled.input);
 
     Ok(())
 }
@@ -1188,12 +1205,166 @@ async fn the_input_of_an_agent_never_has_the_instructions_of_another(app: Applic
     let mut daemon = daemon_of(&world).await;
 
     let without = ask(&app, &world, &mut daemon, "sessao-1").await;
-    assert_eq!(section(&without.input), "");
+    assert_eq!(section(&without.input), colleagues(&["- @outro"]));
 
     instruct(&world, &agent, "Responda em francês.").await?;
     let with = ask(&app, &world, &mut daemon, "sessao-1").await;
     assert_eq!(section(&with.input), delivered(1, "Responda em francês."));
     assert!(!with.input.contains("SEGREDO DO OUTRO"), "input: {}", with.input);
+
+    Ok(())
+}
+
+async fn describe(agent: &Agent, description: &str) -> laravel::Result<()> {
+    let mut agent = Agent::find_or_fail(agent.id).await?;
+    update!(agent {
+        description: Some(description.to_owned())
+    })
+    .await?;
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn a_new_session_gets_the_colleagues_between_the_instructions_and_the_wiki(
+    app: Application,
+) -> laravel::Result<()> {
+    let world = world().await?;
+    let agent = world.agent("revisor", "/r").await?;
+    let zeca = world.agent("zeca", "/z").await?;
+    describe(&zeca, "Escreve os testes").await?;
+    instruct(&world, &zeca, "SEGREDO DO ZECA").await?;
+    let mut duda = world.agent("duda", "/d").await?;
+    describe(&duda, "Cuida do deploy").await?;
+    duda.refresh().await?;
+    update!(duda {
+        paused_at: Some(laravel::now())
+    })
+    .await?;
+    let mut bia = world.agent("bia", "/b").await?;
+    update!(bia {
+        paused_at: Some(laravel::now())
+    })
+    .await?;
+    world.agent("caio", "/c").await?;
+    let mut archived = world.agent("velho", "/v").await?;
+    update!(archived {
+        archived_at: Some(laravel::now())
+    })
+    .await?;
+    world.agent_outside("fora", "/f").await?;
+    let page = Draft {
+        title: "Reembolso",
+        summary: "Prazo de 14 dias",
+        content: "texto",
+    };
+    wiki::write(world.workspace.id, None, &page, None, Writer::Member(world.member.id))
+        .await?
+        .unwrap();
+    instruct(&world, &agent, "Responda em francês.").await?;
+    let mut daemon = daemon_of(&world).await;
+
+    let input = ask(&app, &world, &mut daemon, "sessao-1").await.input;
+
+    let expected = format!(
+        "{IDENTITY}{}{}## Wiki\n\n",
+        delivered(1, "Responda em francês."),
+        colleagues(&[
+            "- @bia (paused)",
+            "- @caio",
+            "- @duda (paused): Cuida do deploy",
+            "- @zeca: Escreve os testes",
+        ])
+    );
+    assert!(input.starts_with(&expected), "input: {input}");
+    assert!(!input.contains("SEGREDO DO ZECA"), "input: {input}");
+
+    Ok(())
+}
+
+/// Also the `Session` from before the colleagues existed: it has a native session and nothing marks it as new.
+#[laravel::test]
+async fn a_resumed_session_never_gets_the_colleagues(app: Application) -> laravel::Result<()> {
+    let world = world().await?;
+    let agent = world.agent("revisor", "/r").await?;
+    let mut daemon = daemon_of(&world).await;
+    let alone = ask(&app, &world, &mut daemon, "sessao-1").await;
+    assert_eq!(section(&alone.input), "");
+    let session = session_of(&agent, &world).await?;
+    assert!(session.native_session_id.is_some() && session.memory_revision.is_some() && !session.resume_lost);
+
+    world.agent("outro", "/x").await?;
+    let joined = ask(&app, &world, &mut daemon, "sessao-1").await;
+    assert_eq!(section(&joined.input), "");
+
+    instruct(&world, &agent, "Responda em francês.").await?;
+    let instructed = ask(&app, &world, &mut daemon, "sessao-1").await;
+    assert_eq!(section(&instructed.input), delivered(1, "Responda em francês."));
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn a_reset_and_a_reseed_bring_the_colleagues_again(app: Application) -> laravel::Result<()> {
+    let world = world().await?;
+    let agent = world.agent("revisor", "/r").await?;
+    world.agent("outro", "/x").await?;
+    let list = colleagues(&["- @outro"]);
+    let mut daemon = daemon_of(&world).await;
+    let first = ask(&app, &world, &mut daemon, "sessao-1").await;
+    assert_eq!(section(&first.input), list);
+
+    assert!(reset_session(&world.general, agent.id, &world.member).await.is_ok());
+    let reset = ask(&app, &world, &mut daemon, "sessao-2").await;
+    assert!(reset.input.contains(&list), "input: {}", reset.input);
+
+    change_root(&agent).await;
+    let reseeded = ask(&app, &world, &mut daemon, "sessao-3").await;
+    assert!(reseeded.input.contains(TRANSCRIPT));
+    assert!(reseeded.input.contains(&list), "input: {}", reseeded.input);
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn a_thread_gets_the_colleagues_of_its_channel(app: Application) -> laravel::Result<()> {
+    let world = world().await?;
+    world.agent("revisor", "/r").await?;
+    world.agent("outro", "/x").await?;
+    let said = world.say(&app, &world.general, "assunto").await;
+    said.assert_status(201);
+    let parent = said.json()["message"]["id"].as_i64().expect("a message id");
+    let mut daemon = daemon_of(&world).await;
+
+    app.post(format!(
+        "{}/messages/{parent}/replies",
+        world.channel_url(&world.general)
+    ))
+    .acting_as(&world.owner)
+    .json(json!({ "body": "@revisor oi", "client_id": laravel::str::uuid() }))
+    .await
+    .assert_status(201);
+    let input = start(&mut daemon).await.input;
+
+    assert!(input.contains("in a thread of #geral"), "input: {input}");
+    assert!(input.contains(&colleagues(&["- @outro"])), "input: {input}");
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn a_direct_message_has_no_colleagues(app: Application) -> laravel::Result<()> {
+    let world = world().await?;
+    let agent = world.agent("revisor", "/r").await?;
+    world.agent("outro", "/x").await?;
+    let direct = open_direct_message(&world.member, DirectTarget::Agent(agent)).await?;
+    let mut daemon = daemon_of(&world).await;
+
+    world.say(&app, &direct, "oi").await.assert_status(201);
+    let input = start(&mut daemon).await.input;
+
+    assert!(input.contains("direct conversation with Ana"), "input: {input}");
+    assert!(!input.contains(OTHERS) && !input.contains("@outro"), "input: {input}");
 
     Ok(())
 }
