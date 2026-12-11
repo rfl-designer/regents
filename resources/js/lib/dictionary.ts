@@ -430,6 +430,16 @@ const ptBR = {
     'dndset.turn_on_schedule': 'Ligar horário',
     'dndset.turn_off_schedule': 'Desligar horário',
 
+    'instructions.title': 'Instruções',
+    'instructions.intro':
+        'Dizem a @{name} quem é e como trabalha em toda conversa. Valem a partir do próximo Run de cada Session.',
+    'instructions.secrets': 'Todo Member do Workspace lê este texto. Não escreva segredos aqui.',
+    'instructions.empty': 'Este Agent não tem instruções.',
+    'instructions.text': 'Texto das instruções',
+    'instructions.bytes': '{bytes} de {limit} bytes',
+    'instructions.too_long': 'Encurte o texto antes de gravar.',
+    'instructions.moved': 'As instruções estão agora na revisão {revision}. Seu texto continua aqui.',
+    'instructions.save': 'Gravar instruções',
     'memory.title': 'Memória',
     'memory.intro':
         'O que @{name} guarda entre todas as conversas. Uma sessão nova recebe o texto inteiro; uma sessão retomada recebe o texto só quando ele muda. O próprio Agent a reescreve com memory_write.',
@@ -917,6 +927,7 @@ const ptBR = {
     'audit.action.value_changed': 'mudou o valor de',
     'audit.field.name': 'Nome',
     'audit.field.description': 'Descrição',
+    'audit.field.instructions': 'Instruções',
     'audit.field.cli': 'CLI',
     'audit.field.model': 'Modelo',
     'audit.field.root': 'Pasta raiz',
@@ -1681,6 +1692,16 @@ const en: Record<Key, string> = {
     'dndset.turn_on_schedule': 'Turn on schedule',
     'dndset.turn_off_schedule': 'Turn off schedule',
 
+    'instructions.title': 'Instructions',
+    'instructions.intro':
+        'They tell @{name} who it is and how it works in every conversation. They apply from the next Run of each Session.',
+    'instructions.secrets': 'Every Member of the Workspace reads this text. Do not write secrets here.',
+    'instructions.empty': 'This Agent has no instructions.',
+    'instructions.text': 'Text of the instructions',
+    'instructions.bytes': '{bytes} of {limit} bytes',
+    'instructions.too_long': 'Shorten the text before you save.',
+    'instructions.moved': 'The instructions are now at revision {revision}. Your text is still here.',
+    'instructions.save': 'Save instructions',
     'memory.title': 'Memory',
     'memory.intro':
         'What @{name} keeps across all conversations. A new session gets the whole text; a resumed session gets the text only when it changes. The Agent rewrites it itself with memory_write.',
@@ -2173,6 +2194,7 @@ const en: Record<Key, string> = {
     'audit.action.value_changed': 'changed the value of',
     'audit.field.name': 'Name',
     'audit.field.description': 'Description',
+    'audit.field.instructions': 'Instructions',
     'audit.field.cli': 'CLI',
     'audit.field.model': 'Model',
     'audit.field.root': 'Root folder',

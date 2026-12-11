@@ -3,6 +3,7 @@ import { type ReactNode, useEffect, useRef, useState } from 'react';
 
 import CliChip from '@/components/CliChip';
 import AgentAvatar from '@/components/AgentAvatar';
+import AgentInstructions, { type Instructions } from '@/components/AgentInstructions';
 import AgentMemory, { type Memory } from '@/components/AgentMemory';
 import BudgetBar from '@/components/BudgetBar';
 import BudgetForm from '@/components/BudgetForm';
@@ -75,6 +76,7 @@ type Props = {
     grant_budget: BudgetUsage | null;
     edit: { folders: string[]; inventory: Inventory | null } | null;
     tools: AgentToolsProps | null;
+    instructions: Instructions;
     memory: Memory | null;
     channels: AgentChannel[];
     queue: QueueRun[];
@@ -89,6 +91,7 @@ export default function Show({
     grant_budget,
     edit,
     tools,
+    instructions,
     memory,
     channels,
     queue,
@@ -336,6 +339,13 @@ export default function Show({
                                 <p className="text-sm text-muted">{t('agent.hidden', { count: hidden_count })}</p>
                             )}
                         </section>
+                        <AgentInstructions
+                            key={`instructions-${agent.id}`}
+                            instructions={instructions}
+                            url={`/workspaces/${shell.workspace.id}/agents/${agent.id}/instructions`}
+                            agentName={agent.name}
+                            canEdit={canEdit}
+                        />
                         {memory && (
                             <AgentMemory
                                 key={`memory-${agent.id}`}

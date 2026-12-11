@@ -438,6 +438,7 @@ pub(crate) fn audited_fields(agent: &Agent) -> Value {
     json!({
         "name": agent.name,
         "description": agent.description,
+        "instructions": agent.instructions,
         "cli": agent.cli,
         "model": agent.model,
         "root": agent.root,

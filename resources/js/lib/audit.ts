@@ -48,6 +48,7 @@ const ACTIONS: Record<AuditAction, Key> = {
 const FIELDS = new Map<string, Key>([
     ['name', 'audit.field.name'],
     ['description', 'audit.field.description'],
+    ['instructions', 'audit.field.instructions'],
     ['cli', 'audit.field.cli'],
     ['model', 'audit.field.model'],
     ['root', 'audit.field.root'],
@@ -102,7 +103,7 @@ const VALUES = new Map<string, Key>([
 ]);
 
 /** The fields a person writes: a text equal to a word of `VALUES` stays as written. */
-const FREE_TEXT = new Set(['description']);
+const FREE_TEXT = new Set(['description', 'instructions']);
 
 /** A text longer than this reads cut, with "ver tudo". */
 export const CUT_AT = 160;

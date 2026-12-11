@@ -4,6 +4,7 @@ mod support;
 mod accounts;
 mod agent_archives;
 mod agent_chain;
+mod agent_instructions;
 mod agent_sessions;
 mod agents;
 mod api;

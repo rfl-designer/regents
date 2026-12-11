@@ -1,4 +1,5 @@
 pub mod accounts;
+pub mod agent_instructions;
 pub mod agent_memory;
 pub mod agent_sessions;
 pub mod agents;

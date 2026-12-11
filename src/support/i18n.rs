@@ -336,6 +336,18 @@ pub static TEXTS: &[(&str, &str)] = &[
         "The memory changed while you were editing: it is now at revision {}. Nothing was saved.",
     ),
     ("Memória gravada na revisão {}.", "Memory saved at revision {}."),
+    (
+        "As instruções têm {} bytes e o limite é {}. Nada foi gravado.",
+        "The instructions have {} bytes and the limit is {}. Nothing was saved.",
+    ),
+    (
+        "As instruções mudaram enquanto você editava: agora estão na revisão {}. Nada foi gravado.",
+        "The instructions changed while you were editing: they are now at revision {}. Nothing was saved.",
+    ),
+    (
+        "Instruções gravadas na revisão {}.",
+        "Instructions saved at revision {}.",
+    ),
     ("Escolha uma revisão da lista.", "Choose a revision from the list."),
     (
         "Revisão {} restaurada como revisão {}.",

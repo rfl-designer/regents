@@ -5,6 +5,7 @@ use laravel::prelude::*;
 use laravel::validation::InvalidInput;
 use serde_json::json;
 
+use crate::actions::agent_instructions::INSTRUCTIONS_LIMIT;
 use crate::actions::agent_memory;
 use crate::actions::agents::{AgentChanges, AgentError, NewAgent, create_agent, update_agent};
 use crate::actions::approvals::pending_counts;
@@ -172,6 +173,11 @@ pub async fn show(current: CurrentMember, Params((_, id)): Params<(i64, i64)>) -
                 true => Some(tools_of(&agent, &grant).await?),
                 false => None,
             },
+            instructions => json!({
+                "content": agent.instructions.as_deref().unwrap_or_default(),
+                "revision": agent.instructions_revision,
+                "limit": INSTRUCTIONS_LIMIT,
+            }),
             memory => match current.member.can_manage_agents() {
                 true => Some(serde_json::json!({
                     "content": agent_memory::of(agent.id).await?.map(|memory| memory.content).unwrap_or_default(),

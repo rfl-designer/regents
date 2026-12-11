@@ -1,5 +1,6 @@
 use std::time::Duration;
 
+use app::actions::agent_instructions::{InstructionsError, write};
 use app::actions::agents::{AgentError, NewAgent, create_agent};
 use app::models::{
     Agent, AgentCli, AgentColor, AgentEyes, AgentShape, Device, DeviceGrant, Kit, Member, User, Workspace,
@@ -182,6 +183,59 @@ async fn a_creation_waits_for_a_revocation_in_flight_and_then_sees_the_grant_rev
         let created = creation.await?;
         assert!(matches!(created, Err(AgentError::GrantUnavailable)), "{created:?}");
         assert_eq!(agents_in(workspace_id).await?, 0);
+
+        laravel::Result::Ok(())
+    })
+    .await;
+
+    checked_then_deleted(checked, rows).await
+}
+
+#[laravel::test(app = shared_database)]
+async fn two_writes_of_the_instructions_on_the_same_base_keep_the_first_and_refuse_the_second(
+    _app: Application,
+) -> laravel::Result<()> {
+    let rows = rows().await?;
+    let agent = Agent::factory()
+        .for_(Agent::workspace, &rows.workspace)
+        .for_(Agent::device_grant, &rows.grant)
+        .create()
+        .await?;
+    let owner = rows.owner.clone();
+
+    let checked = laravel::task::spawn(async move {
+        let agent_id = agent.id;
+        // Holds the row, so both writes are in flight before either one reads the revision.
+        let mut holder = db::begin().await?;
+        db::query!(holder, "SELECT id FROM agents WHERE id = {agent_id} FOR UPDATE")
+            .select()
+            .await?;
+        let writing = |text: &'static str| {
+            let (owner, agent) = (owner.clone(), agent.clone());
+            laravel::task::spawn(async move { write(&owner, &agent, text, 0).await })
+        };
+        let mut first = writing("A primeira.");
+        let early = tokio::time::timeout(Duration::from_millis(300), &mut first).await;
+        assert!(early.is_err(), "write should wait for the Agent lock: {early:?}");
+        let second = writing("A segunda.");
+        tokio::time::sleep(Duration::from_millis(300)).await;
+        holder.commit().await?;
+
+        let outcomes = [first.await??, second.await??];
+        let kept = Agent::find_or_fail(agent_id).await?;
+        assert_eq!(kept.instructions_revision, 1);
+        let kept = kept.instructions;
+        match &outcomes {
+            [Ok(1), Err(InstructionsError::Conflict { text, revision: 1 })]
+            | [Err(InstructionsError::Conflict { text, revision: 1 }), Ok(1)] => assert_eq!(text, &kept),
+            other => panic!("one write should win and the other conflict: {other:?}"),
+        }
+        let winner = if outcomes[0].is_ok() {
+            "A primeira."
+        } else {
+            "A segunda."
+        };
+        assert_eq!(kept.as_deref(), Some(winner));
 
         laravel::Result::Ok(())
     })
