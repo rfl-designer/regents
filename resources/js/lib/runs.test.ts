@@ -1,7 +1,7 @@
 import { expect, test } from 'vite-plus/test';
 
-import { formatDate } from '@/lib/i18n';
-import { briefError, budgetNoticeAgent, clockOf, refusalOf, retriesOf } from '@/lib/runs';
+import { formatDate, type Translate } from '@/lib/i18n';
+import { briefError, budgetNoticeAgent, clockOf, refusalOf, retriesOf, retryEnding } from '@/lib/runs';
 import type { MessagePayload } from '@/types/messages';
 
 test('the message of the footer is the first line of the error', () => {
@@ -65,6 +65,17 @@ test('a retry of a retry counts for the first Run too', () => {
     expect(retries.get(1)?.id).toBe(4);
     expect(retries.get(2)?.id).toBe(4);
     expect(retries.has(3)).toBe(false);
+});
+
+test('the end of a retry is told by its own status, and a live retry has no end', () => {
+    const t: Translate = (key, params) => [key, params?.when].join(' ');
+
+    expect(retryEnding(t, 'completed', '20:28')).toBe('run.retry_completed 20:28');
+    expect(retryEnding(t, 'failed', '20:28')).toBe('run.retry_ended_failed 20:28');
+    expect(retryEnding(t, 'interrupted', '20:28')).toBe('run.retry_ended_interrupted 20:28');
+    expect(retryEnding(t, 'stopped', '20:28')).toBe('run.retry_ended_stopped 20:28');
+    expect(retryEnding(t, 'queued', '')).toBeNull();
+    expect(retryEnding(t, 'running', '')).toBeNull();
 });
 
 test('the clock of a request has its date only on another day', () => {

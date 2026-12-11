@@ -1006,3 +1006,9 @@ ts	id	event	commit	hash	note	result
 2026-12-11T00:40:54Z	waived-resources-js-components-retrystate-tsx	waive	d9695ae		Tela: mostra o que o servidor já decidiu; quem pode mudar o Budget é decidido no servidor (budget-permissions) e o texto da nova tentativa vem de retryEnding, com teste em runs.test.ts; fotos em .100x/shots/final e prova ao vivo da rodada 4.	waived
 2026-12-11T00:40:54Z	waived-resources-js-lib-focusmessage-ts	waive	d9695ae		Só rola a tela até a Message e a realça por 3 s; não decide acesso nem guarda estado; vista ao vivo nas fotos rodape-* de .100x/shots/final.	waived
 2026-12-11T00:41:11Z	view-transition	run	d9695ae	123f1e132b4c1c03	exit 0, 0.9 s	holds
+2026-12-11T01:21:20Z	waived-resources-js-components-budgetadvice-tsx	retire	a996cd7		O motivo era copiado e citava um teste que não existia; nova dispensa com motivo próprio.	retired
+2026-12-11T01:21:20Z	waived-resources-js-components-budgetadvice-tsx	waive	a996cd7		Tela: escolhe entre o link Ajustar o Budget e a frase que manda pedir a um Admin, pelo papel que o servidor envia. Quem pode mudar o Budget é decidido no servidor (budget-permissions).	waived
+2026-12-11T01:21:20Z	waived-resources-js-components-readfailure-tsx	retire	a996cd7		O motivo era copiado e citava um teste que não existia; nova dispensa com motivo próprio.	retired
+2026-12-11T01:21:21Z	waived-resources-js-components-readfailure-tsx	waive	a996cd7		Tela: mostra o texto recebido e chama onRetry no botão Tentar de novo. Não tem ramo nem estado.	waived
+2026-12-11T01:21:21Z	waived-resources-js-components-retrystate-tsx	retire	a996cd7		O motivo era copiado e citava um teste que não existia; nova dispensa com motivo próprio.	retired
+2026-12-11T01:21:21Z	waived-resources-js-components-retrystate-tsx	waive	a996cd7		Tela: mostra o texto de retryEnding, com teste por status em resources/js/lib/runs.test.ts, e Reexecutando quando ele é nulo.	waived
