@@ -60,6 +60,11 @@ pub fn without_workspace() -> Application {
     configure().with_envs([("FEATURE_WORKSPACE", "false")]).create()
 }
 
+/// Every request is read as if `tailscale serve` had sent it.
+pub fn behind_tailscale() -> Application {
+    configure().with_envs([("TAILSCALE_SERVE", "true")]).create()
+}
+
 pub fn without_push_actions() -> Application {
     configure().with_envs([("FEATURE_PUSH_ACTIONS", "false")]).create()
 }
@@ -82,4 +87,9 @@ pub fn without_run_totals() -> Application {
 
 pub fn without_audit_links() -> Application {
     configure().with_envs([("FEATURE_AUDIT_LINKS", "false")]).create()
+}
+
+/// The installer ran on a machine named `vps-do-regents`.
+pub fn installed_on_a_vps() -> Application {
+    configure().with_envs([("REGENTS_HOST", "vps-do-regents")]).create()
 }

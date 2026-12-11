@@ -9,6 +9,22 @@ use serde_json::{Map, Value};
 
 use crate::models::{AuditAction, AuditEvent, AuditSubject, User};
 
+/// Who made a change: a `User`, or whoever runs the `regents` command on the host.
+#[derive(Clone, Copy)]
+pub enum Actor<'a> {
+    User(&'a User),
+    HostCli,
+}
+
+/// The name that the host CLI signs its `AuditEvent`s with.
+pub const HOST_CLI: &str = "CLI do host";
+
+impl<'a> From<&'a User> for Actor<'a> {
+    fn from(user: &'a User) -> Self {
+        Self::User(user)
+    }
+}
+
 /// What a change touches: the `Workspace` it belongs to (none for a `Device` no `Workspace` has a grant of), and the
 /// name that stays with the row.
 pub struct Subject {
@@ -29,17 +45,17 @@ impl Subject {
     }
 }
 
-pub async fn created(actor: &User, subject: Subject, after: Value) -> laravel::Result<()> {
+pub async fn created(actor: impl Into<Actor<'_>>, subject: Subject, after: Value) -> laravel::Result<()> {
     record(actor, subject, AuditAction::Created, None, Some(after)).await
 }
 
-pub async fn removed(actor: &User, subject: Subject, before: Value) -> laravel::Result<()> {
+pub async fn removed(actor: impl Into<Actor<'_>>, subject: Subject, before: Value) -> laravel::Result<()> {
     record(actor, subject, AuditAction::Removed, Some(before), None).await
 }
 
 /// Writes only the fields that differ. A save that changed nothing writes nothing.
 pub async fn changed(
-    actor: &User,
+    actor: impl Into<Actor<'_>>,
     subject: Subject,
     action: AuditAction,
     before: Value,
@@ -52,7 +68,7 @@ pub async fn changed(
 }
 
 /// For a change whose value must not be written, such as a credential or a secret value: the `action` says it all.
-pub async fn noted(actor: &User, subject: Subject, action: AuditAction) -> laravel::Result<()> {
+pub async fn noted(actor: impl Into<Actor<'_>>, subject: Subject, action: AuditAction) -> laravel::Result<()> {
     record(actor, subject, action, None, None).await
 }
 
@@ -76,16 +92,20 @@ fn differences(before: Value, after: Value) -> Option<(Value, Value)> {
 }
 
 pub async fn record(
-    actor: &User,
+    actor: impl Into<Actor<'_>>,
     subject: Subject,
     action: AuditAction,
     before: Option<Value>,
     after: Option<Value>,
 ) -> laravel::Result<()> {
+    let (user_id, user_name) = match actor.into() {
+        Actor::User(user) => (Some(user.id), user.name.as_str()),
+        Actor::HostCli => (None, HOST_CLI),
+    };
     create!(AuditEvent {
         workspace_id: subject.workspace_id,
-        user_id: actor.id,
-        user_name: actor.name.as_str(),
+        user_id: user_id,
+        user_name: user_name,
         subject_type: subject.kind,
         subject_id: subject.id,
         subject_name: subject.name.as_str(),

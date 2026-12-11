@@ -1,15 +1,17 @@
 import { Form, Head, Link, router, useForm, usePage } from '@inertiajs/react';
 import { type ReactNode, useState } from 'react';
 
-import { AUTONOMY_LABEL, AUTONOMY_LEVELS, CliHint } from '@/components/AgentFormParts';
+import { AUTONOMY_LABEL, CliHint } from '@/components/AgentFormParts';
 import BudgetBar from '@/components/BudgetBar';
 import BudgetForm from '@/components/BudgetForm';
+import { NewGrant, type Policy, PolicyFields } from '@/components/NewGrant';
+import { useGuide } from '@/components/Onboarding';
 import PairingNotice from '@/components/PairingNotice';
 import { useStreamEvent } from '@/hooks/useWorkspaceStream';
 import ShellLayout, { BackToList } from '@/layouts/ShellLayout';
 import { CLIS } from '@/lib/clis';
-import { type Key, type Locale, translate, type Translate, useI18n } from '@/lib/i18n';
-import { contains, normalizeAbsolute } from '@/lib/paths';
+import { type Key, type Locale, useI18n } from '@/lib/i18n';
+import { isDone } from '@/lib/onboarding';
 import type { AutonomyLevel } from '@/types/agents';
 import type { DeviceCard, DeviceState, GrantCard, Inventory } from '@/types/devices';
 import type { Shell } from '@/types/shell';
@@ -27,9 +29,16 @@ const STATES: Record<DeviceState, Key> = {
 const field =
     'min-h-11 min-w-0 flex-1 rounded-lg border border-line bg-canvas px-3 text-base text-ink outline-none focus:border-accent focus:ring-2 focus:ring-accent/30';
 
+const guideButton =
+    'flex min-h-11 items-center self-start rounded-lg border border-line px-4 text-sm font-medium hover:bg-canvas';
+
 export default function Index({ pair_command, devices }: Props) {
     const { t } = useI18n();
     useStreamEvent('device.updated', () => router.reload({ only: ['devices'] }));
+    const { onboarding, open } = useGuide();
+    const waiting = onboarding?.vps?.request && !isDone(onboarding.steps, 'vps') ? onboarding.vps.host : null;
+    // The installer also starts the service.
+    const installs = pair_command.startsWith('curl');
     const active = devices.filter((device) => device.state !== 'revoked');
     const revoked = devices.filter((device) => device.state === 'revoked');
 
@@ -43,14 +52,28 @@ export default function Index({ pair_command, devices }: Props) {
             <div className="flex flex-col gap-6 overflow-y-auto p-4">
                 <section className="flex flex-col gap-3 rounded-xl border border-line bg-panel p-4">
                     <h2 className="font-display text-base font-semibold">{t('pair.title')}</h2>
-                    <p className="text-sm text-muted">{t('devices.pair_intro')}</p>
+                    <p className="text-sm text-muted">{t(installs ? 'devices.install_intro' : 'devices.pair_intro')}</p>
                     <pre className="rounded-lg bg-canvas p-3 font-mono text-sm break-all whitespace-pre-wrap">
                         {pair_command}
-                        {'\n'}regents-device run
+                        {!installs && '\nregents-device service'}
                     </pre>
                     <PairingNotice />
                 </section>
-                {devices.length === 0 && <p className="text-muted">{t('devices.none')}</p>}
+                {waiting && (
+                    <button type="button" onClick={() => open('vps')} className={`${guideButton} text-(--warn-fg)`}>
+                        {t('guide.vps_awaits', { name: waiting })}
+                    </button>
+                )}
+                {active.length === 0 && (
+                    <>
+                        <p className="text-muted">{t('devices.none')}</p>
+                        {onboarding && (
+                            <button type="button" onClick={() => open('device')} className={guideButton}>
+                                {t('guide.device')}
+                            </button>
+                        )}
+                    </>
+                )}
                 <ul className="flex flex-col gap-3">
                     {active.map((device) => (
                         <li key={device.id}>
@@ -134,7 +157,7 @@ function Card({ device }: { device: DeviceCard }) {
             {device.outdated && (
                 <p className="text-sm text-danger">
                     {t('devices.outdated_before')} <code className="font-mono">regents-device</code>{' '}
-                    {t('devices.outdated_middle')} <code className="font-mono">regents-device run</code>{' '}
+                    {t('devices.outdated_middle')} <code className="font-mono">regents-device service</code>{' '}
                     {t('devices.outdated_after')}
                 </p>
             )}
@@ -146,7 +169,7 @@ function Card({ device }: { device: DeviceCard }) {
                         {device.inventory?.mcp_servers?.join(', ') ?? t('devices.local_mcp_none')}
                     </span>
                     . {t('devices.declare_before')} <code className="font-mono">{t('devices.declare_command')}</code>{' '}
-                    {t('devices.declare_restart')} <code className="font-mono">regents-device run</code>.
+                    {t('devices.declare_restart')} <code className="font-mono">regents-device service</code>.
                 </p>
             )}
             {!revoked && <Roots roots={device.roots} />}
@@ -225,38 +248,10 @@ function Roots({ roots }: { roots: string[] }) {
             )}
             <p className="text-muted">
                 {t('devices.roots_edit_before')} <code className="font-mono">{t('devices.roots_command')}</code>{' '}
-                {t('devices.roots_edit_after')} <code className="font-mono">regents-device run</code>
+                {t('devices.roots_edit_after')} <code className="font-mono">regents-device service</code>
             </p>
         </div>
     );
-}
-
-const MAX_FOLDERS = 20;
-
-function checkFolders(roots: string[], folders: string[], locale: Locale): string | null {
-    const t: Translate = (key, params) => translate(locale, key, params);
-    if (roots.length === 0) {
-        return t('devices.no_root_set');
-    }
-    if (folders.length < 1 || folders.length > MAX_FOLDERS) {
-        return t('devices.folder_count');
-    }
-    const seen = new Set<string>();
-    for (const raw of folders) {
-        const folder = normalizeAbsolute(raw);
-        if (folder === null) {
-            return t('devices.bad_path', { path: raw });
-        }
-        if (!roots.some((root) => contains(root, folder))) {
-            return t('devices.outside', { folder });
-        }
-        if (seen.has(folder)) {
-            return t('devices.repeated', { folder });
-        }
-        seen.add(folder);
-    }
-
-    return null;
 }
 
 function Grants({ device, base }: { device: DeviceCard; base: string }) {
@@ -279,43 +274,7 @@ function Grants({ device, base }: { device: DeviceCard; base: string }) {
     );
 }
 
-type Policy = { autonomy_cap: AutonomyLevel; approvals_locked: boolean };
-
 const ORDER: AutonomyLevel[] = ['supervised', 'edits_allowed', 'autonomous'];
-
-function PolicyFields({ policy, onChange }: { policy: Policy; onChange: (policy: Policy) => void }) {
-    const { t } = useI18n();
-
-    return (
-        <fieldset className="flex flex-col gap-2">
-            <legend className="pb-1 font-medium">{t('devices.cap')}</legend>
-            {AUTONOMY_LEVELS.map((option) => (
-                <label key={option.value} className="flex min-h-11 items-start gap-3 rounded-lg border border-line p-3">
-                    <input
-                        type="radio"
-                        name="autonomy_cap"
-                        checked={policy.autonomy_cap === option.value}
-                        onChange={() => onChange({ ...policy, autonomy_cap: option.value })}
-                        className="mt-1 size-4 shrink-0 accent-accent"
-                    />
-                    <span className="flex min-w-0 flex-col">
-                        <span className="font-medium">{t(option.label)}</span>
-                        <span className="text-muted">{t(option.hint)}</span>
-                    </span>
-                </label>
-            ))}
-            <label className="flex min-h-11 items-center gap-3">
-                <input
-                    type="checkbox"
-                    checked={policy.approvals_locked}
-                    onChange={(event) => onChange({ ...policy, approvals_locked: event.target.checked })}
-                    className="size-4 accent-accent"
-                />
-                {t('devices.only_me')}
-            </label>
-        </fieldset>
-    );
-}
 
 function GrantRow({ grant, base }: { grant: GrantCard; base: string }) {
     const { t } = useI18n();
@@ -416,85 +375,6 @@ function EditGrant({ grant, base, onDone }: { grant: GrantCard; base: string; on
                     className="min-h-11 rounded-lg border border-line px-4 font-medium hover:bg-canvas disabled:opacity-60"
                 >
                     {t('devices.save_autonomy')}
-                </button>
-            </div>
-        </form>
-    );
-}
-
-function NewGrant({ device, base }: { device: DeviceCard; base: string }) {
-    const { t, locale } = useI18n();
-    const form = useForm<{ folders: string[] } & Policy>({
-        folders: [''],
-        autonomy_cap: 'edits_allowed',
-        approvals_locked: true,
-    });
-    const [refusal, setRefusal] = useState<string | null>(null);
-    const listId = `roots-${device.id}`;
-    const setFolder = (index: number, value: string) => {
-        setRefusal(null);
-        form.setData(
-            'folders',
-            form.data.folders.map((folder, at) => (at === index ? value : folder)),
-        );
-    };
-    const submit = (event: { preventDefault: () => void }) => {
-        event.preventDefault();
-        const folders = form.data.folders.map((folder) => folder.trim()).filter((folder) => folder !== '');
-        const problem = checkFolders(device.roots, folders, locale);
-        setRefusal(problem);
-        if (problem === null) {
-            form.transform((data) => ({ ...data, folders }));
-            form.post(`${base}/grants`, {
-                onSuccess: () => form.setData('folders', ['']),
-            });
-        }
-    };
-    const error = refusal ?? form.errors.folders;
-
-    return (
-        <form onSubmit={submit} className="flex flex-col gap-2">
-            <h3 className="font-medium">{t('devices.new_grant')}</h3>
-            <datalist id={listId}>
-                {device.roots.map((root) => (
-                    <option key={root} value={root} />
-                ))}
-            </datalist>
-            {form.data.folders.map((folder, index) => (
-                <input
-                    key={index}
-                    aria-label={t('devices.folder_n', { n: index + 1 })}
-                    list={listId}
-                    value={folder}
-                    onChange={(event) => setFolder(index, event.target.value)}
-                    placeholder={t('devices.path_placeholder')}
-                    className={`${field} font-mono`}
-                />
-            ))}
-            {error && (
-                <p role="alert" className="text-danger">
-                    {error}
-                </p>
-            )}
-            <PolicyFields
-                policy={form.data}
-                onChange={(policy) => form.setData((current) => ({ ...current, ...policy }))}
-            />
-            <div className="flex gap-2">
-                <button
-                    type="button"
-                    disabled={form.data.folders.length >= MAX_FOLDERS}
-                    onClick={() => form.setData('folders', [...form.data.folders, ''])}
-                    className="min-h-11 rounded-lg border border-line px-4 font-medium hover:bg-canvas disabled:opacity-60"
-                >
-                    {t('devices.add_folder')}
-                </button>
-                <button
-                    type="submit"
-                    disabled={form.processing}
-                    className="min-h-11 rounded-lg border border-line px-4 font-medium hover:bg-canvas disabled:opacity-60"
-                >
-                    {t('devices.create_grant')}
                 </button>
             </div>
         </form>

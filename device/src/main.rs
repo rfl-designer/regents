@@ -16,6 +16,7 @@ mod pairing;
 mod power;
 mod redact;
 mod runner;
+mod service;
 mod status;
 
 use config::{Paths, Result};
@@ -28,7 +29,9 @@ Uso: regents-device <comando>
 Comandos:
   pair <url>           Pareia este computador com uma instância do Regents
   run                  Conecta à instância e executa os Runs
+  service              Registra o daemon para iniciar com a sessão, e o inicia
   unpair               Revoga o Device e apaga o token local
+  uninstall            Revoga o Device, remove o serviço e apaga este programa
   status               Mostra o estado do pareamento e da conexão
   roots add <pasta>    Libera uma pasta para os Agents
   roots remove <pasta> Remove uma pasta liberada
@@ -41,7 +44,7 @@ Comandos:
   --version            Mostra a versão do daemon e a do protocolo
 ";
 
-const RESTART: &str = "Reinicie `regents-device run` para o servidor ver a lista nova.";
+const RESTART: &str = "Rode `regents-device service` para o servidor ver a lista nova.";
 
 fn main() -> ExitCode {
     let args: Vec<String> = std::env::args().skip(1).collect();
@@ -60,6 +63,8 @@ fn main() -> ExitCode {
             Ok(())
         }
         ["pair", url] => run_async(|paths| async move { pairing::pair(&paths, url).await }),
+        ["service"] => Paths::from_env().and_then(|paths| service::install(&paths)),
+        ["uninstall"] => run_async(|paths| async move { service::uninstall(&paths).await }),
         ["unpair"] => run_async(|paths| async move { pairing::unpair(&paths).await }),
         ["status"] => Paths::from_env().and_then(|paths| status::status(&paths)),
         ["roots", "add", folder] => Paths::from_env().and_then(|paths| roots_add(&paths, folder)),

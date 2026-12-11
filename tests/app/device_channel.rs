@@ -323,3 +323,26 @@ async fn the_channel_refuses_an_unknown_or_revoked_token(app: Application) -> la
 
     Ok(())
 }
+
+#[laravel::test]
+async fn a_device_that_the_host_cli_revoked_is_disconnected_by_the_server(app: Application) -> laravel::Result<()> {
+    let _events = event::fake();
+    let device = Device::factory().create().await?;
+    let other = Device::factory().create().await?;
+    let mut daemon = online_daemon(&device, Presence::default()).await;
+    let _kept = online_daemon(&other, Presence::default()).await;
+    let mut revoked = reload(&device).await?;
+    laravel::model::update!(revoked {
+        state: DeviceState::Revoked
+    })
+    .await?;
+
+    app.tick("device-revocations").await?;
+
+    assert_eq!(daemon.recv().await, Some(ServerMessage::Revoked));
+    assert!(daemon.closed().await);
+    let hub = laravel::resolve::<app::services::device_hub::DeviceHub>().await?;
+    assert_eq!(hub.connected_device_ids(), [other.id]);
+
+    Ok(())
+}

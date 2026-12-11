@@ -10,6 +10,7 @@ use crate::actions::agents::{AgentChanges, AgentError, NewAgent, create_agent, u
 use crate::actions::approvals::pending_counts;
 use crate::actions::budgets;
 use crate::http::current_member::CurrentMember;
+use crate::http::handlers::channels;
 use crate::http::shell::shell_props;
 use crate::models::{
     Agent, AgentChannelParticipant, AgentCli, AgentMcpServer, AgentSecret, AutonomyLevel, Channel, ChannelVisibility,
@@ -27,6 +28,8 @@ pub struct StoreAgent {
     pub kit: Kit,
     pub invite_default: bool,
     pub autonomy: Option<AutonomyLevel>,
+    /// The guide creates the first `Agent`: its next step is in the general `Channel`.
+    pub first_run: Option<bool>,
 }
 
 pub async fn create(current: CurrentMember) -> laravel::Result<Response> {
@@ -64,6 +67,7 @@ pub async fn create(current: CurrentMember) -> laravel::Result<Response> {
 
 pub async fn store(current: CurrentMember, Valid(form): Valid<StoreAgent>) -> laravel::Result<Redirect> {
     laravel::abort_unless(current.member.can_manage_agents(), 403)?;
+    let first_run = form.first_run == Some(true);
     let input = NewAgent {
         name: form.name,
         device_grant_id: form.device_grant_id,
@@ -76,10 +80,10 @@ pub async fn store(current: CurrentMember, Valid(form): Valid<StoreAgent>) -> la
     };
 
     match create_agent(&current.user, &current.member, input).await {
-        Ok(agent) => Ok(Redirect::to(format!(
-            "/workspaces/{}/agents/{}",
-            current.workspace.id, agent.id
-        ))),
+        Ok(agent) => Ok(match current.workspace.default_channel_id {
+            Some(channel_id) if first_run => channels::redirect(current.workspace.id, channel_id),
+            _ => Redirect::to(format!("/workspaces/{}/agents/{}", current.workspace.id, agent.id)),
+        }),
         Err(AgentError::Database(error)) => Err(error),
         Err(refusal) => Err(InvalidInput::new().with(field_of(&refusal), refusal.to_string()).into()),
     }

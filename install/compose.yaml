@@ -1,0 +1,140 @@
+name: regents
+
+x-app: &app
+    image: ${REGENTS_IMAGE:-ghcr.io/rfl-designer/regents}:${REGENTS_VERSION:?}
+    restart: unless-stopped
+    stop_grace_period: 30s
+    security_opt: ['no-new-privileges:true']
+    environment:
+        APP_NAME: Regents
+        APP_ENV: production
+        APP_DEBUG: 'false'
+        APP_URL: ${APP_URL:-}
+        LOG_CHANNEL: stderr
+        LOG_LEVEL: info
+        SENTRY_DSN: ${SENTRY_DSN:-}
+        REGENTS_HOST: ${REGENTS_HOST:-}
+        # O modo userspace do Tailscale entrega uma conexão direta a 100.x.y.z:8080 em 127.0.0.1:8080, sem passar pelo
+        # `serve`, que é quem limpa os headers `Tailscale-User-*`. Em 127.0.0.2 só o `serve` chega ao app.
+        SERVER_HOST: 127.0.0.2
+        SERVER_PORT: '8080'
+        TAILSCALE_SERVE: 'true'
+        PGHOST: postgres
+        PGUSER: regents
+        PGDATABASE: regents
+        DB_CONNECTION: postgres
+        REDIS_URL: redis://redis:6379
+        SESSION_DRIVER: database
+        CACHE_STORE: database
+        QUEUE_CONNECTION: database
+        MAIL_MAILER: log
+        ATTACHMENTS_PATH: /data/attachments
+        BACKUPS_PATH: /data/backups
+    secrets: [app_key, postgres_password]
+    volumes:
+        - attachments:/data/attachments
+
+services:
+    tailscale:
+        image: tailscale/tailscale:v1.104.7
+        restart: unless-stopped
+        environment:
+            TS_AUTHKEY: ${TS_AUTHKEY:-}
+            TS_AUTH_ONCE: 'true'
+            TS_BOOT_TIMEOUT: 10m
+            TS_ENABLE_HEALTH_CHECK: 'true'
+            TS_HOSTNAME: ${TS_HOSTNAME:-regents}
+            TS_LOCAL_ADDR_PORT: 127.0.0.2:9002
+            TS_SERVE_CONFIG: /config/serve.json
+            TS_STATE_DIR: /var/lib/tailscale
+            TS_USERSPACE: 'true'
+        volumes:
+            - tailscale:/var/lib/tailscale
+            - ./config:/config:ro
+        networks: [egress, data]
+        healthcheck:
+            test: ['CMD', 'wget', '-qO', '/dev/null', 'http://127.0.0.2:9002/readyz']
+            interval: 10s
+            retries: 12
+
+    postgres:
+        image: postgres:18-alpine
+        restart: unless-stopped
+        stop_grace_period: 30s
+        environment:
+            POSTGRES_USER: regents
+            POSTGRES_DB: regents
+            POSTGRES_PASSWORD_FILE: /run/secrets/postgres_password
+        secrets: [postgres_password]
+        volumes:
+            - postgres:/var/lib/postgresql
+        networks: [data]
+        healthcheck:
+            # Sem `-h`, o teste passa no servidor temporário que só cria o banco.
+            test: ['CMD', 'pg_isready', '-h', '127.0.0.1', '-U', 'regents']
+            interval: 5s
+            retries: 24
+
+    redis:
+        image: redis:8-alpine
+        restart: unless-stopped
+        command: [redis-server, --save, '', --appendonly, 'no']
+        networks: [data]
+        healthcheck:
+            test: ['CMD', 'redis-cli', 'ping']
+            interval: 5s
+            retries: 12
+
+    migrate:
+        <<: *app
+        restart: 'no'
+        command: [regents-server, migrate, --force]
+        networks: [data]
+        depends_on:
+            postgres: { condition: service_healthy }
+            redis: { condition: service_healthy }
+
+    app:
+        <<: *app
+        network_mode: service:tailscale
+        depends_on:
+            tailscale: { condition: service_started, restart: true }
+            migrate: { condition: service_completed_successfully }
+        healthcheck:
+            test: ['CMD', 'regents-health']
+            interval: 10s
+            retries: 6
+
+    worker:
+        <<: *app
+        command: [regents-server, queue:work]
+        # O Web Push sai daqui para a Apple, o Google e a Mozilla.
+        networks: [egress, data]
+        depends_on:
+            migrate: { condition: service_completed_successfully }
+
+    scheduler:
+        <<: *app
+        command: [regents-server, schedule:work]
+        volumes:
+            - attachments:/data/attachments
+            - ./backups:/data/backups
+        networks: [egress, data]
+        depends_on:
+            migrate: { condition: service_completed_successfully }
+
+networks:
+    egress:
+    data:
+        internal: true
+
+volumes:
+    attachments:
+    postgres:
+    tailscale:
+
+secrets:
+    app_key:
+        file: ./secrets/app_key
+    postgres_password:
+        file: ./secrets/postgres_password

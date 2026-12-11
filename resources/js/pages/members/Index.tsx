@@ -1,6 +1,7 @@
 import { Form, Head, Link, usePage } from '@inertiajs/react';
 import type { ReactNode } from 'react';
 
+import type { InvitationItem } from '@/components/Invitations';
 import MemberAvatar from '@/components/MemberAvatar';
 import ShellLayout, { BackToList } from '@/layouts/ShellLayout';
 import { useI18n } from '@/lib/i18n';
@@ -8,14 +9,14 @@ import type { MemberRole, Shell } from '@/types/shell';
 
 type MemberItem = { id: number; name: string; role: MemberRole; can_remove: boolean };
 
-type Props = { members: MemberItem[]; can_change_roles: boolean };
+type Props = { members: MemberItem[]; pending_invitations: InvitationItem[]; can_change_roles: boolean };
 
 const ROLE_LABELS: Record<MemberRole, string> = { owner: 'Owner', admin: 'Admin', member: 'Member' };
 
 const button = 'flex min-h-11 shrink-0 items-center rounded-lg px-4 text-sm font-medium';
 
-export default function Index({ members, can_change_roles }: Props) {
-    const { t } = useI18n();
+export default function Index({ members, pending_invitations, can_change_roles }: Props) {
+    const { t, date } = useI18n();
     const { shell, errors } = usePage<{ shell: Shell; errors: Record<string, string> }>().props;
     const base = `/workspaces/${shell.workspace.id}/members`;
 
@@ -122,6 +123,30 @@ export default function Index({ members, can_change_roles }: Props) {
                         )}
                     </li>
                 ))}
+                {pending_invitations.map((invitation) => (
+                    <li
+                        key={`invitation-${invitation.id}`}
+                        className="flex min-h-14 flex-wrap items-center gap-x-3 border-b border-line px-2 py-1.5 text-sm text-(--warn-fg) last:border-b-0"
+                    >
+                        <span className="min-w-0 flex-1">
+                            {t('members.invited', { role: ROLE_LABELS[invitation.role] })}
+                        </span>
+                        <span>{t('invitations.one_use', { when: date(invitation.expires_at) })}</span>
+                    </li>
+                ))}
+                {members.length === 1 && (
+                    <li className="flex flex-wrap items-center gap-3 p-2 text-sm text-muted">
+                        {t('members.alone')}
+                        {shell.member.role !== 'member' && (
+                            <Link
+                                href={`/workspaces/${shell.workspace.id}/invitations`}
+                                className={`${button} border border-line text-ink hover:bg-panel`}
+                            >
+                                {t('guide.invitation')}
+                            </Link>
+                        )}
+                    </li>
+                )}
             </ul>
         </>
     );

@@ -1,3 +1,4 @@
+import type { Onboarding } from '@/lib/onboarding';
 import type { WaitingTask } from '@/types/board';
 import type { AgentItem, Kit } from '@/types/agents';
 import type { ApprovalPayload } from '@/types/approvals';
@@ -108,6 +109,8 @@ export type Shell = {
     recent_searches: boolean;
     /** The "Detalhes do Run" panel offers "Copiar detalhes". */
     run_copy: boolean;
+    /** The first-use guide: null for whoever is not an `Owner`, and once every step is done and it is hidden. */
+    onboarding: Onboarding | null;
     /** What arrived while the last `DoNotDisturb` period held; null when no period ended in 24 h or nothing came. */
     dnd_summary: DndSummary | null;
 };

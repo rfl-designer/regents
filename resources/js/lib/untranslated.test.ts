@@ -65,7 +65,7 @@ const SAME_IN_BOTH = new Set([
 ]);
 
 /** Commands and addresses that people copy, as the samples in a field: they read the same in both languages. */
-const CODE_SAMPLES = new Set(['regents-device run', 'github', 'https://api.githubcopilot.com/mcp/']);
+const CODE_SAMPLES = new Set(['regents-device service', 'github', 'https://api.githubcopilot.com/mcp/']);
 
 const ATTRIBUTES = new Set(['placeholder', 'aria-label', 'title', 'alt', 'label', 'aria-description']);
 

@@ -1,9 +1,12 @@
+use laravel::db;
 use laravel::prelude::*;
 use laravel::validation::InvalidInput;
 
+use crate::actions::budgets;
 use crate::actions::device_grants::{GrantError, create_grant, revoke_grant, update_grant};
 use crate::http::current_member::CurrentMember;
-use crate::models::{AutonomyLevel, Device, DeviceGrant};
+use crate::http::handlers::agent_budgets::UpdateBudget;
+use crate::models::{AutonomyLevel, BudgetWindow, Device, DeviceGrant};
 
 #[laravel::input]
 #[validate(authenticated)]
@@ -11,6 +14,10 @@ pub struct StoreGrant {
     pub folders: Vec<String>,
     pub autonomy_cap: Option<AutonomyLevel>,
     pub approvals_locked: Option<bool>,
+    #[validate(between(1_000, 1_000_000_000).message("O teto vai de 1.000 a 1.000.000.000 tokens."), invalid = "O teto vai de 1.000 a 1.000.000.000 tokens.")]
+    pub budget_tokens: Option<i64>,
+    #[validate(required_with(budget_tokens).message("Escolha a janela do Budget."), invalid = "Escolha a janela do Budget.")]
+    pub budget_window: Option<BudgetWindow>,
 }
 
 pub async fn store(
@@ -19,17 +26,30 @@ pub async fn store(
     Valid(form): Valid<StoreGrant>,
 ) -> laravel::Result<Redirect> {
     let device = own_device(&current, device_id).await?;
-    match create_grant(
-        &current.user,
-        &current.member,
-        &device,
-        &form.folders,
-        form.autonomy_cap.unwrap_or(AutonomyLevel::EditsAllowed),
-        form.approvals_locked.unwrap_or(true),
-    )
-    .await
-    {
-        Ok(_) => Ok(redirect(&current)),
+    let budget = UpdateBudget {
+        budget_tokens: form.budget_tokens,
+        budget_window: form.budget_window,
+    };
+    // The grant never works without the ceiling that came with it.
+    let created = db::transaction(async |_| {
+        let created = create_grant(
+            &current.user,
+            &current.member,
+            &device,
+            &form.folders,
+            form.autonomy_cap.unwrap_or(AutonomyLevel::EditsAllowed),
+            form.approvals_locked.unwrap_or(true),
+        )
+        .await;
+        if let (Ok(grant), Some(_)) = (&created, budget.budget_tokens) {
+            budgets::set_grant(&current.user, grant, budget.stored()).await?;
+        }
+
+        Ok(created)
+    })
+    .await?;
+    match created {
+        Ok(_) => Ok(Redirect::back()),
         Err(GrantError::NotMember) => Err(laravel::abort(404)),
         Err(GrantError::Database(error)) => Err(error),
         Err(refusal) => Err(InvalidInput::new().with("folders", refusal.to_string()).into()),

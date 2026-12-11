@@ -28,6 +28,11 @@ pub struct User {
     pub dnd_to: Option<i32>,
     #[default]
     pub dnd_days: i32,
+    /// The Tailscale login that signs this `User` in: they linked it themselves.
+    #[serde(skip)]
+    pub tailscale_login: Option<String>,
+    /// The host CLI took the password, the link and the `Device`s of this `User` away.
+    pub disabled_at: Option<Timestamp>,
     pub created_at: Timestamp,
     pub updated_at: Timestamp,
 }

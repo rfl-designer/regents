@@ -3,7 +3,7 @@ import { Form, Head, Link, usePage } from '@inertiajs/react';
 import AuthLayout from '@/layouts/AuthLayout';
 import { useI18n } from '@/lib/i18n';
 
-type Props = { workspace: string; role: 'admin' | 'member'; signed_in: boolean };
+type Props = { workspace: string; role: 'admin' | 'member'; signed_in: boolean; tailscale_login: string | null };
 
 const ROLE_LABELS = { admin: 'Admin', member: 'Member' };
 
@@ -31,7 +31,7 @@ function Field({
     );
 }
 
-export default function Accept({ workspace, role, signed_in }: Props) {
+export default function Accept({ workspace, role, signed_in, tailscale_login }: Props) {
     const { t } = useI18n();
     const { url } = usePage();
 
@@ -71,6 +71,23 @@ export default function Accept({ workspace, role, signed_in }: Props) {
                                     error={errors.password}
                                 />
                             </>
+                        )}
+                        {tailscale_login && (
+                            <label className="flex min-h-11 items-start gap-3 text-sm">
+                                <input
+                                    type="checkbox"
+                                    name="link_tailscale"
+                                    value="1"
+                                    defaultChecked
+                                    className="mt-0.5 size-5 shrink-0 accent-accent"
+                                />
+                                <span className="min-w-0 break-words">
+                                    {t('invitation_accept.link_tailscale', { login: tailscale_login })}
+                                    <span className="block text-muted">
+                                        {t('invitation_accept.link_tailscale_hint')}
+                                    </span>
+                                </span>
+                            </label>
                         )}
                         {errors.form && (
                             <p role="alert" className="text-sm text-danger">

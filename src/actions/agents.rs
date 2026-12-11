@@ -34,7 +34,7 @@ pub enum AgentError {
     KitTaken,
     #[error("Este DeviceGrant não está disponível.")]
     GrantUnavailable,
-    #[error("O Device está offline. Inicie o daemon na máquina com regents-device run.")]
+    #[error("O Device está offline. Inicie o daemon na máquina com regents-device service.")]
     DeviceOffline,
     #[error("O {} não está instalado no Device.", .0.as_str())]
     CliMissing(AgentCli),

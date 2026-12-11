@@ -305,6 +305,7 @@ async fn a_plain_member_creates_a_grant_for_their_own_device_and_lands_on_the_de
     let device = device_of(&user, &["/Users/bia/projetos"]).await?;
 
     app.post(grants_url(&workspace, &device))
+        .from(&devices_url(&workspace))
         .acting_as(&user)
         .json(json!({ "folders": ["/Users/bia/projetos/api"] }))
         .await
@@ -660,6 +661,7 @@ async fn creating_without_the_autonomy_fields_stores_edits_allowed_with_the_lock
     let device = device_of(&owner, &["/a"]).await?;
 
     app.post(grants_url(&workspace, &device))
+        .from(&devices_url(&workspace))
         .acting_as(&owner)
         .json(json!({ "folders": ["/a"] }))
         .await
@@ -678,6 +680,7 @@ async fn creating_with_supervised_and_the_lock_off_stores_both(app: Application)
     let device = device_of(&owner, &["/a"]).await?;
 
     app.post(grants_url(&workspace, &device))
+        .from(&devices_url(&workspace))
         .acting_as(&owner)
         .json(json!({ "folders": ["/a"], "autonomy_cap": "supervised", "approvals_locked": false }))
         .await

@@ -1,3 +1,4 @@
+use laravel::container::Inject;
 use laravel::db;
 use laravel::model::{create, update};
 use laravel::prelude::*;
@@ -5,7 +6,7 @@ use regents_protocol::channel::ServerMessage;
 use regents_protocol::pairing::{PairingStarted, StartPairing, TokenStatus};
 use serde_json::{Value, json};
 
-use crate::actions::audit_events::{self, Subject};
+use crate::actions::audit_events::{self, Actor, Subject};
 use crate::actions::device_grants::{active_grants, active_workspace_ids, revoke_grants, workspace_ids};
 use crate::events::DeviceUpdated;
 use crate::models::{
@@ -190,6 +191,13 @@ pub async fn poll_pairing(device_code: &str) -> laravel::Result<Option<TokenStat
 
 /// The owner of the `Device` revokes it, from the page or from the daemon.
 pub async fn revoke_device(device: &Device) -> laravel::Result<()> {
+    let owner = User::find_or_fail(device.user_id).await?;
+
+    revoke_device_as(Actor::User(&owner), device).await
+}
+
+/// The connections of the daemons live in the server: when the host CLI revokes, `close_revoked` ends them there.
+pub async fn revoke_device_as(actor: Actor<'_>, device: &Device) -> laravel::Result<()> {
     db::transaction(async |tx| {
         let mut device = Device::query()
             .filter(Device::id.eq(device.id))
@@ -199,10 +207,9 @@ pub async fn revoke_device(device: &Device) -> laravel::Result<()> {
         if device.state == DeviceState::Revoked {
             return Ok(());
         }
-        let owner = User::find_or_fail(device.user_id).await?;
         let grants = active_grants(device.id).await?;
         let grant_workspace_ids = workspace_ids(&grants);
-        revoke_grants(tx, &owner, &grants).await?;
+        revoke_grants(tx, actor, &grants).await?;
         let before = device_fields(&device);
         update!(device {
             state: DeviceState::Revoked,
@@ -211,7 +218,7 @@ pub async fn revoke_device(device: &Device) -> laravel::Result<()> {
         })
         .await?;
         record_device(
-            &owner,
+            actor,
             &device,
             &grant_workspace_ids,
             AuditAction::Revoked,
@@ -233,6 +240,20 @@ pub async fn revoke_device(device: &Device) -> laravel::Result<()> {
     let hub = laravel::resolve::<DeviceHub>().await?;
     hub.send(device.id, ServerMessage::Revoked);
     hub.close(device.id);
+
+    Ok(())
+}
+
+/// Ends the connection of every `Device` that another process revoked: the host CLI has no hub of its own.
+pub async fn close_revoked(hub: Inject<DeviceHub>) -> laravel::Result<()> {
+    let revoked = Device::query()
+        .filter(Device::id.is_in(hub.connected_device_ids()) & Device::state.eq(DeviceState::Revoked))
+        .get()
+        .await?;
+    for device in revoked {
+        hub.send(device.id, ServerMessage::Revoked);
+        hub.close(device.id);
+    }
 
     Ok(())
 }
@@ -269,13 +290,14 @@ fn device_fields(device: &Device) -> Value {
 /// One event for each `Workspace` where the `Device` has a grant. A `Device` with none gets one without a `Workspace`,
 /// which only its owner sees.
 async fn record_device(
-    actor: &User,
+    actor: impl Into<Actor<'_>>,
     device: &Device,
     workspace_ids: &[i64],
     action: AuditAction,
     before: Value,
     after: Value,
 ) -> laravel::Result<()> {
+    let actor = actor.into();
     if workspace_ids.is_empty() {
         let subject = Subject::new(None, AuditSubject::Device, device.id, &device.name);
         return audit_events::changed(actor, subject, action, before, after).await;

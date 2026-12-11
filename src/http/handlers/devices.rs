@@ -10,6 +10,7 @@ use serde_json::json;
 use crate::actions::budgets;
 use crate::actions::devices::{rename_device, revoke_device};
 use crate::http::current_member::CurrentMember;
+use crate::http::handlers::device_installers;
 use crate::http::shell::shell_props;
 use crate::models::{Agent, AutonomyLevel, BudgetUsage, Device, DeviceGrant, DevicePlatform, DeviceState};
 
@@ -132,7 +133,7 @@ pub async fn index(current: CurrentMember) -> laravel::Result<Page> {
         "devices/Index",
         props! {
             shell => shell_props(&current).await?,
-            pair_command => format!("regents-device pair {}", laravel::config().app.url),
+            pair_command => device_installers::command(),
             devices => devices,
         },
     ))

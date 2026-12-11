@@ -63,6 +63,8 @@ fn unknown_argument_prints_usage_and_exits_with_2() {
         "pair <url>",
         "run",
         "unpair",
+        "service",
+        "uninstall",
         "status",
         "roots add <pasta>",
         "roots remove <pasta>",

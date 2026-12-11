@@ -16,3 +16,6 @@
 .env
 /.cargo/config.local.toml
 /storage/app/attachments
+
+# Daemon binaries that the release puts in the image
+/dist

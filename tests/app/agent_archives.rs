@@ -83,7 +83,7 @@ async fn archiving_keeps_the_row_and_writes_one_audit_event(app: Application) ->
     assert!(kept.archived_at.is_some(), "the row stays, archived");
     let events = archive_events(&agent).await?;
     assert_eq!(events.len(), 1, "one AuditEvent of the archive");
-    assert_eq!(events[0].user_id, world.owner.id);
+    assert_eq!(events[0].user_id, Some(world.owner.id));
     assert_eq!(events[0].subject_name, "nora");
     assert_eq!(
         events[0].before.as_ref().map(|json| json.0.clone()),

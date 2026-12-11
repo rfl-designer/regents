@@ -108,15 +108,19 @@ async fn an_admin_invites_members_only_and_a_plain_member_invites_no_one(app: Ap
     let (plain, _) = member_in(&workspace, MemberRole::Member).await?;
     let url = invitations_url(&workspace);
 
-    let created = app.post(&url).acting_as(&admin).json(json!({ "role": "member" })).await;
-    created.assert_redirect_to(&url);
+    app.post(&url)
+        .from(&url)
+        .acting_as(&admin)
+        .json(json!({ "role": "member" }))
+        .await
+        .assert_redirect_to(&url);
     let invitation = Invitation::query().first_or_fail().await?;
     assert_eq!(invitation.role, InvitationRole::Member);
     assert_eq!(invitation.status(laravel::now()), InvitationStatus::Pending);
 
-    // The link shows once, on the next page, and leads to the invitation.
-    let index = app.get(&url).acting_as(&admin).with_cookies_from(&created).await;
-    let link = index.assert_inertia().page().flash["invitation_link"]
+    // The link stays on the list while the invitation is pending, and leads to it.
+    let index = app.get(&url).acting_as(&admin).await;
+    let link = index.assert_inertia().page().props["invitations"][0]["link"]
         .as_str()
         .expect("the invitation link")
         .to_owned();
@@ -413,7 +417,11 @@ async fn the_list_shows_the_state_of_each_invitation_and_revoking_twice_is_refus
     let url = invitations_url(&workspace);
     let revoke_url = format!("{url}/{}", revoked.id);
 
-    app.delete(&revoke_url).acting_as(&owner).await.assert_redirect_to(&url);
+    app.delete(&revoke_url)
+        .from(&url)
+        .acting_as(&owner)
+        .await
+        .assert_redirect_to(&url);
     app.delete(&revoke_url)
         .acting_as(&owner)
         .json(json!({}))
@@ -432,6 +440,44 @@ async fn the_list_shows_the_state_of_each_invitation_and_revoking_twice_is_refus
         .equals("invitations.3.status", "pending")
         .equals("invitations.3.role", "member")
         .equals("invitations.3.created_by", owner.name.as_str());
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn the_link_is_read_by_who_may_invite_to_the_role_and_ends_with_the_invitation(
+    app: Application,
+) -> laravel::Result<()> {
+    let Setup { owner, workspace, .. } = setup().await?;
+    let (admin, _) = member_in(&workspace, MemberRole::Admin).await?;
+    let url = invitations_url(&workspace);
+    for role in ["admin", "member"] {
+        app.post(&url).acting_as(&owner).json(json!({ "role": role })).await;
+    }
+    let link = async |reader: &User, role: usize| {
+        let page = app.get(&url).acting_as(reader).await;
+        page.assert_inertia().page().props["invitations"][1 - role]["link"].clone()
+    };
+
+    assert!(link(&owner, 0).await.is_string());
+    assert!(link(&admin, 0).await.is_null());
+    assert!(link(&admin, 1).await.is_string());
+    let (member, _) = member_in(&workspace, MemberRole::Member).await?;
+    for (reader, seen) in [(&admin, 2), (&member, 0)] {
+        app.get(format!("/workspaces/{}/members", workspace.id))
+            .acting_as(reader)
+            .await
+            .assert_inertia()
+            .has_count("pending_invitations", seen);
+    }
+
+    let invitation = Invitation::query()
+        .filter(Invitation::role.eq(InvitationRole::Member))
+        .first_or_fail()
+        .await?;
+    app.delete(format!("{url}/{}", invitation.id)).acting_as(&owner).await;
+    assert!(link(&owner, 1).await.is_null());
+    assert!(Invitation::find_or_fail(invitation.id).await?.token.is_none());
 
     Ok(())
 }

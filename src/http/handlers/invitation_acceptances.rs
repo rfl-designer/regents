@@ -5,9 +5,11 @@ use laravel::prelude::*;
 use laravel::session::Session;
 use laravel::validation::InvalidInput;
 
+use crate::actions::accounts::link_tailscale;
 use crate::actions::invitations::{Acceptor, InvitationError, accept_invitation};
 use crate::http::handlers::channels;
 use crate::models::{Invitation, InvitationStatus, User, Workspace};
+use crate::support::tailscale::login_of;
 use crate::support::tokens::token_hash;
 
 #[laravel::input]
@@ -31,7 +33,19 @@ pub struct SignUp {
     pub password: Password,
 }
 
-pub async fn show(auth: Auth<User>, session: Session, Params(token): Params<String>) -> laravel::Result<Page> {
+#[laravel::input]
+#[validate(anyone)]
+pub struct Linking {
+    #[serde(default)]
+    pub link_tailscale: bool,
+}
+
+pub async fn show(
+    auth: Auth<User>,
+    session: Session,
+    Params(token): Params<String>,
+    request: Request,
+) -> laravel::Result<Page> {
     let invitation = Invitation::query()
         .filter(Invitation::token_hash.eq(token_hash(&token)))
         .first()
@@ -41,7 +55,8 @@ pub async fn show(auth: Auth<User>, session: Session, Params(token): Params<Stri
     if status != InvitationStatus::Pending {
         return Ok(unavailable(status));
     }
-    let signed_in = auth.check().await?;
+    let user = auth.user().await?;
+    let signed_in = user.is_some();
     if !signed_in {
         // "Já tenho conta — entrar" comes back here after the login.
         session.put("url.intended", format!("/invitations/{token}"));
@@ -54,13 +69,15 @@ pub async fn show(auth: Auth<User>, session: Session, Params(token): Params<Stri
             workspace => workspace.name,
             role => invitation.role,
             signed_in => signed_in,
+            tailscale_login => login_of(&request).filter(|_| user.is_none_or(|user| user.tailscale_login.is_none())),
         },
     ))
 }
 
 pub async fn store(auth: Auth<User>, Params(token): Params<String>, request: Request) -> laravel::Result<Response> {
+    let Linking { link_tailscale: links } = request.validate().await?;
     let acceptor = match auth.user().await? {
-        Some(user) => Acceptor::Existing(user),
+        Some(user) => Acceptor::Existing(Box::new(user)),
         None => {
             let SignUp { name, email, password } = request.validate().await?;
             Acceptor::New { name, email, password }
@@ -84,6 +101,13 @@ pub async fn store(auth: Auth<User>, Params(token): Params<String>, request: Req
         }
         Err(InvitationError::Database(error)) => return Err(error),
     };
+    if links
+        && user.tailscale_login.is_none()
+        && let Some(login) = login_of(&request)
+    {
+        // The box only offers a login with no link, so a refusal here is a race: the invitation stays accepted.
+        link_tailscale(&user, &login).await?;
+    }
     if signs_up {
         auth.login(&user).remember(true).await?;
     }

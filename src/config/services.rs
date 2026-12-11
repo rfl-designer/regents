@@ -11,3 +11,26 @@ impl Sentry {
         self.dsn.as_deref().filter(|dsn| !dsn.trim().is_empty())
     }
 }
+
+#[derive(Debug, Clone, Section)]
+pub struct Instance {
+    /// The name of the machine that runs this instance, as the installer recorded it.
+    #[env("REGENTS_HOST")]
+    pub host: Option<String>,
+}
+
+impl Instance {
+    /// Cut as a pairing request cuts the name of its `Device`.
+    pub fn host(&self) -> Option<String> {
+        let host: String = self.host.as_deref()?.trim().chars().take(80).collect();
+
+        Some(host).filter(|host| !host.is_empty())
+    }
+}
+
+#[derive(Debug, Clone, Section)]
+pub struct Tailscale {
+    /// Only `tailscale serve` reaches this server, so its identity headers are true.
+    #[env("TAILSCALE_SERVE", default = false)]
+    pub serve: bool,
+}

@@ -284,7 +284,10 @@ fn status_without_run_says_run_is_not_running() {
     assert_eq!(output.status.code(), Some(0));
     let text = stdout(&output);
     assert!(text.contains("Device: não pareado"), "{text}");
-    assert!(text.contains("O `regents-device run` não está em execução."), "{text}");
+    assert!(
+        text.contains("O daemon não está em execução. Rode `regents-device service`."),
+        "{text}"
+    );
 }
 
 #[test]

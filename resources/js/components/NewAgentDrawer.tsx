@@ -1,5 +1,5 @@
 import { useForm, useHttp } from '@inertiajs/react';
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 
 import {
     AutonomyPicker,
@@ -67,16 +67,12 @@ function usable(grant: FormGrant): boolean {
 export default function NewAgentDrawer({ workspaceId, className }: { workspaceId: number; className: string }) {
     const { t } = useI18n();
     const dialog = useRef<HTMLDialogElement>(null);
-    const [data, setData] = useState<FormData | null>(null);
-    const [loadFailed, setLoadFailed] = useState(false);
-    const http = useHttp<object, FormData>();
-
+    const [opening, setOpening] = useState(0);
     const open = () => {
         dialog.current?.showModal();
-        setLoadFailed(false);
-        setData(null);
-        void http.get(`/workspaces/${workspaceId}/agents/create`).then(setData, () => setLoadFailed(true));
+        setOpening((times) => times + 1);
     };
+    const close = () => dialog.current?.close();
 
     return (
         <>
@@ -96,26 +92,50 @@ export default function NewAgentDrawer({ workspaceId, className }: { workspaceId
                         {t('common.close')}
                     </button>
                 </div>
-                {loadFailed && (
-                    <p role="alert" className="text-sm text-danger">
-                        {t('agent_new.load_failed')}
-                    </p>
-                )}
-                {data === null && !loadFailed && <p className="text-sm text-muted">{t('messages.loading')}</p>}
-                {data !== null && (
-                    <AgentForm
-                        key={data.form_id}
-                        workspaceId={workspaceId}
-                        data={data}
-                        onCancel={() => dialog.current?.close()}
-                    />
+                {opening > 0 && (
+                    <NewAgentForm key={opening} workspaceId={workspaceId} onCancel={close} onCreated={close} />
                 )}
             </dialog>
         </>
     );
 }
 
-function AgentForm({ workspaceId, data, onCancel }: { workspaceId: number; data: FormData; onCancel: () => void }) {
+type FormProps = {
+    workspaceId: number;
+    /** The guide creates the first `Agent`: the answer is the general `Channel`, not the page of the `Agent`. */
+    firstRun?: boolean;
+    onCancel: () => void;
+    onCreated: (invited: boolean) => void;
+};
+
+/** Loads what the form offers now: the free looks, and the `DeviceGrant`s with the inventory of each `Device`. */
+export function NewAgentForm(props: FormProps) {
+    const { workspaceId } = props;
+    const { t } = useI18n();
+    const [data, setData] = useState<FormData | null>(null);
+    const [failed, setFailed] = useState(false);
+    const { get } = useHttp<object, FormData>();
+    const load = useRef(get);
+    useEffect(() => {
+        void load.current(`/workspaces/${workspaceId}/agents/create`).then(setData, () => setFailed(true));
+    }, [workspaceId]);
+
+    if (failed) {
+        return (
+            <p role="alert" className="text-sm text-danger">
+                {t('agent_new.load_failed')}
+            </p>
+        );
+    }
+
+    return data === null ? (
+        <p className="text-sm text-muted">{t('messages.loading')}</p>
+    ) : (
+        <AgentForm key={data.form_id} {...props} data={data} />
+    );
+}
+
+function AgentForm({ workspaceId, firstRun = false, data, onCancel, onCreated }: FormProps & { data: FormData }) {
     const { t } = useI18n();
     const [grants, setGrants] = useState(data.grants);
     const first = grants.find(usable) ?? grants[0];
@@ -151,8 +171,11 @@ function AgentForm({ workspaceId, data, onCancel }: { workspaceId: number; data:
         form.transform(({ folder, subfolder, ...rest }) => ({
             ...rest,
             root: joinRoot(folder, subfolder),
+            first_run: firstRun,
         }));
-        form.post(`/workspaces/${workspaceId}/agents`, { onSuccess: onCancel });
+        form.post(`/workspaces/${workspaceId}/agents`, {
+            onSuccess: () => onCreated(form.data.invite_default),
+        });
     };
 
     return (
@@ -203,7 +226,7 @@ function AgentForm({ workspaceId, data, onCancel }: { workspaceId: number; data:
                                 {offline && (
                                     <span className="text-muted">
                                         {t('agent_new.start_daemon')}{' '}
-                                        <code className="font-mono">regents-device run</code>
+                                        <code className="font-mono">regents-device service</code>
                                     </span>
                                 )}
                             </span>

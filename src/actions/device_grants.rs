@@ -5,7 +5,7 @@ use serde_json::{Value, json};
 
 use crate::actions::agents::pause_agents;
 use crate::actions::approvals;
-use crate::actions::audit_events::{self, Subject};
+use crate::actions::audit_events::{self, Actor, Subject};
 use crate::actions::runs::{stop_for_revocation, stop_in_daemons};
 use crate::models::{
     AuditAction, AuditSubject, AutonomyLevel, Device, DeviceGrant, DeviceState, Member, Run, User, Workspace,
@@ -177,9 +177,10 @@ pub async fn revoke_grant(actor: &User, grant: &DeviceGrant) -> laravel::Result<
 /// `Run`s that were `Running`: the caller tells the daemon, unless it is dropping the whole `Device`.
 pub(crate) async fn revoke_grants(
     tx: &mut AnyTransaction<'_>,
-    actor: &User,
+    actor: impl Into<Actor<'_>>,
     grants: &[DeviceGrant],
 ) -> laravel::Result<Vec<Run>> {
+    let actor = actor.into();
     let ids: Vec<i64> = grants.iter().map(|grant| grant.id).collect();
     update!(DeviceGrant::query().filter(DeviceGrant::id.is_in(&ids) & DeviceGrant::revoked_at.is_null()) {
         revoked_at: laravel::now(),

@@ -44,7 +44,7 @@ pub fn status(paths: &Paths) -> Result<()> {
                 println!("Run #{} em {}, há {}", run.id, run.root, elapsed(run.since));
             }
         }
-        None => println!("O `regents-device run` não está em execução."),
+        None => println!("O daemon não está em execução. Rode `regents-device service`."),
     }
     Ok(())
 }

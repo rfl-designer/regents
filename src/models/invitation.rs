@@ -1,3 +1,4 @@
+use laravel::crypt::Encrypted;
 use laravel::model::{BelongsTo, Faker, IntoCreate, create, factory, model};
 use laravel::time::{Timestamp, ToSpan};
 use serde::{Deserialize, Serialize};
@@ -12,6 +13,9 @@ pub struct Invitation {
     pub role: InvitationRole,
     pub created_by_member_id: i64,
     pub token_hash: String,
+    /// For the link in the list, and gone when the invitation is accepted or revoked.
+    #[serde(skip)]
+    pub token: Option<Encrypted<String>>,
     pub expires_at: Timestamp,
     pub accepted_at: Option<Timestamp>,
     pub accepted_by_user_id: Option<i64>,

@@ -1,0 +1,130 @@
+#!/bin/sh
+# CLI do host da instância. Mora na pasta da instalação; /usr/local/bin/regents aponta para cá.
+set -eu
+
+DIR=$(dirname "$(readlink -f "$0")")
+
+USAGE="Uso: regents <comando>
+
+  status                       Containers, versão, endereço, anexos e último backup
+  logs [serviço…] [-f]         Junta os logs dos containers
+  backup                       Faz um backup agora em $DIR/backups
+  restore <nome>               Troca o banco, os anexos e a APP_KEY pelos do backup
+  upgrade [versão]             Faz um backup e instala a versão (padrão: a mais nova)
+  setup-link                   Gera outra URL de setup, válida por 24 h
+  user:reset-password <email>  Define uma senha nova e reativa o User
+  user:disable <email>         Encerra as sessões e revoga os Devices do User
+  uninstall [--purge]          Remove os containers; com --purge, apaga também os dados"
+
+fail() {
+    echo "$*" >&2
+    exit 1
+}
+
+setting() {
+    sed -n "s/^$1=//p" "$DIR/.env"
+}
+
+compose() {
+    docker compose --project-directory "$DIR" "$@"
+}
+
+# Com a saída ou a entrada num pipe não há terminal para o container.
+app() {
+    if [ -t 0 ] && [ -t 1 ]; then
+        compose exec app regents-entrypoint regents-server "$@"
+    else
+        compose exec -T app regents-entrypoint regents-server "$@"
+    fi
+}
+
+confirm() {
+    [ -r /dev/tty ] || fail "Este comando precisa de um terminal."
+    printf '%s ' "$1" >/dev/tty
+    read -r answer </dev/tty
+    [ "$answer" = "$2" ] || fail "Nada mudou."
+}
+
+status() {
+    echo "Regents $(setting REGENTS_VERSION) em $(setting APP_URL)"
+    compose ps --format 'table {{.Service}}\t{{.Status}}'
+    echo
+    app status
+    echo
+    latest=$(find "$DIR/backups" -maxdepth 1 -name '*Z' -exec basename {} \; | awk -F- '{ print $NF, $0 }' | sort | tail -n 1 | cut -d' ' -f2)
+    echo "Último backup: ${latest:-nenhum}"
+}
+
+restore() {
+    name=${1:?$USAGE}
+    case $name in */* | .*) fail "Use só o nome, por exemplo: daily-20260101T030000Z" ;; esac
+    [ -f "$DIR/backups/$name/database.dump" ] || fail "Não achei o backup $name em $DIR/backups."
+    confirm "O banco e os anexos de agora saem, e entram os de $name. Digite restaurar:" restaurar
+    echo "Backup do estado de agora: $(compose run --rm -T scheduler regents-backup restore)"
+    compose stop app worker scheduler
+    compose run --rm -T --no-deps scheduler regents-restore "$name" ||
+        fail "A restauração falhou. Para voltar ao ar como estava: sudo regents restore <nome do backup acima>"
+    install -m 600 "$DIR/backups/$name/app_key" "$DIR/secrets/app_key"
+    compose up --detach --force-recreate migrate app worker scheduler
+    echo "Restaurado: $name"
+}
+
+upgrade() {
+    version=${1:-}
+    if [ -n "$version" ]; then
+        url="$RELEASES/download/v${version#v}/install.sh"
+    else
+        url="$RELEASES/latest/download/install.sh"
+    fi
+    script=$(mktemp)
+    trap 'rm -f "$script"' EXIT
+    curl -fsSL "$url" -o "$script" || fail "Não consegui baixar $url"
+    REGENTS_DIR="$DIR" REGENTS_USE_AS_DEVICE=no sh "$script"
+}
+
+uninstall() {
+    case ${1:-} in
+    '')
+        compose down
+        rm -f /usr/local/bin/regents
+        echo "Os containers saíram. Os volumes, os segredos e os backups ficam em $DIR."
+        echo "Para apagar tudo: sudo $DIR/regents uninstall --purge"
+        ;;
+    --purge)
+        instance=$(setting TS_HOSTNAME)
+        echo "Isto apaga o banco, os anexos, os segredos e os backups. Não há volta."
+        confirm "Digite o nome da instância ($instance):" "$instance"
+        compose down --volumes
+        rm -f /usr/local/bin/regents
+        rm -rf "$DIR"
+        echo "Tudo apagado."
+        ;;
+    *) fail "$USAGE" ;;
+    esac
+}
+
+main() {
+    RELEASES=${REGENTS_RELEASES:-https://github.com/rfl-designer/regents/releases}
+    command=${1:-}
+    [ $# -eq 0 ] || shift
+    case $command in
+    status | logs | backup | restore | upgrade | setup-link | user:reset-password | user:disable | uninstall) ;;
+    *) fail "$USAGE" ;;
+    esac
+    [ "$(id -u)" -eq 0 ] || fail "Rode com sudo: sudo regents $command"
+
+    case $command in
+    status) status ;;
+    logs) compose logs --tail 200 "$@" ;;
+    backup) compose run --rm -T scheduler regents-backup manual ;;
+    restore) restore "$@" ;;
+    upgrade) upgrade "$@" ;;
+    setup-link) app setup:link ;;
+    user:*) app "$command" "$@" ;;
+    uninstall) uninstall "$@" ;;
+    esac
+}
+
+# O `upgrade` troca este arquivo; com tudo em funções, o shell já leu o resto.
+main "$@"
+exit

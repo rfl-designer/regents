@@ -9,9 +9,9 @@ use crate::http::handlers::setup;
 use crate::http::handlers::{
     agent_archives, agent_budgets, agent_runs, agent_secrets, agent_sessions, agent_tools, agents, approval_decisions,
     audit_events, channel_agents, channel_notification_levels, channel_participants, channel_participations,
-    channel_runs, channels, device_approvals, device_audit_events, device_grant_budgets, device_grants, device_runs,
-    devices, direct_messages, home, inventory_checks, members, memberships, service_workers, sessions, streams,
-    thread_replies, workspace_timezones, workspaces,
+    channel_runs, channels, device_approvals, device_audit_events, device_grant_budgets, device_grants,
+    device_installers, device_runs, devices, direct_messages, home, inventory_checks, members, memberships,
+    service_workers, sessions, streams, thread_replies, workspace_timezones, workspaces,
 };
 use crate::http::handlers::{
     agent_memories, agent_memory_restorations, agent_memory_revisions, wiki_links, wiki_page_restorations, wiki_pages,
@@ -21,11 +21,13 @@ use crate::http::handlers::{board_lines, boards, columns, task_moves, task_pause
 use crate::http::handlers::{do_not_disturb, do_not_disturb_schedules, notification_settings, notifications};
 use crate::http::handlers::{invitation_acceptances, invitations};
 use crate::http::handlers::{mcp_server_checks, mcp_server_tools, mcp_servers};
+use crate::http::handlers::{onboardings, pairing_requests, passwords, tailscale_links};
 use crate::http::handlers::{push_keys, push_subscriptions, read_markers, unread_marks};
 use crate::http::handlers::{routine_firings, routine_pauses, routine_schedules, routines, searches};
 
 pub fn routes(route: &mut Router) {
     route.get("/sw.js", service_workers::show);
+    route.get("/device/install.sh", device_installers::show);
     route.get("/login", sessions::create);
     route.post("/login", sessions::store);
     route.get("/setup/{token}", setup::show);
@@ -41,7 +43,13 @@ pub fn routes(route: &mut Router) {
         route.get("/devices/pair/{code}", device_approvals::show);
         route.post("/devices/pair/{code}", device_approvals::store);
 
+        route.get("/pairing-requests/{code}", pairing_requests::show);
+        route.put("/pairing-requests/{code}", pairing_requests::update);
+
         route.put("/notification-settings", notification_settings::update);
+        route.put("/password", passwords::update);
+        route.post("/tailscale-link", tailscale_links::store);
+        route.delete("/tailscale-link", tailscale_links::destroy);
         route.put("/do-not-disturb", do_not_disturb::update);
         route.delete("/do-not-disturb", do_not_disturb::destroy);
         route.put("/do-not-disturb/schedule", do_not_disturb_schedules::update);
@@ -87,6 +95,8 @@ pub fn routes(route: &mut Router) {
             "/workspaces/{workspace}/devices/{device}/grants/{grant}",
             device_grants::destroy,
         );
+        route.put("/workspaces/{workspace}/onboarding", onboardings::update);
+        route.delete("/workspaces/{workspace}/onboarding", onboardings::destroy);
         route.get("/workspaces/{workspace}/agents/create", agents::create);
         route.post("/workspaces/{workspace}/agents", agents::store);
         route.get("/workspaces/{workspace}/agents/{agent}", agents::show);

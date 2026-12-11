@@ -62,4 +62,4 @@ pub use run::{
 pub use setup_token::{SetupToken, SetupTokenFactory};
 pub use user::{Locale, User, UserFactory};
 pub use wiki::{AgentMemory, AgentMemoryRevision, WikiPage, WikiPageRevision};
-pub use workspace::{Workspace, WorkspaceFactory, is_known_timezone};
+pub use workspace::{OnboardingStep, Workspace, WorkspaceFactory, is_known_timezone};

@@ -1,0 +1,61 @@
+use laravel::console::{Console, command};
+
+use crate::actions::accounts;
+use crate::models::User;
+
+/// Set a new password for a User and end their sessions. A disabled User can sign in again.
+#[command("user:reset-password")]
+async fn reset_password(console: &mut Console, email: String) -> laravel::Result<()> {
+    let user = find(&email).await?;
+    let password = console
+        .password("New password")
+        .required(true)
+        .validate(|password: &String| match password.chars().count() {
+            8..=128 => Ok(()),
+            _ => Err("The password has 8 to 128 characters."),
+        })
+        .await?;
+    accounts::reset_password(&user, &password).await?;
+
+    console.success(format!("New password for {}. Every session ended.", user.email));
+
+    Ok(())
+}
+
+/// Disable a User: end their sessions, remove their Tailscale link and revoke their Devices.
+#[command("user:disable")]
+async fn disable(
+    console: &mut Console,
+    email: String,
+    /// Do not ask for confirmation
+    #[arg(long)]
+    force: bool,
+) -> laravel::Result<()> {
+    let user = find(&email).await?;
+    if !force
+        && !console
+            .confirm(format!("Disable {} and revoke their Devices?", user.email))
+            .default(false)
+            .await?
+    {
+        return Ok(());
+    }
+    accounts::disable_user(&user).await?;
+
+    console.success(format!(
+        "{} is disabled. `regents user:reset-password` lets them in again.",
+        user.email
+    ));
+
+    Ok(())
+}
+
+async fn find(email: &str) -> laravel::Result<User> {
+    let email = email.trim().to_lowercase();
+
+    User::query()
+        .filter(User::email.eq(&email))
+        .first()
+        .await?
+        .ok_or_else(|| laravel::Error::msg(format!("No User has the e-mail {email}.")))
+}

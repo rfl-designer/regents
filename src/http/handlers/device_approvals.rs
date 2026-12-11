@@ -66,7 +66,7 @@ pub async fn store(
     }
 }
 
-async fn throttle(user: &User) -> laravel::Result<()> {
+pub async fn throttle(user: &User) -> laravel::Result<()> {
     rate_limit::attempt(&format!("device-approval:{}", user.id), Limit::per_minute(10)).await??;
 
     Ok(())
