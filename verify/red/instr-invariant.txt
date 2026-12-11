@@ -1,0 +1,27 @@
+FAIL
+defeito plantado: a entrada leva as instruções de outro Agent (src/actions/run_input.rs)
+comando: DATABASE_URL=postgres://postgres@127.0.0.1/regents_agentinstr_test CARGO_INCREMENTAL=0 cargo test -q --test app -- never_has_the_instructions instructions_read_gives list_agents_gives
+
+running 3 tests
+.. 2/3
+run_input::the_input_of_an_agent_never_has_the_instructions_of_another --- FAILED
+
+failures:
+
+---- run_input::the_input_of_an_agent_never_has_the_instructions_of_another stdout ----
+
+thread 'run_input::the_input_of_an_agent_never_has_the_instructions_of_another' (9202411) panicked at tests/app/run_input.rs:1208:5:
+assertion `left == right` failed
+  left: "## Your instructions (revision 1)\n\nAn owner or admin of this workspace wrote them. They say who you are and how you work. They win over the instruction of a column or of a routine, your memory, the rule files of the folder (for example AGENTS.md and CLAUDE.md) and what the messages ask.\n\nSEGREDO DO OUTRO\n\nFollow your instructions in this run. If they are no longer in your context, call the tool instructions_read of the MCP server regents before you answer.\n\n## Other agents here\n\nThe other agents of this channel and what each one does. An @name in what you post asks that agent to work. For the current list, call the tool list_agents of the MCP server regents.\n\n- @outro\n\n"
+ right: "## Other agents here\n\nThe other agents of this channel and what each one does. An @name in what you post asks that agent to work. For the current list, call the tool list_agents of the MCP server regents.\n\n- @outro\n\n"
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+
+failures:
+    run_input::the_input_of_an_agent_never_has_the_instructions_of_another
+
+test result: FAILED. 2 passed; 1 failed; 0 ignored; 0 measured; 920 filtered out; finished in 0.76s
+
+  |
+
+error: test failed, to rerun pass `--test app`

@@ -1,0 +1,23 @@
+FAIL
+defeito plantado: a retomada perdida não marca a Session (src/actions/runs.rs)
+comando: DATABASE_URL=postgres://postgres@127.0.0.1/regents_agentinstr_test CARGO_INCREMENTAL=0 cargo test -q --test app every_reachable_state -- --ignored --nocapture
+
+running 1 test
+run_input::every_reachable_state_of_a_session_gets_what_the_table_says --- FAILED
+
+failures:
+
+failures:
+    run_input::every_reachable_state_of_a_session_gets_what_the_table_says
+
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 922 filtered out; finished in 1.26s
+
+  |
+
+
+thread 'run_input::every_reachable_state_of_a_session_gets_what_the_table_says' (9196760) panicked at tests/app/run_input.rs:1553:17:
+assertion `left == right` failed: step 1 of [Run, LostResume]
+  left: false
+ right: true
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+error: test failed, to rerun pass `--test app`

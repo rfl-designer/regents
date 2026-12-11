@@ -1012,3 +1012,68 @@ ts	id	event	commit	hash	note	result
 2026-12-11T01:21:21Z	waived-resources-js-components-readfailure-tsx	waive	a996cd7		Tela: mostra o texto recebido e chama onRetry no botão Tentar de novo. Não tem ramo nem estado.	waived
 2026-12-11T01:21:21Z	waived-resources-js-components-retrystate-tsx	retire	a996cd7		O motivo era copiado e citava um teste que não existia; nova dispensa com motivo próprio.	retired
 2026-12-11T01:21:21Z	waived-resources-js-components-retrystate-tsx	waive	a996cd7		Tela: mostra o texto de retryEnding, com teste por status em resources/js/lib/runs.test.ts, e Reexecutando quando ele é nulo.	waived
+2026-12-11T16:53:10Z	instr-state	add	7e9af37	6f465d4c3c38f67a	As AgentInstructions são nulas ou um texto não vazio de até 8192 bytes, e a revisão só cresce, de 1 em 1	unchecked
+2026-12-11T16:53:10Z	instr-precondition	add	7e9af37	44159c75a227684b	Só Owner ou Admin gravam instruções, e um texto diferente só grava com base_revision igual à atual; recusado, nada muda	unchecked
+2026-12-11T16:53:11Z	instr-invariant	add	7e9af37	843e6cdf16f4bc43	A entrada e as ferramentas de um Agent nunca contêm as instruções de outro Agent	unchecked
+2026-12-11T16:53:11Z	instr-transition	add	7e9af37	12104e1dab05b60d	Em todo estado alcançável de uma Session (um Agent, sem concorrência), a Session só copia a revisão quando o Run começa, e uma retomada perdida volta a 0 e faz o Run seguinte tratar a sessão como nova	unchecked
+2026-12-11T16:53:11Z	instr-postcondition	add	7e9af37	0c77a8d653bb25eb	A entrada leva texto completo, aviso de mudança, lembrete, aviso de remoção ou nada exatamente como a tabela 4.2 da Spec #142	unchecked
+2026-12-11T16:53:11Z	instr-liveness	add	7e9af37	5d8e32a4d7a6a992	Depois de uma edição, o próximo Run que começa numa Session retomada leva a revisão nova, assumindo que o Run sai da fila e a CLI responde started	unchecked
+2026-12-11T16:53:11Z	instr-state	run	7e9af37	6f465d4c3c38f67a	exit 0, 65.9 s	holds
+2026-12-11T16:54:18Z	instr-precondition	run	7e9af37	44159c75a227684b	exit 0, 1.9 s	holds
+2026-12-11T16:54:20Z	instr-invariant	run	7e9af37	843e6cdf16f4bc43	exit 0, 0.4 s	holds
+2026-12-11T16:54:20Z	instr-transition	run	7e9af37	12104e1dab05b60d	exit 0, 88.4 s	holds
+2026-12-11T16:55:49Z	instr-postcondition	run	7e9af37	0c77a8d653bb25eb	exit 0, 90.1 s	holds
+2026-12-11T16:57:19Z	instr-liveness	run	7e9af37	5d8e32a4d7a6a992	exit 0, 95.1 s	holds
+2026-12-11T16:59:33Z	native-tools	run	7e9af37	6083558006c1456b	exit 0, 2.1 s	holds
+2026-12-11T16:59:35Z	catalog-secrets	run	7e9af37	fae8fe09397a4a60	exit 0, 0.8 s	holds
+2026-12-11T16:59:36Z	device-env	run	7e9af37	1bc5d4a6fc4d283a	exit 0, 13.4 s	holds
+2026-12-11T16:59:50Z	handoff-flow	run	7e9af37	34ac67d9dbd31f1a	exit 0, 6.1 s	holds
+2026-12-11T16:59:56Z	agent-cli	run	7e9af37	af6a6662bbf0e6b5	exit 0, 1.5 s	holds
+2026-12-11T16:59:58Z	memory-liveness	run	7e9af37	2a260a6970a655bc	exit 0, 0.6 s	holds
+2026-12-11T16:59:59Z	budget-precondition	run	7e9af37	a5e0c61e9e0e41af	exit 0, 0.6 s	holds
+2026-12-11T16:59:59Z	budget-permissions	run	7e9af37	462f4f66312b4b24	exit 0, 0.6 s	holds
+2026-12-11T17:00:00Z	routine-invariant	run	7e9af37	7904faa427e51698	exit 101, 10.6 s	broken
+2026-12-11T17:00:11Z	routine-postcondition	run	7e9af37	7904faa427e51698	exit 0, 1.4 s	holds
+2026-12-11T17:00:13Z	routine-liveness	run	7e9af37	969800f646c62d48	exit 0, 1.2 s	holds
+2026-12-11T17:00:29Z	routine-invariant	run	7e9af37	7904faa427e51698	exit 101, 2.1 s	broken
+2026-12-11T17:00:31Z	routine-permissions	run	7e9af37	a5ac692eee365813	exit 0, 1 s	holds
+2026-12-11T17:00:33Z	notify-state	run	7e9af37	108c1b41c98eca66	exit 0, 2.5 s	holds
+2026-12-11T17:00:35Z	files-transition	run	7e9af37	46e8d7da1b1211d7	exit 0, 12.4 s	holds
+2026-12-11T17:00:48Z	files-invariant	run	7e9af37	0c162816888fde46	exit 0, 8.4 s	holds
+2026-12-11T17:00:57Z	i18n-invariant	run	7e9af37	8a379642455251c6	exit 0, 0.6 s	holds
+2026-12-11T17:00:57Z	audit-state	run	7e9af37	5ca340a9bd2fff3c	exit 0, 5.6 s	holds
+2026-12-11T17:01:03Z	audit-transition	run	7e9af37	19303cdcc646d29a	exit 0, 5.3 s	holds
+2026-12-11T17:01:09Z	audit-precondition	run	7e9af37	0de6f414cb66e4e6	exit 0, 5.2 s	holds
+2026-12-11T17:01:14Z	audit-postcondition	run	7e9af37	a08d5be9d3dc2613	exit 0, 5.2 s	holds
+2026-12-11T17:01:19Z	audit-invariant	run	7e9af37	e66eb71dd60af712	exit 0, 5.2 s	holds
+2026-12-11T17:01:25Z	audit-liveness	run	7e9af37	c8dd3886bec56e63	exit 0, 5.3 s	holds
+2026-12-11T17:01:40Z	routine-invariant	run	7e9af37	7904faa427e51698	exit 0, 2.3 s	holds
+2026-12-11T17:02:38Z	native-tools	sync	7e9af37	6083558006c1456b	Lido #142: instructions_read e list_agents só leem; target virou root_of com o mesmo filtro por roots(agent). post_message não mudou.	holds
+2026-12-11T17:02:38Z	catalog-secrets	sync	7e9af37	fae8fe09397a4a60	Lido m13: app.rs ganha middleware do Tailscale e o tick close_revoked; nenhuma rota do catálogo mudou.	holds
+2026-12-11T17:02:38Z	device-env	sync	7e9af37	1bc5d4a6fc4d283a	Lido m13: o daemon recusa raiz aberta demais; o ambiente do Run não mudou.	holds
+2026-12-11T17:02:38Z	handoff-flow	sync	7e9af37	34ac67d9dbd31f1a	Lido #142: runs.rs só grava os campos da Session e do Run; nenhum movimento de Task mudou.	holds
+2026-12-11T17:02:39Z	agent-cli	sync	7e9af37	af6a6662bbf0e6b5	Lido #142: create_agent e update_agent ganham descrição e instruções; as checagens de CLI e a troca de CLI não mudaram.	holds
+2026-12-11T17:02:39Z	memory-liveness	sync	7e9af37	2a260a6970a655bc	Lido #142: sessão nova agora é fresh ou resume_lost (antes memory_revision nula), com migração que preenche resume_lost. O caso da retomada perdida tem testes em agent_sessions.rs e na linha instr-transition.	holds
+2026-12-11T17:02:39Z	budget-precondition	sync	7e9af37	a5e0c61e9e0e41af	Lido #142: runs.rs só grava campos de Session e Run; a criação do Run e o Budget não mudaram.	holds
+2026-12-11T17:02:39Z	budget-permissions	sync	7e9af37	462f4f66312b4b24	Lido #142 e m13: handlers ganham descrição, instruções (leitura) e o comando de parear; as checagens de papel não mudaram.	holds
+2026-12-11T17:02:39Z	routine-invariant	sync	7e9af37	7904faa427e51698	Lido #142: run_header devolve duas partes em vez de uma; disparo e estado não mudaram.	holds
+2026-12-11T17:02:39Z	routine-postcondition	sync	7e9af37	7904faa427e51698	Lido #142: o mesmo texto da abertura do Run, agora em duas partes; routine_firing passa.	holds
+2026-12-11T17:02:40Z	routine-liveness	sync	7e9af37	969800f646c62d48	Lido #142 e m13: run_header em duas partes; Workspace ganha campos do guia; a agenda não mudou.	holds
+2026-12-11T17:02:40Z	routine-permissions	sync	7e9af37	a5ac692eee365813	Lido #142: channel_agents.rs ganha colleagues e colleague_lines, só leitura.	holds
+2026-12-11T17:02:40Z	notify-state	sync	7e9af37	108c1b41c98eca66	Lido m13: User ganha tailscale_login e disabled_at, e a página de avisos ganha a seção Tailscale; as inscrições e o Não perturbe não mudaram.	holds
+2026-12-11T17:02:40Z	files-transition	sync	7e9af37	46e8d7da1b1211d7	Lido #142: runs.rs não toca em anexos nem em Message.	holds
+2026-12-11T17:02:40Z	files-invariant	sync	7e9af37	0c162816888fde46	Lido #142: as duas ferramentas novas não tocam em arquivos; fetch_attachment não mudou.	holds
+2026-12-11T17:02:41Z	i18n-invariant	sync	7e9af37	8a379642455251c6	Lido #142 e m13: textos novos com par em inglês; i18n:: passa.	holds
+2026-12-11T17:02:41Z	audit-state	sync	7e9af37	5ca340a9bd2fff3c	Lido #142: record_session, start_runs, Run.instructions_revision; m13: AuditEvent ganha autor CLI do host. O autor continua gravado.	holds
+2026-12-11T17:02:41Z	audit-transition	sync	7e9af37	19303cdcc646d29a	Lido #142 e m13: audited_fields ganha descrição e instruções; revogação e convites aceitam o autor CLI do host. Cada mudança segue na mesma transação.	holds
+2026-12-11T17:02:41Z	audit-precondition	sync	7e9af37	0de6f414cb66e4e6	Lido m13: só o comando de parear mudou em devices.rs; quem vê o quê não mudou.	holds
+2026-12-11T17:02:41Z	audit-postcondition	sync	7e9af37	a08d5be9d3dc2613	Lido #142: record_session, start_runs, Run.instructions_revision; m13: AuditEvent ganha autor CLI do host. Gravar o mesmo texto de instruções não cria evento.	holds
+2026-12-11T17:02:41Z	audit-invariant	sync	7e9af37	e66eb71dd60af712	Lido #142: record_session, start_runs, Run.instructions_revision; m13: AuditEvent ganha autor CLI do host. As instruções entram inteiras na Auditoria, como a Spec manda; AgentSecret e credencial seguem fora.	holds
+2026-12-11T17:02:42Z	audit-liveness	sync	7e9af37	c8dd3886bec56e63	Lido #142: nada no caminho de reexecutar nem do stderr mudou.	holds
+2026-12-11T17:02:42Z	waived-database-migrations-2026-12-20-000001-add-description-to-agents-rs	waive	7e9af37		Esquema: só acrescenta a coluna description, nula, em agents.	waived
+2026-12-11T17:02:42Z	waived-database-migrations-2026-12-20-000002-add-resume-lost-to-agent-sessions-rs	waive	7e9af37		Roda uma vez: cria resume_lost e marca as sessões com id nativo e sem memory_revision. O preenchimento não tem teste automático.	waived
+2026-12-11T17:02:42Z	waived-database-migrations-2026-12-20-000003-add-instructions-to-agents-rs	waive	7e9af37		Esquema: instructions nula e instructions_revision com padrão 0.	waived
+2026-12-11T17:02:42Z	waived-database-migrations-2026-12-20-000004-add-instructions-revisions-rs	waive	7e9af37		Esquema: instructions_revision em runs e em agent_sessions.	waived
+2026-12-11T17:02:43Z	waived-resources-js-components-agentinstructions-tsx	waive	7e9af37		Tela: quem grava e o conflito são decididos no servidor (instr-precondition); AgentInstructions.test.tsx cobre o botão, o conflito e a leitura.	waived
+2026-12-11T17:02:43Z	waived-resources-js-components-instructionsfield-tsx	waive	7e9af37		Tela: mostra o campo, a contagem e o erro; o limite é aplicado no servidor (instr-state).	waived
+2026-12-11T17:02:43Z	waived-resources-js-lib-instructions-ts	waive	7e9af37		Contagem de bytes só para avisar na tela, com teste em instructions.test.ts; o servidor aplica o limite (instr-state).	waived
