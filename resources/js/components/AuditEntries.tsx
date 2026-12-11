@@ -66,10 +66,13 @@ function CutLine({ text }: { text: string }) {
     const { t } = useI18n();
     const [open, setOpen] = useState(false);
     const { short, cut } = cutText(text);
+    const whole = open || !cut;
+    // The bar keeps a text of several lines apart from the next value.
+    const block = whole && text.includes('\n') ? 'border-l-2 border-line pl-3' : '';
 
     return (
         <div className="flex flex-col items-start">
-            <p className={`break-words text-muted ${open || !cut ? 'whitespace-pre-wrap' : ''}`}>
+            <p className={`break-words text-muted ${whole ? 'whitespace-pre-wrap' : ''} ${block}`}>
                 {open ? text : short}
             </p>
             {cut && (

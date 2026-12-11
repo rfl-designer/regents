@@ -26,7 +26,10 @@ export default function AgentInstructions({ instructions, url, agentName, canEdi
             {canEdit ? (
                 <Editor instructions={instructions} url={url} />
             ) : instructions.content ? (
-                <MessageBody body={instructions.content} />
+                // A box of its own: the headings of the document are not sections of the page.
+                <div className="rounded-xl border border-line bg-panel p-4">
+                    <MessageBody body={instructions.content} />
+                </div>
             ) : (
                 <p className="text-sm text-muted">{t('instructions.empty')}</p>
             )}
