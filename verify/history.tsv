@@ -1079,3 +1079,74 @@ ts	id	event	commit	hash	note	result
 2026-12-11T17:02:43Z	waived-resources-js-lib-instructions-ts	waive	7e9af37		Contagem de bytes só para avisar na tela, com teste em instructions.test.ts; o servidor aplica o limite (instr-state).	waived
 2026-12-11T17:29:58Z	instr-transition	amend	fbae3be	0ca98c84eecddd5e	was {"property":"Em todo estado alcançável de uma Session (um Agent, sem concorrência), a Session só copia a revisão quando o Run começa, e uma retomada perdida volta a 0 e faz o Run seguinte tratar a sessão como nova","covers":"src/actions/runs.rs,src/actions/run_input.rs,src/actions/agent_sessions.rs","command":"DATABASE_URL=postgres://postgres@127.0.0.1/regents_agentinstr_test CARGO_INCREMENTAL=0 cargo test -q --test app every_reachable_state -- --ignored --nocapture","level":"exhaustive"} evidence: fbae3be: o dono escolheu fechar o furo da retomada perdida seguida de remoção	unchecked
 2026-12-11T17:29:58Z	instr-postcondition	amend	fbae3be	999eff7613a47d01	was {"property":"A entrada leva texto completo, aviso de mudança, lembrete, aviso de remoção ou nada exatamente como a tabela 4.2 da Spec #142","covers":"src/actions/agent_instructions.rs,src/actions/run_input.rs","command":"DATABASE_URL=postgres://postgres@127.0.0.1/regents_agentinstr_test CARGO_INCREMENTAL=0 cargo test -q --test app every_reachable_state -- --ignored --nocapture","level":"exhaustive"} evidence: fbae3be: teste a_removal_after_a_lost_resume_is_still_told	unchecked
+2026-12-11T20:04:10Z	instr-transition	run	0e94f00	0ca98c84eecddd5e	exit 0, 63.9 s	holds
+2026-12-11T20:05:16Z	instr-postcondition	run	0e94f00	999eff7613a47d01	exit 0, 77.2 s	holds
+2026-12-11T20:06:34Z	instr-liveness	run	0e94f00	8fbf0d4a39cae293	exit 0, 71.7 s	holds
+2026-12-11T20:07:52Z	gateway-risk	run	0e94f00	1326e11eb3a8e50d	exit 0, 0.9 s	holds
+2026-12-11T20:07:53Z	gateway-call	run	0e94f00	7243feb28cbfe7ff	exit 0, 3.5 s	holds
+2026-12-11T20:07:56Z	native-tools	run	0e94f00	6083558006c1456b	exit 0, 1.1 s	holds
+2026-12-11T20:07:57Z	catalog-secrets	run	0e94f00	fae8fe09397a4a60	exit 0, 0.8 s	holds
+2026-12-11T20:07:58Z	device-env	run	0e94f00	1bc5d4a6fc4d283a	exit 0, 6 s	holds
+2026-12-11T20:08:04Z	catalog-refresh	run	0e94f00	2e94187c3c6405cc	exit 0, 0.3 s	holds
+2026-12-11T20:08:04Z	handoff-rule	run	0e94f00	1f6aedf474b20320	exit 0, 22.3 s	holds
+2026-12-11T20:08:27Z	handoff-flow	run	0e94f00	ee6f926135e4e262	exit 0, 6.3 s	holds
+2026-12-11T20:08:33Z	board-permissions	run	0e94f00	dfd0760f04c367dd	exit 0, 6 s	holds
+2026-12-11T20:08:39Z	cli-approval	run	0e94f00	674349444b855dc9	exit 0, 30.4 s	holds
+2026-12-11T20:09:09Z	cli-keys	run	0e94f00	674349444b855dc9	exit 0, 27.7 s	holds
+2026-12-11T20:09:37Z	cli-state	run	0e94f00	674349444b855dc9	exit 0, 27.5 s	holds
+2026-12-11T20:10:05Z	cli-finish	run	0e94f00	674349444b855dc9	exit 0, 30.4 s	holds
+2026-12-11T20:10:35Z	cli-parts	run	0e94f00	674349444b855dc9	exit 0, 31.8 s	holds
+2026-12-11T20:11:07Z	cli-stop	run	0e94f00	4a49fc61cc700f9d	exit 0, 33.2 s	holds
+2026-12-11T20:11:40Z	agent-cli	run	0e94f00	af6a6662bbf0e6b5	exit 0, 2.1 s	holds
+2026-12-11T20:11:42Z	wiki-state	run	0e94f00	d456ee373c457f9a	exit 0, 1.6 s	holds
+2026-12-11T20:11:44Z	wiki-transition	run	0e94f00	5dedd7c93d27d184	exit 0, 1.1 s	holds
+2026-12-11T20:11:45Z	wiki-precondition	run	0e94f00	d2fa423c21b1c0d8	exit 0, 1.1 s	holds
+2026-12-11T20:11:46Z	wiki-postcondition	run	0e94f00	88c3fd652a75c8d8	exit 0, 1.2 s	holds
+2026-12-11T20:11:47Z	wiki-invariant	run	0e94f00	d8218158e2be0eed	exit 0, 1.2 s	holds
+2026-12-11T20:11:48Z	memory-liveness	run	0e94f00	ac6fb9d76c48bc41	exit 0, 0.7 s	holds
+2026-12-11T20:11:49Z	budget-state	run	0e94f00	cd564cd69754a718	exit 0, 1.2 s	holds
+2026-12-11T20:11:50Z	budget-transition	run	0e94f00	4365da3dc62a4c05	exit 0, 0.6 s	holds
+2026-12-11T20:11:51Z	budget-precondition	run	0e94f00	476adcffc0d2e62b	exit 0, 0.6 s	holds
+2026-12-11T20:11:51Z	budget-permissions	run	0e94f00	462f4f66312b4b24	exit 0, 1.3 s	holds
+2026-12-11T20:11:53Z	routine-invariant	run	0e94f00	7904faa427e51698	exit 0, 2.7 s	holds
+2026-12-11T20:11:55Z	routine-postcondition	run	0e94f00	7904faa427e51698	exit 0, 0.7 s	holds
+2026-12-11T20:11:56Z	routine-liveness	run	0e94f00	969800f646c62d48	exit 0, 1.9 s	holds
+2026-12-11T20:11:58Z	routine-permissions	run	0e94f00	a5ac692eee365813	exit 0, 1.3 s	holds
+2026-12-11T20:11:59Z	notify-state	run	0e94f00	108c1b41c98eca66	exit 0, 2.9 s	holds
+2026-12-11T20:12:02Z	notify-transition	run	0e94f00	4c96ff9f49413414	exit 0, 1.8 s	holds
+2026-12-11T20:12:04Z	notify-precondition	run	0e94f00	ff28407feebd8aa8	exit 0, 0.9 s	holds
+2026-12-11T20:12:05Z	notify-postcondition	run	0e94f00	db083af69f7f1244	exit 0, 1.1 s	holds
+2026-12-11T20:12:06Z	notify-invariant	run	0e94f00	1a0549b10af6f6f3	exit 0, 2.6 s	holds
+2026-12-11T20:12:09Z	notify-liveness	run	0e94f00	7ab74a169d5de327	exit 0, 1.2 s	holds
+2026-12-11T20:12:10Z	files-state	run	0e94f00	6acf2b3bc37af3a3	exit 0, 11.7 s	holds
+2026-12-11T20:12:22Z	files-transition	run	0e94f00	22335d769d6dccc3	exit 0, 8.7 s	holds
+2026-12-11T20:12:30Z	files-precondition	run	0e94f00	a5b6dac282bcef6d	exit 0, 8.5 s	holds
+2026-12-11T20:12:39Z	files-postcondition	run	0e94f00	6f110d97fbf0d90f	exit 0, 9 s	holds
+2026-12-11T20:12:48Z	files-invariant	run	0e94f00	0c162816888fde46	exit 0, 8 s	holds
+2026-12-11T20:12:56Z	files-liveness	run	0e94f00	353d5e0d2e35e252	exit 0, 8 s	holds
+2026-12-11T20:13:04Z	i18n-invariant	run	0e94f00	8a379642455251c6	exit 0, 0.7 s	holds
+2026-12-11T20:13:05Z	audit-state	run	0e94f00	c9a56ee7063d91b0	exit 0, 5.3 s	holds
+2026-12-11T20:13:10Z	audit-transition	run	0e94f00	19303cdcc646d29a	exit 0, 5.2 s	holds
+2026-12-11T20:13:15Z	audit-precondition	run	0e94f00	0de6f414cb66e4e6	exit 0, 5.3 s	holds
+2026-12-11T20:13:20Z	audit-postcondition	run	0e94f00	42c7c56b1742808e	exit 0, 5.5 s	holds
+2026-12-11T20:13:26Z	audit-invariant	run	0e94f00	35ae359ba5f256c3	exit 0, 5.3 s	holds
+2026-12-11T20:13:31Z	audit-liveness	run	0e94f00	c9ae291bd0b4b665	exit 0, 5.4 s	holds
+2026-12-11T20:13:37Z	view-transition	run	0e94f00	123f1e132b4c1c03	exit 0, 1.7 s	holds
+2026-12-11T20:13:38Z	instr-state	run	0e94f00	1252e6ee5f40c669	exit 0, 0.6 s	holds
+2026-12-11T20:13:39Z	instr-precondition	run	0e94f00	d726627c660ba918	exit 0, 0.6 s	holds
+2026-12-11T20:13:39Z	instr-invariant	run	0e94f00	0329362494877da9	exit 0, 0.4 s	holds
+2026-12-11T20:13:40Z	instr-transition	run	0e94f00	0ca98c84eecddd5e	exit 0, 100.2 s	holds
+2026-12-11T20:15:20Z	instr-postcondition	run	0e94f00	999eff7613a47d01	exit 0, 89 s	holds
+2026-12-11T20:16:49Z	instr-liveness	run	0e94f00	8fbf0d4a39cae293	exit 0, 66.9 s	holds
+2026-12-11T20:24:45Z	handoff-flow	sync	0e94f00	ee6f926135e4e262	Li o diff de src/actions/runs.rs desde 7e9af37: record_session grava instructions_revision do Run também na retomada perdida (antes 0). A propriedade não lê esse campo; a rodada completa de 'verify run' passou no HEAD 0e94f00.	holds
+2026-12-11T20:24:45Z	budget-precondition	sync	0e94f00	476adcffc0d2e62b	Li o diff de src/actions/runs.rs desde 7e9af37: record_session grava instructions_revision do Run também na retomada perdida (antes 0). A propriedade não lê esse campo; a rodada completa de 'verify run' passou no HEAD 0e94f00.	holds
+2026-12-11T20:24:46Z	files-transition	sync	0e94f00	22335d769d6dccc3	Li o diff de src/actions/runs.rs desde 7e9af37: record_session grava instructions_revision do Run também na retomada perdida (antes 0). A propriedade não lê esse campo; a rodada completa de 'verify run' passou no HEAD 0e94f00.	holds
+2026-12-11T20:24:46Z	audit-state	sync	0e94f00	c9a56ee7063d91b0	Li o diff de src/actions/runs.rs desde 7e9af37: record_session grava instructions_revision do Run também na retomada perdida (antes 0). A propriedade não lê esse campo; a rodada completa de 'verify run' passou no HEAD 0e94f00.	holds
+2026-12-11T20:24:46Z	audit-postcondition	sync	0e94f00	42c7c56b1742808e	Li o diff de src/actions/runs.rs desde 7e9af37: record_session grava instructions_revision do Run também na retomada perdida (antes 0). A propriedade não lê esse campo; a rodada completa de 'verify run' passou no HEAD 0e94f00.	holds
+2026-12-11T20:24:46Z	audit-invariant	sync	0e94f00	35ae359ba5f256c3	Li o diff de src/actions/runs.rs desde 7e9af37: record_session grava instructions_revision do Run também na retomada perdida (antes 0). A propriedade não lê esse campo; a rodada completa de 'verify run' passou no HEAD 0e94f00.	holds
+2026-12-11T20:24:46Z	audit-liveness	sync	0e94f00	c9ae291bd0b4b665	Li o diff de src/actions/runs.rs desde 7e9af37: record_session grava instructions_revision do Run também na retomada perdida (antes 0). A propriedade não lê esse campo; a rodada completa de 'verify run' passou no HEAD 0e94f00.	holds
+2026-12-11T20:24:46Z	memory-liveness	sync	0e94f00	ac6fb9d76c48bc41	Li os diffs de run_input.rs e runs.rs desde 7e9af37: a revisão das instruções recebida segue a Session também na retomada perdida e o campo da memória (memory_revision) não mudou; a propriedade da memória segue igual; verify run passou no HEAD 0e94f00.	holds
+2026-12-11T20:24:47Z	instr-state	sync	0e94f00	1252e6ee5f40c669	Li o diff de agent_instructions.rs desde 7e9af37: só a ordem de 'received = 0 se introduced' em input_section (a remoção agora é avisada antes de zerar); write() e checked() não mudaram; verify run passou no HEAD 0e94f00.	holds
+2026-12-11T20:24:47Z	instr-precondition	sync	0e94f00	d726627c660ba918	Li o diff de agent_instructions.rs desde 7e9af37: só a ordem de 'received = 0 se introduced' em input_section (a remoção agora é avisada antes de zerar); write() e checked() não mudaram; verify run passou no HEAD 0e94f00.	holds
+2026-12-11T20:24:47Z	instr-invariant	sync	0e94f00	0329362494877da9	Li o diff de run_input.rs desde 7e9af37: build passa received=0 só em Session nova; a entrada continua montada só com o Agent do Run; verify run passou no HEAD 0e94f00.	holds
+2026-12-11T20:24:47Z	instr-liveness	sync	0e94f00	8fbf0d4a39cae293	Li os diffs de run_input.rs e runs.rs desde 7e9af37: o conserto da retomada perdida; a propriedade exaustiva (39 estados, 273 transições) rodou de novo e passou no HEAD 0e94f00.	holds
