@@ -1,0 +1,11 @@
+comando: npx vp test resources/js/hooks/useQuery.test.ts
+killed  resources/js/hooks/useQuery.ts  a resposta atrasada volta a desfazer o filtro
+SURVIVED resources/js/hooks/useQuery.ts  a URL atual fica marcada como antiga
+killed  resources/js/hooks/useQuery.ts  a URL de antes da mudança não é lembrada
+killed  resources/js/hooks/useQuery.ts  uma visita nova ainda troca a URL antiga
+killed  resources/js/hooks/useQuery.ts  o próprio reload em segundo plano apaga as URLs antigas
+killed  resources/js/hooks/useQuery.ts  a mudança não chega à URL
+
+5 de 6 defeitos pegos
+
+O que sobreviveu é equivalente: a URL atual marcada como antiga é trocada por ela mesma. 5 de 5 defeitos válidos pegos.

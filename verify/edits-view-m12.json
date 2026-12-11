@@ -1,0 +1,8 @@
+[
+  {"row": "view-transition", "file": "resources/js/hooks/useQuery.ts", "find": "    if (left.has(page.url)) {", "replace": "    if (false) {", "why": "a resposta atrasada volta a desfazer o filtro"},
+  {"row": "view-transition", "file": "resources/js/hooks/useQuery.ts", "find": "            left.delete(current);\n", "replace": "", "why": "a URL atual fica marcada como antiga"},
+  {"row": "view-transition", "file": "resources/js/hooks/useQuery.ts", "find": "            left.add(url);\n", "replace": "", "why": "a URL de antes da mudança não é lembrada"},
+  {"row": "view-transition", "file": "resources/js/hooks/useQuery.ts", "find": "        left.clear();", "replace": "", "why": "uma visita nova ainda troca a URL antiga"},
+  {"row": "view-transition", "file": "resources/js/hooks/useQuery.ts", "find": "    if (!visit.async) {", "replace": "    if (visit.async) {", "why": "o próprio reload em segundo plano apaga as URLs antigas"},
+  {"row": "view-transition", "file": "resources/js/hooks/useQuery.ts", "find": "            current = withQuery(url, changes);", "replace": "            current = url;", "why": "a mudança não chega à URL"}
+]
