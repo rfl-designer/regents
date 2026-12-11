@@ -12,6 +12,7 @@ import DndSummaryNotice from '@/components/DndSummaryNotice';
 import MemberAvatar from '@/components/MemberAvatar';
 import MuteMenu from '@/components/MuteMenu';
 import NewAgentDrawer from '@/components/NewAgentDrawer';
+import { Checklist, GuideProvider, opensOnGuide, useGuide } from '@/components/Onboarding';
 import Notice from '@/components/Notice';
 import NewDirectMessageDrawer from '@/components/NewDirectMessageDrawer';
 import SearchField from '@/components/SearchField';
@@ -21,6 +22,7 @@ import { forgetDrafts } from '@/hooks/useUnsavedGuard';
 import { useStreamEvent, WorkspaceStreamGate, WorkspaceStreamProvider } from '@/hooks/useWorkspaceStream';
 import { LOGIN_HASH } from '@/pages/auth/Login';
 import { type Key, useI18n } from '@/lib/i18n';
+import { isDone } from '@/lib/onboarding';
 import { getTheme, setTheme, type Theme } from '@/theme';
 import type { AgentItem, AgentUpdate } from '@/types/agents';
 import type { ApprovalPayload } from '@/types/approvals';
@@ -93,7 +95,7 @@ export default function ShellLayout({ children }: { children: ReactNode }) {
     useEffect(() => {
         document.documentElement.lang = locale;
     }, [locale]);
-    const [listOpenAt, setListOpenAt] = useState<string | null>(null);
+    const [listOpenAt, setListOpenAt] = useState(() => (opensOnGuide(shell, page.url) ? page.url : null));
     const listVisible = !MAIN_PAGES.includes(page.component) || listOpenAt === page.url;
     const mobile = (visible: boolean) => (visible ? 'flex' : 'compact:hidden flex');
     useEffect(() => {
@@ -130,18 +132,22 @@ export default function ShellLayout({ children }: { children: ReactNode }) {
         <WorkspaceStreamProvider workspaceId={shell.workspace.id}>
             <AttentionProvider shell={shell}>
                 <ShowChannelList.Provider value={() => setListOpenAt(page.url)}>
-                    <div className="flex h-dvh overflow-hidden pt-[env(safe-area-inset-top)] pr-[env(safe-area-inset-right)] pb-[env(safe-area-inset-bottom)] pl-[env(safe-area-inset-left)]">
-                        <Rail shell={shell} className={mobile(listVisible)} />
-                        <Sidebar
-                            shell={shell}
-                            url={page.url}
-                            className={mobile(listVisible)}
-                            onOpen={() => setListOpenAt(null)}
-                        />
-                        <main className={`${mobile(!listVisible)} min-w-0 flex-1 flex-col overflow-hidden bg-canvas`}>
-                            <WorkspaceStreamGate>{children}</WorkspaceStreamGate>
-                        </main>
-                    </div>
+                    <GuideProvider showMain={() => setListOpenAt(null)}>
+                        <div className="flex h-dvh overflow-hidden pt-[env(safe-area-inset-top)] pr-[env(safe-area-inset-right)] pb-[env(safe-area-inset-bottom)] pl-[env(safe-area-inset-left)]">
+                            <Rail shell={shell} className={mobile(listVisible)} />
+                            <Sidebar
+                                shell={shell}
+                                url={page.url}
+                                className={mobile(listVisible)}
+                                onOpen={() => setListOpenAt(null)}
+                            />
+                            <main
+                                className={`${mobile(!listVisible)} min-w-0 flex-1 flex-col overflow-hidden bg-canvas`}
+                            >
+                                <WorkspaceStreamGate>{children}</WorkspaceStreamGate>
+                            </main>
+                        </div>
+                    </GuideProvider>
                     <Notice />
                 </ShowChannelList.Provider>
             </AttentionProvider>
@@ -316,6 +322,7 @@ function Sidebar({ shell, url, className, onOpen }: SidebarProps) {
     const { unread, mentions } = useUnreadCounts(shell);
     const agents = useAgents(shell);
     const directMessages = useDirectMessages(shell);
+    const { onboarding, open: openGuide } = useGuide();
     const [messagedAgent, setMessagedAgent] = useState<number | null>(null);
     const row =
         'group flex items-center rounded-lg hover:bg-canvas has-[[aria-current=page]]:bg-canvas has-[:popover-open]:bg-canvas';
@@ -507,8 +514,14 @@ function Sidebar({ shell, url, className, onOpen }: SidebarProps) {
                             </div>
                         );
                     })}
-                    {shell.member.role !== 'member' && (
-                        <NewAgentDrawer workspaceId={shell.workspace.id} className={`${link} text-left`} />
+                    {onboarding && !isDone(onboarding.steps, 'agent') ? (
+                        <button type="button" onClick={() => openGuide('agent')} className={`${link} text-left`}>
+                            {t('guide.agent')}
+                        </button>
+                    ) : (
+                        shell.member.role !== 'member' && (
+                            <NewAgentDrawer workspaceId={shell.workspace.id} className={`${link} text-left`} />
+                        )
                     )}
                     <Link
                         href={devices}
@@ -1162,7 +1175,11 @@ function AttentionList({ shell, onOpen }: { shell: Shell; onOpen: () => void }) 
             {shell.enable_notifications && (
                 <EnableNotifications href={`/workspaces/${shell.workspace.id}/notifications`} onOpen={onOpen} />
             )}
-            {count === 0 && <p className="px-3 py-2 text-sm text-muted">{t('shell.nothing_pending')}</p>}
+            {count === 0 && (
+                <p className="px-3 py-2 text-sm text-muted">
+                    {t(shell.onboarding ? 'guide.no_approvals' : 'shell.nothing_pending')}
+                </p>
+            )}
             {shown}
             {rows.length > ATTENTION_SHOWN && (
                 <button
@@ -1174,6 +1191,7 @@ function AttentionList({ shell, onOpen }: { shell: Shell; onOpen: () => void }) 
                     {showAll ? t('shell.see_less') : t('shell.see_all', { count: rows.length })}
                 </button>
             )}
+            <Checklist />
             <ApprovalDrawer
                 approval={opened === null ? null : (known[opened] ?? null)}
                 onDecided={apply}

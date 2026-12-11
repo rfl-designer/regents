@@ -14,7 +14,64 @@ function tokensText(value: string, t: (key: Key, params?: Params) => string): st
         : t('budget_form.per_window', { tokens });
 }
 
-type Fields = { budget_tokens: string; budget_window: BudgetWindow };
+export type BudgetValues = { budget_tokens: string; budget_window: BudgetWindow };
+
+/** What the server takes: an empty ceiling means no `Budget`. */
+export function budgetBody({ budget_tokens, budget_window }: BudgetValues) {
+    return { budget_tokens: budget_tokens.trim() === '' ? null : Number(budget_tokens), budget_window };
+}
+
+export function BudgetFields({
+    values,
+    errors,
+    onChange,
+}: {
+    values: BudgetValues;
+    errors: Partial<Record<string, string>>;
+    onChange: (values: Partial<BudgetValues>) => void;
+}) {
+    const { t } = useI18n();
+
+    return (
+        <div className="flex flex-wrap gap-3">
+            <label className="flex min-w-0 flex-1 basis-40 flex-col gap-1.5 text-sm font-medium">
+                {t('budget_form.ceiling')}
+                <input
+                    name="budget_tokens"
+                    type="number"
+                    inputMode="numeric"
+                    min={1000}
+                    max={1000000000}
+                    step={1}
+                    value={values.budget_tokens}
+                    onChange={(event) => onChange({ budget_tokens: event.target.value })}
+                    placeholder={t('budget_form.placeholder')}
+                    className={`${fieldClass} font-mono`}
+                />
+                <span className="text-xs font-normal text-muted tabular-nums">
+                    {tokensText(values.budget_tokens, t)}
+                </span>
+                <Problem text={errors.budget_tokens} />
+            </label>
+            <label className="flex min-w-0 flex-1 basis-40 flex-col gap-1.5 text-sm font-medium">
+                {t('budget_form.window')}
+                <select
+                    name="budget_window"
+                    value={values.budget_window}
+                    onChange={(event) => onChange({ budget_window: event.target.value as BudgetWindow })}
+                    className={fieldClass}
+                >
+                    {(Object.keys(WINDOW_LABEL) as BudgetWindow[]).map((window) => (
+                        <option key={window} value={window}>
+                            {t(WINDOW_LABEL[window])}
+                        </option>
+                    ))}
+                </select>
+                <Problem text={errors.budget_window} />
+            </label>
+        </div>
+    );
+}
 
 /** Sets or clears the ceiling of a `Budget` at `url`. An empty ceiling means no `Budget`. */
 export default function BudgetForm({
@@ -29,17 +86,13 @@ export default function BudgetForm({
     onDone?: () => void;
 }) {
     const { t } = useI18n();
-    const form = useForm<Fields>({
+    const form = useForm<BudgetValues>({
         budget_tokens: budget ? String(budget.limit) : '',
         budget_window: budget?.window ?? 'daily',
     });
-    const errors: Partial<Record<string, string>> = form.errors;
     const submit = (event: { preventDefault: () => void }) => {
         event.preventDefault();
-        form.transform(({ budget_tokens, budget_window }) => ({
-            budget_tokens: budget_tokens.trim() === '' ? null : Number(budget_tokens),
-            budget_window,
-        }));
+        form.transform(budgetBody);
         form.put(url, { preserveScroll: true, onSuccess: onDone });
     };
 
@@ -47,43 +100,11 @@ export default function BudgetForm({
         // noValidate: the server answers in the language of the page, instead of the browser.
         <form onSubmit={submit} noValidate className="flex flex-col gap-3">
             <h3 className="text-sm font-medium">{title}</h3>
-            <div className="flex flex-wrap gap-3">
-                <label className="flex min-w-0 flex-1 basis-40 flex-col gap-1.5 text-sm font-medium">
-                    {t('budget_form.ceiling')}
-                    <input
-                        name="budget_tokens"
-                        type="number"
-                        inputMode="numeric"
-                        min={1000}
-                        max={1000000000}
-                        step={1}
-                        value={form.data.budget_tokens}
-                        onChange={(event) => form.setData('budget_tokens', event.target.value)}
-                        placeholder={t('budget_form.placeholder')}
-                        className={`${fieldClass} font-mono`}
-                    />
-                    <span className="text-xs font-normal text-muted tabular-nums">
-                        {tokensText(form.data.budget_tokens, t)}
-                    </span>
-                    <Problem text={errors.budget_tokens} />
-                </label>
-                <label className="flex min-w-0 flex-1 basis-40 flex-col gap-1.5 text-sm font-medium">
-                    {t('budget_form.window')}
-                    <select
-                        name="budget_window"
-                        value={form.data.budget_window}
-                        onChange={(event) => form.setData('budget_window', event.target.value as BudgetWindow)}
-                        className={fieldClass}
-                    >
-                        {(Object.keys(WINDOW_LABEL) as BudgetWindow[]).map((window) => (
-                            <option key={window} value={window}>
-                                {t(WINDOW_LABEL[window])}
-                            </option>
-                        ))}
-                    </select>
-                    <Problem text={errors.budget_window} />
-                </label>
-            </div>
+            <BudgetFields
+                values={form.data}
+                errors={form.errors}
+                onChange={(values) => form.setData((current) => ({ ...current, ...values }))}
+            />
             <p className="text-sm text-muted">{t('budget_form.hint')}</p>
             <div className="flex justify-end">
                 <button

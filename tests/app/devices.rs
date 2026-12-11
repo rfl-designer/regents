@@ -621,3 +621,14 @@ async fn approving_a_pairing_in_the_action_rejects_a_blank_code_and_hands_back_t
 
     Ok(())
 }
+
+#[laravel::test]
+async fn the_installer_carries_the_address_of_the_instance(app: Application) {
+    let address = format!("INSTANCE=${{REGENTS_URL:-{}}}", laravel::config().app.url);
+
+    app.get("/device/install.sh")
+        .await
+        .assert_ok()
+        .assert_see(&address)
+        .assert_dont_see("__INSTANCE_URL__");
+}

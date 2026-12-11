@@ -13,6 +13,7 @@ use crate::actions::runs::activities;
 use crate::actions::tasks::WaitingTask;
 use crate::features::Features;
 use crate::http::current_member::CurrentMember;
+use crate::http::onboarding::Onboarding;
 use crate::models::{
     Agent, AgentActivity, AgentCli, ApprovalPayload, Channel, ChannelParticipant, ChannelVisibility, ConversationKind,
     Device, DeviceGrant, DeviceState, DirectInfo, Kit, Member, MemberRole, NotificationLevel, PushSubscription,
@@ -51,6 +52,8 @@ pub struct Shell {
     /// What arrived while the last `DoNotDisturb` period held; null when none ended in 24 h, when it holds now, or
     /// when nothing arrived (`FEATURE_DND_SUMMARY`).
     dnd_summary: Option<DndSummary>,
+    /// The first-use guide, only for the `Owner` and while a step is left.
+    onboarding: Option<Onboarding>,
 }
 
 #[derive(Serialize)]
@@ -302,5 +305,6 @@ pub async fn shell_props(current: &CurrentMember) -> laravel::Result<Shell> {
         recent_searches: features.recent_searches,
         run_copy: features.run_copy,
         dnd_summary,
+        onboarding: Onboarding::of(current).await?,
     })
 }

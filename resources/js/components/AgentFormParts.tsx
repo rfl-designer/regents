@@ -1,6 +1,6 @@
 import CliChip from '@/components/CliChip';
 import AgentAvatar from '@/components/AgentAvatar';
-import { APPROVAL_NOTE, type Cli, CLIS, cliProblem, LOGIN_HINT } from '@/lib/clis';
+import { APPROVAL_NOTE, type Cli, CLIS, cliProblem, INSTALL_HINT, LOGIN_HINT } from '@/lib/clis';
 import { type Key, useI18n } from '@/lib/i18n';
 import { COLORS, EYES, randomFreeKit, SHAPES } from '@/lib/kit';
 import type { AutonomyLevel, Kit } from '@/types/agents';
@@ -219,11 +219,16 @@ export function AutonomyPicker({
     );
 }
 
-/** How to make the CLI ready on the `Device`: the same text as the refusal of the server. */
+/** How to make the CLI ready on the `Device`. */
 export function CliHint({ cli, problem }: { cli: Cli; problem: 'missing' | 'logged_out' }) {
     const { t } = useI18n();
     if (problem === 'missing') {
-        return <>{t('agent_form.cli_missing', { cli })}</>;
+        return (
+            <>
+                {t('agent_form.cli_missing', { cli })} {t('agent_form.run_login')}{' '}
+                <code className="font-mono break-all">{INSTALL_HINT[cli]}</code> {t('cli.login_on')}
+            </>
+        );
     }
 
     return (

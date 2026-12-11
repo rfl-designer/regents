@@ -1,5 +1,7 @@
+use laravel::db::Json;
 use laravel::model::{Faker, HasMany, IntoCreate, create, factory, model};
 use laravel::time::Timestamp;
+use serde::{Deserialize, Serialize};
 
 use crate::models::{Channel, Member};
 
@@ -11,6 +13,10 @@ pub struct Workspace {
     /// The IANA timezone where the calendar windows of a `Budget` turn.
     #[default]
     pub timezone: String,
+    /// The steps of the first-use guide that the `Owner` left for later.
+    #[default]
+    pub onboarding_deferred: Json<Vec<OnboardingStep>>,
+    pub onboarding_hidden_at: Option<Timestamp>,
     pub created_at: Timestamp,
     pub updated_at: Timestamp,
 
@@ -18,6 +24,18 @@ pub struct Workspace {
     pub channels: HasMany<Channel>,
     #[has_many]
     pub members: HasMany<Member>,
+}
+
+/// The steps of the first-use guide, in its order. The first `User` and the `Workspace` exist before the guide does.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, laravel::Enum)]
+#[serde(rename_all = "snake_case")]
+pub enum OnboardingStep {
+    Vps,
+    Device,
+    Grant,
+    Agent,
+    Invitation,
+    Run,
 }
 
 #[factory(Workspace)]

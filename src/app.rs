@@ -8,10 +8,13 @@ use tracing_subscriber::filter::LevelFilter;
 use crate::actions::approvals::approval_expiry;
 use crate::actions::attachments::purge_orphans;
 use crate::actions::device_channel::device_presence;
+use crate::actions::devices::close_revoked;
 use crate::actions::routines::fire_due;
-use crate::config::services::Sentry;
+use crate::config::services::{Sentry, Tailscale};
 use crate::features::Features;
-use crate::http::middleware::{HandleInertiaRequests, example_middleware, localize};
+use crate::http::middleware::{
+    HandleInertiaRequests, example_middleware, localize, recognize_tailscale_user, refuse_funnel,
+};
 use crate::models::User;
 use crate::routes;
 use crate::services::device_hub::DeviceHub;
@@ -57,6 +60,10 @@ pub fn configure() -> ApplicationBuilder {
                 .name("approval-expiry")
                 .when(|host| host.is_server());
             ticks
+                .every(15.seconds(), close_revoked)
+                .name("device-revocations")
+                .when(|host| host.is_server());
+            ticks
                 .every(15.seconds(), purge_orphans)
                 .name("attachment-orphans")
                 .when(|host| host.is_server());
@@ -85,8 +92,14 @@ pub fn configure() -> ApplicationBuilder {
             if config.section::<Features>().workspace {
                 middleware.replace(TrimStrings::except(["body"]));
             }
+            // `tailscale serve` is the only proxy, on the loopback of the same network namespace.
+            if config.section::<Tailscale>().serve {
+                middleware.trust_proxies(["127.0.0.0/8"]);
+            }
+            middleware.append(refuse_funnel);
             middleware.web(|web| {
-                web.append(inertia::middleware(HandleInertiaRequests))
+                web.append(recognize_tailscale_user)
+                    .append(inertia::middleware(HandleInertiaRequests))
                     .append(localize)
                     .append(example_middleware);
             });

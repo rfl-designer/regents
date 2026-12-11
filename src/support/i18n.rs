@@ -240,8 +240,8 @@ pub static TEXTS: &[(&str, &str)] = &[
         "This DeviceGrant is not available.",
     ),
     (
-        "O Device está offline. Inicie o daemon na máquina com regents-device run.",
-        "The Device is offline. Start the daemon on the machine with regents-device run.",
+        "O Device está offline. Inicie o daemon na máquina com regents-device service.",
+        "The Device is offline. Start the daemon on the machine with regents-device service.",
     ),
     (
         "O {} não está instalado no Device.",
@@ -583,6 +583,16 @@ pub static TEXTS: &[(&str, &str)] = &[
     (
         "A Message que pediu este Run foi apagada.",
         "The Message that asked for this Run was deleted.",
+    ),
+    ("CLI do host", "Host CLI"),
+    ("A senha atual não confere.", "The current password is wrong."),
+    (
+        "Esta conexão não trouxe um login Tailscale.",
+        "This connection brought no Tailscale login.",
+    ),
+    (
+        "Este login Tailscale já está vinculado a outro User.",
+        "This Tailscale login is already linked to another User.",
     ),
     (
         "O Budget de @{} está esgotado; o aviso está na conversa.",

@@ -1,6 +1,7 @@
 import { Head, useForm, usePage } from '@inertiajs/react';
 import type { ReactNode } from 'react';
 
+import { PasswordCard, type Tailscale, TailscaleCard } from '@/components/AccountAccess';
 import DoNotDisturbSettings, { type Manual, type Schedule } from '@/components/DoNotDisturbSettings';
 import NotificationBrowsers, { type BrowserItem } from '@/components/NotificationBrowsers';
 import ShellLayout, { BackToList } from '@/layouts/ShellLayout';
@@ -16,6 +17,7 @@ type Props = {
         schedule_until: string | null;
     };
     subscriptions: BrowserItem[];
+    tailscale: Tailscale;
 };
 
 const field =
@@ -27,7 +29,7 @@ function zones(current: string): string[] {
     return known.includes(current) ? known : [current, ...known];
 }
 
-export default function Show({ settings, subscriptions }: Props) {
+export default function Show({ settings, subscriptions, tailscale }: Props) {
     const { errors } = usePage<{ errors: Record<string, string> }>().props;
     const { t } = useI18n();
     const form = useForm({
@@ -132,6 +134,8 @@ export default function Show({ settings, subscriptions }: Props) {
                             )}
                         </div>
                     </form>
+                    <TailscaleCard tailscale={tailscale} />
+                    <PasswordCard vouched={tailscale.vouches} />
                 </div>
             </div>
         </>

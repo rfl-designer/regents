@@ -1,6 +1,7 @@
 #[path = "../support/mod.rs"]
 mod support;
 
+mod accounts;
 mod agent_archives;
 mod agent_chain;
 mod agent_sessions;
@@ -38,6 +39,7 @@ mod message_pushes;
 mod messages;
 mod notification_levels;
 mod notification_settings;
+mod onboarding;
 mod push;
 mod push_http;
 mod pwa;

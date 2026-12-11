@@ -10,6 +10,7 @@ import type { MemberMention } from '@/components/MentionAutocomplete';
 import MemberAvatar from '@/components/MemberAvatar';
 import NotificationBell from '@/components/NotificationBell';
 import MessageList from '@/components/MessageList';
+import { PathCard, useFirstMention } from '@/components/Onboarding';
 import SessionMenu, { type SessionAgent } from '@/components/SessionMenu';
 import ThreadDrawer, { type ThreadData } from '@/components/ThreadDrawer';
 import type { ThreadUpdate } from '@/components/ThreadLink';
@@ -701,6 +702,7 @@ function Messages({ conversation, agents }: { conversation: Conversation; agents
         setRuns({});
         setThreads({});
     }
+    const suggestion = useFirstMention(channel.id);
     const openParentId = conversation.thread?.parent.id;
     const http = useHttp<object, { message: MessagePayload }>();
 
@@ -867,6 +869,7 @@ function Messages({ conversation, agents }: { conversation: Conversation; agents
                 onRun={updateRun}
                 threads={threads}
                 onOpenThread={openThread}
+                empty={channel.id === shell.onboarding?.general_channel_id && <PathCard />}
             />
             {notices.length > 0 && (
                 <ul aria-label={t('channel.notices')} className="px-4 pb-2 text-center text-xs text-muted">
@@ -916,6 +919,7 @@ function Messages({ conversation, agents }: { conversation: Conversation; agents
                             }
                             uploadUrl={`${channelUrl}/attachments`}
                             onSend={send}
+                            suggestion={suggestion}
                         />
                     </>
                 ))}

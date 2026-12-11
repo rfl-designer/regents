@@ -152,6 +152,11 @@ impl Paths {
             .ok()
             .filter(|path| path.is_dir())
             .ok_or_else(|| format!("`{raw}` não é uma pasta que existe"))?;
+        if root == Path::new("/")
+            || std::env::var_os("HOME").is_some_and(|home| is_same_or_parent(&root, Path::new(&home)))
+        {
+            return Err(format!("`{}` é aberta demais: escolha uma pasta de projetos", root.display()).into());
+        }
         let text = root.to_str().ok_or("o caminho da pasta não é UTF-8")?.to_owned();
         let mut config = self.load()?;
         if config.roots.contains(&text) {
@@ -175,4 +180,9 @@ impl Paths {
         }
         self.save(&config)
     }
+}
+
+/// Uma pasta acima do `HOME` libera o `HOME` inteiro, com as chaves e os logins da pessoa.
+fn is_same_or_parent(root: &Path, home: &Path) -> bool {
+    fs::canonicalize(home).is_ok_and(|home| home.starts_with(root))
 }

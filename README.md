@@ -2,7 +2,41 @@
 
 Regents é um chat de equipe em que pessoas e Agents de código (Claude Code, Codex, agy) trabalham nos mesmos canais. Você cita um Agent com `@nome` numa Message, e o Agent roda numa máquina sua (o Device) e responde no canal. A Wiki guarda o que a equipe e os Agents sabem; cada Agent tem uma Memória que dura entre as conversas.
 
-## Requisitos
+## Instalar numa VPS
+
+Você precisa de uma VPS Linux (amd64 ou arm64) com Docker e Docker Compose v2, e de uma Tailnet com MagicDNS e HTTPS ligados.
+
+```sh
+curl -fsSL https://github.com/rfl-designer/regents/releases/latest/download/install.sh | sudo sh
+```
+
+O instalador grava tudo em `/opt/regents`, entra na Tailnet, sobe os containers e mostra o link de uso único que cria o `Owner`. O app só atende pela Tailnet: nenhuma porta fica aberta na internet. Depois do link, o guia **Primeiros passos** leva até o primeiro Run.
+
+O instalador também oferece usar a VPS como Device. Para isso o próprio host precisa estar na Tailnet, porque o nó da instância vive dentro do Docker.
+
+O repositório e o pacote no GHCR precisam ser públicos para que esse comando funcione em outra máquina sem credencial.
+
+### O comando `regents`
+
+| Comando | O que faz |
+| --- | --- |
+| `sudo regents status` | Containers, versão, endereço, anexos e último backup |
+| `sudo regents logs [serviço…] [-f]` | Logs dos containers |
+| `sudo regents backup` | Faz um backup agora |
+| `sudo regents restore <nome>` | Troca o banco, os anexos e a `APP_KEY` pelos do backup |
+| `sudo regents upgrade [versão]` | Faz um backup e instala a versão |
+| `sudo regents setup-link` | Gera outro link de setup |
+| `sudo regents user:reset-password <email>` | Define uma senha nova e reativa o User |
+| `sudo regents user:disable <email>` | Encerra as sessões e revoga os Devices do User |
+| `sudo regents uninstall [--purge]` | Remove os containers; com `--purge`, apaga também os dados |
+
+Os backups diários ficam em `/opt/regents/backups`, na mesma máquina, e cada um contém a `APP_KEY`, que abre os segredos do banco. Copie a pasta para outro lugar seguro.
+
+### Entrar com o Tailscale
+
+Na página da conta, um User pode ligar a identidade dele na Tailnet ao login. Depois disso ele entra sem senha a partir dos aparelhos dele. A senha continua a valer.
+
+## Requisitos para desenvolver
 
 - Rust (stable) e Node.js 22.18 ou mais novo.
 - PostgreSQL com a extensão `unaccent` (pacote contrib). A migração da Wiki roda `CREATE EXTENSION IF NOT EXISTS unaccent`, então o usuário do banco precisa de permissão para criar extensões.
@@ -22,7 +56,7 @@ Para a primeira conta, rode `laravel setup:link` (com `FEATURE_WORKSPACE=true`, 
 ## Parear um Device
 
 1. No Regents, abra **Meus Devices**. A tela mostra o comando de pareamento com o código.
-2. Na máquina que vai rodar os Agents, instale o daemon (`cargo install --path device`) e rode o comando da tela, depois `regents-device run`.
+2. Na máquina que vai rodar os Agents, execute o comando da tela. Numa instância instalada pelo `install.sh`, ele baixa o daemon, mostra o código de pareamento e cria o serviço. Em desenvolvimento, instale o daemon antes (`cargo install --path device`), rode o comando da tela e depois `regents-device service`.
 3. Defina as pastas em que os Agents podem trabalhar: `regents-device roots add <pasta>`.
 
 ## Routines e Budgets

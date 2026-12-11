@@ -5,8 +5,9 @@ use serde_json::json;
 
 use crate::actions::members::{MemberError, change_role, remove_member};
 use crate::http::current_member::CurrentMember;
+use crate::http::handlers::invitations;
 use crate::http::shell::shell_props;
-use crate::models::{Member, MemberRole};
+use crate::models::{InvitationStatus, Member, MemberRole};
 
 #[laravel::input]
 #[validate(authenticated)]
@@ -32,12 +33,22 @@ pub async fn index(current: CurrentMember) -> laravel::Result<Page> {
             })
         })
         .collect();
+    let sent = match current.member.can_manage_invitations() {
+        true => invitations::of_workspace(current.workspace.id).await?,
+        false => Vec::new(),
+    };
+    let pending: Vec<_> = sent
+        .iter()
+        .filter(|invitation| invitation.status(laravel::now()) == InvitationStatus::Pending)
+        .map(|invitation| invitations::summary(&current.member, invitation))
+        .collect();
 
     Ok(inertia::render(
         "members/Index",
         props! {
             shell => shell_props(&current).await?,
             members => members,
+            pending_invitations => pending,
             can_change_roles => current.member.can_change_roles(),
         },
     ))

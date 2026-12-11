@@ -8,6 +8,7 @@ use laravel::time::Timestamp;
 use serde::Serialize;
 use serde_json::{Value, json};
 
+use crate::actions::audit_events::HOST_CLI;
 use crate::actions::run_tabs::{PAGE, offset_of};
 use crate::features::Features;
 use crate::models::{
@@ -15,6 +16,9 @@ use crate::models::{
     ConversationKind, Device, DeviceGrant, Invitation, Locale, McpServer, Member, Message, Routine, Task, Workspace,
 };
 use crate::support::i18n::tr;
+
+/// The author id of the host CLI in the filter: no `User` has it.
+const HOST_AUTHOR: i64 = -1;
 
 /// The filters of the "Auditoria": the type, the author's `User` id, and the first and last day as `YYYY-MM-DD`.
 #[derive(Default)]
@@ -34,6 +38,9 @@ pub struct AuditPage {
 impl AuditPage {
     /// The page as a reader of `locale` sees it: the reason of a pause that Regents wrote is in their language.
     pub fn localized(mut self, locale: Locale) -> Self {
+        for row in self.rows.iter_mut().filter(|row| row.author == HOST_CLI) {
+            row.author = tr(locale, HOST_CLI).into_owned();
+        }
         for value in self
             .rows
             .iter_mut()
@@ -93,7 +100,7 @@ pub async fn workspace_page(
          FROM audit_events e
          WHERE e.workspace_id = {workspace_id}
            AND ({subject} = '' OR e.subject_type = {subject})
-           AND ({author} = 0 OR e.user_id = {author})
+           AND ({author} = 0 OR coalesce(e.user_id, {HOST_AUTHOR}) = {author})
            AND ({after} = '' OR CAST(e.created_at AT TIME ZONE 'UTC' AT TIME ZONE {timezone} AS date) >= CAST({after} AS date))
            AND ({before} = '' OR CAST(e.created_at AT TIME ZONE 'UTC' AT TIME ZONE {timezone} AS date) <= CAST({before} AS date))
          ORDER BY e.created_at DESC, e.id DESC
@@ -143,10 +150,10 @@ pub async fn device_page(
 pub async fn authors(workspace: &Workspace) -> laravel::Result<Vec<Author>> {
     let workspace_id = workspace.id;
     let found: Vec<(i64, String)> = db::query!(
-        "SELECT user_id, max(user_name)
+        "SELECT coalesce(user_id, {HOST_AUTHOR}), max(user_name)
          FROM audit_events
          WHERE workspace_id = {workspace_id}
-         GROUP BY user_id
+         GROUP BY 1
          ORDER BY max(user_name)"
     )
     .select_as::<(i64, String)>()

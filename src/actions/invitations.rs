@@ -15,7 +15,7 @@ use crate::models::{
 use crate::support::tokens::token_hash;
 
 pub enum Acceptor {
-    Existing(User),
+    Existing(Box<User>),
     New {
         name: String,
         email: String,
@@ -58,6 +58,7 @@ pub async fn create_invitation(
             role: role,
             created_by_member_id: member.id,
             token_hash: token_hash(token),
+            token: token,
             expires_at: expires_at,
         })
         .await?;
@@ -91,7 +92,8 @@ pub async fn revoke_invitation(actor: &User, invitation: Invitation) -> laravel:
         }
         let before = invitation_fields(&invitation);
         update!(invitation {
-            revoked_at: laravel::now()
+            revoked_at: laravel::now(),
+            token: None::<&str>,
         })
         .await?;
         audit_events::changed(
@@ -132,7 +134,7 @@ pub async fn accept_invitation(token: &str, acceptor: Acceptor) -> Result<(User,
         }
 
         let user = match acceptor {
-            Acceptor::Existing(user) => user,
+            Acceptor::Existing(user) => *user,
             Acceptor::New { name, email, password } => {
                 let email = email.trim().to_lowercase();
                 if User::query().filter(User::email.eq(&email)).exists().await? {
@@ -173,6 +175,7 @@ pub async fn accept_invitation(token: &str, acceptor: Acceptor) -> Result<(User,
         update!(invitation {
             accepted_at: laravel::now(),
             accepted_by_user_id: user.id,
+            token: None::<&str>,
         })
         .await?;
         let changed = MembershipChanged {

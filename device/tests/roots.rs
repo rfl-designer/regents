@@ -41,7 +41,7 @@ fn add_saves_the_realpath_of_a_symlink_and_asks_for_restart() {
 
     assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
     assert_eq!(saved_roots(&home), json!([real(&target)]));
-    assert!(stdout(&output).contains("Reinicie `regents-device run` para o servidor ver a lista nova."));
+    assert!(stdout(&output).contains("Rode `regents-device service` para o servidor ver a lista nova."));
 }
 
 #[test]
@@ -62,6 +62,35 @@ fn add_refuses_a_missing_folder_and_a_file() {
         );
     }
     assert!(!home.path().join("config.json").exists());
+}
+
+#[test]
+fn add_refuses_the_whole_disk_the_home_and_what_is_above_it() {
+    let home = TempDir::new().unwrap();
+    let user_home = TempDir::new().unwrap();
+    let projects = user_home.path().join("projetos");
+    std::fs::create_dir(&projects).unwrap();
+    let add = |path: &std::path::Path| {
+        Command::new(env!("CARGO_BIN_EXE_regents-device"))
+            .args(["roots", "add", path.to_str().unwrap()])
+            .env("REGENTS_DEVICE_HOME", home.path())
+            .env("HOME", user_home.path())
+            .output()
+            .unwrap()
+    };
+
+    for path in [
+        std::path::Path::new("/"),
+        user_home.path(),
+        user_home.path().parent().unwrap(),
+    ] {
+        let output = add(path);
+
+        assert_eq!(output.status.code(), Some(1), "{}", path.display());
+        assert!(stderr(&output).contains("aberta demais"), "{}", stderr(&output));
+    }
+    assert_eq!(add(&projects).status.code(), Some(0));
+    assert_eq!(saved_roots(&home), json!([real(&projects)]));
 }
 
 #[test]
@@ -111,7 +140,7 @@ fn remove_matches_by_realpath_and_asks_for_restart() {
 
     assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
     assert_eq!(saved_roots(&home), json!([]));
-    assert!(stdout(&output).contains("Reinicie `regents-device run`"));
+    assert!(stdout(&output).contains("Rode `regents-device service`"));
 }
 
 #[test]

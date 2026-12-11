@@ -11,6 +11,7 @@ import MentionAutocomplete, {
     mentionMatches,
     optionId,
 } from '@/components/MentionAutocomplete';
+import type { Suggestion } from '@/components/Onboarding';
 import { type Upload, useAttachments } from '@/hooks/useAttachments';
 import { formatSize, namePasted } from '@/lib/attachments';
 import { useI18n } from '@/lib/i18n';
@@ -28,6 +29,8 @@ type Props = {
     hint?: string | null;
     /** The upload route of the conversation; without it the `Composer` takes no files. */
     uploadUrl?: string;
+    /** A `Message` ready to write, as a chip above the field. */
+    suggestion?: Suggestion | null;
     onSend: (message: OutgoingMessage) => void;
 };
 
@@ -39,6 +42,7 @@ export default function Composer({
     mentions = true,
     hint = null,
     uploadUrl,
+    suggestion = null,
     onSend,
 }: Props) {
     const { t } = useI18n();
@@ -83,6 +87,25 @@ export default function Composer({
         setText(value);
         writeDraft(draftKey, value);
     };
+
+    const [sent, setSent] = useState(false);
+    const suggest = (value: string) => {
+        nextCursor.current = value.length;
+        change(value);
+        field.current?.focus();
+    };
+    const wanted = suggestion?.wanted ?? null;
+    useEffect(() => {
+        if (!suggestion || wanted === null) {
+            return;
+        }
+        field.current?.focus();
+        // A draft is never replaced.
+        if (wanted === 'fill' && readDraft(draftKey).trim() === '') {
+            suggest(suggestion.text);
+        }
+        suggestion.onConsumed();
+    }, [wanted, draftKey]);
 
     // The whole conversation takes a drop: the area around the form, not only the form.
     useEffect(() => {
@@ -139,6 +162,7 @@ export default function Composer({
         const attachment_ids = files.ids;
         change('');
         files.reset();
+        setSent(true);
         onSend({ client_id: crypto.randomUUID(), body: value, attachment_ids });
     };
 
@@ -188,6 +212,18 @@ export default function Composer({
                 <p role="status" className="px-1 text-xs text-danger">
                     {files.notice}
                 </p>
+            )}
+            {suggestion && !sent && text === '' && (
+                <button
+                    type="button"
+                    onClick={() => suggest(suggestion.text)}
+                    className="flex min-h-11 items-center self-start rounded-full border border-accent px-4 text-sm font-medium text-accent hover:bg-accent/10"
+                >
+                    <span aria-hidden="true" className="mr-1">
+                        {'⚡'}
+                    </span>
+                    {suggestion.label}
+                </button>
             )}
             <div className="flex items-end gap-2">
                 {files.enabled && (

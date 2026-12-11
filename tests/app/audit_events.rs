@@ -145,7 +145,7 @@ async fn editing_an_agent_writes_one_event_with_only_the_fields_that_changed(app
 
     let event = only(AuditSubject::Agent, agent.id).await?;
     assert_eq!(event.action, AuditAction::Updated);
-    assert_eq!(event.user_id, world.owner.id);
+    assert_eq!(event.user_id, Some(world.owner.id));
     assert_eq!(event.user_name, "Ana");
     assert_eq!(event.workspace_id, Some(world.workspace.id));
     assert_eq!(event.subject_name, "ana-web");

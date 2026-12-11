@@ -318,7 +318,7 @@ async fn an_offline_device_or_a_missing_or_logged_out_claude_refuses_the_agent_w
     .await?;
     assert_eq!(
         refusal(&member, attempt()).await,
-        "O Device está offline. Inicie o daemon na máquina com regents-device run."
+        "O Device está offline. Inicie o daemon na máquina com regents-device service."
     );
     app.post(agents_url(&workspace))
         .acting_as(&owner)
@@ -326,7 +326,7 @@ async fn an_offline_device_or_a_missing_or_logged_out_claude_refuses_the_agent_w
         .await
         .assert_invalid_messages(&[(
             "form",
-            "O Device está offline. Inicie o daemon na máquina com regents-device run.",
+            "O Device está offline. Inicie o daemon na máquina com regents-device service.",
         )]);
 
     update!(device {

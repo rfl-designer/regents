@@ -1,0 +1,119 @@
+name: Release
+
+# Uma tag `v1.2.3` publica a imagem no GHCR e, por último, o release com o instalador. O release sai por último porque
+# o `install.sh` mais novo já aponta para a imagem dele.
+on:
+    push:
+        tags: ['v*']
+
+permissions:
+    contents: read
+
+env:
+    CARGO_PROFILE_RELEASE_STRIP: true
+
+jobs:
+    version:
+        runs-on: ubuntu-latest
+        outputs:
+            version: ${{ steps.version.outputs.version }}
+        steps:
+            - uses: actions/checkout@v7
+            # O daemon e o servidor saem com a mesma versão, que é a da tag.
+            - id: version
+              run: |
+                  version="${GITHUB_REF_NAME#v}"
+                  for manifest in Cargo.toml device/Cargo.toml; do
+                      grep -qx "version = \"$version\"" "$manifest" || { echo "::error::$manifest não está em $version"; exit 1; }
+                  done
+                  echo "version=$version" >> "$GITHUB_OUTPUT"
+
+    device-linux:
+        needs: version
+        strategy:
+            matrix:
+                include:
+                    - { arch: amd64, runner: ubuntu-24.04 }
+                    - { arch: arm64, runner: ubuntu-24.04-arm }
+        runs-on: ${{ matrix.runner }}
+        steps:
+            - uses: actions/checkout@v7
+            # O Alpine liga o musl estático, e o binário roda em qualquer distribuição.
+            - run: |
+                  mkdir out
+                  docker run --rm -v "$PWD":/src:ro -v "$PWD/out":/out -w /src \
+                      -e CARGO_TARGET_DIR=/tmp/target -e CARGO_PROFILE_RELEASE_STRIP rust:1-alpine sh -euc '
+                      apk add -q --no-cache musl-dev cmake make perl g++ linux-headers
+                      cargo build --locked --release -p regents-device
+                      cp /tmp/target/release/regents-device /out/regents-device-linux-${{ matrix.arch }}'
+            - uses: actions/upload-artifact@v7
+              with:
+                  name: device-linux-${{ matrix.arch }}
+                  path: out/
+
+    device-macos:
+        needs: version
+        runs-on: macos-latest
+        steps:
+            - uses: actions/checkout@v7
+            - run: |
+                  rustup toolchain install stable --profile minimal
+                  rustup default stable
+                  mkdir out
+                  for pair in arm64:aarch64-apple-darwin amd64:x86_64-apple-darwin; do
+                      rustup target add "${pair#*:}"
+                      cargo build --locked --release -p regents-device --target "${pair#*:}"
+                      cp "target/${pair#*:}/release/regents-device" "out/regents-device-macos-${pair%%:*}"
+                  done
+            - uses: actions/upload-artifact@v7
+              with:
+                  name: device-macos
+                  path: out/
+
+    image:
+        needs: [version, device-linux, device-macos]
+        strategy:
+            matrix:
+                include:
+                    - { arch: amd64, runner: ubuntu-24.04 }
+                    - { arch: arm64, runner: ubuntu-24.04-arm }
+        runs-on: ${{ matrix.runner }}
+        permissions:
+            contents: read
+            packages: write
+        steps:
+            - uses: actions/checkout@v7
+            - uses: actions/download-artifact@v8
+              with:
+                  pattern: device-*
+                  path: dist/device
+                  merge-multiple: true
+            - run: |
+                  cd dist/device && sha256sum regents-device-* > SHA256SUMS && test "$(wc -l < SHA256SUMS)" -eq 4
+            - run: echo "${{ secrets.GITHUB_TOKEN }}" | docker login ghcr.io -u "${{ github.actor }}" --password-stdin
+            - run: |
+                  image="ghcr.io/${{ github.repository }}:${{ needs.version.outputs.version }}-${{ matrix.arch }}"
+                  docker build --label "org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}" -t "$image" .
+                  docker push "$image"
+
+    publish:
+        needs: [version, image]
+        runs-on: ubuntu-latest
+        permissions:
+            contents: write
+            packages: write
+        env:
+            VERSION: ${{ needs.version.outputs.version }}
+        steps:
+            - uses: actions/checkout@v7
+            - run: echo "${{ secrets.GITHUB_TOKEN }}" | docker login ghcr.io -u "${{ github.actor }}" --password-stdin
+            - run: |
+                  image="ghcr.io/${{ github.repository }}:$VERSION"
+                  docker buildx imagetools create -t "$image" "$image-amd64" "$image-arm64"
+            - env:
+                  GH_TOKEN: ${{ github.token }}
+              run: |
+                  sed -i "s/__VERSION__/$VERSION/" install/install.sh
+                  cd install && sha256sum compose.yaml serve.json regents > SHA256SUMS
+                  gh release create "$GITHUB_REF_NAME" --verify-tag --generate-notes \
+                      install.sh compose.yaml serve.json regents SHA256SUMS

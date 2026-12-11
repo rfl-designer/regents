@@ -1,3 +1,4 @@
+use laravel::http::Request;
 use laravel::inertia::{self, Page, props};
 use serde_json::{Value, json};
 
@@ -6,9 +7,10 @@ use crate::http::current_member::CurrentMember;
 use crate::http::handlers::push_subscriptions::shown;
 use crate::http::shell::shell_props;
 use crate::models::{User, forever};
+use crate::support::tailscale::login_of;
 
 /// The notification choices of the `User`. They hold for every `Workspace`; the page sits in the shell of this one.
-pub async fn show(current: CurrentMember) -> laravel::Result<Page> {
+pub async fn show(current: CurrentMember, request: Request) -> laravel::Result<Page> {
     let user = &current.user;
     let subscriptions: Vec<_> = subscriptions_of(user.id).await?.iter().map(shown).collect();
     let timezone = user.effective_timezone().await?;
@@ -23,12 +25,19 @@ pub async fn show(current: CurrentMember) -> laravel::Result<Page> {
         "schedule": schedule_of(user),
         "schedule_until": schedule_until,
     });
+    let login = login_of(&request);
+    let tailscale = json!({
+        "login": login,
+        "linked": user.tailscale_login,
+        "vouches": login.is_some() && login == user.tailscale_login,
+    });
 
     Ok(inertia::render(
         "notifications/Show",
         props! {
             shell => shell_props(&current).await?,
             settings => settings,
+            tailscale => tailscale,
             subscriptions => subscriptions,
         },
     ))

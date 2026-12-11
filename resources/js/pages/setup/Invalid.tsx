@@ -13,6 +13,9 @@ export default function Invalid() {
             <p role="alert" className="text-sm text-muted">
                 {t('setup.invalid_body')}
             </p>
+            <code className="mt-3 block rounded-lg border border-line bg-canvas px-3 py-2 font-mono text-sm">
+                sudo regents setup-link
+            </code>
         </AuthLayout>
     );
 }

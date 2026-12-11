@@ -22,6 +22,13 @@ export const MODEL_EXAMPLE: Record<Cli, string> = {
     agy: 'gemini-4-neon-high',
 };
 
+/** The installer that each CLI documents. */
+export const INSTALL_HINT: Record<Cli, string> = {
+    claude: 'curl -fsSL https://claude.ai/install.sh | bash',
+    codex: 'npm install -g @openai/codex',
+    agy: 'curl -fsSL https://antigravity.google/cli/install.sh | bash',
+};
+
 /** What the owner of the `Device` runs to log in, as in the refusal of the server. */
 export const LOGIN_HINT: Record<Cli, { command: string; tail: Key }> = {
     claude: { command: 'claude', tail: 'cli.login_and' },

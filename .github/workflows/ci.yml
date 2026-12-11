@@ -99,3 +99,17 @@ jobs:
 
             - name: Build assets
               run: npm run build
+
+    installers:
+        name: Installers
+        runs-on: ubuntu-latest
+        steps:
+            - uses: actions/checkout@v7
+
+            - name: Lint the shell scripts
+              run: shellcheck install/install.sh install/regents device/install.sh docker/*.sh
+
+            - name: Check the compose file
+              run: |
+                  mkdir -p install/secrets && touch install/secrets/app_key install/secrets/postgres_password
+                  REGENTS_VERSION=0 docker compose -f install/compose.yaml config --quiet

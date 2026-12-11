@@ -62,6 +62,8 @@ type Props = {
     onOpenThread?: (messageId: number) => void;
     /** What the stream changed in each `Thread` since the props, by `Thread` id. */
     threads?: Record<number, ThreadUpdate>;
+    /** What a conversation without any `Message` shows below the sentence that says so. */
+    empty?: ReactNode;
 };
 
 type Page = { messages: MessagePayload[]; has_older: boolean };
@@ -81,6 +83,7 @@ export default function MessageList({
     onRun,
     onOpenThread,
     threads = {},
+    empty,
 }: Props) {
     const { date, t } = useI18n();
     const [older, setOlder] = useState<MessagePayload[]>([]);
@@ -136,9 +139,10 @@ export default function MessageList({
         return (
             <section
                 aria-label={t('messages.label')}
-                className="flex flex-1 items-center justify-center overflow-y-auto p-6"
+                className="flex flex-1 flex-col items-center justify-center gap-4 overflow-y-auto p-6"
             >
                 <p className="text-sm text-muted">{t('messages.none')}</p>
+                {empty}
             </section>
         );
     }
