@@ -6,8 +6,10 @@ import Composer from '@/components/Composer';
 import MessageList from '@/components/MessageList';
 import type { MemberMention } from '@/components/MentionAutocomplete';
 import NotificationBell from '@/components/NotificationBell';
+import TaskRunPanel from '@/components/TaskRunPanel';
 import { drawerDialogClass, useDrawerMessages } from '@/components/ThreadDrawer';
 import { type Key, useI18n } from '@/lib/i18n';
+import { latestRun } from '@/lib/runs';
 import type { ChannelAgent } from '@/types/agents';
 import { type Board, type BoardTask, type OpenTask, waitsForAPerson } from '@/types/board';
 import type { Shell } from '@/types/shell';
@@ -29,7 +31,10 @@ type Props = {
 /** A `Task`: where it is, what a person can do with it, and its `Thread`. Keyed by the `Task`. */
 export default function TaskDrawer({ task, open, board, url, agents, members, onClose }: Props) {
     const { t } = useI18n();
-    const { shell, errors } = usePage<{ shell: Shell; errors: Record<string, string> }>().props;
+    const { shell, errors } = usePage<{
+        shell: Shell;
+        errors: Record<string, string>;
+    }>().props;
     // A refusal of "Mover para" or "Pausar" has no field of its own.
     const refusal = errors.column_id ?? errors.task;
     const threadUrl = `/workspaces/${shell.workspace.id}/channels/${open.thread_id}`;
@@ -42,6 +47,17 @@ export default function TaskDrawer({ task, open, board, url, agents, members, on
     });
     const column = board.columns.find((item) => item.id === task.column_id);
     const agent = column?.kind === 'agent' ? agents.find((item) => item.id === column.agent_id) : undefined;
+    const latest = latestRun(messages);
+    const live = latest?.run?.status === 'queued' || latest?.run?.status === 'running';
+    const [tab, setTab] = useState<'run' | 'conversation'>(live ? 'run' : 'conversation');
+    const [seen, setSeen] = useState(messages.length);
+    // The tabs exist only on a phone, where the drawer fills the screen; a wider drawer keeps the conversation.
+    const runTab = tab === 'run' && latest?.run && latest.author.type === 'agent';
+    const show = (next: 'run' | 'conversation') => {
+        setSeen(messages.length);
+        setTab(next);
+    };
+    const unread = runTab ? messages.length - seen : 0;
 
     return (
         <dialog ref={dialog} aria-labelledby="task-title" onClose={onClose} className={drawerDialogClass}>
@@ -113,7 +129,11 @@ export default function TaskDrawer({ task, open, board, url, agents, members, on
                     {column?.kind === 'agent' && !task.paused && waitsForAPerson(task.state) && (
                         <button
                             type="button"
-                            onClick={() => router.delete(`${url}/tasks/${task.id}/pause`, { preserveScroll: true })}
+                            onClick={() =>
+                                router.delete(`${url}/tasks/${task.id}/pause`, {
+                                    preserveScroll: true,
+                                })
+                            }
                             className={`border border-line ${quiet}`}
                         >
                             {t('task.rerun')}
@@ -148,36 +168,73 @@ export default function TaskDrawer({ task, open, board, url, agents, members, on
                     </details>
                 )}
             </div>
-            <MessageList
-                key={open.messages.at(-1)?.id ?? 0}
-                url={`${threadUrl}/messages`}
-                messages={messages}
-                hasOlder={open.has_older}
-                pending={pending}
-                author={{ member_id: shell.member.id, name: shell.member.name }}
-                onRetry={retry}
-                marker={null}
-                positioned={positioned}
-                listRef={readMarker.track}
-                onMarkUnread={readMarker.markUnread}
-                runsUrl={`${threadUrl}/runs`}
-                onRun={updateRun}
-            />
-            <Composer
-                draftKey={`regents:draft:task:${task.id}`}
-                placeholder={t('task.write_placeholder')}
-                agents={agents}
-                members={members}
-                hint={
-                    task.paused
-                        ? t('task.hint_paused')
-                        : agent
-                          ? t('task.hint_agent', { name: agent.name })
-                          : t('task.hint_mention')
-                }
-                uploadUrl={`${threadUrl}/attachments`}
-                onSend={send}
-            />
+            {latest?.run && latest.author.type === 'agent' && (
+                <div role="tablist" className="flex shrink-0 border-b border-line min-[431px]:hidden">
+                    {(['run', 'conversation'] as const).map((name) => (
+                        <button
+                            key={name}
+                            type="button"
+                            role="tab"
+                            aria-selected={tab === name}
+                            onClick={() => show(name)}
+                            className={`flex min-h-11 flex-1 items-center justify-center gap-2 border-b-2 text-sm font-medium transition-colors duration-200 ease-ui ${tab === name ? 'border-accent text-ink' : 'border-transparent text-muted'}`}
+                        >
+                            {t(name === 'run' ? 'task.tab_run' : 'task.tab_conversation')}
+                            {name === 'conversation' && unread > 0 && (
+                                <span
+                                    aria-label={t('task.unread', { count: unread })}
+                                    className="rounded-full bg-accent px-1.5 text-xs leading-5 text-on-accent tabular-nums"
+                                >
+                                    {unread}
+                                </span>
+                            )}
+                        </button>
+                    ))}
+                </div>
+            )}
+            {runTab && latest.run && latest.author.type === 'agent' && (
+                <div role="tabpanel" className="flex min-h-0 flex-1 flex-col min-[431px]:hidden">
+                    <TaskRunPanel
+                        message={{ ...latest, run: latest.run }}
+                        author={latest.author}
+                        runsUrl={`${threadUrl}/runs`}
+                        onRun={updateRun}
+                        onConversation={() => show('conversation')}
+                    />
+                </div>
+            )}
+            <div className={runTab ? 'contents max-[430px]:hidden' : 'contents'}>
+                <MessageList
+                    key={open.messages.at(-1)?.id ?? 0}
+                    url={`${threadUrl}/messages`}
+                    messages={messages}
+                    hasOlder={open.has_older}
+                    pending={pending}
+                    author={{ member_id: shell.member.id, name: shell.member.name }}
+                    onRetry={retry}
+                    marker={null}
+                    positioned={positioned}
+                    listRef={readMarker.track}
+                    onMarkUnread={readMarker.markUnread}
+                    runsUrl={`${threadUrl}/runs`}
+                    onRun={updateRun}
+                />
+                <Composer
+                    draftKey={`regents:draft:task:${task.id}`}
+                    placeholder={t('task.write_placeholder')}
+                    agents={agents}
+                    members={members}
+                    hint={
+                        task.paused
+                            ? t('task.hint_paused')
+                            : agent
+                              ? t('task.hint_agent', { name: agent.name })
+                              : t('task.hint_mention')
+                    }
+                    uploadUrl={`${threadUrl}/attachments`}
+                    onSend={send}
+                />
+            </div>
         </dialog>
     );
 }
@@ -202,7 +259,11 @@ function ReviewActions({ task, board, url }: { task: BoardTask; board: Board; ur
     const [rejecting, setRejecting] = useState(false);
     // A second click must not approve the next review `Column` without the person seeing it.
     const approval = useForm({ decision: 'approve' });
-    const form = useForm({ decision: 'reject', column_id: task.path[0] ?? null, instruction: '' });
+    const form = useForm({
+        decision: 'reject',
+        column_id: task.path[0] ?? null,
+        instruction: '',
+    });
     const column = board.columns.find((item) => item.id === task.column_id);
     const next = board.columns.find((item) => item.id === column?.next_column_id);
     const back = task.path.flatMap((id) => board.columns.filter((item) => item.id === id));
@@ -218,7 +279,11 @@ function ReviewActions({ task, board, url }: { task: BoardTask; board: Board; ur
                     <button
                         type="button"
                         disabled={approval.processing}
-                        onClick={() => approval.post(`${url}/tasks/${task.id}/reviews`, { preserveScroll: true })}
+                        onClick={() =>
+                            approval.post(`${url}/tasks/${task.id}/reviews`, {
+                                preserveScroll: true,
+                            })
+                        }
                         className={`min-h-11 rounded-lg px-4 text-sm font-semibold disabled:opacity-50 ${rejected ? 'order-last border border-line bg-panel' : 'bg-accent text-on-accent'}`}
                     >
                         {rejected ? t('task.approve_anyway') : t('approval.approve')} → {next.name}

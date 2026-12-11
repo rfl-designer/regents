@@ -53,7 +53,7 @@ const WAITING: Record<NonNullable<RunPayload['wait_reason']>, Key> = {
     root_busy: 'run.queued_root',
 };
 
-function ringOf(run: RunPayload): AvatarRing {
+export function ringOf(run: RunPayload): AvatarRing {
     if (run.wait_reason === 'device_offline') {
         return 'off';
     }
@@ -78,7 +78,7 @@ function sessionSeal(run: RunPayload, t: Translate): string | null {
     return run.session_start === 'fresh' && !run.first_in_session ? t('run.seal_fresh') : null;
 }
 
-function statusLine(run: RunPayload, t: Translate): string | null {
+export function statusLine(run: RunPayload, t: Translate): string | null {
     if (run.status === 'queued') {
         return t(run.wait_reason ? WAITING[run.wait_reason] : 'run.queued');
     }
@@ -177,7 +177,7 @@ function ending(run: RunPayload, locale: Locale, workspaceZone: string): string 
 }
 
 /** A pending approval wins over a rejected one: the tool waits for the last card of its part. */
-function askedOf(approvals: ApprovalPayload[], index: number): ApprovalState | undefined {
+export function askedOf(approvals: ApprovalPayload[], index: number): ApprovalState | undefined {
     const states = approvals.filter((approval) => approval.part_index === index).map((approval) => approval.state);
 
     return states.includes('pending') ? 'pending' : states.includes('rejected') ? 'rejected' : undefined;
@@ -248,7 +248,7 @@ const PLAN_MARKS: Record<PlanItem['state'], string> = {
 
 /** `ended`: the `Run` is over, so a tool still `running` lost its process; `stopped`: a Member stopped it, so a tool
  * that did not complete was cut, not failed. `asked`: the state of the approval of this part. */
-function PartView({
+export function PartView({
     part,
     ended,
     stopped,
@@ -304,7 +304,9 @@ function PartView({
                     {part.items.map((item, index) => (
                         <li key={index} className="flex gap-2">
                             <span aria-hidden="true">{PLAN_MARKS[item.state]}</span>
-                            <span className={item.state === 'completed' ? 'text-muted line-through' : undefined}>
+                            <span
+                                className={`min-w-0 break-words ${item.state === 'completed' ? 'text-muted line-through' : ''}`}
+                            >
                                 {item.text}
                             </span>
                         </li>

@@ -89,3 +89,17 @@ export function clockOf(
 export function budgetNoticeAgent(body: string): string | null {
     return /^@(\S+) (?:não rodou|did not run): .*Budget/.exec(body)?.[1] ?? null;
 }
+
+/** The `Message` of the newest `Run` in a conversation, which the "Run" tab of a `Task` follows. */
+export function latestRun(messages: MessagePayload[]): MessagePayload | undefined {
+    return messages.findLast((message) => message.run !== null && message.deleted_at === null);
+}
+
+/** "2:14", or "1:02:14" past an hour: how long a `Run` has run, from its start to `now`, in milliseconds. */
+export function elapsed(startedAt: string, now: number): string {
+    const seconds = Math.max(0, Math.floor((now - Date.parse(startedAt)) / 1000));
+    const pad = (value: number) => String(value).padStart(2, '0');
+    const [hours, minutes] = [Math.floor(seconds / 3600), Math.floor(seconds / 60) % 60];
+
+    return hours > 0 ? `${hours}:${pad(minutes)}:${pad(seconds % 60)}` : `${minutes}:${pad(seconds % 60)}`;
+}
