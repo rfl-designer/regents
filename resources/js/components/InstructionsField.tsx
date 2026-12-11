@@ -29,11 +29,12 @@ export default function InstructionsField({ id, label, labelHidden, value, limit
                 id={id}
                 value={value}
                 onChange={(event) => onChange(event.target.value)}
+                placeholder={t('instructions.placeholder')}
                 aria-invalid={over || error ? true : undefined}
                 aria-describedby={`${id}-secrets ${id}-bytes`}
                 rows={10}
                 // `rows` sizes the browsers without `field-sizing`.
-                className="field-sizing-content max-h-[45dvh] min-h-40 w-full min-w-0 rounded-lg border border-line bg-canvas px-3 py-2 font-mono text-sm text-ink outline-none focus:border-accent focus:ring-2 focus:ring-accent/30"
+                className="field-sizing-content max-h-[45dvh] min-h-40 w-full min-w-0 rounded-lg border border-line bg-canvas px-3 py-2 font-mono text-sm text-ink outline-none focus:border-accent focus:ring-2 focus:ring-accent/30 aria-invalid:border-danger aria-invalid:focus:border-danger aria-invalid:focus:ring-danger/30"
             />
             <p id={`${id}-bytes`} className={`text-sm ${over ? 'text-danger' : 'text-muted'}`}>
                 {t('instructions.bytes', { bytes: number(bytes), limit: number(limit) })}
