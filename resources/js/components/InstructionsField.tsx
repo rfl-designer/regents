@@ -33,7 +33,7 @@ export default function InstructionsField({ id, label, labelHidden, value, limit
                 aria-describedby={`${id}-secrets ${id}-bytes`}
                 rows={10}
                 // `rows` sizes the browsers without `field-sizing`.
-                className="field-sizing-content max-h-[60dvh] min-h-52 w-full min-w-0 rounded-lg border border-line bg-canvas px-3 py-2 font-mono text-sm text-ink outline-none focus:border-accent focus:ring-2 focus:ring-accent/30"
+                className="field-sizing-content max-h-[45dvh] min-h-40 w-full min-w-0 rounded-lg border border-line bg-canvas px-3 py-2 font-mono text-sm text-ink outline-none focus:border-accent focus:ring-2 focus:ring-accent/30"
             />
             <p id={`${id}-bytes`} className={`text-sm ${over ? 'text-danger' : 'text-muted'}`}>
                 {t('instructions.bytes', { bytes: number(bytes), limit: number(limit) })}
