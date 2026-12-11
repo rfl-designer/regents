@@ -36,10 +36,10 @@ pub(crate) fn checked(text: &str) -> Result<Option<String>, usize> {
 }
 
 /// What the input of a `Run` says about the instructions: the whole text when the native session does not hold it, a
-/// reminder when it does, or that they are gone. `introduced` marks a new native session, which holds nothing, whatever
-/// `received` says. Empty when there is nothing to say.
+/// reminder when it does, or that they are gone. `received` is what the native session may hold, 0 when it was just
+/// created. `introduced` marks a session to treat as new, which gets the whole text again; after a lost resume it may
+/// hold them already, so a removal is still told. Empty when there is nothing to say.
 pub(crate) fn input_section(agent: &Agent, introduced: bool, received: i32) -> String {
-    let received = if introduced { 0 } else { received };
     let Some(text) = &agent.instructions else {
         return if received > 0 {
             REMOVED.to_owned()
@@ -47,6 +47,7 @@ pub(crate) fn input_section(agent: &Agent, introduced: bool, received: i32) -> S
             String::new()
         };
     };
+    let received = if introduced { 0 } else { received };
     let revision = agent.instructions_revision;
     if received == revision {
         return format!("{REMINDER}\n\n");

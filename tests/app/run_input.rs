@@ -1154,7 +1154,7 @@ async fn the_run_after_a_lost_resume_brings_the_instructions_once(
     }
     event(&mut daemon, run_id, sequence, finished(FinishResult::Completed)).await;
     ack(&mut daemon, run_id, sequence).await;
-    assert_eq!(session_of(&agent, &world).await?.instructions_revision, 0);
+    assert!(session_of(&agent, &world).await?.resume_lost);
 
     let recovered = ask(app, &world, &mut daemon, "sessao-nova").await;
     let settled = ask(app, &world, &mut daemon, "sessao-nova").await;
@@ -1194,6 +1194,26 @@ async fn a_repeated_started_of_the_run_that_lost_the_resume_keeps_the_instructio
     app: Application,
 ) -> laravel::Result<()> {
     the_run_after_a_lost_resume_brings_the_instructions_once(&app, AfterTheLoss::StartedAgain).await
+}
+
+#[laravel::test]
+async fn a_removal_after_a_lost_resume_is_still_told(app: Application) -> laravel::Result<()> {
+    let world = world().await?;
+    let agent = world.agent("revisor", "/r").await?;
+    let mut daemon = daemon_of(&world).await;
+    ask(&app, &world, &mut daemon, "sessao-1").await;
+    instruct(&world, &agent, "Responda em francês.").await?;
+    // The CLI opens another session, and that session gets the text.
+    ask(&app, &world, &mut daemon, "sessao-nova").await;
+    instruct(&world, &agent, "").await?;
+
+    let told = ask(&app, &world, &mut daemon, "sessao-nova").await;
+    let after = ask(&app, &world, &mut daemon, "sessao-nova").await;
+
+    assert!(told.input.contains(REMOVED), "input: {}", told.input);
+    assert!(!after.input.contains("instructions"), "input: {}", after.input);
+
+    Ok(())
 }
 
 #[laravel::test]
@@ -1391,7 +1411,7 @@ const STEPS: [Step; 7] = [
     Step::RootChange,
 ];
 
-/// What Spec #142 (4.2) says the server knows, and what the CLI really saw.
+/// What the server should know by Spec #142 (4.2), and what the CLI really saw.
 #[derive(Default)]
 struct Model {
     revision: i32,
@@ -1404,8 +1424,6 @@ struct Model {
     resume_lost: bool,
     /// The revision of the instructions the context of the CLI holds and was never told to drop.
     context: Option<i32>,
-    /// The context holds removed instructions that no `Run` will retract.
-    stale: bool,
 }
 
 impl Model {
@@ -1418,7 +1436,7 @@ impl Model {
         }
     }
 
-    fn state(&self) -> (bool, u8, bool, bool, bool, u8, bool) {
+    fn state(&self) -> (bool, u8, bool, bool, bool, u8) {
         (
             self.has_text,
             self.relation(self.received),
@@ -1426,7 +1444,6 @@ impl Model {
             self.reseed,
             self.resume_lost,
             self.relation(self.context.unwrap_or(0)),
-            self.stale,
         )
     }
 }
@@ -1482,9 +1499,11 @@ async fn walk(
                 let resumed = sent.native_session_id.clone();
                 assert_eq!(resumed.is_some(), model.native && !model.reseed, "{context}");
 
-                // The table of Spec 4.2.
-                let new = !model.native || model.reseed || model.resume_lost;
-                let received = if new { 0 } else { model.received };
+                // The table of Spec 4.2, plus one rule: a session left by a lost resume is told of a removal.
+                let fresh = !model.native || model.reseed;
+                let new = fresh || model.resume_lost;
+                let may_hold = if fresh { 0 } else { model.received };
+                let received = if new && model.has_text { 0 } else { may_hold };
                 let revision = model.revision;
                 let text = format!("segredo-{name}-r{revision}");
                 let expected = match (model.has_text, received) {
@@ -1527,25 +1546,19 @@ async fn walk(
 
                 if resumed.is_none() || lost {
                     model.context = None;
-                    model.stale = false;
                 }
                 if whole {
                     model.context = Some(revision);
-                    model.stale = false;
                 } else if expected == REMOVED {
                     model.context = None;
-                    model.stale = false;
                 }
-                // The known gap: the session a lost resume opened got the text of that `Run`, and the next `Run`
-                // treats it as new, so it never hears that the text was removed.
-                model.stale |= model.resume_lost && !model.has_text && model.context.is_some();
                 model.native = true;
                 model.reseed = false;
                 model.resume_lost = lost;
-                model.received = if lost || !model.has_text { 0 } else { revision };
+                model.received = if model.has_text { revision } else { 0 };
 
                 // After a resume that held, the CLI has the current instructions or none: nothing old, nothing missing.
-                if !lost && !model.stale {
+                if !lost {
                     assert_eq!(model.context, model.has_text.then_some(revision), "{context}");
                 }
                 let session = session_of(&agent, world).await?;
@@ -1562,34 +1575,30 @@ async fn walk(
 #[laravel::test]
 #[ignore = "takes 100 s; verify/ledger.tsv runs it when the code it covers changes"]
 async fn every_reachable_state_of_a_session_gets_what_the_table_says(app: Application) -> laravel::Result<()> {
-    let world = world().await?;
-    let mut daemon = daemon_of(&world).await;
+    let mut here = world().await?;
+    let mut daemon = daemon_of(&here).await;
     let mut seen = std::collections::HashSet::from([Model::default().state()]);
     let mut paths = std::collections::VecDeque::from([Vec::<Step>::new()]);
     let mut walked = 0;
-    let mut first_stale: Option<Vec<Step>> = None;
 
     while let Some(path) = paths.pop_front() {
         for step in STEPS {
             let mut next = path.clone();
             next.push(step);
             walked += 1;
-            let model = walk(&app, &world, &mut daemon, walked, &next).await?;
-            if model.stale && first_stale.is_none() {
-                first_stale = Some(next.clone());
+            // A `Workspace` has 252 kits, and every walk takes a new `Agent`.
+            if walked % 250 == 0 {
+                here = world().await?;
+                daemon = daemon_of(&here).await;
             }
+            let model = walk(&app, &here, &mut daemon, walked, &next).await?;
             if seen.insert(model.state()) {
                 paths.push_back(next);
             }
         }
     }
 
-    println!(
-        "states {}, transitions {walked}, first stale path {first_stale:?}",
-        seen.len()
-    );
-    // Pins the gap above. When it is closed, this and `Model.stale` go away.
-    assert!(first_stale.is_some_and(|path| path.iter().any(|step| matches!(step, Step::LostResume))));
+    println!("states {}, transitions {walked}", seen.len());
 
     Ok(())
 }

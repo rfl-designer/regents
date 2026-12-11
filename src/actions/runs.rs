@@ -741,11 +741,8 @@ async fn record_session(run_id: i64, native_session_id: &str) -> laravel::Result
                 reseed: false,
                 has_started: true,
                 memory_revision: if lost { None } else { run.memory_revision },
-                instructions_revision: if lost {
-                    0
-                } else {
-                    run.instructions_revision.unwrap_or(0)
-                },
+                // Kept on a lost resume: the new session got this input, so a removal still has to be told to it.
+                instructions_revision: run.instructions_revision.unwrap_or(0),
                 resume_lost: lost,
             })
             .await?;

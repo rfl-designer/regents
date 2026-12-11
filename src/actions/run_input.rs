@@ -207,11 +207,8 @@ pub async fn build(run: &Run, session: &AgentSession) -> laravel::Result<RunInpu
         Some(_) => instructed.instructions_revision,
         None => 0,
     };
-    text.push_str(&agent_instructions::input_section(
-        &instructed,
-        introduced,
-        session.instructions_revision,
-    ));
+    let received = if fresh { 0 } else { session.instructions_revision };
+    text.push_str(&agent_instructions::input_section(&instructed, introduced, received));
     text.push_str(&assignment);
     if introduced {
         let others = colleagues(&root, run.agent_id).await?;
