@@ -47,6 +47,7 @@ const ACTIONS: Record<AuditAction, Key> = {
 /** A `Map`, not an object: a field named like a property of `Object.prototype` must not find a key. */
 const FIELDS = new Map<string, Key>([
     ['name', 'audit.field.name'],
+    ['description', 'audit.field.description'],
     ['cli', 'audit.field.cli'],
     ['model', 'audit.field.model'],
     ['root', 'audit.field.root'],
@@ -99,6 +100,9 @@ const VALUES = new Map<string, Key>([
     ['blocked', 'audit.value.blocked'],
     [HIDDEN, 'audit.value.hidden'],
 ]);
+
+/** The fields a person writes: a text equal to a word of `VALUES` stays as written. */
+const FREE_TEXT = new Set(['description']);
 
 /** A text longer than this reads cut, with "ver tudo". */
 export const CUT_AT = 160;
@@ -219,7 +223,7 @@ export function valueText(t: Translate, locale: Locale, field: string, value: un
         if (field === 'sent_at') {
             return formatDate(locale, value, { dateStyle: 'short', timeStyle: 'short', timeZone });
         }
-        const key = VALUES.get(value);
+        const key = FREE_TEXT.has(field) ? undefined : VALUES.get(value);
 
         return key ? t(key) : value;
     }

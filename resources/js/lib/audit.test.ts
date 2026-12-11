@@ -154,6 +154,13 @@ test('a Routine of a conversation the reader does not read hides its name, and i
     expect(auditChanges(removed).map((change) => change.field)).toEqual(['instruction']);
 });
 
+test('a description is free text: the word of a choice reads as it was written', () => {
+    expect(auditChangeText(t('pt-BR'), 'pt-BR', { field: 'description', after: 'admin' })).toBe('Descrição: admin');
+    expect(auditChangeText(t('en'), 'en', { field: 'description', before: 'member', after: null })).toBe(
+        'Description: member → —',
+    );
+});
+
 test('a field the interface does not name shows its key, not a property of the object', () => {
     expect(valueText(t('pt-BR'), 'pt-BR', 'constructor', 'x')).toBe('x');
     expect(auditChangeText(t('pt-BR'), 'pt-BR', { field: 'nova_coisa', before: 1, after: 2 })).toBe(

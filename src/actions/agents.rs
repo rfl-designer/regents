@@ -14,6 +14,7 @@ use crate::support::paths::{contains, normalize_absolute};
 
 pub struct NewAgent {
     pub name: String,
+    pub description: Option<String>,
     pub device_grant_id: i64,
     pub root: String,
     pub cli: AgentCli,
@@ -44,6 +45,8 @@ pub enum AgentError {
     RootOutside,
     #[error("Use letras, números, ponto, hífen, sublinhado e dois-pontos.")]
     InvalidModel,
+    #[error("A descrição tem {} caracteres e o limite é 256.", .0)]
+    DescriptionTooLong(usize),
     #[error("O teto do DeviceGrant é {}.", .0.label())]
     AboveCap(AutonomyLevel),
     #[error("{0}")]
@@ -62,6 +65,7 @@ impl From<laravel::Error> for AgentError {
 /// checks safe against a concurrent creation.
 pub async fn create_agent(actor: &User, member: &Member, input: NewAgent) -> Result<Agent, AgentError> {
     let name = checked_name_and_model(&input.name, input.model.as_deref())?;
+    let description = checked_description(input.description.as_deref())?;
     let Some(device_id) = grant_device_id(member.workspace_id, input.device_grant_id).await? else {
         return Err(AgentError::GrantUnavailable);
     };
@@ -118,6 +122,7 @@ pub async fn create_agent(actor: &User, member: &Member, input: NewAgent) -> Res
             workspace_id: member.workspace_id,
             device_grant_id: grant.id,
             name: name.as_str(),
+            description: description.clone(),
             cli: input.cli,
             model: input.model.clone(),
             root,
@@ -173,8 +178,21 @@ fn checked_name_and_model(raw_name: &str, model: Option<&str>) -> Result<String,
     Ok(name)
 }
 
+/// One line: each run of spaces and line breaks becomes one space. An empty text is no description.
+fn checked_description(raw: Option<&str>) -> Result<Option<String>, AgentError> {
+    let text = raw.unwrap_or_default().replace('\0', "");
+    let line = text.split_whitespace().collect::<Vec<_>>().join(" ");
+    let length = line.chars().count();
+    if length > 256 {
+        return Err(AgentError::DescriptionTooLong(length));
+    }
+
+    Ok((!line.is_empty()).then_some(line))
+}
+
 pub struct AgentChanges {
     pub name: String,
+    pub description: Option<String>,
     pub model: Option<String>,
     pub kit: Kit,
     pub root: String,
@@ -193,6 +211,7 @@ pub struct AgentChanges {
 /// An `Agent` keeps a level above a lowered cap until someone raises it.
 pub async fn update_agent(actor: &User, agent: &Agent, input: AgentChanges) -> Result<Agent, AgentError> {
     let name = checked_name_and_model(&input.name, input.model.as_deref())?;
+    let description = checked_description(input.description.as_deref())?;
 
     let outcome = db::transaction(async |_| {
         lock_workspace(agent.workspace_id).await?;
@@ -239,6 +258,7 @@ pub async fn update_agent(actor: &User, agent: &Agent, input: AgentChanges) -> R
         update!(current {
             cli: cli,
             name: name.as_str(),
+            description: description.clone(),
             model: model,
             kit_shape: input.kit.shape,
             kit_color: input.kit.color,
@@ -417,6 +437,7 @@ pub async fn remove_secret(actor: &User, agent: &Agent, secret_id: i64) -> larav
 pub(crate) fn audited_fields(agent: &Agent) -> Value {
     json!({
         "name": agent.name,
+        "description": agent.description,
         "cli": agent.cli,
         "model": agent.model,
         "root": agent.root,

@@ -89,7 +89,12 @@ export default function MentionAutocomplete({ matches, active, onPick }: Props) 
                                 ring={ringOf(option.agent)}
                                 agentId={option.agent.id}
                             />
-                            <span className="truncate font-medium">{option.agent.name}</span>
+                            <span className="flex min-w-0 flex-col">
+                                <span className="truncate font-medium">{option.agent.name}</span>
+                                {option.agent.description && (
+                                    <span className="truncate text-xs text-muted">{option.agent.description}</span>
+                                )}
+                            </span>
                             <CliChip cli={option.agent.cli} />
                             <span className="ml-auto shrink-0 text-xs text-muted">
                                 {t(STATUS[ringOf(option.agent)])}

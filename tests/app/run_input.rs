@@ -618,6 +618,7 @@ async fn change_root(agent: &Agent) {
         agent,
         AgentChanges {
             name: agent.name.clone(),
+            description: agent.description.clone(),
             model: agent.model.clone(),
             kit: agent.kit(),
             root: "/r/novo".to_owned(),

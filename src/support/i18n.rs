@@ -255,6 +255,10 @@ pub static TEXTS: &[(&str, &str)] = &[
         "Use letras, números, ponto, hífen, sublinhado e dois-pontos.",
         "Use letters, numbers, dot, hyphen, underscore and colon.",
     ),
+    (
+        "A descrição tem {} caracteres e o limite é 256.",
+        "The description has {} characters and the limit is 256.",
+    ),
     ("O teto do DeviceGrant é {}.", "The ceiling of the DeviceGrant is {}."),
     ("Edições permitidas", "Edits allowed"),
     ("Autônomo", "Autonomous"),

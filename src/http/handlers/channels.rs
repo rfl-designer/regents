@@ -340,6 +340,7 @@ async fn channel_agents(
             json!({
                 "id": agent.id,
                 "name": agent.name,
+                "description": agent.description,
                 "kit": agent.kit(),
                 "cli": agent.cli,
                 "paused": agent.is_paused(),

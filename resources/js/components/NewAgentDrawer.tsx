@@ -37,6 +37,7 @@ type FormData = {
 
 type Fields = {
     name: string;
+    description: string;
     device_grant_id: number | null;
     folder: string;
     subfolder: string;
@@ -141,6 +142,7 @@ function AgentForm({ workspaceId, firstRun = false, data, onCancel, onCreated }:
     const first = grants.find(usable) ?? grants[0];
     const form = useForm<Fields>({
         name: '',
+        description: '',
         device_grant_id: first?.id ?? null,
         folder: first?.folders[0] ?? '',
         subfolder: '',
@@ -194,6 +196,18 @@ function AgentForm({ workspaceId, firstRun = false, data, onCancel, onCreated }:
                     @{preview || t('agent_form.name_fallback')}
                 </span>
                 <Problem text={errors.name} />
+            </label>
+
+            <label className="flex flex-col gap-1.5 text-sm font-medium">
+                {t('agent_form.description')}
+                <input
+                    name="description"
+                    value={form.data.description}
+                    onChange={(event) => form.setData('description', event.target.value)}
+                    className={fieldClass}
+                />
+                <span className="font-normal text-muted">{t('agent_form.description_hint')}</span>
+                <Problem text={errors.description} />
             </label>
 
             <fieldset className="flex flex-col gap-2">

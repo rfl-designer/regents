@@ -15,6 +15,7 @@ pub struct Agent {
     pub workspace_id: i64,
     pub device_grant_id: i64,
     pub name: String,
+    pub description: Option<String>,
     pub cli: AgentCli,
     pub model: Option<String>,
     pub root: String,

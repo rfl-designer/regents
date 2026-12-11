@@ -786,6 +786,8 @@ const ptBR = {
     'autonomy.above': 'acima do teto atual',
     'autonomy.ceiling': 'teto do DeviceGrant: {level}',
 
+    'agent_form.description': 'Descrição (opcional)',
+    'agent_form.description_hint': 'Uma linha sobre o que o Agent faz. Os outros Agents da conversa leem este texto.',
     'agent_form.kit_taken': 'Já existe um Agent com este visual.',
     'agent_form.kit': 'Kit Aro',
     'agent_form.shape': 'Forma',
@@ -914,6 +916,7 @@ const ptBR = {
     'audit.action.credential_changed': 'mudou a credencial de',
     'audit.action.value_changed': 'mudou o valor de',
     'audit.field.name': 'Nome',
+    'audit.field.description': 'Descrição',
     'audit.field.cli': 'CLI',
     'audit.field.model': 'Modelo',
     'audit.field.root': 'Pasta raiz',
@@ -2039,6 +2042,8 @@ const en: Record<Key, string> = {
     'autonomy.above': 'above the current ceiling',
     'autonomy.ceiling': 'DeviceGrant ceiling: {level}',
 
+    'agent_form.description': 'Description (optional)',
+    'agent_form.description_hint': 'One line about what the Agent does. The other Agents of the conversation read it.',
     'agent_form.kit_taken': 'An Agent with this look already exists.',
     'agent_form.kit': 'Aro Kit',
     'agent_form.shape': 'Shape',
@@ -2167,6 +2172,7 @@ const en: Record<Key, string> = {
     'audit.action.credential_changed': 'changed the credential of',
     'audit.action.value_changed': 'changed the value of',
     'audit.field.name': 'Name',
+    'audit.field.description': 'Description',
     'audit.field.cli': 'CLI',
     'audit.field.model': 'Model',
     'audit.field.root': 'Root folder',

@@ -8,7 +8,8 @@ use app::actions::workspaces::create_workspace;
 use app::events::AgentUpdated;
 use app::models::{
     Agent, AgentActivity, AgentChannelParticipant, AgentCli, AgentColor, AgentEyes, AgentSession, AgentShape,
-    AutonomyLevel, Device, DeviceGrant, DeviceState, Kit, Member, MemberRole, User, Workspace, is_valid_model,
+    AuditEvent, AuditSubject, AutonomyLevel, Device, DeviceGrant, DeviceState, Kit, Member, MemberRole, User,
+    Workspace, is_valid_model,
 };
 use laravel::db::{self, Json};
 use laravel::event;
@@ -111,6 +112,7 @@ fn kit(shape: AgentShape, color: AgentColor, eyes: AgentEyes) -> Kit {
 fn new_agent(grant: &DeviceGrant, name: &str, kit: Kit) -> NewAgent {
     NewAgent {
         name: name.to_owned(),
+        description: None,
         device_grant_id: grant.id,
         root: "/srv/api".to_owned(),
         cli: AgentCli::Claude,
@@ -841,6 +843,7 @@ fn an_error_of_the_agent_action_is_not_a_database_error() {
 fn changes(agent: &Agent) -> AgentChanges {
     AgentChanges {
         name: agent.name.clone(),
+        description: agent.description.clone(),
         model: agent.model.clone(),
         kit: agent.kit(),
         root: agent.root.clone(),
@@ -852,6 +855,7 @@ fn changes(agent: &Agent) -> AgentChanges {
 fn edit_body(changes: &AgentChanges) -> serde_json::Value {
     json!({
         "name": changes.name,
+        "description": changes.description,
         "model": changes.model,
         "kit": changes.kit,
         "root": changes.root,
@@ -1514,6 +1518,217 @@ async fn the_show_props_carry_the_effective_level_with_the_cap_right_after_it_ch
         .iter()
         .find(|row| row["id"] == json!(grant.id));
     assert_eq!(listed.map(|row| &row["autonomy_cap"]), Some(&json!("supervised")));
+
+    Ok(())
+}
+
+async fn description_of(agent: &Agent) -> laravel::Result<Option<String>> {
+    Ok(reloaded(agent).await?.description)
+}
+
+async fn audit_events_of(agent: &Agent) -> laravel::Result<Vec<AuditEvent>> {
+    AuditEvent::query()
+        .filter(AuditEvent::subject_type.eq(AuditSubject::Agent) & AuditEvent::subject_id.eq(agent.id))
+        .order_by(AuditEvent::id)
+        .get()
+        .await
+}
+
+#[laravel::test]
+async fn creating_keeps_the_description_and_records_it_and_without_one_there_is_none(
+    app: Application,
+) -> laravel::Result<()> {
+    let Setup {
+        owner,
+        workspace,
+        grant,
+        ..
+    } = setup().await?;
+    let mut described = body(&grant, "revisor", &first_kit());
+    described["description"] = json!("Revisa os PRs.");
+
+    app.post(agents_url(&workspace))
+        .acting_as(&owner)
+        .json(described)
+        .await
+        .assert_redirect();
+    app.post(agents_url(&workspace))
+        .acting_as(&owner)
+        .json(body(&grant, "tester", &second_kit()))
+        .await
+        .assert_redirect();
+
+    let agents = agents_of(&workspace).await?;
+    assert_eq!(
+        agents
+            .iter()
+            .map(|agent| agent.description.as_deref())
+            .collect::<Vec<_>>(),
+        [Some("Revisa os PRs."), None]
+    );
+    let events = audit_events_of(&agents[0]).await?;
+    let after = events[0].after.as_ref().map(|after| after.0["description"].clone());
+    assert_eq!(after, Some(json!("Revisa os PRs.")));
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn a_description_is_one_line_of_up_to_256_characters(app: Application) -> laravel::Result<()> {
+    let Setup {
+        owner,
+        workspace,
+        grant,
+        ..
+    } = setup().await?;
+    let with_description = |description: String| {
+        let mut body = body(&grant, "revisor", &first_kit());
+        body["description"] = json!(description);
+        body
+    };
+    let refused = "A descrição tem 257 caracteres e o limite é 256.";
+
+    app.post(agents_url(&workspace))
+        .acting_as(&owner)
+        .json(with_description("é".repeat(257)))
+        .await
+        .assert_invalid_messages(&[("description", refused)]);
+    assert!(agents_of(&workspace).await?.is_empty());
+
+    app.post(agents_url(&workspace))
+        .acting_as(&owner)
+        .json(with_description(format!("  {}\n ", "é".repeat(256))))
+        .await
+        .assert_redirect();
+    let agent = agents_of(&workspace).await?.remove(0);
+    assert_eq!(agent.description, Some("é".repeat(256)));
+
+    let too_long = AgentChanges {
+        description: Some("é".repeat(257)),
+        ..changes(&agent)
+    };
+    app.put(agent_url(&workspace, &agent))
+        .acting_as(&owner)
+        .json(edit_body(&too_long))
+        .await
+        .assert_invalid_messages(&[("description", refused)]);
+    assert_eq!(description_of(&agent).await?, Some("é".repeat(256)));
+
+    let lines = AgentChanges {
+        description: Some(" Revisa\r\nos \t PRs.\0 ".to_owned()),
+        ..changes(&agent)
+    };
+    app.put(agent_url(&workspace, &agent))
+        .acting_as(&owner)
+        .json(edit_body(&lines))
+        .await
+        .assert_redirect();
+    assert_eq!(description_of(&agent).await?.as_deref(), Some("Revisa os PRs."));
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn editing_only_the_description_writes_one_event_and_keeps_the_sessions(app: Application) -> laravel::Result<()> {
+    let world = world().await?;
+    let mut daemon = connected_daemon(&world).await;
+    let agent = agent_with_session(&world, &app, &mut daemon, "sessao-1").await?;
+    let session = || {
+        AgentSession::query()
+            .filter(AgentSession::agent_id.eq(agent.id))
+            .first_or_fail()
+    };
+    let version = session().await?.version;
+    let described = edit_body(&AgentChanges {
+        description: Some("Revisa os PRs.".to_owned()),
+        ..changes(&agent)
+    });
+
+    for _ in 0..2 {
+        app.put(agent_url(&world.workspace, &agent))
+            .acting_as(&world.owner)
+            .json(described.clone())
+            .await
+            .assert_redirect_to(agent_url(&world.workspace, &agent));
+    }
+
+    assert_eq!(description_of(&agent).await?.as_deref(), Some("Revisa os PRs."));
+    let events = audit_events_of(&agent).await?;
+    assert_eq!(events.len(), 1);
+    assert_eq!(
+        (
+            events[0].before.as_ref().map(|before| before.0.clone()),
+            events[0].after.as_ref().map(|after| after.0.clone())
+        ),
+        (
+            Some(json!({ "description": null })),
+            Some(json!({ "description": "Revisa os PRs." }))
+        )
+    );
+    let kept = session().await?;
+    assert_eq!(
+        (kept.native_session_id.as_deref(), kept.version),
+        (Some("sessao-1"), version)
+    );
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn an_empty_or_absent_description_removes_it(app: Application) -> laravel::Result<()> {
+    let Setup {
+        owner,
+        workspace,
+        grant,
+        ..
+    } = setup().await?;
+    let mut agent = agent_in(&workspace, &grant).await?;
+    update!(agent { root: "/srv/api" }).await?;
+    let mut empty = edit_body(&changes(&agent));
+    empty["description"] = json!("  ");
+    let mut absent = edit_body(&changes(&agent));
+    absent.as_object_mut().expect("an object").remove("description");
+
+    for removal in [empty, absent] {
+        update!(agent {
+            description: "Revisa os PRs."
+        })
+        .await?;
+        app.put(agent_url(&workspace, &agent))
+            .acting_as(&owner)
+            .json(removal)
+            .await
+            .assert_redirect();
+        assert_eq!(description_of(&agent).await?, None);
+    }
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn a_plain_member_reads_the_description_and_cannot_change_it(app: Application) -> laravel::Result<()> {
+    let Setup { workspace, grant, .. } = setup().await?;
+    let mut agent = agent_in(&workspace, &grant).await?;
+    update!(agent {
+        description: "Revisa os PRs."
+    })
+    .await?;
+    let (plain, _) = member_in(&workspace, MemberRole::Member).await?;
+
+    app.get(agent_url(&workspace, &agent))
+        .acting_as(&plain)
+        .await
+        .assert_inertia()
+        .equals("agent.description", "Revisa os PRs.");
+    app.put(agent_url(&workspace, &agent))
+        .acting_as(&plain)
+        .json(edit_body(&AgentChanges {
+            description: Some("Outra.".to_owned()),
+            ..changes(&agent)
+        }))
+        .await
+        .assert_forbidden();
+    assert_eq!(description_of(&agent).await?.as_deref(), Some("Revisa os PRs."));
 
     Ok(())
 }

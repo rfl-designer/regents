@@ -25,6 +25,7 @@ import type { ChannelVisibility, Shell } from '@/types/shell';
 type Agent = {
     id: number;
     name: string;
+    description: string | null;
     cli: Cli;
     model: string | null;
     kit: Kit;
@@ -187,6 +188,7 @@ export default function Show({
                                         </span>
                                     )}
                                 </h2>
+                                {agent.description && <p className="text-sm break-words">{agent.description}</p>}
                                 <p className="text-sm text-muted">
                                     <CliChip cli={agent.cli} />{' '}
                                     {agent.model

@@ -5,7 +5,7 @@ use app::models::{
     Workspace,
 };
 use laravel::db;
-use laravel::model::create;
+use laravel::model::{create, update};
 use laravel::testing::prelude::*;
 
 struct Setup {
@@ -265,7 +265,11 @@ async fn the_conversation_lists_the_agents_of_the_channel_and_the_addable_ones(
     } = setup().await?;
     let member = member_row(&workspace, &owner).await?;
     let channel = channel_of(&workspace, &member, ChannelVisibility::Public).await?;
-    let inside = agent_in(&workspace, &grant, "revisor").await?;
+    let mut inside = agent_in(&workspace, &grant, "revisor").await?;
+    update!(inside {
+        description: "Revisa os PRs."
+    })
+    .await?;
     let paused = paused_agent_in(&workspace, &grant, "antigo").await?;
     let outside = agent_in(&workspace, &grant, "implementador").await?;
     paused_agent_in(&workspace, &grant, "dormindo").await?;
@@ -282,11 +286,11 @@ async fn the_conversation_lists_the_agents_of_the_channel_and_the_addable_ones(
             "conversation.agents",
             json!([
                 {
-                    "id": paused.id, "name": "antigo", "kit": paused.kit(), "cli": paused.cli, "paused": true, "activity": "idle", "has_active_run": false,
+                    "id": paused.id, "name": "antigo", "description": null, "kit": paused.kit(), "cli": paused.cli, "paused": true, "activity": "idle", "has_active_run": false,
                     "device": { "name": "mac-da-ana", "state": "online" }, "owner_name": "Ana",
                 },
                 {
-                    "id": inside.id, "name": "revisor", "kit": inside.kit(), "cli": inside.cli, "paused": false, "activity": "idle", "has_active_run": false,
+                    "id": inside.id, "name": "revisor", "description": "Revisa os PRs.", "kit": inside.kit(), "cli": inside.cli, "paused": false, "activity": "idle", "has_active_run": false,
                     "device": { "name": "mac-da-ana", "state": "online" }, "owner_name": "Ana",
                 },
             ]),

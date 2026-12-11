@@ -125,6 +125,7 @@ async fn run(run_id: i64) -> laravel::Result<Run> {
 fn changes_of(agent: &Agent, root: &str) -> AgentChanges {
     AgentChanges {
         name: agent.name.clone(),
+        description: agent.description.clone(),
         model: agent.model.clone(),
         kit: agent.kit(),
         root: root.to_owned(),
