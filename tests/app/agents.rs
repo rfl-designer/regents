@@ -130,7 +130,8 @@ fn second_kit() -> Kit {
 }
 
 async fn refusal(member: &Member, input: NewAgent) -> String {
-    create_agent(member, input)
+    let actor = User::find_or_fail(member.user_id).await.expect("the member has a user");
+    create_agent(&actor, member, input)
         .await
         .expect_err("the Agent should be refused")
         .to_string()
@@ -219,10 +220,11 @@ async fn the_form_lists_the_active_grants_the_used_kits_and_a_free_suggestion(ap
         grant,
     } = setup().await?;
     let revoked = grant_in(&device, &workspace, &["/srv/web"]).await?;
-    revoke_grant(&revoked).await?;
+    revoke_grant(&owner, &revoked).await?;
     let elsewhere = db::transaction(async |tx| create_workspace(tx, &owner, "Outra").await).await?;
     grant_in(&device, &elsewhere, &["/srv/x"]).await?;
     create_agent(
+        &owner,
         &member_row(&workspace, &owner).await?,
         new_agent(&grant, "revisor", first_kit()),
     )
@@ -274,7 +276,7 @@ async fn an_agent_page_of_another_workspace_and_a_recheck_of_a_foreign_or_revoke
     let other_grant = grant_in(&device, &other, &["/srv/api"]).await?;
     let foreign_agent = agent_in(&other, &other_grant).await?;
     let revoked = grant_in(&device, &workspace, &["/srv/web"]).await?;
-    revoke_grant(&revoked).await?;
+    revoke_grant(&owner, &revoked).await?;
 
     app.get(agent_url(&workspace, &foreign_agent))
         .acting_as(&owner)
@@ -438,7 +440,7 @@ async fn a_revoked_foreign_or_unknown_grant_is_unavailable(_app: Application) ->
     let member = member_row(&workspace, &owner).await?;
     let other = db::transaction(async |tx| create_workspace(tx, &owner, "Outra").await).await?;
     let foreign = grant_in(&device, &other, &["/srv/api"]).await?;
-    revoke_grant(&grant).await?;
+    revoke_grant(&owner, &grant).await?;
     let unavailable = "Este DeviceGrant não está disponível.";
 
     assert_eq!(
@@ -466,7 +468,7 @@ async fn a_repeated_kit_and_a_repeated_name_after_normalization_are_refused(app:
         ..
     } = setup().await?;
     let member = member_row(&workspace, &owner).await?;
-    create_agent(&member, new_agent(&grant, "Revisor", first_kit()))
+    create_agent(&owner, &member, new_agent(&grant, "Revisor", first_kit()))
         .await
         .map_err(|error| laravel::Error::msg(error.to_string()))?;
 
@@ -501,6 +503,7 @@ async fn a_repeated_kit_and_a_repeated_name_after_normalization_are_refused(app:
     let other = db::transaction(async |tx| create_workspace(tx, &owner, "Outra").await).await?;
     let other_grant = grant_in(&device_of(&owner, true, true).await?, &other, &["/srv/api"]).await?;
     create_agent(
+        &owner,
         &member_row(&other, &owner).await?,
         new_agent(&other_grant, "revisor", first_kit()),
     )
@@ -525,10 +528,10 @@ async fn inviting_to_the_default_channel_creates_the_participation_and_not_invit
     let mut invited = new_agent(&grant, "convidado", first_kit());
     invited.invite_default = true;
 
-    let invited = create_agent(&member, invited)
+    let invited = create_agent(&owner, &member, invited)
         .await
         .map_err(|error| laravel::Error::msg(error.to_string()))?;
-    let alone = create_agent(&member, new_agent(&grant, "sozinho", second_kit()))
+    let alone = create_agent(&owner, &member, new_agent(&grant, "sozinho", second_kit()))
         .await
         .map_err(|error| laravel::Error::msg(error.to_string()))?;
 
@@ -575,7 +578,7 @@ async fn the_root_stays_inside_a_folder_of_the_grant_and_the_model_is_checked(
 
     let mut inside = with_root("/srv/web/pacote");
     inside.model = Some("claude-opus-4:1m".to_owned());
-    let agent = create_agent(&member, inside)
+    let agent = create_agent(&owner, &member, inside)
         .await
         .map_err(|error| laravel::Error::msg(error.to_string()))?;
     assert_eq!(
@@ -615,7 +618,7 @@ async fn revoking_the_grant_pauses_its_active_agents_once_and_tells_the_active_m
     let paused = agent_in(&workspace, &grant).await?;
     let untouched = agent_in(&workspace, &kept).await?;
 
-    revoke_grant(&grant).await?;
+    revoke_grant(&owner, &grant).await?;
 
     let reloaded = |agent: &Agent| Agent::find_or_fail(agent.id);
     let first_pause = reloaded(&paused).await?.paused_at;
@@ -632,7 +635,7 @@ async fn revoking_the_grant_pauses_its_active_agents_once_and_tells_the_active_m
             && users == expected
     });
 
-    revoke_grant(&grant).await?;
+    revoke_grant(&owner, &grant).await?;
 
     assert_eq!(reloaded(&paused).await?.paused_at, first_pause);
     events.assert_dispatched_times::<AgentUpdated>(1);
@@ -661,7 +664,7 @@ async fn the_shell_lists_paused_agents_after_the_active_ones(app: Application) -
         .state(|agent, _| agent.name("alfa").root("/srv/web/pacote"))
         .create()
         .await?;
-    revoke_grant(&gone).await?;
+    revoke_grant(&owner, &gone).await?;
 
     let page = app
         .get(format!("/workspaces/{}/devices", workspace.id))
@@ -709,7 +712,7 @@ async fn the_agent_page_shows_the_header_and_the_pause_reason(app: Application) 
         .equals("agent.root", "/work")
         .equals("agent.device", json!({ "name": device.name, "state": "online" }));
 
-    revoke_grant(&grant).await?;
+    revoke_grant(&owner, &grant).await?;
 
     app.get(agent_url(&workspace, &agent))
         .acting_as(&owner)
@@ -856,12 +859,22 @@ fn edit_body(changes: &AgentChanges) -> serde_json::Value {
     })
 }
 
+async fn owner_of(workspace_id: i64) -> laravel::Result<User> {
+    let owner = Member::query()
+        .filter(Member::workspace_id.eq(workspace_id) & Member::role.eq(MemberRole::Owner))
+        .first_or_fail()
+        .await?;
+
+    User::find_or_fail(owner.user_id).await
+}
+
 async fn reloaded(agent: &Agent) -> laravel::Result<Agent> {
     Agent::find_or_fail(agent.id).await
 }
 
 async fn edit_refusal(agent: &Agent, input: AgentChanges) -> String {
-    update_agent(agent, input)
+    let actor = owner_of(agent.workspace_id).await.expect("the workspace has an owner");
+    update_agent(&actor, agent, input)
         .await
         .expect_err("the edit should be refused")
         .to_string()
@@ -905,6 +918,7 @@ async fn agent_with_session(
                     cache_read: 1,
                     output: 1,
                 },
+                stderr: None,
             },
         ))
         .await;
@@ -994,10 +1008,10 @@ async fn a_root_outside_the_grant_a_repeated_name_or_kit_and_a_bad_model_are_ref
         grant,
     } = setup().await?;
     let member = member_row(&workspace, &owner).await?;
-    let first = create_agent(&member, new_agent(&grant, "revisor", first_kit()))
+    let first = create_agent(&owner, &member, new_agent(&grant, "revisor", first_kit()))
         .await
         .map_err(|error| laravel::Error::msg(error.to_string()))?;
-    let second = create_agent(&member, new_agent(&grant, "tester", second_kit()))
+    let second = create_agent(&owner, &member, new_agent(&grant, "tester", second_kit()))
         .await
         .map_err(|error| laravel::Error::msg(error.to_string()))?;
     let other_grant = grant_in(&device, &workspace, &["/outra"]).await?;
@@ -1074,7 +1088,7 @@ async fn a_root_outside_the_grant_a_repeated_name_or_kit_and_a_bad_model_are_ref
         ("revisor", "/srv/api", first_kit())
     );
 
-    let kept = update_agent(&first, changes(&first))
+    let kept = update_agent(&owner, &first, changes(&first))
         .await
         .map_err(|error| laravel::Error::msg(error.to_string()))?;
     assert_eq!(kept.name, "revisor");
@@ -1265,6 +1279,7 @@ async fn a_late_start_of_a_run_in_the_old_root_does_not_bring_back_its_session(
                     cache_read: 1,
                     output: 1,
                 },
+                stderr: None,
             },
         })
         .await;

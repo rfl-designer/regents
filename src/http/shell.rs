@@ -46,6 +46,8 @@ pub struct Shell {
     channel_mute: bool,
     channel_files: bool,
     recent_searches: bool,
+    /// The "Detalhes do Run" panel offers "Copiar detalhes" (`FEATURE_RUN_COPY`).
+    run_copy: bool,
     /// What arrived while the last `DoNotDisturb` period held; null when none ended in 24 h, when it holds now, or
     /// when nothing arrived (`FEATURE_DND_SUMMARY`).
     dnd_summary: Option<DndSummary>,
@@ -202,7 +204,7 @@ pub async fn shell_props(current: &CurrentMember) -> laravel::Result<Shell> {
     }
     let mut agents = Agent::query()
         .with(Agent::device_grant.with(DeviceGrant::device))
-        .filter(Agent::workspace_id.eq(current.workspace.id))
+        .filter(Agent::workspace_id.eq(current.workspace.id) & Agent::active())
         .get()
         .await?;
     agents.sort_by(|a, b| a.is_paused().cmp(&b.is_paused()).then_with(|| a.name.cmp(&b.name)));
@@ -298,6 +300,7 @@ pub async fn shell_props(current: &CurrentMember) -> laravel::Result<Shell> {
         channel_mute: features.channel_mute,
         channel_files: features.channel_files,
         recent_searches: features.recent_searches,
+        run_copy: features.run_copy,
         dnd_summary,
     })
 }

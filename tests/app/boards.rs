@@ -212,6 +212,7 @@ async fn finish(daemon: &mut FakeDaemon, run_id: i64, result: FinishResult) -> O
                 cache_read: 0,
                 output: 1,
             },
+            stderr: None,
         },
     ];
     for (index, event) in events.into_iter().enumerate() {

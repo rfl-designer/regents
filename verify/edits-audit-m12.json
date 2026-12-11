@@ -1,0 +1,331 @@
+[
+ {
+  "row": "audit-state",
+  "file": "src/actions/audit_events.rs",
+  "find": "            old_fields.insert(key.clone(), old);",
+  "replace": "            let _ = old;",
+  "why": "o AuditEvent perde o valor de antes"
+ },
+ {
+  "row": "audit-state",
+  "file": "src/actions/audit_events.rs",
+  "find": "        user_name: actor.name.as_str(),",
+  "replace": "        user_name: \"\",",
+  "why": "o AuditEvent não guarda o nome do autor"
+ },
+ {
+  "row": "audit-state",
+  "file": "src/actions/runs.rs",
+  "find": "                stderr: stderr.as_deref().map(stderr_tail),\n",
+  "replace": "",
+  "why": "o finished não grava o stderr no Run"
+ },
+ {
+  "row": "audit-state",
+  "file": "src/actions/runs.rs",
+  "find": "                    cli: agent.cli,\n                    model: agent.model.clone(),\n",
+  "replace": "                    cli: agent.cli,\n",
+  "why": "o Run não guarda o modelo ao começar"
+ },
+ {
+  "row": "audit-state",
+  "file": "src/actions/agents.rs",
+  "find": "            archived_at: laravel::now(),",
+  "replace": "            archived_at: None::<laravel::time::Timestamp>,",
+  "why": "arquivar não grava a data"
+ },
+ {
+  "row": "audit-transition",
+  "file": "src/actions/agents.rs",
+  "find": "            before,\n            audited_fields(&current),",
+  "replace": "            audited_fields(&current),\n            audited_fields(&current),",
+  "why": "editar um Agent não grava AuditEvent"
+ },
+ {
+  "row": "audit-transition",
+  "file": "src/actions/mcp_servers.rs",
+  "find": "        if previous == risk {\n            return Ok(());\n        }",
+  "replace": "        if previous != risk {\n            update!(server { tools: Json(tools) }).await?;\n            return Ok(());\n        }\n        let tools = server.tools.0.clone();",
+  "why": "mudar o risco de uma ferramenta não grava AuditEvent"
+ },
+ {
+  "row": "audit-transition",
+  "file": "src/actions/devices.rs",
+  "find": "            AuditAction::Paired,",
+  "replace": "            AuditAction::Updated,",
+  "why": "parear grava a ação errada"
+ },
+ {
+  "row": "audit-transition",
+  "file": "src/actions/run_retries.rs",
+  "find": "    for trigger in &triggers[1..] {\n        add_trigger(tx, &created, trigger).await?;\n    }\n",
+  "replace": "",
+  "why": "o Run novo perde os outros gatilhos"
+ },
+ {
+  "row": "audit-transition",
+  "file": "src/actions/run_retries.rs",
+  "find": "        retry_of_id: Some(run.id),",
+  "replace": "        retry_of_id: None::<i64>,",
+  "why": "o Run novo não aponta para o antigo"
+ },
+ {
+  "row": "audit-transition",
+  "file": "src/actions/run_retries.rs",
+  "find": "        run.routine_id,\n    ))",
+  "replace": "        None,\n    ))",
+  "why": "o Run novo de uma Firing perde a Routine"
+ },
+ {
+  "row": "audit-precondition",
+  "file": "src/http/handlers/audit_events.rs",
+  "find": "    laravel::abort_unless(current.member.can_read_audit(), 403)?;\n",
+  "replace": "",
+  "why": "um Member comum abre a Auditoria"
+ },
+ {
+  "row": "audit-precondition",
+  "file": "src/http/handlers/channel_runs.rs",
+  "find": "    laravel::abort_unless(current.reads(channel_id).await?, 404)?;\n",
+  "replace": "",
+  "why": "quem não lê a conversa abre o painel com o stderr"
+ },
+ {
+  "row": "audit-precondition",
+  "file": "src/http/handlers/channel_runs.rs",
+  "find": "    laravel::abort_unless(current.reads(channel_id).await?, 404)?;\n    let run = Run::query()\n        .filter(Run::id.eq(run_id) & Run::channel_id.eq(channel_id))",
+  "replace": "    laravel::abort_unless(current.reads(channel_id).await?, 404)?;\n    let run = Run::query()\n        .filter(Run::id.eq(run_id))",
+  "why": "o painel abre um Run de outra conversa pelo endereço de uma que a pessoa lê"
+ },
+ {
+  "row": "audit-precondition",
+  "file": "src/http/handlers/devices.rs",
+  "find": "        .filter(Device::id.eq(id) & Device::user_id.eq(current.user.id))",
+  "replace": "        .filter(Device::id.eq(id))",
+  "why": "quem não é o dono abre as abas do Device"
+ },
+ {
+  "row": "audit-precondition",
+  "file": "src/http/handlers/run_retries.rs",
+  "find": "    if !current.participates(channel.id).await? {",
+  "replace": "    if false {",
+  "why": "quem só lê a conversa reexecuta"
+ },
+ {
+  "row": "audit-precondition",
+  "file": "src/actions/run_retries.rs",
+  "find": "    if !matches!(\n        run.status,\n        RunStatus::Failed | RunStatus::Interrupted | RunStatus::Stopped\n    ) {",
+  "replace": "    if matches!(run.status, RunStatus::Queued | RunStatus::Running) {",
+  "why": "um Run concluído roda de novo"
+ },
+ {
+  "row": "audit-precondition",
+  "file": "src/actions/run_retries.rs",
+  "find": "            Some((task, _)) if Some(task.entry) == run.task_entry => {}",
+  "replace": "            Some(_) => {}",
+  "why": "a Task que mudou de Column roda de novo"
+ },
+ {
+  "row": "audit-precondition",
+  "file": "src/actions/run_retries.rs",
+  "find": "    if !present {",
+  "replace": "    if false {",
+  "why": "um Agent que saiu da conversa roda de novo"
+ },
+ {
+  "row": "audit-precondition",
+  "file": "src/http/handlers/agent_archives.rs",
+  "find": "    laravel::abort_unless(current.member.can_manage_agents(), 403)?;\n",
+  "replace": "",
+  "why": "um Member comum arquiva um Agent"
+ },
+ {
+  "row": "audit-postcondition",
+  "file": "device/src/redact.rs",
+  "find": "Some(_) => ready.push_str(MASK),",
+  "replace": "Some(secret) => ready.push_str(secret),",
+  "why": "o texto ao vivo sai com o segredo"
+ },
+ {
+  "row": "audit-postcondition",
+  "file": "device/src/redact.rs",
+  "find": "                .any(|secret| secret.len() > rest.len() && secret.starts_with(rest))",
+  "replace": "                .any(|_| false)",
+  "why": "um segredo partido entre dois deltas sai inteiro"
+ },
+ {
+  "row": "audit-postcondition",
+  "file": "device/src/runner.rs",
+  "find": "                    RunEvent::PartClosed { index, .. } => self.release(index),\n",
+  "replace": "                    RunEvent::PartOpened { index, .. } if index > 0 => self.release(index - 1),\n                    RunEvent::PartClosed { index, .. } => self.release(index),\n",
+  "why": "um evento no meio solta o começo do segredo"
+ },
+ {
+  "row": "audit-postcondition",
+  "file": "device/src/redact.rs",
+  "find": "        if text.chars().count() == MESSAGE_LIMIT {\n            return self.before_cut(&masked);\n        }\n",
+  "replace": "        let _ = MESSAGE_LIMIT;\n",
+  "why": "o corte do error em 500 caracteres deixa um pedaço do segredo"
+ },
+ {
+  "row": "audit-postcondition",
+  "file": "device/src/redact.rs",
+  "find": "            self.after_cut(tail)",
+  "replace": "            tail",
+  "why": "o corte da saída em 64 KB deixa o fim do segredo"
+ },
+ {
+  "row": "audit-postcondition",
+  "file": "device/src/redact.rs",
+  "find": "                    .filter(|line| line.chars().count() >= MIN_CHARS)",
+  "replace": "                    .filter(|_| false)",
+  "why": "um segredo de várias linhas sai no stderr"
+ },
+ {
+  "row": "audit-postcondition",
+  "file": "device/src/runner.rs",
+  "find": "        tail.push_str(&redaction.text(&adapter::strip_ansi(text.trim_end_matches(['\\r', '\\n']))));",
+  "replace": "        tail.push_str(&adapter::strip_ansi(&redaction.text(text.trim_end_matches(['\\r', '\\n']))));",
+  "why": "a troca vem antes de tirar as cores, e um segredo com cor no meio sai"
+ },
+ {
+  "row": "audit-postcondition",
+  "file": "device/src/runner.rs",
+  "find": "            let params = redaction.value(params);\n",
+  "replace": "",
+  "why": "a ponte MCP manda o segredo numa Message"
+ },
+ {
+  "row": "audit-postcondition",
+  "file": "src/actions/run_retries.rs",
+  "find": "    // A second click waits too: the retry of this same `Run` may be running already.\n    let retrying = Run::retry_of_id.eq(run.id) & Run::status.eq(RunStatus::Running);",
+  "replace": "    let retrying = Run::retry_of_id.eq(run.id) & Run::status.eq(RunStatus::Queued);",
+  "why": "o segundo clique cria outro Run quando o primeiro já roda"
+ },
+ {
+  "row": "audit-postcondition",
+  "file": "src/actions/run_retries.rs",
+  "find": "    if budgets::blocks(tx, &agent, &mut conversation).await?.is_some() {",
+  "replace": "    if false {",
+  "why": "o Budget esgotado deixa reexecutar"
+ },
+ {
+  "row": "audit-postcondition",
+  "file": "src/actions/run_retries.rs",
+  "find": "    update!(created {",
+  "replace": "    let mut old = run.clone();\n    update!(old { status: RunStatus::Stopped }).await?;\n    update!(created {",
+  "why": "reexecutar muda o Run antigo"
+ },
+ {
+  "row": "audit-postcondition",
+  "file": "src/actions/audit_events.rs",
+  "find": "    (!old_fields.is_empty()).then(|| ",
+  "replace": "    Some(",
+  "why": "salvar sem mudança grava um AuditEvent"
+ },
+ {
+  "row": "audit-invariant",
+  "file": "database/migrations/2026_12_18_000001_create_audit_events_table.rs",
+  "find": "BEFORE UPDATE OR DELETE ON",
+  "replace": "BEFORE UPDATE ON",
+  "why": "o banco aceita apagar um AuditEvent"
+ },
+ {
+  "row": "audit-invariant",
+  "file": "database/migrations/2026_12_18_000001_create_audit_events_table.rs",
+  "find": "BEFORE UPDATE OR DELETE ON",
+  "replace": "BEFORE DELETE ON",
+  "why": "o banco aceita mudar um AuditEvent"
+ },
+ {
+  "row": "audit-invariant",
+  "file": "src/actions/agents.rs",
+  "find": "                    json!({ \"name\": secret.name }),\n                )",
+  "replace": "                    json!({ \"name\": secret.name, \"value\": value }),\n                )",
+  "why": "o AuditEvent de um AgentSecret leva o valor"
+ },
+ {
+  "row": "audit-invariant",
+  "file": "src/actions/mcp_servers.rs",
+  "find": "\"credential\": server.credential.is_some() })",
+  "replace": "\"credential\": server.credential.as_ref().map(|credential| credential.as_str().to_owned()) })",
+  "why": "o AuditEvent de um McpServer leva a credencial"
+ },
+ {
+  "row": "audit-invariant",
+  "file": "src/actions/audit_trail.rs",
+  "find": "         WHERE e.workspace_id = {workspace_id}\n           AND ({subject}",
+  "replace": "         WHERE ({workspace_id} > 0)\n           AND ({subject}",
+  "why": "a Auditoria mostra eventos de outro Workspace"
+ },
+ {
+  "row": "audit-invariant",
+  "file": "src/actions/audit_trail.rs",
+  "find": "            root.workspace_id == reader.workspace_id && (public || participated.contains(&root.id))",
+  "replace": "            let _ = (public, &participated);\n            root.workspace_id == reader.workspace_id",
+  "why": "a Auditoria linka uma Message de conversa que o leitor não lê"
+ },
+ {
+  "row": "audit-invariant",
+  "file": "src/actions/run_tabs.rs",
+  "find": "           AND ({status} = '' OR ru.status = {status})\n           AND r.workspace_id = {workspace_id}\n           AND ((r.kind = 'channel' AND r.visibility = 'public')\n                OR EXISTS (SELECT 1 FROM channel_participants p\n                           WHERE p.channel_id = r.id AND p.member_id = {member_id}))",
+  "replace": "           AND ({status} = '' OR ru.status = {status})\n           AND r.workspace_id = {workspace_id}\n           AND {member_id} > 0",
+  "why": "a aba Runs do Agent lista conversas privadas de outros"
+ },
+ {
+  "row": "audit-invariant",
+  "file": "src/actions/run_tabs.rs",
+  "find": "            true => Some(run.channel.message_href(run.message_id).await?),\n            false => None,",
+  "replace": "            _ => Some(run.channel.message_href(run.message_id).await?),",
+  "why": "a aba Runs do Device linka conversas que o dono não lê"
+ },
+ {
+  "row": "audit-invariant",
+  "file": "src/actions/runs.rs",
+  "find": "    if agent.is_archived() {\n        return Ok(None);\n    }\n",
+  "replace": "",
+  "why": "uma menção cria um Run de um Agent arquivado"
+ },
+ {
+  "row": "audit-invariant",
+  "file": "src/actions/routines.rs",
+  "find": "    if agent.is_archived() {",
+  "replace": "    if false {",
+  "why": "uma Routine cria um Run de um Agent arquivado"
+ },
+ {
+  "row": "audit-invariant",
+  "file": "src/actions/run_retries.rs",
+  "find": "    if agent.is_archived() {",
+  "replace": "    if false {",
+  "why": "Reexecutar cria um Run de um Agent arquivado"
+ },
+ {
+  "row": "audit-liveness",
+  "file": "src/actions/run_retries.rs",
+  "find": "    if let Err(error) = dispatch(device_id).await {",
+  "replace": "    if let Err(error) = laravel::Result::<()>::Ok(()) {",
+  "why": "o Run reexecutado fica na fila para sempre"
+ },
+ {
+  "row": "audit-liveness",
+  "file": "src/actions/runs.rs",
+  "find": "            end_runs(running, RunStatus::Interrupted, Some(RunCause::DeviceAway)).await?;",
+  "replace": "            drop(running);",
+  "why": "o Run de um Device que sumiu nunca termina"
+ },
+ {
+  "row": "audit-liveness",
+  "file": "src/actions/run_retries.rs",
+  "find": "        RunStatus::Failed | RunStatus::Interrupted | RunStatus::Stopped",
+  "replace": "        RunStatus::Failed | RunStatus::Stopped",
+  "why": "um Run interrompido nunca ganha nova tentativa"
+ },
+ {
+  "row": "audit-liveness",
+  "file": "device/src/runner.rs",
+  "find": "read_until(b'\\n', &mut line).await.is_ok_and(|read| read > 0) {",
+  "replace": "read_until(b'\\n', &mut line).await.is_ok_and(|read| read > 0) && std::str::from_utf8(&line).is_ok() {",
+  "why": "um byte que não é UTF-8 para a leitura do stderr"
+ }
+]

@@ -56,6 +56,14 @@ export default function Index({ invitations, can_invite_admins }: Props) {
                 >
                     {t('invitations.title')}
                 </Link>
+                {shell.member.role !== 'member' && (
+                    <Link
+                        href={`${base}/audit-events`}
+                        className="flex min-h-11 items-center border-b-2 border-transparent px-3 text-sm text-muted hover:text-ink"
+                    >
+                        {t('audit.title')}
+                    </Link>
+                )}
             </nav>
             <div className="flex flex-col gap-3 overflow-y-auto p-2 min-[821px]:p-4">
                 <Form

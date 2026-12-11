@@ -901,9 +901,9 @@ async fn unlocking_the_approvals_lets_a_participant_decide_at_once(app: Applicat
     let grant = DeviceGrant::find_or_fail(live.world.grant.id).await?;
     let events = event::fake();
 
-    update_grant(&grant, grant.autonomy_cap, true).await?;
+    update_grant(&live.world.owner, &grant, grant.autonomy_cap, true).await?;
     events.assert_dispatched_times::<ApprovalUpdated>(0);
-    update_grant(&grant, grant.autonomy_cap, false).await?;
+    update_grant(&live.world.owner, &grant, grant.autonomy_cap, false).await?;
 
     events.assert_dispatched_times::<ApprovalUpdated>(1);
     events.assert_dispatched_where::<ApprovalUpdated>(|event| {
@@ -939,7 +939,9 @@ async fn removing_the_member_cancels_the_request_and_stops_the_run_of_a_direct_m
     let mut live = started_direct(&app, world, &bia, &bia_user).await?;
     let approval = live.ask("call-1", &[]).await?;
 
-    remove_member(&bia).await.expect("the member is removed");
+    remove_member(&live.world.owner, &bia)
+        .await
+        .expect("the member is removed");
 
     assert_eq!(
         Run::find_or_fail(live.run.id).await?.status,

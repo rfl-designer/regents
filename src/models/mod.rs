@@ -2,6 +2,7 @@ mod agent;
 mod agent_session;
 mod approval_request;
 mod attachment;
+mod audit_event;
 mod board;
 mod budget;
 mod channel;
@@ -34,6 +35,7 @@ pub use approval_request::{
     ApprovalState,
 };
 pub use attachment::{Attachment, AttachmentPayload};
+pub use audit_event::{AuditAction, AuditEvent, AuditSubject};
 pub use board::{Board, BoardColumn, ColumnKind, Facts, Held, Signal, Task, TaskMove, can_configure, handoff};
 pub use budget::{BudgetScope, BudgetUsage, BudgetWindow, Exhaustion, window_end, window_start};
 pub use channel::{
@@ -54,8 +56,8 @@ pub use push_subscription::{PushSubscription, VapidSecret};
 pub use read_marker::ReadMarker;
 pub use routine::{FiringOutcome, FiringStatus, Routine, RoutineFiring, RoutinePolicy};
 pub use run::{
-    BlockedMention, ProjectedPart, Run, RunCause, RunFactory, RunPayload, RunStatus, RunTokens, RunTrigger,
-    SessionStart, WaitReason,
+    BlockedMention, LastRetry, ProjectedPart, RetryBlock, RetryOutlook, Run, RunCause, RunDetails, RunFactory,
+    RunPayload, RunStatus, RunTokens, RunTrigger, RunTriggerKind, SessionStart, WaitReason,
 };
 pub use setup_token::{SetupToken, SetupTokenFactory};
 pub use user::{Locale, User, UserFactory};

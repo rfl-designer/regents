@@ -57,10 +57,17 @@ struct Live {
 async fn live(app: &Application) -> laravel::Result<Live> {
     let world = world().await?;
     let agent = world.agent("revisor", "/r").await?;
-    let server = mcp_servers::add(&world.workspace, "github", "https://mcp.test/mcp", Some(CREDENTIAL))
-        .await
-        .map_err(|error| laravel::Error::msg(error.to_string()))?;
+    let server = mcp_servers::add(
+        &world.owner,
+        &world.workspace,
+        "github",
+        "https://mcp.test/mcp",
+        Some(CREDENTIAL),
+    )
+    .await
+    .map_err(|error| laravel::Error::msg(error.to_string()))?;
     mcp_servers::choose(
+        &world.owner,
         &agent,
         &[EnabledServer {
             server_id: server.id,
@@ -202,7 +209,13 @@ async fn the_list_has_the_native_tools_and_the_namespaced_ones_without_the_block
 ) -> laravel::Result<()> {
     let http = remote();
     let mut live = live(&app).await?;
-    mcp_servers::set_risk(live.server.id, "delete_repo", Some(ToolRisk::Blocked)).await?;
+    mcp_servers::set_risk(
+        &live.world.owner,
+        live.server.id,
+        "delete_repo",
+        Some(ToolRisk::Blocked),
+    )
+    .await?;
 
     assert_eq!(
         live.tool_names().await,
@@ -302,7 +315,13 @@ async fn approving_for_the_run_covers_the_next_calls_of_the_same_tool(app: Appli
 async fn what_is_blocked_unknown_or_not_enabled_never_reaches_the_server(app: Application) -> laravel::Result<()> {
     let http = remote();
     let mut live = live(&app).await?;
-    mcp_servers::set_risk(live.server.id, "delete_repo", Some(ToolRisk::Blocked)).await?;
+    mcp_servers::set_risk(
+        &live.world.owner,
+        live.server.id,
+        "delete_repo",
+        Some(ToolRisk::Blocked),
+    )
+    .await?;
 
     for tool in [
         "github__delete_repo",
@@ -312,7 +331,7 @@ async fn what_is_blocked_unknown_or_not_enabled_never_reaches_the_server(app: Ap
     ] {
         assert_eq!(live.call(tool, json!({})).await["isError"], true, "{tool}");
     }
-    mcp_servers::choose(&live.agent, &[], vec![]).await?;
+    mcp_servers::choose(&live.world.owner, &live.agent, &[], vec![]).await?;
     assert_eq!(live.call("github__get_issue", json!({})).await["isError"], true);
     http.assert_not_sent(tool_calls);
 
@@ -326,7 +345,13 @@ async fn blocking_a_tool_while_it_waits_wins_over_the_approval(app: Application)
 
     live.ask("tools/call", json!({ "name": "github__create_issue" })).await;
     live.pending().await;
-    mcp_servers::set_risk(live.server.id, "create_issue", Some(ToolRisk::Blocked)).await?;
+    mcp_servers::set_risk(
+        &live.world.owner,
+        live.server.id,
+        "create_issue",
+        Some(ToolRisk::Blocked),
+    )
+    .await?;
     live.decide(Decision::ApproveOnce).await;
 
     assert_eq!(live.answer().await["isError"], true);
@@ -476,7 +501,7 @@ async fn run_start_carries_the_secrets_and_the_local_servers_of_the_agent(app: A
         value: "npm-secreto"
     })
     .await?;
-    mcp_servers::choose(&agent, &[], vec!["figma".to_owned()]).await?;
+    mcp_servers::choose(&world.owner, &agent, &[], vec!["figma".to_owned()]).await?;
     let stored: String = laravel::db::query!("SELECT value FROM agent_secrets")
         .scalar::<String>()
         .await?
@@ -512,13 +537,13 @@ async fn a_call_leaves_only_with_a_live_run_and_an_allowed_or_approved_tool(app:
             for own in std::iter::once(None).chain(risks.map(Some)) {
                 for approve in [true, false] {
                     let case = format!("stopping {stopping}, admin {admin:?}, agent {own:?}, approve {approve}");
-                    mcp_servers::set_risk(live.server.id, "create_issue", admin).await?;
+                    mcp_servers::set_risk(&live.world.owner, live.server.id, "create_issue", admin).await?;
                     let restrictions = own.map(|risk| ("create_issue".to_owned(), risk)).into_iter().collect();
                     let choice = EnabledServer {
                         server_id: live.server.id,
                         restrictions,
                     };
-                    mcp_servers::choose(&live.agent, &[choice], vec![]).await?;
+                    mcp_servers::choose(&live.world.owner, &live.agent, &[choice], vec![]).await?;
                     let effective = admin
                         .unwrap_or(ToolRisk::Approval)
                         .max(own.unwrap_or(ToolRisk::Allowed));
@@ -564,10 +589,10 @@ async fn a_new_listing_never_loosens_a_tool(_app: Application) -> laravel::Resul
         client::response().json(json!({ "jsonrpc": "2.0", "id": request.data()["id"], "result": result }))
     });
     let world = world().await?;
-    let mut server = mcp_servers::add(&world.workspace, "github", "https://mcp.test/mcp", None)
+    let mut server = mcp_servers::add(&world.owner, &world.workspace, "github", "https://mcp.test/mcp", None)
         .await
         .map_err(|error| laravel::Error::msg(error.to_string()))?;
-    mcp_servers::set_risk(server.id, "drop", Some(ToolRisk::Blocked)).await?;
+    mcp_servers::set_risk(&world.owner, server.id, "drop", Some(ToolRisk::Blocked)).await?;
 
     *listing.lock().unwrap() = vec![tool("write", true), tool("new", true)];
     mcp_servers::refresh(&mut server).await?;

@@ -2,12 +2,90 @@ use laravel::db::{self, AnyTransaction};
 use laravel::model::update;
 use laravel::time::Timestamp;
 use regents_protocol::run::Tokens;
+use serde_json::{Value, json};
 
+use crate::actions::audit_events::{self, Subject};
 use crate::actions::{budget_alerts, messages, runs};
 use crate::models::{
-    self, Agent, BudgetScope, BudgetUsage, BudgetWindow, Channel, DeviceGrant, Exhaustion, FiringOutcome, Locale,
-    Notice, Routine, RoutineFiring, Run, RunStatus, Workspace, window_end, window_start, window_word,
+    self, Agent, AuditAction, AuditSubject, BudgetScope, BudgetUsage, BudgetWindow, Channel, Device, DeviceGrant,
+    Exhaustion, FiringOutcome, Locale, Notice, Routine, RoutineFiring, Run, RunStatus, User, Workspace, window_end,
+    window_start, window_word,
 };
+
+/// Sets the ceiling of the `Agent`; no ceiling clears it. Only a change writes an `AuditEvent`.
+pub async fn set_agent(
+    actor: &User,
+    agent: &Agent,
+    ceiling: (Option<i64>, Option<BudgetWindow>),
+) -> laravel::Result<()> {
+    db::transaction(async |_| {
+        let mut current = Agent::query()
+            .filter(Agent::id.eq(agent.id))
+            .lock_for_update()
+            .first_or_fail()
+            .await?;
+        let before = ceiling_fields(current.budget_tokens, current.budget_window);
+        update!(current {
+            budget_tokens: ceiling.0,
+            budget_window: ceiling.1,
+        })
+        .await?;
+        audit_events::changed(
+            actor,
+            Subject::new(
+                Some(current.workspace_id),
+                AuditSubject::AgentBudget,
+                current.id,
+                &current.name,
+            ),
+            AuditAction::Updated,
+            before,
+            ceiling_fields(current.budget_tokens, current.budget_window),
+        )
+        .await
+    })
+    .await
+}
+
+/// Sets the ceiling of the `DeviceGrant`; no ceiling clears it. Only a change writes an `AuditEvent`.
+pub async fn set_grant(
+    actor: &User,
+    grant: &DeviceGrant,
+    ceiling: (Option<i64>, Option<BudgetWindow>),
+) -> laravel::Result<()> {
+    db::transaction(async |_| {
+        let mut current = DeviceGrant::query()
+            .filter(DeviceGrant::id.eq(grant.id))
+            .lock_for_update()
+            .first_or_fail()
+            .await?;
+        let device = Device::find_or_fail(current.device_id).await?;
+        let before = ceiling_fields(current.budget_tokens, current.budget_window);
+        update!(current {
+            budget_tokens: ceiling.0,
+            budget_window: ceiling.1,
+        })
+        .await?;
+        audit_events::changed(
+            actor,
+            Subject::new(
+                Some(current.workspace_id),
+                AuditSubject::DeviceGrantBudget,
+                current.id,
+                &device.name,
+            ),
+            AuditAction::Updated,
+            before,
+            ceiling_fields(current.budget_tokens, current.budget_window),
+        )
+        .await
+    })
+    .await
+}
+
+fn ceiling_fields(tokens: Option<i64>, window: Option<BudgetWindow>) -> Value {
+    json!({ "budget_tokens": tokens, "budget_window": window })
+}
 
 /// The usage total of the `Run` arrived: saves it and, when it takes the `Budget` of the `Agent` or of its
 /// `DeviceGrant` to the ceiling, asks the daemon to stop the `Run` with the cause `budget`. The total replaces the

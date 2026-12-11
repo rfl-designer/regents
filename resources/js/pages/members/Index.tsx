@@ -45,6 +45,14 @@ export default function Index({ members, can_change_roles }: Props) {
                         {t('invitations.title')}
                     </Link>
                 )}
+                {shell.member.role !== 'member' && (
+                    <Link
+                        href={`/workspaces/${shell.workspace.id}/audit-events`}
+                        className="flex min-h-11 items-center border-b-2 border-transparent px-3 text-sm text-muted hover:text-ink"
+                    >
+                        {t('audit.title')}
+                    </Link>
+                )}
             </nav>
             {errors.form && (
                 <p role="alert" className="mx-4 mt-3 text-sm text-danger">

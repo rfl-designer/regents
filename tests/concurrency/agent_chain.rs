@@ -94,6 +94,7 @@ async fn finish_while_removing(removed: &'static str) -> laravel::Result<()> {
                 cache_read: 0,
                 output: 1,
             },
+            stderr: None,
         };
 
         let both = tokio::time::timeout(Duration::from_secs(10), async {

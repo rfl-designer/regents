@@ -5,9 +5,10 @@ use laravel::prelude::*;
 use laravel::time::Timestamp;
 use regents_protocol::inventory::Inventory;
 use serde::Serialize;
+use serde_json::json;
 
 use crate::actions::budgets;
-use crate::actions::devices::revoke_device;
+use crate::actions::devices::{rename_device, revoke_device};
 use crate::http::current_member::CurrentMember;
 use crate::http::shell::shell_props;
 use crate::models::{Agent, AutonomyLevel, BudgetUsage, Device, DeviceGrant, DevicePlatform, DeviceState};
@@ -89,7 +90,8 @@ pub async fn index(current: CurrentMember) -> laravel::Result<Page> {
     let agents = Agent::query()
         .filter(
             Agent::device_grant_id.is_in(grants.iter().map(|grant| grant.id).collect::<Vec<_>>())
-                & Agent::paused_at.is_null(),
+                & Agent::paused_at.is_null()
+                & Agent::active(),
         )
         .order_by(Agent::name)
         .get()
@@ -136,13 +138,26 @@ pub async fn index(current: CurrentMember) -> laravel::Result<Page> {
     ))
 }
 
+/// The page of a `Device` of its owner: the name and the state, and the tabs that show its `Run`s and its history.
+pub async fn show(current: CurrentMember, Params((_, id)): Params<(i64, i64)>) -> laravel::Result<Page> {
+    let device = own_device(&current, id).await?;
+
+    Ok(inertia::render(
+        "devices/Show",
+        props! {
+            shell => shell_props(&current).await?,
+            device => json!({ "id": device.id, "name": device.name, "state": device.state }),
+        },
+    ))
+}
+
 pub async fn update(
     current: CurrentMember,
     Params((_, id)): Params<(i64, i64)>,
     Valid(form): Valid<RenameDevice>,
 ) -> laravel::Result<Redirect> {
-    let mut device = own_device(&current, id).await?;
-    laravel::model::update!(device { name: form.name }).await?;
+    let device = own_device(&current, id).await?;
+    rename_device(&current.user, &device, form.name).await?;
 
     Ok(redirect(&current))
 }
@@ -154,7 +169,7 @@ pub async fn destroy(current: CurrentMember, Params((_, id)): Params<(i64, i64)>
     Ok(redirect(&current))
 }
 
-async fn own_device(current: &CurrentMember, id: i64) -> laravel::Result<Device> {
+pub async fn own_device(current: &CurrentMember, id: i64) -> laravel::Result<Device> {
     Device::query()
         .filter(Device::id.eq(id) & Device::user_id.eq(current.user.id))
         .first()

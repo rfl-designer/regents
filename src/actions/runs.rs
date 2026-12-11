@@ -18,13 +18,14 @@ use crate::actions::message_pushes::schedule_pushes;
 use crate::actions::messages::{lock, lock_chain, recipient_user_ids, trigger_from_agent};
 use crate::actions::run_alerts;
 use crate::actions::run_input;
+use crate::actions::run_retries::{last_retries, payload_of, retry_outlooks};
 use crate::actions::tasks;
 use crate::actions::threads::summary;
 use crate::events::{AgentUpdated, MessageCreated, RunUpdated, ThreadUpdated};
 use crate::models::{
     Agent, AgentActivity, AgentCli, AgentSecret, AgentSession, Author, Channel, ConversationRef, Device, DeviceGrant,
-    DeviceState, Exhaustion, Message, MessagePayload, ProjectedPart, Run, RunCause, RunPayload, RunStatus, RunTrigger,
-    SessionStart, WaitReason,
+    DeviceState, Exhaustion, Message, MessagePayload, ProjectedPart, Run, RunCause, RunDetails, RunStatus, RunTrigger,
+    RunTriggerKind, SessionStart, WaitReason,
 };
 use crate::services::device_hub::DeviceHub;
 
@@ -42,6 +43,9 @@ pub async fn enqueue(
         .lock_for_update()
         .first_or_fail()
         .await?;
+    if agent.is_archived() {
+        return Ok(None);
+    }
     let task = tasks::of_thread(channel).await?;
     if task.as_ref().is_some_and(|(task, _)| task.paused_at.is_some()) {
         return Ok(None);
@@ -71,9 +75,23 @@ pub async fn enqueue(
 
     let entry = task.as_ref().map(|(task, _)| task.entry);
     // Boxed: the future of `create_run` would grow every trigger until a debug build overflows the stack of a test thread.
-    let (_, device_id) = Box::pin(create_run(tx, trigger, &agent, channel, cascade_id, entry, None)).await?;
+    let origin = Origin {
+        cascade_id,
+        task_entry: entry,
+        ..Origin::default()
+    };
+    let (_, device_id) = Box::pin(create_run(tx, trigger, &agent, channel, origin)).await?;
 
     Ok(Some(device_id))
+}
+
+/// What a `Run` comes from, besides its trigger.
+#[derive(Default)]
+pub(crate) struct Origin<'a> {
+    pub(crate) cascade_id: Option<i64>,
+    pub(crate) task_entry: Option<i32>,
+    pub(crate) routine_id: Option<i64>,
+    pub(crate) retry_of: Option<&'a Run>,
 }
 
 /// Queues a new `Run` of `agent` in `channel`, with its reply `Message` and `trigger`. It checks nothing: the caller decides
@@ -83,9 +101,7 @@ pub(crate) async fn create_run(
     trigger: &Message,
     agent: &Agent,
     channel: &mut Channel,
-    cascade_id: Option<i64>,
-    task_entry: Option<i32>,
-    routine_id: Option<i64>,
+    origin: Origin<'_>,
 ) -> laravel::Result<(Run, i64)> {
     let before = activity(agent.id).await?;
     let sequence = channel.last_sequence + 1;
@@ -111,25 +127,30 @@ pub(crate) async fn create_run(
         device_name: device.name.clone(),
         cli: agent.cli,
         triggered_at: trigger.created_at,
-        cascade_id: cascade_id,
-        task_entry: task_entry,
-        routine_id: routine_id,
+        cascade_id: origin.cascade_id,
+        task_entry: origin.task_entry,
+        routine_id: origin.routine_id,
+        retry_of_id: origin.retry_of.map(|run| run.id),
     })
     .await?;
     add_trigger(tx, &run, trigger).await?;
     ensure_session(tx, agent, channel).await?;
 
     let recipient_user_ids = recipient_user_ids(channel.id).await?;
+    let mut payload = MessagePayload::new(
+        &reply,
+        Author::agent(agent),
+        Some(&run),
+        Some(Vec::new()),
+        0,
+        ConversationRef::of(channel).await?,
+    );
+    if let Some(shown) = &mut payload.run {
+        shown.retry_of_message_id = origin.retry_of.map(|run| run.message_id);
+    }
     MessageCreated {
         workspace_id: channel.workspace_id,
-        payload: MessagePayload::new(
-            &reply,
-            Author::agent(agent),
-            Some(&run),
-            Some(Vec::new()),
-            0,
-            ConversationRef::of(channel).await?,
-        ),
+        payload,
         recipient_user_ids: recipient_user_ids.clone(),
     }
     .dispatch()
@@ -505,10 +526,11 @@ pub(crate) async fn runs_of_device(device_id: i64, ids: &[i64]) -> laravel::Resu
     Ok(runs.into_iter().filter(|run| owned.contains(&run.agent_id)).collect())
 }
 
+/// The reason comes before the folder: a short place cuts the end of the text, and the folder can be long.
 fn rejection_error(reason: RejectReason, root: &str, cli: AgentCli) -> String {
     match reason {
-        RejectReason::RootOutside => format!("a pasta {root} está fora dos DeviceRoots do Device"),
-        RejectReason::RootMissing => format!("a pasta {root} não existe no Device"),
+        RejectReason::RootOutside => format!("a pasta está fora dos DeviceRoots do Device: {root}"),
+        RejectReason::RootMissing => format!("a pasta não existe no Device: {root}"),
         RejectReason::CliUnavailable => format!("o {} não está disponível no Device", cli.as_str()),
         RejectReason::RootBusy | RejectReason::SessionLost | RejectReason::Unknown => {
             "o Device recusou o Run".to_owned()
@@ -591,7 +613,8 @@ async fn save(entry: &mut Live, finish: Option<&RunEvent>) -> laravel::Result<bo
         }
 
         let mut message = Message::find_or_fail(run.message_id).await?;
-        if message.deleted_at.is_some() {
+        let forgotten = message.deleted_at.is_some();
+        if forgotten {
             entry.parts.clear();
         }
         message_changes::forget_deleted(&mut entry.parts).await?;
@@ -611,6 +634,7 @@ async fn save(entry: &mut Live, finish: Option<&RunEvent>) -> laravel::Result<bo
             exit_code,
             error,
             tokens,
+            stderr,
         }) = finish
         {
             let agent = Agent::find_or_fail(run.agent_id).await?;
@@ -628,7 +652,8 @@ async fn save(entry: &mut Live, finish: Option<&RunEvent>) -> laravel::Result<bo
             update!(run {
                 status: status,
                 cause: cause,
-                error: error,
+                error: error.filter(|_| !forgotten),
+                stderr: stderr.as_deref().filter(|_| !forgotten).map(stderr_tail),
                 exit_code: *exit_code,
                 input_tokens: count(tokens.input),
                 cache_write_tokens: count(tokens.cache_write),
@@ -731,6 +756,13 @@ fn count(tokens: u64) -> i64 {
 
 fn truncated(error: &str) -> String {
     error.chars().take(500).collect()
+}
+
+/// The last 8 KB of the `stderr`, cut at a character: the bound holds even when a daemon sends more.
+fn stderr_tail(stderr: &str) -> String {
+    const KEPT: usize = 8192;
+    let cut = stderr.ceil_char_boundary(stderr.len().saturating_sub(KEPT));
+    stderr[cut..].to_owned()
 }
 
 /// The `text` parts, in order, with an empty line between them.
@@ -890,7 +922,7 @@ async fn ensure_session(tx: &mut AnyTransaction<'_>, agent: &Agent, channel: &Ch
     Ok(())
 }
 
-async fn add_trigger(tx: &mut AnyTransaction<'_>, run: &Run, trigger: &Message) -> laravel::Result<()> {
+pub(crate) async fn add_trigger(tx: &mut AnyTransaction<'_>, run: &Run, trigger: &Message) -> laravel::Result<()> {
     let (run_id, message_id, now) = (run.id, trigger.id, laravel::now());
     db::query!(
         tx,
@@ -983,6 +1015,7 @@ async fn start_runs(device_id: i64, release: bool) -> laravel::Result<Vec<Server
                     status: RunStatus::Running,
                     started_at: laravel::now(),
                     cli: agent.cli,
+                    model: agent.model.clone(),
                     root: agent.root.clone(),
                     autonomy: autonomy,
                     wait_reason: None::<WaitReason>,
@@ -1064,7 +1097,7 @@ pub(crate) async fn publish_run(agent: &Agent, run: &Run) -> laravel::Result<()>
     }
     RunUpdated {
         workspace_id: agent.workspace_id,
-        payload: RunPayload::new(run, pending_count(run.id).await?),
+        payload: payload_of(run, pending_count(run.id).await?).await?,
         recipient_user_ids: recipient_user_ids(run.channel_id).await?,
     }
     .dispatch()
@@ -1276,6 +1309,58 @@ pub(crate) async fn stop_in_daemons(tx: &mut AnyTransaction<'_>, runs: &[Run]) -
         Ok(())
     })
     .await
+}
+
+/// The `Run` for its "Detalhes do `Run`" panel. A `Firing` is the `Run` of a `Routine`; a `Task` trigger is a notice that
+/// moved the `Task`; any other trigger is a `Message`.
+pub async fn details(run: &Run) -> laravel::Result<RunDetails> {
+    let trigger = trigger_kinds(std::slice::from_ref(run))
+        .await?
+        .remove(&run.id)
+        .unwrap_or(RunTriggerKind::Message);
+
+    let block = retry_outlooks(&[run])
+        .await?
+        .remove(&run.id)
+        .and_then(|outlook| outlook.block);
+    let last_retry = last_retries(&[run.id]).await?.remove(&run.id);
+
+    Ok(RunDetails::new(run, trigger, block, last_retry))
+}
+
+/// What started each `Run`, read in two queries for all of them.
+pub async fn trigger_kinds(runs: &[Run]) -> laravel::Result<HashMap<i64, RunTriggerKind>> {
+    let run_ids: Vec<i64> = runs.iter().map(|run| run.id).collect();
+    let triggers = RunTrigger::query()
+        .filter(RunTrigger::run_id.is_in(&run_ids))
+        .get()
+        .await?;
+    let message_ids: Vec<i64> = triggers.iter().map(|trigger| trigger.message_id).collect();
+    let noticed: HashSet<i64> = Message::query()
+        .filter(Message::id.is_in(&message_ids) & Message::notice.is_not_null())
+        .get()
+        .await?
+        .into_iter()
+        .map(|message| message.id)
+        .collect();
+    let noticed_runs: HashSet<i64> = triggers
+        .iter()
+        .filter(|trigger| noticed.contains(&trigger.message_id))
+        .map(|trigger| trigger.run_id)
+        .collect();
+
+    Ok(runs
+        .iter()
+        .map(|run| {
+            let kind = match (run.routine_id, noticed_runs.contains(&run.id)) {
+                (Some(_), _) => RunTriggerKind::Firing,
+                (None, true) => RunTriggerKind::Task,
+                (None, false) => RunTriggerKind::Message,
+            };
+
+            (run.id, kind)
+        })
+        .collect())
 }
 
 /// Stops every `Queued` or `Running` `Run` of the `Agent`, in every `Channel`.

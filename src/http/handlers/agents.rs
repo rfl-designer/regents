@@ -75,7 +75,7 @@ pub async fn store(current: CurrentMember, Valid(form): Valid<StoreAgent>) -> la
         autonomy: form.autonomy,
     };
 
-    match create_agent(&current.member, input).await {
+    match create_agent(&current.user, &current.member, input).await {
         Ok(agent) => Ok(Redirect::to(format!(
             "/workspaces/{}/agents/{}",
             current.workspace.id, agent.id
@@ -112,7 +112,7 @@ pub async fn update(
         cli: form.cli,
     };
 
-    match update_agent(&agent, input).await {
+    match update_agent(&current.user, &agent, input).await {
         Ok(agent) => Ok(Redirect::to(format!(
             "/workspaces/{}/agents/{}",
             current.workspace.id, agent.id
@@ -143,6 +143,7 @@ pub async fn show(current: CurrentMember, Params((_, id)): Params<(i64, i64)>) -
                 "kit": agent.kit(),
                 "paused": agent.is_paused(),
                 "paused_reason": agent.is_paused().then_some("DeviceGrant revogado"),
+                "archived": agent.is_archived(),
                 "root": agent.root,
                 "autonomy": agent.autonomy,
                 "effective": agent.autonomy.effective(grant.autonomy_cap),

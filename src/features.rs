@@ -19,4 +19,13 @@ pub struct Features {
     /// The search field of the shell offers the last searches and the `from:me` and `in:aqui` shortcuts.
     #[env("FEATURE_RECENT_SEARCHES", default = true)]
     pub recent_searches: bool,
+    /// The "Detalhes do Run" panel offers "Copiar detalhes": the text to paste in an issue.
+    #[env("FEATURE_RUN_COPY", default = true)]
+    pub run_copy: bool,
+    /// The "Runs" tabs show the counts by status and the tokens of the window above the list.
+    #[env("FEATURE_RUN_TOTALS", default = true)]
+    pub run_totals: bool,
+    /// The "Auditoria" rows link to the page of their subject, for the readers who open it.
+    #[env("FEATURE_AUDIT_LINKS", default = true)]
+    pub audit_links: bool,
 }

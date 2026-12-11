@@ -511,7 +511,7 @@ fn run_stop_interrupts_the_claude_and_finishes_the_run_as_stopped() {
         instance.finished(),
         json!({
             "kind": "finished", "result": "stopped", "exit_code": 0, "error": null,
-            "tokens": { "input": 1, "cache_write": 2, "cache_read": 3, "output": 4 },
+            "tokens": { "input": 1, "cache_write": 2, "cache_read": 3, "output": 4 }, "stderr": null,
         })
     );
     let interrupt = setup
@@ -542,7 +542,7 @@ fn a_claude_that_ignores_the_interrupt_is_killed_after_10_seconds() {
     assert_eq!(
         finished,
         json!({
-            "kind": "finished", "result": "stopped", "exit_code": null, "error": null,
+            "kind": "finished", "result": "stopped", "exit_code": null, "error": null, "stderr": null,
             "tokens": { "input": 0, "cache_write": 0, "cache_read": 0, "output": 0 },
         })
     );

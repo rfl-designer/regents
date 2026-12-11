@@ -259,6 +259,7 @@ pub static TEXTS: &[(&str, &str)] = &[
     ("Edições permitidas", "Edits allowed"),
     ("Autônomo", "Autonomous"),
     ("Este Agent está pausado.", "This Agent is paused."),
+    ("Este Agent está arquivado.", "This Agent is archived."),
     (
         "Escolha um Agent convidado para este canal.",
         "Choose an Agent invited to this channel.",
@@ -489,6 +490,7 @@ pub static TEXTS: &[(&str, &str)] = &[
         "O acesso do Device do Agent foi revogado.",
         "The access of the Device of the Agent was revoked.",
     ),
+    ("O Agent está arquivado.", "The Agent is archived."),
     ("A cada {} min", "Every {} min"),
     ("A cada hora", "Every hour"),
     ("Todo dia às {}", "Every day at {}"),
@@ -530,6 +532,15 @@ pub static TEXTS: &[(&str, &str)] = &[
     ),
     // Runs and Budgets (read from storage).
     (
+        "a pasta está fora dos DeviceRoots do Device: {}",
+        "the folder is outside the DeviceRoots of the Device: {}",
+    ),
+    (
+        "a pasta não existe no Device: {}",
+        "the folder does not exist on the Device: {}",
+    ),
+    // The two texts that `Run`s recorded before the reason came first.
+    (
         "a pasta {} está fora dos DeviceRoots do Device",
         "the folder {} is outside the DeviceRoots of the Device",
     ),
@@ -542,6 +553,41 @@ pub static TEXTS: &[(&str, &str)] = &[
         "{} is not available on the Device",
     ),
     ("o Device recusou o Run", "the Device refused the Run"),
+    // Retrying a Run.
+    (
+        "Só dá para reexecutar um Run que falhou, foi interrompido ou foi parado.",
+        "You can only retry a Run that failed, was interrupted or was stopped.",
+    ),
+    (
+        "Só quem participa da conversa pode reexecutar.",
+        "Only participants of the conversation can retry.",
+    ),
+    ("@{} está pausado.", "@{} is paused."),
+    (
+        "@{} não participa mais desta conversa.",
+        "@{} is no longer in this conversation.",
+    ),
+    (
+        "A Task saiu da Column deste Run; ele não roda de novo.",
+        "The Task left the Column of this Run; it will not run again.",
+    ),
+    ("A Task está pausada.", "The Task is paused."),
+    (
+        "A Routine já tem um Run em aberto.",
+        "The Routine already has an open Run.",
+    ),
+    (
+        "@{} já tem um Run em aberto nesta conversa.",
+        "@{} already has an open Run in this conversation.",
+    ),
+    (
+        "A Message que pediu este Run foi apagada.",
+        "The Message that asked for this Run was deleted.",
+    ),
+    (
+        "O Budget de @{} está esgotado; o aviso está na conversa.",
+        "The Budget of @{} is used up; the notice is in the conversation.",
+    ),
 ];
 
 #[cfg(test)]

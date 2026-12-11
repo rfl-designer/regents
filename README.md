@@ -11,7 +11,7 @@ Regents é um chat de equipe em que pessoas e Agents de código (Claude Code, Co
 ## Rodar
 
 ```sh
-cp .env.example .env      # ajuste DATABASE_URL e REDIS_URL
+laravel key:generate      # cria o .env com a APP_KEY (ou: cargo run -- key:generate); ajuste DATABASE_URL e REDIS_URL
 npm install
 laravel migrate           # ou: cargo run -- migrate
 npm run dev               # servidor, fila (queue:work) e Vite juntos
@@ -30,6 +30,23 @@ Para a primeira conta, rode `laravel setup:link` (com `FEATURE_WORKSPACE=true`, 
 - Uma Routine dispara um Agent por cron (5 campos, no fuso do Workspace, no mínimo 15 min entre disparos). O relógio anda dentro do processo do servidor (`serve`, que o `npm run dev` inicia) a cada 15 s: com o servidor parado, nenhuma Routine dispara, e uma hora perdida há mais de 5 min não dispara depois.
 - O Budget conta tokens, não dinheiro: entrada, escrita de cache e saída (a leitura de cache fica de fora), numa janela diária, semanal ou mensal no fuso do Workspace. Um Run conta na janela em que começou.
 - O servidor corta o Run no primeiro aviso de uso que chega ao teto. O `claude` e o `codex` avisam durante o Run; o `agy` só avisa no fim, então ele termina o turno, o excesso conta e o próximo gatilho fica bloqueado.
+
+## Quando um Run falha
+
+- A resposta do Agent diz o motivo curto. **Detalhes** mostra o gatilho, o Device, o modelo, os horários, os tokens, o código de saída e o fim do `stderr` da CLI.
+- **Reexecutar** cria um Run novo com o mesmo pedido, na mesma conversa. A resposta antiga fica como está. O Run novo gasta tokens do Budget.
+- As abas **Runs** do Agent e do Device listam os Runs e dizem como terminou a última nova tentativa de cada falha.
+- O daemon troca o valor de cada AgentSecret por `***` antes de enviar qualquer texto. Um valor com menos de 8 caracteres, ou codificado (base64, URL), não é trocado.
+- Na máquina do Device, `regents-device logs` mostra o log mais novo do daemon; com `--follow`, segue as linhas novas.
+- O Sentry fica desligado. Com `SENTRY_DSN` no `.env`, os erros do servidor vão para ele.
+
+A tela **Auditoria** (`Owner` e `Admin`) mostra quem mudou o quê na configuração do Workspace, com o valor antes e depois. O dono de um Device vê os eventos dele na aba **Auditoria** do Device.
+
+Três flags, todas ligadas por padrão. Cada uma, em `false`, tira só uma parte:
+
+- `FEATURE_RUN_COPY`: o botão "Copiar detalhes" do painel.
+- `FEATURE_RUN_TOTALS`: os totais da janela acima da lista de Runs.
+- `FEATURE_AUDIT_LINKS`: os links da Auditoria para a página do que mudou.
 
 ## Notificações
 

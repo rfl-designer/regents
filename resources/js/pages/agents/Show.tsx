@@ -1,5 +1,5 @@
 import { Form, Head, Link, router, useHttp, usePage } from '@inertiajs/react';
-import { type ReactNode, useState } from 'react';
+import { type ReactNode, useEffect, useRef, useState } from 'react';
 
 import CliChip from '@/components/CliChip';
 import AgentAvatar from '@/components/AgentAvatar';
@@ -9,6 +9,9 @@ import BudgetForm from '@/components/BudgetForm';
 import AgentTools, { type AgentToolsProps } from '@/components/AgentTools';
 import { AUTONOMY_LABEL } from '@/components/AgentFormParts';
 import EditAgentDrawer from '@/components/EditAgentDrawer';
+import RunsTab from '@/components/RunsTab';
+import TabBar, { tabPanel } from '@/components/TabBar';
+import { useQuery } from '@/hooks/useQuery';
 import { useStreamEvent } from '@/hooks/useWorkspaceStream';
 import ShellLayout, { BackToList, LockIcon, ringOf } from '@/layouts/ShellLayout';
 import { type Key, useI18n } from '@/lib/i18n';
@@ -27,6 +30,7 @@ type Agent = {
     kit: Kit;
     paused: boolean;
     paused_reason: string | null;
+    archived: boolean;
     root: string;
     autonomy: AutonomyLevel;
     effective: AutonomyLevel;
@@ -105,6 +109,26 @@ export default function Show({
     const [paused, setPaused] = useState(agent.paused);
     const [activity, setActivity] = useState<AgentActivity>('idle');
     const [editingBudget, setEditingBudget] = useState(false);
+    const canEdit = edit !== null;
+    const scroller = useRef<HTMLDivElement>(null);
+    const budgetSection = useRef<HTMLElement>(null);
+    // "Ajustar o Budget" of a `Run` that the `Budget` stopped ends in `#budget`: the form opens in view.
+    useEffect(() => {
+        if (window.location.hash !== '#budget') {
+            return;
+        }
+        setEditingBudget(canEdit);
+        // No `id="budget"`: Inertia would `scrollIntoView` it and move the shell, whose `main` clips but still scrolls.
+        const box = scroller.current;
+        const section = budgetSection.current;
+        if (box && section) {
+            box.scrollTop += section.getBoundingClientRect().top - box.getBoundingClientRect().top - 16;
+            // The form renders on the next frame; its first field takes the focus without moving the shell.
+            requestAnimationFrame(() => section.querySelector('input')?.focus({ preventScroll: true }));
+        }
+    }, [canEdit]);
+    const { param, setParams } = useQuery();
+    const tab = param('tab') === 'runs' ? 'runs' : 'overview';
     const [source, setSource] = useState(agent);
     if (source !== agent) {
         setSource(agent);
@@ -123,184 +147,234 @@ export default function Show({
             <Head title={`@${agent.name}`} />
             <header className="flex min-h-14 items-center gap-2 border-b border-line px-2 min-[821px]:px-4">
                 <BackToList className="flex min-h-11 items-center rounded-lg px-3 text-sm text-muted hover:text-ink min-[821px]:hidden" />
-                <h1 className="truncate font-display text-lg font-semibold">Agent</h1>
+                <h1 className="truncate font-display text-lg font-semibold">@{agent.name}</h1>
             </header>
-            <div className="flex flex-col gap-6 overflow-y-auto p-4">
-                {/* On a phone the text keeps the width and "Editar" goes below it. */}
-                <section className="flex flex-wrap items-center gap-4">
-                    <AgentAvatar kit={agent.kit} size={64} ring={ring} agentId={agent.id} />
-                    <div className="flex min-w-0 flex-1 basis-56 flex-col gap-0.5">
-                        <h2 className="truncate font-display text-xl font-semibold">
-                            @{agent.name}
-                            {paused && (
-                                <span className="ml-2 rounded-full border border-line px-2 py-0.5 align-middle font-sans text-xs font-medium text-muted">
-                                    {t('agent.paused')}
-                                </span>
-                            )}
-                        </h2>
-                        <p className="text-sm text-muted">
-                            <CliChip cli={agent.cli} />{' '}
-                            {agent.model ? t('agent.model_named', { model: agent.model }) : t('agent.model_default')}
-                        </p>
-                        <p className="text-sm text-muted">
-                            {t('agent.device_line', {
-                                name: agent.device.name,
-                                state: t(DEVICE_STATES[agent.device.state]),
-                            })}
-                        </p>
-                        <p className="text-sm text-muted">
-                            {agent.effective !== agent.autonomy
-                                ? t('agent.limited', {
-                                      level: t(AUTONOMY_LABEL[agent.autonomy]),
-                                      cap: t(AUTONOMY_LABEL[agent.effective]),
-                                  })
-                                : t(AUTONOMY_LABEL[agent.autonomy])}
-                        </p>
-                        {agent.effective === 'supervised' && (
-                            <p className="text-sm text-muted">{t(APPROVAL_NOTE[agent.cli])}</p>
-                        )}
-                        <p className="break-all font-mono text-sm text-muted">{agent.root}</p>
-                        {paused && agent.paused_reason && <p className="text-sm">{agent.paused_reason}</p>}
-                    </div>
-                    {edit && (
-                        <EditAgentDrawer
-                            workspaceId={shell.workspace.id}
-                            agent={agent}
-                            folders={edit.folders}
-                            inventory={edit.inventory}
-                            usedKits={shell.agents.filter((other) => other.id !== agent.id).map((other) => other.kit)}
-                            className="ml-auto flex min-h-11 shrink-0 items-center rounded-lg border border-line px-4 text-sm font-medium hover:bg-canvas"
+            <div ref={scroller} className="flex flex-col gap-6 overflow-y-auto p-4">
+                {agent.archived && (
+                    <p role="status" className="rounded-lg border border-line px-4 py-3 text-sm">
+                        {t('agent.archived_notice', { name: agent.name })}
+                    </p>
+                )}
+                <TabBar
+                    label={t('agent.tabs_label')}
+                    value={tab}
+                    onChange={(id) => setParams({ tab: id === 'overview' ? null : id, status: null, page: null })}
+                    tabs={[
+                        { id: 'overview', label: t('agent.tab_overview') },
+                        { id: 'runs', label: t('agent.tab_runs') },
+                    ]}
+                />
+                {tab === 'runs' && (
+                    <div {...tabPanel('runs')}>
+                        <RunsTab
+                            url={`/workspaces/${shell.workspace.id}/agents/${agent.id}/runs`}
+                            timeZone={shell.workspace.timezone}
+                            showAgent={false}
                         />
-                    )}
-                </section>
-                <section className="flex max-w-3xl flex-col gap-3">
-                    <div className="flex items-center justify-between gap-2">
-                        <h2 className="font-display text-base font-semibold">Budget</h2>
-                        {edit && (
-                            <button
-                                type="button"
-                                aria-expanded={editingBudget}
-                                onClick={() => setEditingBudget((open) => !open)}
-                                className="flex min-h-11 items-center rounded-lg px-3 text-sm font-medium hover:bg-canvas"
-                            >
-                                {editingBudget
-                                    ? t('agent.budget_close')
-                                    : budget
-                                      ? t('agent.budget_edit')
-                                      : t('agent.budget_set')}
-                            </button>
-                        )}
                     </div>
-                    {budget ? (
-                        <BudgetBar budget={budget} label={`@${agent.name}`} />
-                    ) : (
-                        <p className="text-sm text-muted">{t('agent.no_budget', { name: agent.name })}</p>
-                    )}
-                    {grant_budget && <BudgetBar budget={grant_budget} label="DeviceGrant" />}
-                    {edit && editingBudget && (
-                        <BudgetForm
-                            url={`/workspaces/${shell.workspace.id}/agents/${agent.id}/budget`}
-                            budget={budget}
-                            title={t('agent.budget_title', { name: agent.name })}
-                            onDone={() => setEditingBudget(false)}
-                        />
-                    )}
-                </section>
-                <section className="flex flex-col gap-1">
-                    <div className="flex items-center justify-between gap-2">
-                        <h2 className="font-display text-base font-semibold">{t('agent.queue')}</h2>
-                        {canStopAll && (queue.length > 0 || (hidden_count ?? 0) > 0) && (
-                            <Form
-                                action={`/workspaces/${shell.workspace.id}/agents/${agent.id}/runs`}
-                                method="delete"
-                                options={{ preserveScroll: true }}
-                                onBefore={() => window.confirm(t('agent.stop_all_confirm', { name: agent.name }))}
-                            >
-                                {({ processing }) => (
-                                    <button
-                                        type="submit"
-                                        disabled={processing}
-                                        className="flex min-h-11 items-center rounded-lg px-3 text-sm font-medium text-danger hover:bg-canvas disabled:opacity-60"
-                                    >
-                                        {t('agent.stop_all')}
-                                    </button>
-                                )}
-                            </Form>
-                        )}
-                    </div>
-                    {queue.length === 0 ? (
-                        <p className="text-sm text-muted">{t('agent.queue_empty')}</p>
-                    ) : (
-                        <ul className="flex flex-col">
-                            {queue.map((run) => (
-                                <li key={run.id} className="flex items-center justify-between gap-2">
-                                    <div className="flex min-w-0 flex-col py-1">
-                                        <Link
-                                            href={`/workspaces/${shell.workspace.id}/channels/${run.root_id}${run.task_id ? `?task=${run.task_id}` : run.thread_parent_message_id ? `?thread=${run.thread_parent_message_id}` : ''}`}
-                                            className="truncate text-sm font-medium hover:underline"
-                                        >
-                                            {run.conversation_label}
-                                        </Link>
-                                        <span className="text-xs text-muted">
-                                            {date(run.triggered_at)} · {t(runState(run))}
+                )}
+                {tab === 'overview' && (
+                    <div {...tabPanel('overview')} className="flex flex-col gap-6">
+                        {/* On a phone the text keeps the width and "Editar" goes below it. */}
+                        <section className="flex flex-wrap items-center gap-4">
+                            <AgentAvatar kit={agent.kit} size={64} ring={ring} agentId={agent.id} />
+                            <div className="flex min-w-0 flex-1 basis-56 flex-col gap-0.5">
+                                <h2 className="truncate font-display text-xl font-semibold">
+                                    @{agent.name}
+                                    {paused && (
+                                        <span className="ml-2 rounded-full border border-line px-2 py-0.5 align-middle font-sans text-xs font-medium text-muted">
+                                            {t('agent.paused')}
                                         </span>
-                                    </div>
+                                    )}
+                                </h2>
+                                <p className="text-sm text-muted">
+                                    <CliChip cli={agent.cli} />{' '}
+                                    {agent.model
+                                        ? t('agent.model_named', { model: agent.model })
+                                        : t('agent.model_default')}
+                                </p>
+                                <p className="text-sm text-muted">
+                                    {t('agent.device_line', {
+                                        name: agent.device.name,
+                                        state: t(DEVICE_STATES[agent.device.state]),
+                                    })}
+                                </p>
+                                <p className="text-sm text-muted">
+                                    {agent.effective !== agent.autonomy
+                                        ? t('agent.limited', {
+                                              level: t(AUTONOMY_LABEL[agent.autonomy]),
+                                              cap: t(AUTONOMY_LABEL[agent.effective]),
+                                          })
+                                        : t(AUTONOMY_LABEL[agent.autonomy])}
+                                </p>
+                                {agent.effective === 'supervised' && (
+                                    <p className="text-sm text-muted">{t(APPROVAL_NOTE[agent.cli])}</p>
+                                )}
+                                <p className="break-all font-mono text-sm text-muted">{agent.root}</p>
+                                {paused && agent.paused_reason && <p className="text-sm">{agent.paused_reason}</p>}
+                            </div>
+                            {edit && (
+                                <EditAgentDrawer
+                                    workspaceId={shell.workspace.id}
+                                    agent={agent}
+                                    folders={edit.folders}
+                                    inventory={edit.inventory}
+                                    usedKits={shell.agents
+                                        .filter((other) => other.id !== agent.id)
+                                        .map((other) => other.kit)}
+                                    className="ml-auto flex min-h-11 shrink-0 items-center rounded-lg border border-line px-4 text-sm font-medium hover:bg-canvas"
+                                />
+                            )}
+                            {edit && !agent.archived && (
+                                <Form
+                                    action={`/workspaces/${shell.workspace.id}/agents/${agent.id}/archive`}
+                                    method="post"
+                                    onBefore={() => window.confirm(t('agent.archive_confirm', { name: agent.name }))}
+                                >
+                                    {({ processing }) => (
+                                        <button
+                                            type="submit"
+                                            disabled={processing}
+                                            className="flex min-h-11 shrink-0 items-center rounded-lg px-4 text-sm font-medium text-danger hover:bg-canvas disabled:opacity-60"
+                                        >
+                                            {t('agent.archive')}
+                                        </button>
+                                    )}
+                                </Form>
+                            )}
+                        </section>
+                        <section ref={budgetSection} className="flex max-w-3xl flex-col gap-3">
+                            <div className="flex items-center justify-between gap-2">
+                                <h2 className="font-display text-base font-semibold">Budget</h2>
+                                {edit && (
                                     <button
                                         type="button"
-                                        onClick={() => stop(run)}
-                                        disabled={http.processing || run.stopping}
-                                        aria-label={t('agent.stop_in', { label: run.conversation_label })}
-                                        className="min-h-11 shrink-0 rounded-lg px-3 text-sm text-muted hover:text-ink disabled:opacity-60"
+                                        aria-expanded={editingBudget}
+                                        onClick={() => setEditingBudget((open) => !open)}
+                                        className="flex min-h-11 items-center rounded-lg px-3 text-sm font-medium hover:bg-canvas"
                                     >
-                                        {t('run.stop')}
+                                        {editingBudget
+                                            ? t('agent.budget_close')
+                                            : budget
+                                              ? t('agent.budget_edit')
+                                              : t('agent.budget_set')}
                                     </button>
-                                </li>
-                            ))}
-                        </ul>
-                    )}
-                    {hidden_count !== null && hidden_count > 0 && (
-                        <p className="text-sm text-muted">{t('agent.hidden', { count: hidden_count })}</p>
-                    )}
-                </section>
-                {memory && (
-                    <AgentMemory
-                        key={`memory-${agent.id}`}
-                        memory={memory}
-                        url={`/workspaces/${shell.workspace.id}/agents/${agent.id}/memory`}
-                        agentName={agent.name}
-                    />
-                )}
-                {tools && (
-                    <AgentTools
-                        // Another Agent in the same page component starts its own form.
-                        key={`tools-${agent.id}`}
-                        base={`/workspaces/${shell.workspace.id}/agents/${agent.id}`}
-                        workspaceId={shell.workspace.id}
-                        tools={tools}
-                    />
-                )}
-                <section className="flex flex-col gap-1">
-                    <h2 className="font-display text-base font-semibold">Channels</h2>
-                    {channels.length === 0 ? (
-                        <p className="text-sm text-muted">{t('agent.no_channels')}</p>
-                    ) : (
-                        <ul className="flex flex-col">
-                            {channels.map((channel) => (
-                                <li key={channel.id}>
-                                    <Link
-                                        href={`/workspaces/${shell.workspace.id}/channels/${channel.id}`}
-                                        className="flex min-h-11 items-center rounded-lg px-2 text-sm hover:bg-canvas"
+                                )}
+                            </div>
+                            {budget ? (
+                                <BudgetBar budget={budget} label={`@${agent.name}`} />
+                            ) : (
+                                <p className="text-sm text-muted">{t('agent.no_budget', { name: agent.name })}</p>
+                            )}
+                            {grant_budget && <BudgetBar budget={grant_budget} label="DeviceGrant" />}
+                            {edit && editingBudget && (
+                                <BudgetForm
+                                    url={`/workspaces/${shell.workspace.id}/agents/${agent.id}/budget`}
+                                    budget={budget}
+                                    title={t('agent.budget_title', { name: agent.name })}
+                                    onDone={() => setEditingBudget(false)}
+                                />
+                            )}
+                        </section>
+                        <section className="flex flex-col gap-1">
+                            <div className="flex items-center justify-between gap-2">
+                                <h2 className="font-display text-base font-semibold">{t('agent.queue')}</h2>
+                                {canStopAll && (queue.length > 0 || (hidden_count ?? 0) > 0) && (
+                                    <Form
+                                        action={`/workspaces/${shell.workspace.id}/agents/${agent.id}/runs`}
+                                        method="delete"
+                                        options={{ preserveScroll: true }}
+                                        onBefore={() =>
+                                            window.confirm(t('agent.stop_all_confirm', { name: agent.name }))
+                                        }
                                     >
-                                        <span aria-hidden="true" className="mr-1 font-mono text-muted">
-                                            {channel.visibility === 'private' ? <LockIcon /> : '#'}
-                                        </span>
-                                        {channel.name}
-                                    </Link>
-                                </li>
-                            ))}
-                        </ul>
-                    )}
-                </section>
+                                        {({ processing }) => (
+                                            <button
+                                                type="submit"
+                                                disabled={processing}
+                                                className="flex min-h-11 items-center rounded-lg px-3 text-sm font-medium text-danger hover:bg-canvas disabled:opacity-60"
+                                            >
+                                                {t('agent.stop_all')}
+                                            </button>
+                                        )}
+                                    </Form>
+                                )}
+                            </div>
+                            {queue.length === 0 ? (
+                                <p className="text-sm text-muted">{t('agent.queue_empty')}</p>
+                            ) : (
+                                <ul className="flex flex-col">
+                                    {queue.map((run) => (
+                                        <li key={run.id} className="flex items-center justify-between gap-2">
+                                            <div className="flex min-w-0 flex-col py-1">
+                                                <Link
+                                                    href={`/workspaces/${shell.workspace.id}/channels/${run.root_id}${run.task_id ? `?task=${run.task_id}` : run.thread_parent_message_id ? `?thread=${run.thread_parent_message_id}` : ''}`}
+                                                    className="truncate text-sm font-medium hover:underline"
+                                                >
+                                                    {run.conversation_label}
+                                                </Link>
+                                                <span className="text-xs text-muted">
+                                                    {date(run.triggered_at)} · {t(runState(run))}
+                                                </span>
+                                            </div>
+                                            <button
+                                                type="button"
+                                                onClick={() => stop(run)}
+                                                disabled={http.processing || run.stopping}
+                                                aria-label={t('agent.stop_in', { label: run.conversation_label })}
+                                                className="min-h-11 shrink-0 rounded-lg px-3 text-sm text-muted hover:text-ink disabled:opacity-60"
+                                            >
+                                                {t('run.stop')}
+                                            </button>
+                                        </li>
+                                    ))}
+                                </ul>
+                            )}
+                            {hidden_count !== null && hidden_count > 0 && (
+                                <p className="text-sm text-muted">{t('agent.hidden', { count: hidden_count })}</p>
+                            )}
+                        </section>
+                        {memory && (
+                            <AgentMemory
+                                key={`memory-${agent.id}`}
+                                memory={memory}
+                                url={`/workspaces/${shell.workspace.id}/agents/${agent.id}/memory`}
+                                agentName={agent.name}
+                            />
+                        )}
+                        {tools && (
+                            <AgentTools
+                                // Another Agent in the same page component starts its own form.
+                                key={`tools-${agent.id}`}
+                                base={`/workspaces/${shell.workspace.id}/agents/${agent.id}`}
+                                workspaceId={shell.workspace.id}
+                                tools={tools}
+                            />
+                        )}
+                        <section className="flex flex-col gap-1">
+                            <h2 className="font-display text-base font-semibold">Channels</h2>
+                            {channels.length === 0 ? (
+                                <p className="text-sm text-muted">{t('agent.no_channels')}</p>
+                            ) : (
+                                <ul className="flex flex-col">
+                                    {channels.map((channel) => (
+                                        <li key={channel.id}>
+                                            <Link
+                                                href={`/workspaces/${shell.workspace.id}/channels/${channel.id}`}
+                                                className="flex min-h-11 items-center rounded-lg px-2 text-sm hover:bg-canvas"
+                                            >
+                                                <span aria-hidden="true" className="mr-1 font-mono text-muted">
+                                                    {channel.visibility === 'private' ? <LockIcon /> : '#'}
+                                                </span>
+                                                {channel.name}
+                                            </Link>
+                                        </li>
+                                    ))}
+                                </ul>
+                            )}
+                        </section>
+                    </div>
+                )}
             </div>
         </>
     );

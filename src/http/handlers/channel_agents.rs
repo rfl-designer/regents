@@ -24,7 +24,7 @@ pub async fn store(
     match add_agent(&channel, &agent).await {
         Ok(()) => Ok(channels::redirect(current.workspace.id, channel.id)),
         Err(ChannelAgentError::Database(error)) => Err(error),
-        Err(refusal @ ChannelAgentError::Paused) => {
+        Err(refusal @ (ChannelAgentError::Paused | ChannelAgentError::Archived)) => {
             Err(InvalidInput::new().with("agent_id", refusal.to_string()).into())
         }
     }

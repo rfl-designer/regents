@@ -3,10 +3,14 @@ use laravel::model::{create, update};
 use laravel::prelude::*;
 use regents_protocol::channel::ServerMessage;
 use regents_protocol::pairing::{PairingStarted, StartPairing, TokenStatus};
+use serde_json::{Value, json};
 
-use crate::actions::device_grants::{active_grants, revoke_grants, workspace_ids};
+use crate::actions::audit_events::{self, Subject};
+use crate::actions::device_grants::{active_grants, active_workspace_ids, revoke_grants, workspace_ids};
 use crate::events::DeviceUpdated;
-use crate::models::{Device, DevicePlatform, DeviceState, Member, PairingRequest, PairingState, User};
+use crate::models::{
+    AuditAction, AuditSubject, Device, DevicePlatform, DeviceState, Member, PairingRequest, PairingState, User,
+};
 use crate::services::device_hub::DeviceHub;
 use crate::support::tokens::{format_user_code, normalize_user_code, token_hash, user_code};
 
@@ -103,6 +107,14 @@ pub async fn approve_pairing(user: &User, user_code: &str) -> Result<Device, Pai
             daemon_version: request.daemon_version.as_str(),
         })
         .await?;
+        audit_events::record(
+            user,
+            Subject::new(None, AuditSubject::Device, device.id, &device.name),
+            AuditAction::Paired,
+            None,
+            Some(device_fields(&device)),
+        )
+        .await?;
         update!(request {
             approved_at: laravel::now(),
             approved_by_user_id: user.id,
@@ -176,6 +188,7 @@ pub async fn poll_pairing(device_code: &str) -> laravel::Result<Option<TokenStat
     .await
 }
 
+/// The owner of the `Device` revokes it, from the page or from the daemon.
 pub async fn revoke_device(device: &Device) -> laravel::Result<()> {
     db::transaction(async |tx| {
         let mut device = Device::query()
@@ -186,14 +199,25 @@ pub async fn revoke_device(device: &Device) -> laravel::Result<()> {
         if device.state == DeviceState::Revoked {
             return Ok(());
         }
+        let owner = User::find_or_fail(device.user_id).await?;
         let grants = active_grants(device.id).await?;
         let grant_workspace_ids = workspace_ids(&grants);
-        revoke_grants(tx, &grants).await?;
+        revoke_grants(tx, &owner, &grants).await?;
+        let before = device_fields(&device);
         update!(device {
             state: DeviceState::Revoked,
             revoked_at: laravel::now(),
             token_hash: None::<String>,
         })
+        .await?;
+        record_device(
+            &owner,
+            &device,
+            &grant_workspace_ids,
+            AuditAction::Revoked,
+            before,
+            device_fields(&device),
+        )
         .await?;
         let updated = DeviceUpdated {
             device_id: device.id,
@@ -209,6 +233,57 @@ pub async fn revoke_device(device: &Device) -> laravel::Result<()> {
     let hub = laravel::resolve::<DeviceHub>().await?;
     hub.send(device.id, ServerMessage::Revoked);
     hub.close(device.id);
+
+    Ok(())
+}
+
+/// The owner renames the `Device`. Its name in each `Workspace` where it has a grant is the same name.
+pub async fn rename_device(actor: &User, device: &Device, name: String) -> laravel::Result<()> {
+    db::transaction(async |_| {
+        let mut current = Device::query()
+            .filter(Device::id.eq(device.id))
+            .lock_for_update()
+            .first_or_fail()
+            .await?;
+        let before = device_fields(&current);
+        update!(current { name: name }).await?;
+        let workspaces = active_workspace_ids(current.id).await?;
+        record_device(
+            actor,
+            &current,
+            &workspaces,
+            AuditAction::Updated,
+            before,
+            device_fields(&current),
+        )
+        .await
+    })
+    .await
+}
+
+/// The fields of a `Device` that an `AuditEvent` records.
+fn device_fields(device: &Device) -> Value {
+    json!({ "name": device.name, "state": device.state })
+}
+
+/// One event for each `Workspace` where the `Device` has a grant. A `Device` with none gets one without a `Workspace`,
+/// which only its owner sees.
+async fn record_device(
+    actor: &User,
+    device: &Device,
+    workspace_ids: &[i64],
+    action: AuditAction,
+    before: Value,
+    after: Value,
+) -> laravel::Result<()> {
+    if workspace_ids.is_empty() {
+        let subject = Subject::new(None, AuditSubject::Device, device.id, &device.name);
+        return audit_events::changed(actor, subject, action, before, after).await;
+    }
+    for workspace_id in workspace_ids {
+        let subject = Subject::new(Some(*workspace_id), AuditSubject::Device, device.id, &device.name);
+        audit_events::changed(actor, subject, action, before.clone(), after.clone()).await?;
+    }
 
     Ok(())
 }

@@ -2,11 +2,14 @@ use laravel::foundation::ApplicationBuilder;
 use laravel::http::middleware::TrimStrings;
 use laravel::time::ToSpan;
 use laravel::{Application, inertia, model};
+use tracing_subscriber::Layer;
+use tracing_subscriber::filter::LevelFilter;
 
 use crate::actions::approvals::approval_expiry;
 use crate::actions::attachments::purge_orphans;
 use crate::actions::device_channel::device_presence;
 use crate::actions::routines::fire_due;
+use crate::config::services::Sentry;
 use crate::features::Features;
 use crate::http::middleware::{HandleInertiaRequests, example_middleware, localize};
 use crate::models::User;
@@ -18,6 +21,11 @@ laravel::db::migrations!(fn migrations = "database/migrations");
 
 pub fn configure() -> ApplicationBuilder {
     Application::configure()
+        .with_logging(|logging, config| {
+            if config.section::<Sentry>().dsn().is_some() {
+                logging.layer(sentry::integrations::tracing::ErrorLayer::new().with_filter(LevelFilter::ERROR));
+            }
+        })
         .with_migrations(migrations())
         .with_schema(laravel::db::schema!("database/schema"))
         .with_auth(|auth, _| {
@@ -26,7 +34,17 @@ pub fn configure() -> ApplicationBuilder {
         .with_services(|app| {
             app.singleton::<WorkspaceStream, _, _>(async |_| Ok(WorkspaceStream::subscribed().await));
             app.singleton::<DeviceHub, _, _>(async |_| Ok(DeviceHub::default()));
+            app.singleton::<Option<sentry::ClientInitGuard>, _, _>(async |app| {
+                let dsn = app
+                    .config()
+                    .section::<Sentry>()
+                    .dsn()
+                    .map(str::parse::<sentry::types::Dsn>)
+                    .transpose()?;
+                Ok(dsn.map(|dsn| sentry::init((dsn, sentry::ClientOptions::new()))))
+            });
         })
+        .booted(|app| async move { app.resolve::<Option<sentry::ClientInitGuard>>().await.map(drop) })
         .with_ticks(|ticks, _| {
             // The hub starts empty, so the first run takes every `Online` `Device` offline when the server boots.
             ticks

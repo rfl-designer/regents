@@ -9,6 +9,7 @@ export type AgentAuthor = {
     agent_id: number;
     name: string;
     kit: Kit;
+    archived: boolean;
 };
 
 /** The root `Message` of a `Firing`: `body` is the instruction. */

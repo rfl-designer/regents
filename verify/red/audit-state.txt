@@ -1,0 +1,8 @@
+FAIL audit-state: defeito plantado no repositório e desfeito: o Run não guarda o modelo ao começar (src/actions/runs.rs)
+comando: DATABASE_URL=postgres://postgres@127.0.0.1/regents_m12_test CARGO_INCREMENTAL=0 cargo test -q --test app -- audit_events:: audit_trail:: run_details:: run_footer:: run_retries:: run_tabs:: agent_archives:: run_recovery:: stderr && CARGO_INCREMENTAL=0 DATABASE_URL=postgres://postgres@127.0.0.1/regents_m12_test cargo build -q -p regents-device --example fake_claude && CARGO_INCREMENTAL=0 DATABASE_URL=postgres://postgres@127.0.0.1/regents_m12_test cargo test -q -p regents-device -- secret redact stderr strip_ansi
+
+failures:
+---- run_details::a_run_keeps_the_cli_and_the_model_of_its_start stdout ----
+thread 'run_details::a_run_keeps_the_cli_and_the_model_of_its_start' (6975966) panicked at tests/app/run_details.rs:187:5:
+failures:
+test result: FAILED. 113 passed; 1 failed; 0 ignored; 0 measured; 740 filtered out; finished in 4.05s

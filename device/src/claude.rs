@@ -9,6 +9,8 @@ use tokio::process::Command;
 
 const NO_CONVERSATION: &str = "No conversation found";
 pub(crate) const OUTPUT_LIMIT: usize = 64 * 1024;
+pub(crate) const CUT_START: &str = "\n[… ";
+pub(crate) const CUT_END: &str = " bytes cortados …]\n";
 
 /// Acima dos 30 minutos que um `ApprovalRequest` do gateway pode esperar.
 const MCP_TOOL_TIMEOUT_MS: &str = "1900000";
@@ -401,7 +403,8 @@ impl Block {
 impl Outcome {
     fn parse(message: &Value) -> Outcome {
         let count = |field: &str| message["usage"][field].as_u64().unwrap_or_default();
-        let success = message["subtype"] == "success";
+        // A CLI manda subtype "success" com is_error para erro de modelo e de apiKeyHelper.
+        let success = message["subtype"] == "success" && message["is_error"] != true;
         let errors: Vec<&str> = message["errors"]
             .as_array()
             .into_iter()
@@ -475,12 +478,7 @@ pub(crate) fn cut_output(text: &str) -> String {
     }
     let head = text.floor_char_boundary(OUTPUT_LIMIT / 2);
     let tail = text.ceil_char_boundary(text.len() - OUTPUT_LIMIT / 2);
-    format!(
-        "{}\n[… {} bytes cortados …]\n{}",
-        &text[..head],
-        tail - head,
-        &text[tail..]
-    )
+    format!("{}{CUT_START}{}{CUT_END}{}", &text[..head], tail - head, &text[tail..])
 }
 
 #[cfg(test)]

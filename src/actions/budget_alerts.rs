@@ -50,7 +50,7 @@ pub async fn warnings_for(member: &Member, user: &User) -> laravel::Result<Vec<B
 
     if member.can_manage_agents() {
         let agents = Agent::query()
-            .filter(Agent::workspace_id.eq(workspace.id))
+            .filter(Agent::workspace_id.eq(workspace.id) & Agent::active())
             .order_by(Agent::name)
             .get()
             .await?;

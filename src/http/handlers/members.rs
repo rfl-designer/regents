@@ -50,7 +50,7 @@ pub async fn update(
 ) -> laravel::Result<Redirect> {
     laravel::abort_unless(current.member.can_change_roles(), 403)?;
     let target = active_member(&current, id).await?;
-    change_role(&target, form.role).await.map_err(refusal)?;
+    change_role(&current.user, &target, form.role).await.map_err(refusal)?;
 
     Ok(redirect(&current))
 }
@@ -58,7 +58,7 @@ pub async fn update(
 pub async fn destroy(current: CurrentMember, Params((_, id)): Params<(i64, i64)>) -> laravel::Result<Redirect> {
     let target = active_member(&current, id).await?;
     laravel::abort_unless(current.member.can_remove(&target), 403)?;
-    remove_member(&target).await.map_err(refusal)?;
+    remove_member(&current.user, &target).await.map_err(refusal)?;
 
     Ok(match target.id == current.member.id {
         true => Redirect::to("/"),

@@ -1,0 +1,14 @@
+comando: DATABASE_URL=postgres://postgres@127.0.0.1/regents_m12_test CARGO_INCREMENTAL=0 cargo test -q --test app -- audit_events:: audit_trail:: run_details:: run_footer:: run_retries:: run_tabs:: agent_archives:: run_recovery:: stderr && CARGO_INCREMENTAL=0 DATABASE_URL=postgres://postgres@127.0.0.1/regents_m12_test cargo build -q -p regents-device --example fake_claude && CARGO_INCREMENTAL=0 DATABASE_URL=postgres://postgres@127.0.0.1/regents_m12_test cargo test -q -p regents-device -- secret redact stderr strip_ansi
+killed  database/migrations/2026_12_18_000001_create_audit_events_table.rs  o banco aceita apagar um AuditEvent
+killed  database/migrations/2026_12_18_000001_create_audit_events_table.rs  o banco aceita mudar um AuditEvent
+killed  src/actions/agents.rs  o AuditEvent de um AgentSecret leva o valor
+killed  src/actions/mcp_servers.rs  o AuditEvent de um McpServer leva a credencial
+killed  src/actions/audit_trail.rs  a Auditoria mostra eventos de outro Workspace
+killed  src/actions/audit_trail.rs  a Auditoria linka uma Message de conversa que o leitor não lê
+killed  src/actions/run_tabs.rs  a aba Runs do Agent lista conversas privadas de outros
+killed  src/actions/run_tabs.rs  a aba Runs do Device linka conversas que o dono não lê
+killed  src/actions/runs.rs  uma menção cria um Run de um Agent arquivado
+killed  src/actions/routines.rs  uma Routine cria um Run de um Agent arquivado
+killed  src/actions/run_retries.rs  Reexecutar cria um Run de um Agent arquivado
+
+11 de 11 defeitos válidos pegos (11 plantados)

@@ -6,6 +6,8 @@ use crate::models::{Agent, AgentChannelParticipant, Channel, Routine, Run, RunSt
 
 #[derive(Debug, thiserror::Error)]
 pub enum ChannelAgentError {
+    #[error("Este Agent está arquivado.")]
+    Archived,
     #[error("Este Agent está pausado.")]
     Paused,
     #[error("{0}")]
@@ -33,6 +35,9 @@ pub async fn add_agent(channel: &Channel, agent: &Agent) -> Result<(), ChannelAg
             .shared_lock()
             .first_or_fail()
             .await?;
+        if locked.is_archived() {
+            return Ok(Err(ChannelAgentError::Archived));
+        }
         if locked.is_paused() {
             return Ok(Err(ChannelAgentError::Paused));
         }

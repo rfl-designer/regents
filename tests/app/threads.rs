@@ -266,7 +266,7 @@ async fn replying_in_a_direct_message_whose_other_member_was_removed_is_refused(
     reply_as(&world, &app, &bia_user, &parent, "Oi, Ana", laravel::str::uuid())
         .await
         .assert_status(201);
-    remove_member(&bia).await.expect("the member is removed");
+    remove_member(&world.owner, &bia).await.expect("the member is removed");
 
     reply(&world, &app, &parent, "Ainda aí?")
         .await
@@ -585,7 +585,7 @@ async fn removing_a_member_drops_the_markers_of_channel_threads_and_keeps_those_
         .assert_status(201);
     let (channel_thread, direct_thread) = (thread_of(&in_channel).await?, thread_of(&in_direct).await?);
 
-    remove_member(&bia).await.expect("the member is removed");
+    remove_member(&world.owner, &bia).await.expect("the member is removed");
 
     let markers = |thread_id: i64| async move {
         ReadMarker::query()
@@ -930,7 +930,7 @@ async fn removing_a_member_stops_the_runs_in_the_threads_of_their_agent_direct_m
     let thread = thread_of(&parent).await?;
     assert_eq!(runs_in(&thread).await?[0].status, RunStatus::Queued);
 
-    remove_member(&bia).await.expect("the member is removed");
+    remove_member(&world.owner, &bia).await.expect("the member is removed");
 
     assert_eq!(runs_in(&thread).await?[0].status, RunStatus::Stopped);
     assert_eq!(runs_in(&direct).await?[0].status, RunStatus::Stopped);

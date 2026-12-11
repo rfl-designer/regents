@@ -1,0 +1,15 @@
+comando: DATABASE_URL=postgres://postgres@127.0.0.1/regents_m12_test CARGO_INCREMENTAL=0 cargo test -q --test app -- audit_events:: audit_trail:: run_details:: run_footer:: run_retries:: run_tabs:: agent_archives:: run_recovery:: stderr && CARGO_INCREMENTAL=0 DATABASE_URL=postgres://postgres@127.0.0.1/regents_m12_test cargo build -q -p regents-device --example fake_claude && CARGO_INCREMENTAL=0 DATABASE_URL=postgres://postgres@127.0.0.1/regents_m12_test cargo test -q -p regents-device -- secret redact stderr strip_ansi
+killed  device/src/redact.rs  o texto ao vivo sai com o segredo
+killed  device/src/redact.rs  um segredo partido entre dois deltas sai inteiro
+killed  device/src/runner.rs  um evento no meio solta o começo do segredo
+killed  device/src/redact.rs  o corte do error em 500 caracteres deixa um pedaço do segredo
+killed  device/src/redact.rs  o corte da saída em 64 KB deixa o fim do segredo
+killed  device/src/redact.rs  um segredo de várias linhas sai no stderr
+killed  device/src/runner.rs  a troca vem antes de tirar as cores, e um segredo com cor no meio sai
+killed  device/src/runner.rs  a ponte MCP manda o segredo numa Message
+killed  src/actions/run_retries.rs  o segundo clique cria outro Run quando o primeiro já roda
+killed  src/actions/run_retries.rs  o Budget esgotado deixa reexecutar
+killed  src/actions/run_retries.rs  reexecutar muda o Run antigo
+killed  src/actions/audit_events.rs  salvar sem mudança grava um AuditEvent
+
+12 de 12 defeitos válidos pegos (12 plantados)

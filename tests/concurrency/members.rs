@@ -53,12 +53,16 @@ async fn two_owners_removed_at_once_leave_one_owner(_app: Application) -> larave
     let (workspace, users, owners) = workspace_with_two_owners().await?;
 
     let (first_owner, second_owner, workspace_id) = (owners[0].clone(), owners[1].clone(), workspace.id);
+    let (first_user, second_user) = (users[0].clone(), users[1].clone());
     let checked = laravel::task::spawn(async move {
         // Two parked connections, so neither removal waits to open one while the other commits.
         let (warm_a, warm_b) = tokio::join!(Member::query().count(), Member::query().count());
         warm_a?;
         warm_b?;
-        let (first, second) = tokio::join!(remove_member(&first_owner), remove_member(&second_owner));
+        let (first, second) = tokio::join!(
+            remove_member(&second_user, &first_owner),
+            remove_member(&first_user, &second_owner)
+        );
         let active_owners = Member::query()
             .filter(
                 Member::workspace_id.eq(workspace_id)
@@ -87,6 +91,7 @@ async fn two_owners_removed_at_once_leave_one_owner(_app: Application) -> larave
 async fn removal_waits_for_a_concurrent_owner_removal_to_commit(_app: Application) -> laravel::Result<()> {
     let _events = event::fake();
     let (workspace, users, owners) = workspace_with_two_owners().await?;
+    let removal_actor = users[1].clone();
 
     let (first_owner, second_id, workspace_id) = (owners[0].clone(), owners[1].id, workspace.id);
     let checked = laravel::task::spawn(async move {
@@ -105,7 +110,7 @@ async fn removal_waits_for_a_concurrent_owner_removal_to_commit(_app: Applicatio
         .update()
         .await?;
 
-        let mut removal = laravel::task::spawn(async move { remove_member(&first_owner).await });
+        let mut removal = laravel::task::spawn(async move { remove_member(&removal_actor, &first_owner).await });
         let early = tokio::time::timeout(Duration::from_millis(300), &mut removal).await;
         assert!(
             early.is_err(),

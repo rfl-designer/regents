@@ -375,6 +375,7 @@ async fn deleting_the_reply_of_an_agent_leaves_no_text_in_its_run(app: Applicati
                 cache_read: 0,
                 output: 0,
             },
+            stderr: None,
         },
     )
     .await;

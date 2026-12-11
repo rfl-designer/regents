@@ -1,0 +1,8 @@
+FAIL audit-invariant: defeito plantado no repositório e desfeito: o banco aceita apagar um AuditEvent (database/migrations/2026_12_18_000001_create_audit_events_table.rs)
+comando: DATABASE_URL=postgres://postgres@127.0.0.1/regents_m12_test CARGO_INCREMENTAL=0 cargo test -q --test app -- audit_events:: audit_trail:: run_details:: run_footer:: run_retries:: run_tabs:: agent_archives:: run_recovery:: stderr && CARGO_INCREMENTAL=0 DATABASE_URL=postgres://postgres@127.0.0.1/regents_m12_test cargo build -q -p regents-device --example fake_claude && CARGO_INCREMENTAL=0 DATABASE_URL=postgres://postgres@127.0.0.1/regents_m12_test cargo test -q -p regents-device -- secret redact stderr strip_ansi
+
+failures:
+---- audit_events::the_database_refuses_to_change_or_delete_an_audit_event stdout ----
+thread 'audit_events::the_database_refuses_to_change_or_delete_an_audit_event' (6935731) panicked at tests/app/audit_events.rs:39:5:
+failures:
+test result: FAILED. 107 passed; 1 failed; 0 ignored; 0 measured; 740 filtered out; finished in 4.98s

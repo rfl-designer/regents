@@ -122,6 +122,17 @@ fn finished(result: FinishResult, error: Option<&str>) -> RunEvent {
         exit_code: Some(0),
         error: error.map(str::to_owned),
         tokens: tokens(),
+        stderr: None,
+    }
+}
+
+fn finished_with_stderr(stderr: &str) -> RunEvent {
+    RunEvent::Finished {
+        result: FinishResult::Failed,
+        exit_code: Some(1),
+        error: Some("falhou".to_owned()),
+        tokens: tokens(),
+        stderr: Some(stderr.to_owned()),
     }
 }
 
@@ -581,9 +592,9 @@ async fn a_rejection_for_the_root_fails_the_run_with_the_reason(app: Application
     let cases = [
         (
             RejectReason::RootOutside,
-            "a pasta /r está fora dos DeviceRoots do Device",
+            "a pasta está fora dos DeviceRoots do Device: /r",
         ),
-        (RejectReason::RootMissing, "a pasta /r não existe no Device"),
+        (RejectReason::RootMissing, "a pasta não existe no Device: /r"),
         (RejectReason::CliUnavailable, "o claude não está disponível no Device"),
         (RejectReason::Unknown, "o Device recusou o Run"),
     ];
@@ -960,6 +971,7 @@ async fn cut_at_the_second_update(live: &mut Live, scope: BudgetScope) -> larave
             exit_code: None,
             error: None,
             tokens: usage(1_250, 0, 40),
+            stderr: None,
         },
     )
     .await;
@@ -1153,6 +1165,99 @@ async fn the_cut_stops_the_queued_runs_of_the_agent_with_a_notice(app: Applicati
         notices.iter().map(|notice| notice.body.as_str()).collect::<Vec<_>>(),
         ["@revisor não rodou: Budget diário esgotado (1.200 / 1.000) · volta às 00:00"]
     );
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn a_finished_keeps_the_last_8_kb_of_its_stderr_cut_at_a_character(app: Application) -> laravel::Result<()> {
+    let Live { mut daemon, run, .. } = live(&app).await?;
+    let stderr = format!("{}FIM", "ç".repeat(6000));
+
+    event(&daemon, &run, 1, finished_with_stderr(&stderr)).await;
+    ack(&mut daemon, &run, 1).await;
+
+    let kept = reload(&run).await?.stderr.expect("o fim do stderr fica no Run");
+    assert!(kept.len() <= 8192, "{} bytes", kept.len());
+    assert!(kept.len() > 8000, "{} bytes", kept.len());
+    assert!(kept.ends_with("FIM"));
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn a_run_whose_reply_was_deleted_keeps_no_error_and_no_stderr(app: Application) -> laravel::Result<()> {
+    for ended in [true, false] {
+        let Live {
+            world, mut daemon, run, ..
+        } = live(&app).await?;
+        if ended {
+            event(&daemon, &run, 1, finished_with_stderr("cópia da resposta")).await;
+            ack(&mut daemon, &run, 1).await;
+            assert!(reload(&run).await?.stderr.is_some());
+        }
+
+        app.delete(format!(
+            "{}/messages/{}",
+            world.channel_url(&world.general),
+            run.message_id
+        ))
+        .acting_as(&world.owner)
+        .await
+        .assert_ok();
+        if !ended {
+            event(&daemon, &run, 1, finished_with_stderr("cópia da resposta")).await;
+            ack(&mut daemon, &run, 1).await;
+        }
+
+        let run = reload(&run).await?;
+        assert_eq!((run.status, run.error, run.stderr), (RunStatus::Failed, None, None));
+    }
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn a_finished_without_stderr_from_an_older_daemon_leaves_it_empty(app: Application) -> laravel::Result<()> {
+    let Live { mut daemon, run, .. } = live(&app).await?;
+
+    event(&daemon, &run, 1, finished(FinishResult::Failed, Some("falhou"))).await;
+    ack(&mut daemon, &run, 1).await;
+
+    assert_eq!(reload(&run).await?.stderr, None);
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn a_run_keeps_the_model_it_started_with_when_the_agent_changes_later(app: Application) -> laravel::Result<()> {
+    let world = world().await?;
+    let mut agent = world.agent("revisor", "/r").await?;
+    update!(agent {
+        model: Some("modelo-antigo".to_owned())
+    })
+    .await?;
+    let mut daemon = daemon_of(&world).await;
+
+    world.say(&app, &world.general, "@revisor oi").await.assert_status(201);
+    let run_id = match daemon.recv().await {
+        Some(ServerMessage::RunStart { run_id, model, .. }) => {
+            assert_eq!(model.as_deref(), Some("modelo-antigo"));
+            run_id
+        }
+        other => panic!("expected run.start, got {other:?}"),
+    };
+    assert_eq!(Run::find_or_fail(run_id).await?.model.as_deref(), Some("modelo-antigo"));
+
+    update!(agent {
+        name: "renomeado".to_owned(),
+        model: Some("modelo-novo".to_owned()),
+    })
+    .await?;
+
+    let run = Run::find_or_fail(run_id).await?;
+    assert_eq!(run.model.as_deref(), Some("modelo-antigo"));
+    assert_eq!(run.agent_name, "revisor");
 
     Ok(())
 }

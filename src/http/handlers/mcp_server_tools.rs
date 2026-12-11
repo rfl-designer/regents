@@ -19,7 +19,7 @@ pub async fn update(
     Valid(form): Valid<UpdateTool>,
 ) -> laravel::Result<Redirect> {
     let server = own(&current, id).await?;
-    set_risk(server.id, &form.tool, form.risk).await?;
+    set_risk(&current.user, server.id, &form.tool, form.risk).await?;
 
     Ok(redirect(&current))
 }

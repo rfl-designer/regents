@@ -120,7 +120,7 @@ pub async fn store(current: CurrentMember, Valid(form): Valid<SaveRoutine>) -> l
         .await?;
     refuse_long_instruction(&form)?;
 
-    let routine = refused_on_cron(routines::create_routine(&current.member, &draft(&form)).await)?;
+    let routine = refused_on_cron(routines::create_routine(&current.user, &current.member, &draft(&form)).await)?;
     inertia::flash("notice", "Routine criada.")?;
 
     Ok(redirect_to(&routine))
@@ -197,7 +197,7 @@ pub async fn update(
     }
     refuse_long_instruction(&form)?;
 
-    let routine = refused_on_cron(routines::update_routine(&routine, &draft(&form)).await)?;
+    let routine = refused_on_cron(routines::update_routine(&current.user, &routine, &draft(&form)).await)?;
     inertia::flash("notice", "Routine salva.")?;
 
     Ok(redirect_to(&routine))
@@ -206,7 +206,7 @@ pub async fn update(
 pub async fn destroy(current: CurrentMember, Params((_, id)): Params<(i64, i64)>) -> laravel::Result<Redirect> {
     let routine = routine_of(&current, id).await?;
     current.member.authorize(RoutinePolicy::delete, &routine).await?;
-    routines::destroy_routine(&routine).await?;
+    routines::destroy_routine(&current.user, &routine).await?;
     inertia::flash("notice", format!("Routine “{}” apagada.", routine.name))?;
 
     Ok(Redirect::to(format!("/workspaces/{}/routines", current.workspace.id)))
@@ -249,7 +249,7 @@ async fn target_of(current: &CurrentMember, form: &SaveRoutine) -> laravel::Resu
         .await?
         .or_abort(404)?;
     let agent = Agent::query()
-        .filter(Agent::id.eq(form.agent_id) & Agent::workspace_id.eq(current.workspace.id))
+        .filter(Agent::id.eq(form.agent_id) & Agent::workspace_id.eq(current.workspace.id) & Agent::active())
         .first()
         .await?
         .ok_or_else(|| InvalidInput::new().with("agent_id", "Escolha um Agent deste Workspace."))?;
@@ -343,7 +343,7 @@ async fn options(
     agent_ids.dedup();
     let agents = Agent::query()
         .with(Agent::device_grant)
-        .filter(Agent::id.is_in(&agent_ids))
+        .filter(Agent::id.is_in(&agent_ids) & Agent::active())
         .order_by(Agent::name)
         .get()
         .await?;

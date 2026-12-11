@@ -1,0 +1,8 @@
+FAIL audit-postcondition: defeito plantado no repositório e desfeito: a troca vem antes de tirar as cores, e um segredo com cor no meio sai (device/src/runner.rs)
+comando: DATABASE_URL=postgres://postgres@127.0.0.1/regents_m12_test CARGO_INCREMENTAL=0 cargo test -q --test app -- audit_events:: audit_trail:: run_details:: run_footer:: run_retries:: run_tabs:: agent_archives:: run_recovery:: stderr && CARGO_INCREMENTAL=0 DATABASE_URL=postgres://postgres@127.0.0.1/regents_m12_test cargo build -q -p regents-device --example fake_claude && CARGO_INCREMENTAL=0 DATABASE_URL=postgres://postgres@127.0.0.1/regents_m12_test cargo test -q -p regents-device -- secret redact stderr strip_ansi
+
+failures:
+---- a_secret_with_a_color_in_the_middle_is_masked_even_where_the_stderr_is_cut stdout ----
+thread 'a_secret_with_a_color_in_the_middle_is_masked_even_where_the_stderr_is_cut' (6991021) panicked at device/tests/runner.rs:1474:5:
+failures:
+test result: FAILED. 12 passed; 1 failed; 0 ignored; 0 measured; 47 filtered out; finished in 1.14s

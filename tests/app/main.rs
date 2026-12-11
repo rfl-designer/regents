@@ -1,6 +1,7 @@
 #[path = "../support/mod.rs"]
 mod support;
 
+mod agent_archives;
 mod agent_chain;
 mod agent_sessions;
 mod agents;
@@ -9,6 +10,8 @@ mod approvals;
 mod attachment_delivery;
 mod attachments;
 mod attention;
+mod audit_events;
+mod audit_trail;
 mod auth;
 mod boards;
 mod budget;
@@ -44,11 +47,16 @@ mod routine_firing;
 mod routines;
 mod routines_http;
 mod run_alerts;
+mod run_details;
 mod run_events;
+mod run_footer;
 mod run_input;
 mod run_recovery;
+mod run_retries;
+mod run_tabs;
 mod runs;
 mod search;
+mod sentry;
 mod setup;
 mod stream;
 mod threads;

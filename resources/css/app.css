@@ -8,6 +8,8 @@
 
 /* `max-[820px]` is `width < 820px`, so a 820px tablet fell in neither layout. The shell splits at 821px. */
 @custom-variant compact (@media (width < 821px));
+/* A small screen has no room for a bar of three actions: the drawer keeps only the main one fixed. */
+@custom-variant slim (@media (width < 640px) or (height < 481px));
 /* Landscape phone: the pinned sidebar footer would leave the list about 135px. */
 @custom-variant short (@media (height < 501px));
 /* The channel header holds every action in one line only from here; below, they live in its "⋯". */
@@ -193,6 +195,43 @@
     from {
         opacity: 0;
         transform: translateY(-4px);
+    }
+}
+
+/* Drawers rise on a phone and come in from the right on a wide screen; the backdrop fades in. */
+@media (prefers-reduced-motion: no-preference) {
+    .drawer[open] {
+        animation: drawer-rise 200ms var(--ease-ui);
+    }
+
+    .drawer[open]::backdrop {
+        animation: backdrop-in 200ms var(--ease-ui);
+    }
+
+    @media (width >= 431px) {
+        .drawer[open] {
+            animation-name: drawer-slide;
+        }
+    }
+}
+
+@keyframes drawer-rise {
+    from {
+        opacity: 0;
+        transform: translateY(24px);
+    }
+}
+
+@keyframes drawer-slide {
+    from {
+        opacity: 0;
+        transform: translateX(24px);
+    }
+}
+
+@keyframes backdrop-in {
+    from {
+        opacity: 0;
     }
 }
 

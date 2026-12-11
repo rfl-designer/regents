@@ -1,0 +1,67 @@
+FAIL view-transition: defeito plantado no repositório e desfeito: a resposta atrasada volta a desfazer o filtro (resources/js/hooks/useQuery.ts)
+comando: npx vp test resources/js/hooks/useQuery.test.ts
+
+
+ RUN  v5.1.1 /Users/rafaeloliveira/Projects/regents
+
+ ❯ resources/js/hooks/useQuery.test.ts (4 tests | 3 failed) 5ms
+   × a reload that left before a filter does not undo it 4ms
+   × each older URL reads as the last one, and the last one stays 0ms
+   × going back to a filter already left keeps it 0ms
+
+ Test Files  1 failed (1)
+      Tests  3 failed | 1 passed (4)
+   Start at  21:41:06
+   Duration  183ms (transform 45%, import 27%, tests 20%, worker 7%)
+
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 3 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  resources/js/hooks/useQuery.test.ts > a reload that left before a filter does not undo it
+AssertionError: expected '/agents/6?tab=runs' to be '/agents/6?tab=runs&status=failed' // Object.is equality
+
+Expected: "/agents/6?tab=runs&status=failed"
+Received: "/agents/6?tab=runs"
+
+ ❯ resources/js/hooks/useQuery.test.ts:36:42
+     34|     start(true);
+     35|
+     36|     expect(arrive('/agents/6?tab=runs')).toBe('/agents/6?tab=runs&stat…
+       |                                          ^
+     37| });
+     38|
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/3]⎯
+
+ FAIL  resources/js/hooks/useQuery.test.ts > each older URL reads as the last one, and the last one stays
+AssertionError: expected '/agents/6?tab=runs' to be '/agents/6?tab=runs&status=failed&page…' // Object.is equality
+
+Expected: "/agents/6?tab=runs&status=failed&page=2"
+Received: "/agents/6?tab=runs"
+
+ ❯ resources/js/hooks/useQuery.test.ts:43:42
+     41|     useQuery().setParams({ page: '2' });
+     42|
+     43|     expect(arrive('/agents/6?tab=runs')).toBe('/agents/6?tab=runs&stat…
+       |                                          ^
+     44|     expect(arrive('/agents/6?tab=runs&status=failed')).toBe('/agents/6…
+     45|     expect(arrive('/agents/6?tab=runs&status=failed&page=2')).toBe('/a…
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/3]⎯
+
+ FAIL  resources/js/hooks/useQuery.test.ts > going back to a filter already left keeps it
+AssertionError: expected '/agents/6?tab=runs&status=failed' to be '/agents/6?tab=runs' // Object.is equality
+
+Expected: "/agents/6?tab=runs"
+Received: "/agents/6?tab=runs&status=failed"
+
+ ❯ resources/js/hooks/useQuery.test.ts:53:56
+     51|
+     52|     expect(arrive('/agents/6?tab=runs')).toBe('/agents/6?tab=runs');
+     53|     expect(arrive('/agents/6?tab=runs&status=failed')).toBe('/agents/6…
+       |                                                        ^
+     54| });
+     55|
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[3/3]⎯
+

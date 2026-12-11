@@ -1,5 +1,5 @@
 //! `claude` falso dos testes. `$FAKE_CLAUDE_SCRIPT` é um NDJSON: cada linha vai ao `stdout`,
-//! exceto `{"await":"control_response"}`, `{"sleep_ms":N}`, `{"grandchild_sleep_s":N}` (um `sleep` que o `claude` deixa vivo), `{"stderr":"…"}`, `{"exit":N}`
+//! exceto `{"await":"control_response"}`, `{"sleep_ms":N}`, `{"grandchild_sleep_s":N}` (um `sleep` que o `claude` deixa vivo), `{"stderr":"…"}`, `{"stderr_byte":1}` (um byte que não é UTF-8), `{"exit":N}`
 //! e `{"mcp":[…]}`, que inicia o servidor `regents` do `--mcp-config` e troca essas mensagens com ele (o texto
 //! `$ADD_DIR` vira a pasta do `--add-dir`).
 //! Argumentos, ambiente, `pid` e entrada vão para `$FAKE_CLAUDE_LOG`, e também o que a pasta do `--add-dir` tem ao início.
@@ -87,6 +87,8 @@ fn main() {
             std::thread::sleep(Duration::from_millis(millis));
         } else if let Some(text) = command["stderr"].as_str() {
             eprintln!("{text}");
+        } else if command["stderr_byte"].is_u64() {
+            std::io::stderr().write_all(&[0xff, b'\n']).unwrap();
         } else if let Some(code) = command["exit"].as_i64() {
             std::process::exit(code as i32);
         } else {

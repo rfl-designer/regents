@@ -38,7 +38,8 @@ pub(crate) async fn find_or_create(
         .await
 }
 
-/// The active `Agent`s of a root conversation: a paused `Agent` is still in the `Channel`, but no `Message` triggers it.
+/// The `Agent`s of a root conversation that a `Message` may trigger: a paused `Agent` is still in the `Channel` but no
+/// `Message` triggers it, and an archived one never does.
 pub(crate) async fn available_agents(root_id: i64) -> laravel::Result<Vec<Agent>> {
     Ok(AgentChannelParticipant::query()
         .with(AgentChannelParticipant::agent)
@@ -48,7 +49,7 @@ pub(crate) async fn available_agents(root_id: i64) -> laravel::Result<Vec<Agent>
         .await?
         .into_iter()
         .map(|participant| Agent::clone(&participant.agent))
-        .filter(|agent| !agent.is_paused())
+        .filter(|agent| !agent.is_paused() && !agent.is_archived())
         .collect())
 }
 

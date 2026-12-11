@@ -575,7 +575,7 @@ fn the_full_fixture_becomes_numbered_events_and_every_permission_waits_for_the_s
         finished(&events),
         &json!({
             "kind": "finished", "result": "completed", "exit_code": 0, "error": null,
-            "tokens": { "input": 10, "cache_write": 45264, "cache_read": 173675, "output": 2038 },
+            "tokens": { "input": 10, "cache_write": 45264, "cache_read": 173675, "output": 2038 }, "stderr": null,
         })
     );
     let tools_read = events
@@ -1217,6 +1217,305 @@ fn an_error_result_fails_the_run_with_its_message_cut_to_500_characters() {
 }
 
 #[test]
+fn a_success_result_flagged_as_an_error_fails_the_run() {
+    let instance = Instance::start();
+    let setup = Setup::new(&instance);
+    let result = json!({
+        "type": "result", "subtype": "success", "is_error": true,
+        "result": "Your apiKeyHelper script is failing", "usage": { "input_tokens": 0, "output_tokens": 0 },
+    });
+    setup.play_lines(&[init("s-1"), result]);
+    let _daemon = setup.spawn();
+    instance.wait_for_hello();
+
+    instance.send(run_start(1, &setup.dir("projeto")));
+    let events = instance.run_events(1);
+
+    let last = finished(&events);
+    assert_eq!(last["result"], "failed");
+    assert_eq!(last["error"], "Your apiKeyHelper script is failing");
+}
+
+const VAULT_TOKEN: &str = "demo-tok-AMORA-93";
+
+fn streamed(events: &[(i64, Value)]) -> String {
+    events
+        .iter()
+        .filter(|(_, event)| event["kind"] == "part.delta")
+        .map(|(_, event)| event["text"].as_str().unwrap())
+        .collect()
+}
+
+fn with_vault_token(run_id: i64, root: &Path) -> Value {
+    with(run_start(run_id, root), "env", json!({ "VAULT_TOKEN": VAULT_TOKEN }))
+}
+
+#[test]
+fn an_agent_secret_is_masked_in_stderr_error_and_tool_output_and_never_reaches_the_server() {
+    let instance = Instance::start();
+    let setup = Setup::new(&instance);
+    let tool_use = json!({ "type": "assistant", "message": { "role": "assistant", "content": [
+        { "type": "tool_use", "id": "t-1", "name": "Bash", "input": { "command": format!("echo {VAULT_TOKEN}") } },
+    ] } });
+    let tool_result = json!({ "type": "user", "message": { "role": "user", "content": [
+        { "type": "tool_result", "tool_use_id": "t-1", "content": format!("saida: {VAULT_TOKEN}") },
+    ] } });
+    let result = json!({
+        "type": "result", "subtype": "error_during_execution", "is_error": true,
+        "errors": [format!("token {VAULT_TOKEN} vencido")],
+        "usage": { "input_tokens": 1, "output_tokens": 2 },
+    });
+    setup.play_lines(&[
+        init("s-1"),
+        tool_use,
+        tool_result,
+        json!({ "stderr": format!("apiKeyHelper: {VAULT_TOKEN} vencido") }),
+        result,
+    ]);
+    let _daemon = setup.spawn();
+    instance.wait_for_hello();
+
+    instance.send(with_vault_token(1, &setup.dir("projeto")));
+    let events = instance.run_events(1);
+
+    let last = finished(&events);
+    assert_eq!(last["result"], "failed");
+    assert_eq!(last["stderr"], "apiKeyHelper: *** vencido");
+    assert_eq!(last["error"], "token *** vencido");
+    let tool = events
+        .iter()
+        .map(|(_, event)| event)
+        .find(|event| event["kind"] == "part.closed" && event["part"]["type"] == "tool")
+        .expect("a ferramenta fechou");
+    assert_eq!(tool["part"]["output"], "saida: ***");
+    let sent = serde_json::to_string(&*instance.shared.inbox.lock().unwrap()).unwrap();
+    assert!(!sent.contains(VAULT_TOKEN), "o segredo saiu do daemon: {sent}");
+}
+
+#[test]
+fn a_secret_split_between_two_text_deltas_is_masked_before_it_leaves_the_daemon() {
+    let instance = Instance::start();
+    let setup = Setup::new(&instance);
+    setup.play_lines(&[
+        init("s-1"),
+        stream(json!({ "type": "content_block_start", "index": 0, "content_block": { "type": "text", "text": "" } })),
+        text_delta("demo-tok-AM"),
+        json!({ "sleep_ms": 400 }),
+        text_delta("ORA-93 fim"),
+        stream(json!({ "type": "content_block_stop", "index": 0 })),
+        success([1, 2, 3, 4]),
+    ]);
+    let _daemon = setup.spawn();
+    instance.wait_for_hello();
+
+    instance.send(with_vault_token(2, &setup.dir("projeto")));
+    let events = instance.run_events(2);
+
+    assert_eq!(streamed(&events), "*** fim");
+    let sent = serde_json::to_string(&*instance.shared.inbox.lock().unwrap()).unwrap();
+    assert!(!sent.contains(VAULT_TOKEN), "o segredo saiu do daemon: {sent}");
+}
+
+#[test]
+fn a_secret_split_around_another_event_is_masked_before_it_leaves_the_daemon() {
+    let instance = Instance::start();
+    let setup = Setup::new(&instance);
+    let usage = json!({ "type": "assistant", "message": {
+        "role": "assistant", "content": [
+            { "type": "tool_use", "id": "t-1", "name": "Bash", "input": { "command": "ls" } },
+        ],
+    } });
+    setup.play_lines(&[
+        init("s-1"),
+        stream(json!({ "type": "content_block_start", "index": 0, "content_block": { "type": "text", "text": "" } })),
+        text_delta("demo-tok-AM"),
+        usage,
+        text_delta("ORA-93 fim"),
+        stream(json!({ "type": "content_block_stop", "index": 0 })),
+        success([1, 2, 3, 4]),
+    ]);
+    let _daemon = setup.spawn();
+    instance.wait_for_hello();
+
+    instance.send(with_vault_token(2, &setup.dir("projeto")));
+    let events = instance.run_events(2);
+
+    assert!(
+        events
+            .iter()
+            .any(|(_, event)| event["kind"] == "part.opened" && event["part"]["type"] == "tool"),
+        "{events:?}"
+    );
+    assert_eq!(streamed(&events), "*** fim");
+}
+
+#[test]
+fn the_start_of_a_secret_that_never_ends_is_masked_when_the_run_ends() {
+    let instance = Instance::start();
+    let setup = Setup::new(&instance);
+    setup.play_lines(&[
+        init("s-1"),
+        stream(json!({ "type": "content_block_start", "index": 0, "content_block": { "type": "text", "text": "" } })),
+        text_delta("a chave é demo-tok-AMORA-9"),
+        success([1, 2, 3, 4]),
+    ]);
+    let _daemon = setup.spawn();
+    instance.wait_for_hello();
+
+    instance.send(with_vault_token(2, &setup.dir("projeto")));
+
+    assert_eq!(streamed(&instance.run_events(2)), "a chave é ***");
+}
+
+#[test]
+fn a_secret_with_many_lines_is_masked_in_the_stderr() {
+    let instance = Instance::start();
+    let setup = Setup::new(&instance);
+    setup.play_lines(&[
+        init("s-1"),
+        json!({ "stderr": "chave recusada:\n-----BEGIN KEY-----\nAMORA93AMORA93\n-----END KEY-----" }),
+        json!({ "exit": 1 }),
+    ]);
+    let _daemon = setup.spawn();
+    instance.wait_for_hello();
+
+    instance.send(with(
+        run_start(3, &setup.dir("projeto")),
+        "env",
+        json!({ "DEPLOY_KEY": "-----BEGIN KEY-----\nAMORA93AMORA93\n-----END KEY-----\n" }),
+    ));
+    let events = instance.run_events(3);
+
+    assert_eq!(finished(&events)["stderr"], "chave recusada:\n***\n***\n***");
+}
+
+#[test]
+fn a_secret_posted_through_the_regents_bridge_is_masked_before_it_leaves_the_daemon() {
+    let instance = Instance::start();
+    let setup = Setup::new(&instance);
+    let talk = json!({ "mcp": [
+        { "jsonrpc": "2.0", "id": 1, "method": "tools/call",
+          "params": { "name": "post_message", "arguments": { "text": format!("o token é {VAULT_TOKEN}") } } },
+    ] });
+    setup.play_lines(&[init("s-1"), talk, success([1, 0, 0, 1])]);
+    let _daemon = setup.spawn();
+    instance.wait_for_hello();
+
+    instance.send(with_vault_token(3, &setup.dir("projeto")));
+    let inbox = instance.wait_until("mcp.request", |inbox| inbox.iter().any(|m| m["type"] == "mcp.request"));
+    let request = inbox.iter().find(|m| m["type"] == "mcp.request").unwrap();
+    assert_eq!(request["params"]["arguments"]["text"], "o token é ***");
+    instance.send(json!({
+        "type": "mcp.response", "run_id": 3, "request_id": request["request_id"],
+        "result": { "content": [{ "type": "text", "text": "ok" }] },
+    }));
+    instance.run_events(3);
+    let sent = serde_json::to_string(&*instance.shared.inbox.lock().unwrap()).unwrap();
+    assert!(!sent.contains(VAULT_TOKEN), "o segredo saiu do daemon: {sent}");
+}
+
+#[test]
+fn a_secret_shorter_than_8_characters_is_not_masked() {
+    let instance = Instance::start();
+    let setup = Setup::new(&instance);
+    setup.play_lines(&[
+        init("s-1"),
+        json!({ "stderr": "pin 1234 recusado" }),
+        json!({ "exit": 1 }),
+    ]);
+    let _daemon = setup.spawn();
+    instance.wait_for_hello();
+
+    instance.send(with(
+        run_start(3, &setup.dir("projeto")),
+        "env",
+        json!({ "APP_PIN": "1234" }),
+    ));
+    let events = instance.run_events(3);
+
+    assert_eq!(finished(&events)["stderr"], "pin 1234 recusado");
+}
+
+#[test]
+fn the_stderr_of_a_failed_run_has_no_ansi_escape_sequences() {
+    let instance = Instance::start();
+    let setup = Setup::new(&instance);
+    setup.play_lines(&[
+        init("s-1"),
+        json!({ "stderr": "\u{1b}[31mERROR\u{1b}[0m codex: \u{1b}[2mfalhou\u{1b}[0m" }),
+        json!({ "exit": 2 }),
+    ]);
+    let _daemon = setup.spawn();
+    instance.wait_for_hello();
+
+    instance.send(run_start(4, &setup.dir("projeto")));
+    let events = instance.run_events(4);
+
+    assert_eq!(finished(&events)["stderr"], "ERROR codex: falhou");
+}
+
+#[test]
+fn a_secret_with_a_color_in_the_middle_is_masked_even_where_the_stderr_is_cut() {
+    let instance = Instance::start();
+    let setup = Setup::new(&instance);
+    // O corte de 8 KB cai logo depois do `demo-tok-`.
+    let noise = "x".repeat(8192 - "AMORA-93\n".len());
+    setup.play_lines(&[
+        init("s-1"),
+        json!({ "stderr": format!("demo-tok-\u{1b}[31mAMORA-93\u{1b}[0m{noise}") }),
+        json!({ "exit": 2 }),
+    ]);
+    let _daemon = setup.spawn();
+    instance.wait_for_hello();
+
+    instance.send(with_vault_token(4, &setup.dir("projeto")));
+    let events = instance.run_events(4);
+
+    assert_eq!(finished(&events)["stderr"], format!("***{noise}"));
+}
+
+#[test]
+fn a_byte_that_is_not_utf_8_does_not_end_the_stderr() {
+    let instance = Instance::start();
+    let setup = Setup::new(&instance);
+    setup.play_lines(&[
+        init("s-1"),
+        json!({ "stderr_byte": 1 }),
+        json!({ "stderr": "o motivo" }),
+        json!({ "exit": 2 }),
+    ]);
+    let _daemon = setup.spawn();
+    instance.wait_for_hello();
+
+    instance.send(run_start(4, &setup.dir("projeto")));
+    let events = instance.run_events(4);
+
+    assert_eq!(finished(&events)["stderr"], "\u{fffd}\no motivo");
+}
+
+#[test]
+fn the_stderr_sent_is_the_last_8_kb_cut_at_a_character() {
+    let instance = Instance::start();
+    let setup = Setup::new(&instance);
+    let noise = "ç".repeat(6000);
+    setup.play_lines(&[
+        init("s-1"),
+        json!({ "stderr": format!("{noise}FIM") }),
+        json!({ "exit": 1 }),
+    ]);
+    let _daemon = setup.spawn();
+    instance.wait_for_hello();
+
+    instance.send(run_start(5, &setup.dir("projeto")));
+    let events = instance.run_events(5);
+
+    let stderr = finished(&events)["stderr"].as_str().unwrap();
+    assert!(stderr.len() <= 8192, "{} bytes", stderr.len());
+    assert!(stderr.len() > 8000, "{} bytes", stderr.len());
+    assert!(stderr.ends_with("FIM"), "{stderr}");
+}
+
+#[test]
 fn a_cli_that_writes_a_line_that_is_not_utf8_and_hangs_still_ends_its_run() {
     let instance = Instance::start();
     let setup = Setup::new(&instance);
@@ -1676,11 +1975,19 @@ fn a_codex_or_agy_that_ignores_the_stop_dies_with_its_group_after_the_grace() {
                 .iter()
                 .any(|m| m["run_id"] == run_id && m["event"]["kind"] == "started")
         });
-        let pids: Vec<i64> = setup
-            .log()
-            .iter()
-            .filter_map(|entry| entry["pid"].as_i64().or(entry["grandchild"].as_i64()))
-            .collect();
+        // The fake CLI writes its grandchild to the log after the `Run` started.
+        let started_by = Instant::now() + Duration::from_secs(10);
+        let pids: Vec<i64> = loop {
+            let pids: Vec<i64> = setup
+                .log()
+                .iter()
+                .filter_map(|entry| entry["pid"].as_i64().or(entry["grandchild"].as_i64()))
+                .collect();
+            if pids.len() >= 2 || Instant::now() > started_by {
+                break pids;
+            }
+            std::thread::sleep(Duration::from_millis(50));
+        };
 
         let stopped_at = Instant::now();
         instance.send(json!({ "type": "run.stop", "run_id": run_id }));

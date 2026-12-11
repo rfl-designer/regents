@@ -48,6 +48,7 @@ pub fn configure() -> ApplicationBuilder {
             ("OTEL_SDK_DISABLED", "true"),
             ("QUEUE_CONNECTION", "sync"),
             ("SEARCH_ENGINE", "database"),
+            ("SENTRY_DSN", ""),
             ("SESSION_DRIVER", "memory"),
             ("SMS_SENDER", "log"),
             ("WORKFLOW_STORE", "memory"),
@@ -69,4 +70,16 @@ pub fn without_channel_mute() -> Application {
 
 pub fn without_dnd_summary() -> Application {
     configure().with_envs([("FEATURE_DND_SUMMARY", "false")]).create()
+}
+
+pub fn without_run_copy() -> Application {
+    configure().with_envs([("FEATURE_RUN_COPY", "false")]).create()
+}
+
+pub fn without_run_totals() -> Application {
+    configure().with_envs([("FEATURE_RUN_TOTALS", "false")]).create()
+}
+
+pub fn without_audit_links() -> Application {
+    configure().with_envs([("FEATURE_AUDIT_LINKS", "false")]).create()
 }

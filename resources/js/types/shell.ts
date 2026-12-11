@@ -106,6 +106,8 @@ export type Shell = {
     channel_mute: boolean;
     channel_files: boolean;
     recent_searches: boolean;
+    /** The "Detalhes do Run" panel offers "Copiar detalhes". */
+    run_copy: boolean;
     /** What arrived while the last `DoNotDisturb` period held; null when no period ended in 24 h or nothing came. */
     dnd_summary: DndSummary | null;
 };

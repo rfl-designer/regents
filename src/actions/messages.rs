@@ -459,7 +459,7 @@ async fn enqueue_triggers(
 async fn mentioned_in(root: &Channel, text: &str) -> laravel::Result<Vec<Agent>> {
     let available = match (root.kind, root.direct_agent_id) {
         (ConversationKind::Direct, Some(agent_id)) => Some(Agent::find_or_fail(agent_id).await?)
-            .filter(|agent| !agent.is_paused())
+            .filter(|agent| !agent.is_paused() && !agent.is_archived())
             .into_iter()
             .collect(),
         (ConversationKind::Direct, None) => Vec::new(),

@@ -81,6 +81,7 @@ async fn a_grant_for_a_member_removed_meanwhile_is_refused_after_waiting_for_the
 ) -> laravel::Result<()> {
     let _events = event::fake();
     let rows = rows().await?;
+    let creator = rows.owner.clone();
 
     let (target, device, workspace_id, target_id) = (
         rows.target.clone(),
@@ -106,6 +107,7 @@ async fn a_grant_for_a_member_removed_meanwhile_is_refused_after_waiting_for_the
 
         let mut creation = laravel::task::spawn(async move {
             create_grant(
+                &creator,
                 &target,
                 &device,
                 &["/a/b".to_owned()],
@@ -139,7 +141,12 @@ async fn a_removal_and_a_grant_at_once_never_deadlock_and_leave_no_active_grant(
     let _events = event::fake();
     let rows = rows().await?;
 
-    let (target, device, workspace_id) = (rows.target.clone(), rows.device.clone(), rows.workspace.id);
+    let (owner, target, device, workspace_id) = (
+        rows.owner.clone(),
+        rows.target.clone(),
+        rows.device.clone(),
+        rows.workspace.id,
+    );
     let checked = laravel::task::spawn(async move {
         // Two parked connections, so neither writer waits to open one while the other commits.
         let (warm_a, warm_b) = tokio::join!(Member::query().count(), Member::query().count());
@@ -147,8 +154,8 @@ async fn a_removal_and_a_grant_at_once_never_deadlock_and_leave_no_active_grant(
         warm_b?;
         let folders = ["/a/b".to_owned()];
         let (removed, created) = tokio::join!(
-            remove_member(&target),
-            create_grant(&target, &device, &folders, AutonomyLevel::EditsAllowed, true)
+            remove_member(&owner, &target),
+            create_grant(&owner, &target, &device, &folders, AutonomyLevel::EditsAllowed, true)
         );
         assert!(removed.is_ok(), "{removed:?}");
         assert!(matches!(created, Ok(_) | Err(GrantError::NotMember)), "{created:?}");

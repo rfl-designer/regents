@@ -73,6 +73,7 @@ fn finished(result: FinishResult) -> RunEvent {
         exit_code: Some(0),
         error: None,
         tokens: tokens(1),
+        stderr: None,
     }
 }
 

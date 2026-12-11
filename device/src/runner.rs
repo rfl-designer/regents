@@ -2,6 +2,7 @@ use crate::adapter::{self, Adapter, Launch, Step};
 use crate::attachments::{self, Delivery, RunDir};
 use crate::config::{self, Paths};
 use crate::environment::login_env;
+use crate::redact::Redaction;
 use crate::{mcp, power};
 use base64::Engine as _;
 use base64::engine::general_purpose::STANDARD;
@@ -11,7 +12,7 @@ use regents_protocol::channel::{
 use regents_protocol::inventory::CLIS;
 use regents_protocol::run::RunEvent;
 use serde_json::{Value, json};
-use std::collections::{HashMap, VecDeque};
+use std::collections::{BTreeMap, HashMap, VecDeque};
 use std::io::Write;
 use std::os::unix::fs::OpenOptionsExt;
 use std::path::{Path, PathBuf};
@@ -28,7 +29,7 @@ use tokio::time::Instant;
 
 const DELTA_WINDOW: Duration = Duration::from_millis(100);
 const STDERR_GRACE: Duration = Duration::from_secs(2);
-const STDERR_KEPT: usize = 4096;
+const STDERR_KEPT: usize = 8192;
 const STOP_GRACE: Duration = Duration::from_secs(10);
 const STOPPED: &str = "the Run was stopped";
 /// O tempo sem receber pedaço de um `Attachment` antes de desistir dele.
@@ -117,6 +118,9 @@ pub struct Runner {
 struct Emitter {
     run_id: i64,
     runner: Runner,
+    redaction: Redaction,
+    /// O fim de um `part.delta` que pode começar um valor de `AgentSecret`: sai com o próximo pedaço do mesmo `part`.
+    held: BTreeMap<u32, String>,
 }
 
 enum Conversation {
@@ -198,9 +202,16 @@ impl Runner {
 
     async fn execute(self, start: StartRun, root: PathBuf, mut decisions: UnboundedReceiver<Verdict>) {
         let mut env = login_env().await;
-        let secrets = start.env.0.iter().filter(|(name, _)| is_secret_name(name));
-        env.extend(secrets.map(|(name, value)| (name.clone(), value.clone())));
-        let gateway = match self.open_gateway(&start) {
+        let secrets: Vec<(String, String)> = start
+            .env
+            .0
+            .iter()
+            .filter(|(name, _)| is_secret_name(name))
+            .map(|(name, value)| (name.clone(), value.clone()))
+            .collect();
+        let redaction = Redaction::new(secrets.iter().map(|(name, value)| (name.as_str(), value.as_str())));
+        env.extend(secrets);
+        let gateway = match self.open_gateway(&start, redaction.clone()) {
             Ok(gateway) => gateway,
             Err(error) => {
                 tracing::warn!("não abri o MCP `regents` do run {}: {error}", start.run_id);
@@ -212,6 +223,8 @@ impl Runner {
         let mut emitter = Emitter {
             run_id: start.run_id,
             runner: self.clone(),
+            redaction,
+            held: BTreeMap::new(),
         };
         let stop = self.live().runs.get(&start.run_id).map(|process| process.stop.clone());
         let stop = stop.unwrap_or_default();
@@ -365,7 +378,7 @@ impl Runner {
         }
     }
 
-    fn open_gateway(&self, start: &StartRun) -> config::Result<Gateway> {
+    fn open_gateway(&self, start: &StartRun, redaction: Redaction) -> config::Result<Gateway> {
         let run_id = start.run_id;
         self.paths.ensure_home()?;
         let socket = self.paths.socket(run_id);
@@ -402,6 +415,7 @@ impl Runner {
         let runner = self.clone();
         let server = mcp::serve(listener, move |method, params| {
             let runner = runner.clone();
+            let params = redaction.value(params);
             async move { runner.forward(run_id, method, params).await }
         });
         Ok(Gateway {
@@ -789,8 +803,44 @@ impl Journal {
 }
 
 impl Emitter {
+    /// Todo evento do `Run` passa aqui, já trocado. Um `part.delta` que pode começar um valor espera o resto.
     fn send(&mut self, event: RunEvent) {
-        self.runner.record(self.run_id, event);
+        match event {
+            RunEvent::PartDelta { index, text } => self.delta(index, &text),
+            event => {
+                match event {
+                    RunEvent::PartClosed { index, .. } => self.release(index),
+                    RunEvent::Finished { .. } => {
+                        let held: Vec<u32> = self.held.keys().copied().collect();
+                        held.into_iter().for_each(|index| self.release(index));
+                    }
+                    _ => {}
+                }
+                let event = self.redaction.event(event);
+                self.runner.record(self.run_id, event);
+            }
+        }
+    }
+
+    fn delta(&mut self, index: u32, text: &str) {
+        let pending = self.held.remove(&index).unwrap_or_default() + text;
+        let (ready, rest) = self.redaction.stream(&pending);
+        if !rest.is_empty() {
+            self.held.insert(index, rest.to_owned());
+        }
+        if !ready.is_empty() {
+            self.part_delta(index, ready);
+        }
+    }
+
+    fn release(&mut self, index: u32) {
+        if let Some(piece) = self.held.remove(&index) {
+            self.part_delta(index, self.redaction.before_cut(&piece));
+        }
+    }
+
+    fn part_delta(&self, index: u32, text: String) {
+        self.runner.record(self.run_id, RunEvent::PartDelta { index, text });
     }
 
     fn open(&self, key: &str) {
@@ -866,7 +916,10 @@ async fn converse(
 ) -> Conversation {
     let mut stdin = child.stdin.take();
     let mut lines = BufReader::new(child.stdout.take().expect("stdout em pipe")).lines();
-    let stderr = tokio::spawn(read_tail(child.stderr.take().expect("stderr em pipe")));
+    let stderr = tokio::spawn(read_tail(
+        child.stderr.take().expect("stderr em pipe"),
+        emitter.redaction.clone(),
+    ));
     for line in translator.opening() {
         write_line(&mut stdin, &line).await;
     }
@@ -988,16 +1041,21 @@ async fn write_line(stdin: &mut Option<ChildStdin>, line: &str) {
     }
 }
 
-async fn read_tail(stderr: ChildStderr) -> String {
+async fn read_tail(stderr: ChildStderr, redaction: Redaction) -> String {
     let mut tail = String::new();
-    let mut lines = BufReader::new(stderr).lines();
-    while let Ok(Some(line)) = lines.next_line().await {
-        tail.push_str(&line);
+    let mut stderr = BufReader::new(stderr);
+    let mut line = Vec::new();
+    while stderr.read_until(b'\n', &mut line).await.is_ok_and(|read| read > 0) {
+        let text = String::from_utf8_lossy(&line);
+        tail.push_str(&redaction.text(&adapter::strip_ansi(text.trim_end_matches(['\r', '\n']))));
+        line.clear();
         tail.push('\n');
         if tail.len() > 2 * STDERR_KEPT {
             let cut = tail.ceil_char_boundary(tail.len() - STDERR_KEPT);
             tail.drain(..cut);
         }
     }
+    let cut = tail.ceil_char_boundary(tail.len().saturating_sub(STDERR_KEPT));
+    tail.drain(..cut);
     tail
 }

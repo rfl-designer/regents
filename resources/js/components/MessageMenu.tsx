@@ -8,9 +8,10 @@ const item =
 export const hoverAction =
     'min-h-11 rounded-lg px-2 text-xs text-muted transition-colors duration-200 ease-ui hover:text-ink max-lg:hidden pointer-fine:opacity-0 group-hover:opacity-100 focus-visible:opacity-100';
 
-/** With a mouse on a wide screen, the hover actions float over the author line, so they add no height. */
+/** With a mouse on a wide screen, the hover actions float above the author line, so they add no height and hide no text. Until
+ * they show they take no click: they lie over the end of the `Message` above. */
 export const hoverBar =
-    'lg:pointer-fine:absolute lg:pointer-fine:top-0 lg:pointer-fine:right-2 lg:pointer-fine:z-10 lg:pointer-fine:ml-0 lg:pointer-fine:w-max lg:pointer-fine:flex-nowrap lg:pointer-fine:rounded-lg lg:pointer-fine:border lg:pointer-fine:border-line lg:pointer-fine:bg-panel lg:pointer-fine:shadow-sm lg:pointer-fine:opacity-0 lg:pointer-fine:transition-opacity lg:pointer-fine:duration-200 lg:pointer-fine:ease-ui lg:pointer-fine:group-hover:opacity-100 lg:pointer-fine:focus-within:opacity-100';
+    'lg:pointer-fine:absolute lg:pointer-fine:pointer-events-none lg:pointer-fine:group-hover:pointer-events-auto lg:pointer-fine:focus-within:pointer-events-auto lg:pointer-fine:-top-8 lg:pointer-fine:right-2 lg:pointer-fine:z-10 lg:pointer-fine:ml-0 lg:pointer-fine:w-max lg:pointer-fine:flex-nowrap lg:pointer-fine:rounded-lg lg:pointer-fine:border lg:pointer-fine:border-line lg:pointer-fine:bg-panel lg:pointer-fine:shadow-sm lg:pointer-fine:opacity-0 lg:pointer-fine:transition-opacity lg:pointer-fine:duration-200 lg:pointer-fine:ease-ui lg:pointer-fine:group-hover:opacity-100 lg:pointer-fine:focus-within:opacity-100';
 
 /**
  * The "⋯" of a `Message` below `lg`, where there is no hover: it holds the actions that the wide layout shows on

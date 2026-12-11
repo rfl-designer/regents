@@ -54,6 +54,7 @@ async fn finish(
                 cache_read: 0,
                 output: 1,
             },
+            stderr: None,
         },
     ];
     for (index, event) in events.into_iter().enumerate() {

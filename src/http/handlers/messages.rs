@@ -151,6 +151,6 @@ pub async fn destroy(
     )?;
 
     Ok(Json(
-        json!({ "message": message_changes::delete(&current.member, message.id).await? }),
+        json!({ "message": message_changes::delete(&current.user, &current.member, message.id).await? }),
     ))
 }

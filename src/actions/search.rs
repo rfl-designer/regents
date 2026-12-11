@@ -137,7 +137,7 @@ fn tokens(input: &str) -> Vec<String> {
 }
 
 /// `YYYY-MM-DD` of a day that exists.
-fn date(value: &str) -> Option<String> {
+pub(crate) fn date(value: &str) -> Option<String> {
     let mut parts = value.split('-');
     let (year, month, day) = (parts.next()?, parts.next()?, parts.next()?);
     if parts.next().is_some() || year.len() != 4 || month.len() != 2 || day.len() != 2 {
@@ -565,7 +565,7 @@ fn marked(text: &str, terms: &[String]) -> Vec<Part> {
 
 /// The text as the `Message` shows it: no `**`, `~~` or backticks, a link as its words, no heading `#`, quote `>` or
 /// list marker at the start of a line, no rule line (`---`, `***`, `___`). A `#produto` stays.
-fn readable(body: &str) -> String {
+pub(crate) fn readable(body: &str) -> String {
     let mut text = String::with_capacity(body.len());
     for line in body.lines() {
         let mut line = line.trim_start();

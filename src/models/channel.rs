@@ -49,16 +49,30 @@ impl Channel {
     /// Where `message_id` of this conversation opens in its context: the `Thread` open on it, the `Task` of a `Task`
     /// `Thread`, or the conversation scrolled to it.
     pub async fn message_href(&self, message_id: i64) -> laravel::Result<String> {
+        let task = match self.is_task_thread() {
+            true => Task::query()
+                .filter(Task::channel_id.eq(self.id))
+                .first()
+                .await?
+                .map(|task| task.id),
+            false => None,
+        };
+
+        Ok(self.message_href_in(message_id, task))
+    }
+
+    /// `message_href` with the `Task` of a task thread read by the caller, so a page reads all of them at once.
+    pub fn message_href_in(&self, message_id: i64, task: Option<i64>) -> String {
         let channels = format!("/workspaces/{}/channels/{}", self.workspace_id, self.root_id());
 
-        Ok(match (self.parent_message_id, self.is_task_thread()) {
+        match (self.parent_message_id, self.is_task_thread()) {
             (Some(parent), _) => format!("{channels}?thread={parent}&message={message_id}#message-{message_id}"),
-            (None, true) => match Task::query().filter(Task::channel_id.eq(self.id)).first().await? {
-                Some(task) => format!("{channels}?view=board&task={}", task.id),
+            (None, true) => match task {
+                Some(task) => format!("{channels}?view=board&task={task}"),
                 None => channels,
             },
             (None, false) => format!("{channels}?message={message_id}#message-{message_id}"),
-        })
+        }
     }
 }
 

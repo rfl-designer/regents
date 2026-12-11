@@ -1,8 +1,7 @@
 use laravel::inertia;
-use laravel::model::update;
 use laravel::prelude::*;
 
-use crate::actions::runs;
+use crate::actions::{budgets, runs};
 use crate::http::current_member::CurrentMember;
 use crate::models::{BudgetWindow, DeviceGrant};
 
@@ -32,14 +31,9 @@ pub async fn update(
     Params((_, id)): Params<(i64, i64)>,
     Valid(form): Valid<UpdateBudget>,
 ) -> laravel::Result<Redirect> {
-    let mut agent = current.agent(id).await?;
+    let agent = current.agent(id).await?;
     laravel::abort_unless(current.member.can_manage_agents(), 403)?;
-    let (budget_tokens, budget_window) = form.stored();
-    update!(agent {
-        budget_tokens: budget_tokens,
-        budget_window: budget_window,
-    })
-    .await?;
+    budgets::set_agent(&current.user, &agent, form.stored()).await?;
     // A ceiling lowered under the consumption stops the `Queued` `Run`s now.
     runs::dispatch(DeviceGrant::find_or_fail(agent.device_grant_id).await?.device_id).await?;
 

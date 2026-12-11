@@ -42,7 +42,7 @@ pub async fn update(
                 .collect(),
         })
         .collect();
-    choose(&agent, &servers, form.device_mcp).await?;
+    choose(&current.user, &agent, &servers, form.device_mcp).await?;
 
     Ok(Redirect::to(format!(
         "/workspaces/{}/agents/{}",

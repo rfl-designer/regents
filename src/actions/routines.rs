@@ -2,16 +2,18 @@ use cronexpr::{Crontab, MakeTimestamp};
 use laravel::db::{self, AnyTransaction, Json};
 use laravel::model::{Relation as _, create, update};
 use laravel::time::{Dates, Timestamp, ToSpan};
+use serde_json::{Value, json};
 
+use crate::actions::audit_events::{self, Subject};
 use crate::actions::budgets;
 use crate::actions::mentions;
 use crate::actions::messages::{lock, notice, recipient_user_ids};
-use crate::actions::runs::{create_run, dispatch, stop};
+use crate::actions::runs::{Origin, create_run, dispatch, stop};
 use crate::actions::threads::find_or_create;
 use crate::events::MessageCreated;
 use crate::models::{
-    Agent, Author, Channel, ConversationRef, DeviceGrant, FiringOutcome, Locale, Member, Message, MessagePayload,
-    Notice, Routine, RoutineFiring, Run, RunStatus, Workspace,
+    Agent, AuditAction, AuditSubject, Author, Channel, ConversationRef, DeviceGrant, FiringOutcome, Locale, Member,
+    Message, MessagePayload, Notice, Routine, RoutineFiring, Run, RunStatus, User, Workspace,
 };
 
 /// The shortest gap between two hours of one cron, and how far ahead the check looks.
@@ -149,26 +151,32 @@ fn first_hour(cron: &str, timezone: &str, now: Timestamp) -> Result<Timestamp, C
 }
 
 /// A `Routine` of `creator`, active, whose first `Firing` is the first hour of the cron after now.
-pub async fn create_routine(creator: &Member, draft: &Draft<'_>) -> Result<Routine, RoutineError> {
+pub async fn create_routine(actor: &User, creator: &Member, draft: &Draft<'_>) -> Result<Routine, RoutineError> {
     let workspace = Workspace::find_or_fail(creator.workspace_id).await?;
     let next_at = first_hour(draft.cron, &workspace.timezone, laravel::now().timestamp())?;
 
-    Ok(create!(Routine {
-        workspace_id: creator.workspace_id,
-        name: draft.name,
-        instruction: draft.instruction,
-        agent_id: draft.agent_id,
-        channel_id: draft.channel_id,
-        cron: draft.cron,
-        creator_member_id: creator.id,
-        next_at: next_at,
+    Ok(db::transaction(async |_| {
+        let routine = create!(Routine {
+            workspace_id: creator.workspace_id,
+            name: draft.name,
+            instruction: draft.instruction,
+            agent_id: draft.agent_id,
+            channel_id: draft.channel_id,
+            cron: draft.cron,
+            creator_member_id: creator.id,
+            next_at: next_at,
+        })
+        .await?;
+        audit_events::created(actor, routine_subject(&routine), routine_fields(&routine).await?).await?;
+
+        Ok(routine)
     })
     .await?)
 }
 
 /// Writes the form over the `Routine`. A new cron moves the next hour to its first one after now. Then a `Routine` that no
 /// longer fits its creator, `Agent` or destination pauses.
-pub async fn update_routine(routine: &Routine, draft: &Draft<'_>) -> Result<Routine, RoutineError> {
+pub async fn update_routine(actor: &User, routine: &Routine, draft: &Draft<'_>) -> Result<Routine, RoutineError> {
     db::transaction(async |tx| {
         let mut routine = lock_routine(routine.id).await?;
         let next_at = if routine.cron == draft.cron {
@@ -180,6 +188,7 @@ pub async fn update_routine(routine: &Routine, draft: &Draft<'_>) -> Result<Rout
                 Err(error) => return Ok(Err(error.into())),
             }
         };
+        let before = routine_fields(&routine).await?;
         update!(routine {
             name: draft.name.to_owned(),
             instruction: draft.instruction.to_owned(),
@@ -189,6 +198,14 @@ pub async fn update_routine(routine: &Routine, draft: &Draft<'_>) -> Result<Rout
             next_at: next_at,
         })
         .await?;
+        audit_events::changed(
+            actor,
+            routine_subject(&routine),
+            AuditAction::Updated,
+            before,
+            routine_fields(&routine).await?,
+        )
+        .await?;
         pause_orphans(tx, routine.workspace_id).await?;
 
         Ok(Ok(Routine::find_or_fail(routine.id).await?))
@@ -197,14 +214,23 @@ pub async fn update_routine(routine: &Routine, draft: &Draft<'_>) -> Result<Rout
 }
 
 /// Pauses the `Routine` with `reason`. A `Routine` that is paused keeps its first pause.
-pub async fn pause(routine: &Routine, reason: &str) -> laravel::Result<Routine> {
+pub async fn pause(actor: &User, routine: &Routine, reason: &str) -> laravel::Result<Routine> {
     db::transaction(async |_| {
         let mut routine = lock_routine(routine.id).await?;
         if !routine.is_paused() {
+            let before = routine_fields(&routine).await?;
             update!(routine {
                 paused_at: laravel::now().timestamp(),
                 pause_reason: reason.to_owned(),
             })
+            .await?;
+            audit_events::changed(
+                actor,
+                routine_subject(&routine),
+                AuditAction::Paused,
+                before,
+                routine_fields(&routine).await?,
+            )
             .await?;
         }
 
@@ -215,7 +241,7 @@ pub async fn pause(routine: &Routine, reason: &str) -> laravel::Result<Routine> 
 
 /// Resumes the `Routine` at the first hour of its cron after now: the hours lost while it was paused never fire. A `Routine`
 /// that still cannot run stays paused, with the reason.
-pub async fn resume(routine: &Routine) -> Result<Routine, RoutineError> {
+pub async fn resume(actor: &User, routine: &Routine) -> Result<Routine, RoutineError> {
     db::transaction(async |tx| {
         let mut routine = lock_routine(routine.id).await?;
         if routine.is_paused() {
@@ -224,13 +250,24 @@ pub async fn resume(routine: &Routine) -> Result<Routine, RoutineError> {
                 Ok(next_at) => next_at,
                 Err(error) => return Ok(Err(error.into())),
             };
+            let before = routine_fields(&routine).await?;
             update!(routine {
                 paused_at: None::<Timestamp>,
                 pause_reason: None::<String>,
                 next_at: next_at,
             })
             .await?;
-            if let Some(reason) = pause_if_orphan(tx, &routine).await? {
+            let orphan = pause_if_orphan(tx, &routine).await?;
+            let resumed = Routine::find_or_fail(routine.id).await?;
+            audit_events::changed(
+                actor,
+                routine_subject(&resumed),
+                AuditAction::Resumed,
+                before,
+                routine_fields(&resumed).await?,
+            )
+            .await?;
+            if let Some(reason) = orphan {
                 return Ok(Err(RoutineError::Orphan(reason)));
             }
         }
@@ -242,7 +279,7 @@ pub async fn resume(routine: &Routine) -> Result<Routine, RoutineError> {
 
 /// Deletes the `Routine` with its `Firing`s and stops the `Run` it has open. The other `Run`s stay, outside the `Routine`:
 /// their tokens count in the `Budget`. The instruction of the root `Message` stays, with no author.
-pub async fn destroy_routine(routine: &Routine) -> laravel::Result<()> {
+pub async fn destroy_routine(actor: &User, routine: &Routine) -> laravel::Result<()> {
     let open = db::transaction(async |_| {
         let Some(routine) = Routine::query()
             .filter(Routine::id.eq(routine.id))
@@ -256,6 +293,7 @@ pub async fn destroy_routine(routine: &Routine) -> laravel::Result<()> {
             .filter(Run::routine_id.eq(routine.id) & Run::status.is_in([RunStatus::Queued, RunStatus::Running]))
             .get()
             .await?;
+        audit_events::removed(actor, routine_subject(&routine), routine_fields(&routine).await?).await?;
         Routine::query().filter(Routine::id.eq(routine.id)).delete().await?;
 
         Ok(open)
@@ -266,6 +304,33 @@ pub async fn destroy_routine(routine: &Routine) -> laravel::Result<()> {
     }
 
     Ok(())
+}
+
+fn routine_subject(routine: &Routine) -> Subject {
+    Subject::new(
+        Some(routine.workspace_id),
+        AuditSubject::Routine,
+        routine.id,
+        &routine.name,
+    )
+}
+
+/// The fields of a `Routine` that an `AuditEvent` records. The agent and the channel are written by name, so the row
+/// still reads after either is renamed or archived. `channel_id` says who may read the instruction: see `audit_trail`.
+async fn routine_fields(routine: &Routine) -> laravel::Result<Value> {
+    let agent = Agent::find_or_fail(routine.agent_id).await?;
+    let channel = Channel::find_or_fail(routine.channel_id).await?;
+
+    Ok(json!({
+        "name": routine.name,
+        "instruction": routine.instruction,
+        "agent": agent.name,
+        "channel": channel.name,
+        "channel_id": channel.id,
+        "cron": routine.cron,
+        "paused": routine.is_paused(),
+        "pause_reason": routine.pause_reason,
+    }))
 }
 
 async fn lock_routine(id: i64) -> laravel::Result<Routine> {
@@ -454,8 +519,8 @@ pub async fn has_open_run(routine_id: i64) -> laravel::Result<bool> {
 }
 
 /// Records one `Firing` of `routine`, which the caller holds locked. Returns the `Device` to dispatch when it queued a `Run`.
-/// The first rule that applies wins: another `Firing` open, a `DeviceGrant` revoked, a `Budget` exhausted. A paused `Agent`
-/// or an `Offline` `Device` still queue the `Run`, which waits.
+/// The first rule that applies wins: another `Firing` open, an `Agent` archived, a `DeviceGrant` revoked, a `Budget`
+/// exhausted. A paused `Agent` or an `Offline` `Device` still queue the `Run`, which waits.
 async fn fire(
     tx: &mut AnyTransaction<'_>,
     routine: &Routine,
@@ -475,6 +540,19 @@ async fn fire(
         .lock_for_update()
         .first_or_fail()
         .await?;
+    if agent.is_archived() {
+        record(
+            routine,
+            scheduled_at,
+            manual,
+            FiringOutcome::Dropped,
+            "O Agent está arquivado.",
+            None,
+        )
+        .await?;
+
+        return Ok(None);
+    }
     let grant = DeviceGrant::find_or_fail(agent.device_grant_id).await?;
     if grant.revoked_at.is_some() {
         let revoked = Notice::FiringRevoked {
@@ -544,7 +622,17 @@ async fn fire(
     .await?;
 
     let mut thread = lock(find_or_create(tx, &root, &instruction).await?.id).await?;
-    let (run, device_id) = create_run(tx, &instruction, &agent, &mut thread, None, None, Some(routine.id)).await?;
+    let (run, device_id) = create_run(
+        tx,
+        &instruction,
+        &agent,
+        &mut thread,
+        Origin {
+            routine_id: Some(routine.id),
+            ..Origin::default()
+        },
+    )
+    .await?;
     create!(RoutineFiring {
         routine_id: routine.id,
         run_id: run.id,
@@ -585,11 +673,7 @@ pub(crate) async fn run_header(
     root: &Channel,
     direct_member: Option<&str>,
 ) -> laravel::Result<Option<String>> {
-    let Some(firing) = RoutineFiring::query()
-        .filter(RoutineFiring::run_id.eq(run.id))
-        .first()
-        .await?
-    else {
+    let Some(firing) = firing_of(run).await? else {
         return Ok(None);
     };
     let routine = Routine::find_or_fail(firing.routine_id).await?;
@@ -627,6 +711,25 @@ pub(crate) async fn run_header(
         scheduled = local(firing.scheduled_at, timezone)?,
         manual = if firing.manual { "yes" } else { "no" },
     )))
+}
+
+/// The `Firing` that opened `run`, or the one that opened the `Run` it retries, so a retry keeps the header of its `Routine`.
+async fn firing_of(run: &Run) -> laravel::Result<Option<RoutineFiring>> {
+    let (mut run_id, mut retry_of) = (run.id, run.retry_of_id);
+    loop {
+        if let Some(firing) = RoutineFiring::query()
+            .filter(RoutineFiring::run_id.eq(run_id))
+            .first()
+            .await?
+        {
+            return Ok(Some(firing));
+        }
+        let Some(previous) = retry_of else {
+            return Ok(None);
+        };
+        let previous = Run::find_or_fail(previous).await?;
+        (run_id, retry_of) = (previous.id, previous.retry_of_id);
+    }
 }
 
 async fn last_completed(run_id: i64, workspace: &Workspace, root: &Channel) -> laravel::Result<String> {

@@ -1,0 +1,9 @@
+comando: DATABASE_URL=postgres://postgres@127.0.0.1/regents_m12_test CARGO_INCREMENTAL=0 cargo test -q --test app -- audit_events:: audit_trail:: run_details:: run_footer:: run_retries:: run_tabs:: agent_archives:: run_recovery:: stderr && CARGO_INCREMENTAL=0 DATABASE_URL=postgres://postgres@127.0.0.1/regents_m12_test cargo build -q -p regents-device --example fake_claude && CARGO_INCREMENTAL=0 DATABASE_URL=postgres://postgres@127.0.0.1/regents_m12_test cargo test -q -p regents-device -- secret redact stderr strip_ansi
+killed  src/actions/agents.rs  editar um Agent não grava AuditEvent
+killed  src/actions/mcp_servers.rs  mudar o risco de uma ferramenta não grava AuditEvent
+killed  src/actions/devices.rs  parear grava a ação errada
+killed  src/actions/run_retries.rs  o Run novo perde os outros gatilhos
+killed  src/actions/run_retries.rs  o Run novo não aponta para o antigo
+killed  src/actions/run_retries.rs  o Run novo de uma Firing perde a Routine
+
+6 de 6 defeitos válidos pegos (6 plantados)
