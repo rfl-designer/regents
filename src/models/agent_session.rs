@@ -24,6 +24,9 @@ pub struct AgentSession {
     pub has_started: bool,
     /// The `AgentMemory` revision the native session already holds.
     pub memory_revision: Option<i32>,
+    /// The CLI opened another session in place of the resumed one: the next `Run` treats it as new.
+    #[default]
+    pub resume_lost: bool,
     pub created_at: Timestamp,
     pub updated_at: Timestamp,
 

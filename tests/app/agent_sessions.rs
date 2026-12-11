@@ -4,7 +4,7 @@ use app::actions::agent_memory;
 use app::actions::agents::{AgentChanges, update_agent};
 use app::actions::device_channel::Presence;
 use app::actions::direct_messages::{DirectTarget, open_direct_message};
-use app::actions::wiki::Writer;
+use app::actions::wiki::{self, Draft, Writer};
 use app::models::{Agent, AgentCli, AgentSession, Channel, Message, Run, RunPayload, RunStatus, SessionStart};
 use app::services::workspace_stream::{StreamConnection, WorkspaceStream};
 use laravel::model::{create, update};
@@ -846,6 +846,135 @@ async fn the_conversation_props_list_the_agents_with_a_session_in_the_root(app: 
         .assert_inertia()
         .has_count("conversation.session_agent_ids", 1)
         .equals("conversation.session_agent_ids.0", agent.id);
+
+    Ok(())
+}
+
+/// What the CLI and the daemon do between the lost resume of the second `Run` and its end.
+#[derive(Clone, Copy, PartialEq)]
+enum AfterTheLoss {
+    Nothing,
+    MemoryWrite,
+    StartedAgain,
+}
+
+/// An `Agent` with a memory and a `Wiki` page, whose second `Run` asked to resume `sessao-1` and got `sessao-nova`.
+async fn lose_the_resume(app: &Application, after: AfterTheLoss) -> laravel::Result<(World, FakeDaemon)> {
+    let world = world().await?;
+    let agent = world.agent("revisor", "/r").await?;
+    let page = Draft {
+        title: "Reembolso",
+        summary: "Prazo de 14 dias",
+        content: "texto",
+    };
+    wiki::write(world.workspace.id, None, &page, None, Writer::Member(world.member.id))
+        .await?
+        .unwrap();
+    agent_memory::write(agent.id, "Prefiro respostas curtas.", 0, Writer::Agent(agent.id))
+        .await?
+        .unwrap();
+    let mut daemon = daemon_of(&world).await;
+    world.say(app, &world.general, "@revisor um").await.assert_status(201);
+    run_to_the_end(&mut daemon, "sessao-1").await;
+    world.say(app, &world.general, "@revisor dois").await.assert_status(201);
+    let run_id = start(&mut daemon).await.run_id;
+
+    event(&mut daemon, run_id, 1, started("sessao-nova")).await;
+    let mut sequence = 2;
+    match after {
+        AfterTheLoss::Nothing => {}
+        AfterTheLoss::MemoryWrite => {
+            daemon
+                .send(DaemonMessage::McpRequest {
+                    run_id,
+                    request_id: 1,
+                    method: "tools/call".to_owned(),
+                    params: json!({
+                        "name": "memory_write",
+                        "arguments": { "content": "Prefiro respostas longas.", "base_revision": 1 },
+                    }),
+                })
+                .await;
+            while !matches!(
+                daemon.recv().await.expect("an mcp.response"),
+                ServerMessage::McpResponse { .. }
+            ) {}
+        }
+        AfterTheLoss::StartedAgain => {
+            event(&mut daemon, run_id, sequence, started("sessao-nova")).await;
+            sequence += 1;
+        }
+    }
+    event(&mut daemon, run_id, sequence, completed()).await;
+    assert_eq!(daemon.recv().await, Some(ServerMessage::Ack { run_id, sequence }));
+
+    Ok((world, daemon))
+}
+
+async fn the_run_after_a_lost_resume_brings_the_context_once(
+    app: &Application,
+    after: AfterTheLoss,
+) -> laravel::Result<()> {
+    let (world, mut daemon) = lose_the_resume(app, after).await?;
+
+    world.say(app, &world.general, "@revisor tres").await.assert_status(201);
+    let third = run_to_the_end(&mut daemon, "sessao-nova").await;
+    world
+        .say(app, &world.general, "@revisor quatro")
+        .await
+        .assert_status(201);
+    let fourth = start(&mut daemon).await;
+
+    assert!(third.input.contains("## Wiki"), "input: {}", third.input);
+    assert!(
+        third.input.contains("## Your memory (revision"),
+        "input: {}",
+        third.input
+    );
+    assert_eq!(fourth.native_session_id.as_deref(), Some("sessao-nova"));
+    assert!(!fourth.input.contains("## Wiki"), "input: {}", fourth.input);
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn the_run_after_a_lost_resume_brings_the_wiki_and_the_memory(app: Application) -> laravel::Result<()> {
+    the_run_after_a_lost_resume_brings_the_context_once(&app, AfterTheLoss::Nothing).await
+}
+
+#[laravel::test]
+async fn a_memory_write_in_the_run_that_lost_the_resume_does_not_clear_the_mark(
+    app: Application,
+) -> laravel::Result<()> {
+    the_run_after_a_lost_resume_brings_the_context_once(&app, AfterTheLoss::MemoryWrite).await
+}
+
+#[laravel::test]
+async fn a_repeated_started_of_the_run_that_lost_the_resume_does_not_clear_the_mark(
+    app: Application,
+) -> laravel::Result<()> {
+    the_run_after_a_lost_resume_brings_the_context_once(&app, AfterTheLoss::StartedAgain).await
+}
+
+#[laravel::test]
+async fn a_run_that_ends_before_started_keeps_the_mark_of_the_lost_resume(app: Application) -> laravel::Result<()> {
+    // With the memory written, only the mark still says the session never got the `Wiki`.
+    let (world, mut daemon) = lose_the_resume(&app, AfterTheLoss::MemoryWrite).await?;
+    world
+        .say(&app, &world.general, "@revisor tres")
+        .await
+        .assert_status(201);
+    let run_id = start(&mut daemon).await.run_id;
+    event(&mut daemon, run_id, 1, completed()).await;
+    assert_eq!(daemon.recv().await, Some(ServerMessage::Ack { run_id, sequence: 1 }));
+
+    world
+        .say(&app, &world.general, "@revisor quatro")
+        .await
+        .assert_status(201);
+    let fourth = start(&mut daemon).await;
+
+    assert!(fourth.input.contains("## Wiki"), "input: {}", fourth.input);
 
     Ok(())
 }

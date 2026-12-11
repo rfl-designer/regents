@@ -174,8 +174,8 @@ pub async fn build(run: &Run, session: &AgentSession) -> laravel::Result<RunInpu
     text.push_str(&header);
     let earlier = if session.reseed { TRANSCRIPT.to_owned() } else { earlier };
     let fresh = session.reseed || session.native_session_id.is_none();
-    // A session with no memory on record never got this context: a resume the CLI turned into a new session.
-    let introduced = fresh || session.memory_revision.is_none();
+    // A resume the CLI turned into a new session never got this context.
+    let introduced = fresh || session.resume_lost;
     if introduced {
         let reach = Reach::of_agent(channel.workspace_id, run.agent_id).await?;
         let index = wiki::index(&reach, Some(root.id)).await?;
