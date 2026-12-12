@@ -14,6 +14,19 @@
   Why: with many steps (12 to 20), wrapped pills took four lines on a phone and the Task drawer became unusable.
   <!-- 2026-12-12, Task 4: "ainda está muito ruim em um board com muitas etapas"; picked "Trilho", then "compacto" -->
 
+## Navigation
+
+- **The sidebar can collapse next to the Rail into a column of 56px with one icon per section (Search, Immediate attention, Channels, Direct messages, Agents; Wiki and Routines at the bottom). Hover, a click, Enter or → on an icon opens the section in a panel beside the column. The actions of a section go first in its panel ("Explorar canais" and "Criar canal" above the list of channels). The icons keep the order of the open sidebar.**
+  Why: the owner wants more area for the conversation and still wants to reach each section in one move.
+  Reference: `resources/js/components/SectionFlyout.tsx` and `CollapsedSidebar` in `resources/js/layouts/ShellLayout.tsx`.
+  <!-- 2026-12-12, Task 14: asked in the Task; rule approved with "D" -->
+- **The button that collapses the sidebar sits on the right of the row of the Workspace name. With the sidebar collapsed, the button that shows it again takes the place of the Workspace name. On a phone the sidebar never collapses and the button is not there.**
+  Why: the owner asked for these places in the Task.
+  <!-- 2026-12-12, Task 14: asked in the Task; rule approved with "D" -->
+- **A place of the Workspace shows in one position only. When the collapsed sidebar shows Wiki, Routines and "Explorar canais", the Rail hides them.**
+  Why: the same link in two places next to each other is noise (inferred, confirmed by the owner).
+  <!-- 2026-12-12, Task 14: rule approved with "D" -->
+
 ## Interaction
 
 - **In a row with one primary action and one secondary action (for example "Aprovar → <etapa>" and "Devolver…"), the primary action shrinks and cuts its label with "…" (`min-width: 0`, `text-overflow: ellipsis`, full label in `title`). The secondary action never shrinks and never cuts its label (`flex: none`, `white-space: nowrap`).**

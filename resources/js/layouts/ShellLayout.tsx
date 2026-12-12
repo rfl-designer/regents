@@ -4,7 +4,19 @@ import { Form, Link, router, usePage } from '@inertiajs/react';
 import { createContext, type ReactNode, useContext, useEffect, useRef, useState } from 'react';
 
 import AgentAvatar, { type AvatarRing } from '@/components/AgentAvatar';
-import { BellIcon, BookIcon, ChannelsIcon, MoonIcon, RoutineIcon } from '@/components/Icons';
+import {
+    AgentIcon,
+    AttentionIcon,
+    BellIcon,
+    BookIcon,
+    ChannelsIcon,
+    InboxIcon,
+    MoonIcon,
+    RoutineIcon,
+    SearchIcon,
+    SidebarIcon,
+} from '@/components/Icons';
+import { FlyoutItem, FlyoutProvider, useFlyouts } from '@/components/SectionFlyout';
 import { URGENT_MINUTES, expiresIn, shortRoot } from '@/lib/approvals';
 import { flashApproval, summary, title, useSecondsLeft } from '@/components/ApprovalCard';
 import ApprovalDrawer from '@/components/ApprovalDrawer';
@@ -98,6 +110,7 @@ export default function ShellLayout({ children }: { children: ReactNode }) {
     const [listOpenAt, setListOpenAt] = useState(() => (opensOnGuide(shell, page.url) ? page.url : null));
     const listVisible = !MAIN_PAGES.includes(page.component) || listOpenAt === page.url;
     const mobile = (visible: boolean) => (visible ? 'flex' : 'compact:hidden flex');
+    const [collapsed, toggleSidebar] = useCollapsedSidebar();
     useEffect(() => {
         let kept: string | null = null;
         try {
@@ -134,12 +147,19 @@ export default function ShellLayout({ children }: { children: ReactNode }) {
                 <ShowChannelList.Provider value={() => setListOpenAt(page.url)}>
                     <GuideProvider showMain={() => setListOpenAt(null)}>
                         <div className="flex h-dvh overflow-hidden pt-[env(safe-area-inset-top)] pr-[env(safe-area-inset-right)] pb-[env(safe-area-inset-bottom)] pl-[env(safe-area-inset-left)]">
-                            <Rail shell={shell} className={mobile(listVisible)} onOpen={() => setListOpenAt(null)} />
+                            <Rail
+                                shell={shell}
+                                className={mobile(listVisible)}
+                                onOpen={() => setListOpenAt(null)}
+                                tools={!collapsed}
+                            />
                             <Sidebar
                                 shell={shell}
                                 url={page.url}
                                 className={mobile(listVisible)}
                                 onOpen={() => setListOpenAt(null)}
+                                collapsed={collapsed}
+                                onToggle={toggleSidebar}
                             />
                             <main
                                 className={`${mobile(!listVisible)} min-w-0 flex-1 flex-col overflow-hidden bg-canvas`}
@@ -155,7 +175,68 @@ export default function ShellLayout({ children }: { children: ReactNode }) {
     );
 }
 
-function Rail({ shell, className, onOpen }: { shell: Shell; className: string; onOpen: () => void }) {
+const SIDEBAR_KEY = 'regents:sidebar';
+const COMPACT = '(width < 821px)';
+
+/**
+ * The sidebar collapsed next to the Rail, kept per browser. On a phone the sidebar is the whole screen, so it never
+ * collapses there. After a toggle, the focus goes to the button that replaces the one the user pressed.
+ */
+function useCollapsedSidebar(): [boolean, () => void] {
+    const [chosen, setChosen] = useState(() => {
+        try {
+            return localStorage.getItem(SIDEBAR_KEY) === 'collapsed';
+        } catch {
+            return false;
+        }
+    });
+    const [compact, setCompact] = useState(() => window.matchMedia(COMPACT).matches);
+    const toggled = useRef(false);
+
+    useEffect(() => {
+        const query = window.matchMedia(COMPACT);
+        const change = () => setCompact(query.matches);
+        query.addEventListener('change', change);
+
+        return () => query.removeEventListener('change', change);
+    }, []);
+    useEffect(() => {
+        if (toggled.current) {
+            toggled.current = false;
+            document.querySelector<HTMLElement>('[data-sidebar-toggle]')?.focus();
+        }
+    }, [chosen]);
+
+    const toggle = () => {
+        const next = !chosen;
+        try {
+            if (next) {
+                localStorage.setItem(SIDEBAR_KEY, 'collapsed');
+            } else {
+                localStorage.removeItem(SIDEBAR_KEY);
+            }
+        } catch {
+            // Private mode: the choice lasts until the reload.
+        }
+        toggled.current = true;
+        setChosen(next);
+    };
+
+    return [chosen && !compact, toggle];
+}
+
+function Rail({
+    shell,
+    className,
+    onOpen,
+    tools,
+}: {
+    shell: Shell;
+    className: string;
+    onOpen: () => void;
+    /** `false` while the collapsed sidebar shows Wiki, Routines and "Explorar canais". */
+    tools: boolean;
+}) {
     const live = useLiveAttention();
     const { t } = useI18n();
 
@@ -193,7 +274,7 @@ function Rail({ shell, className, onOpen }: { shell: Shell; className: string; o
                 </Link>
             </div>
             <div className="flex flex-col items-center gap-1.5">
-                <WorkspaceTools shell={shell} onOpen={onOpen} />
+                {tools && <WorkspaceTools shell={shell} onOpen={onOpen} />}
                 {shell.do_not_disturb && (
                     <Link
                         href={`/workspaces/${shell.workspace.id}/notifications`}
@@ -355,88 +436,58 @@ type SidebarProps = {
     url: string;
     className: string;
     onOpen: () => void;
+    collapsed: boolean;
+    onToggle: () => void;
 };
 
-function Sidebar({ shell, url, className, onOpen }: SidebarProps) {
+/** What the lists of the sidebar read, open or collapsed: the live counts and lists live in `Sidebar` so the stream keeps them current. */
+type SidebarData = {
+    shell: Shell;
+    url: string;
+    onOpen: () => void;
+    unread: Record<number, number>;
+    mentions: Record<number, number>;
+    agents: AgentItem[];
+    directMessages: DirectItem[];
+    setMessagedAgent: (id: number | null) => void;
+};
+
+const sectionTitle = 'px-3 pt-1 pb-0.5 text-xs font-medium uppercase tracking-wide text-muted';
+const row =
+    'group flex items-center rounded-lg hover:bg-canvas has-[[aria-current=page]]:bg-canvas has-[:popover-open]:bg-canvas';
+const link =
+    'flex min-h-11 items-center rounded-lg px-3 text-sm text-muted hover:bg-canvas hover:text-ink aria-[current=page]:bg-canvas aria-[current=page]:font-medium aria-[current=page]:text-ink';
+
+function Sidebar({ shell, url, className, onOpen, collapsed, onToggle }: SidebarProps) {
     const { t } = useI18n();
-    const base = `/workspaces/${shell.workspace.id}/channels`;
-    const devices = `/workspaces/${shell.workspace.id}/devices`;
-    const catalog = `/workspaces/${shell.workspace.id}/mcp-servers`;
     const { unread, mentions } = useUnreadCounts(shell);
     const agents = useAgents(shell);
     const directMessages = useDirectMessages(shell);
-    const { onboarding, open: openGuide } = useGuide();
     const [messagedAgent, setMessagedAgent] = useState<number | null>(null);
-    const row =
-        'group flex items-center rounded-lg hover:bg-canvas has-[[aria-current=page]]:bg-canvas has-[:popover-open]:bg-canvas';
-    const link =
-        'flex min-h-11 items-center rounded-lg px-3 text-sm text-muted hover:bg-canvas hover:text-ink aria-[current=page]:bg-canvas aria-[current=page]:font-medium aria-[current=page]:text-ink';
+    const data: SidebarData = { shell, url, onOpen, unread, mentions, agents, directMessages, setMessagedAgent };
+    const base = `/workspaces/${shell.workspace.id}/channels`;
+
+    if (collapsed) {
+        return <CollapsedSidebar data={data} messagedAgent={messagedAgent} className={className} onToggle={onToggle} />;
+    }
 
     return (
         <aside
             className={`${className} min-w-0 flex-1 flex-col border-r border-line bg-panel compact:px-[max(0px,calc((100vw-3.5rem-30rem)/2))] min-[821px]:w-[284px] min-[821px]:flex-none short:overflow-y-auto short:overscroll-contain`}
         >
-            <WorkspaceMenu shell={shell} onOpen={onOpen} />
+            <WorkspaceMenu shell={shell} onOpen={onOpen} onCollapse={onToggle} />
             <SearchField onOpen={onOpen} />
             <div className="relative flex min-h-0 flex-1 flex-col overflow-y-auto overscroll-contain bg-panel short:flex-none short:overflow-visible">
                 <AttentionList shell={shell} onOpen={onOpen} />
                 <nav aria-label={t('shell.channels')} className="flex flex-col gap-0.5 p-2">
-                    {shell.channels.map((channel) => {
-                        const href = `${base}/${channel.id}`;
-
-                        return (
-                            <div key={channel.id} className={row}>
-                                <Link
-                                    href={href}
-                                    onClick={onOpen}
-                                    aria-current={url === href ? 'page' : undefined}
-                                    className="flex min-h-11 min-w-0 flex-1 items-center gap-2 rounded-lg px-3 text-muted hover:text-ink aria-[current=page]:font-medium aria-[current=page]:text-ink"
-                                >
-                                    <span aria-hidden="true" className="w-4 text-center font-mono">
-                                        {channel.visibility === 'private' ? <LockIcon /> : '#'}
-                                    </span>
-                                    <span
-                                        className={`truncate ${alerts(channel.notification_level) && unread[channel.id] > 0 ? 'font-semibold text-ink' : ''}`}
-                                    >
-                                        {channel.name}
-                                    </span>
-                                    {channel.visibility === 'private' && (
-                                        <span className="sr-only">{t('shell.private')}</span>
-                                    )}
-                                    {channel.notification_level === 'nothing' && (
-                                        <>
-                                            <span className="sr-only">{t('shell.muted')}</span>
-                                            {shell.channel_mute && <MutedMark />}
-                                        </>
-                                    )}
-                                    {alerts(channel.notification_level) && mentions[channel.id] > 0 && (
-                                        <span className="ml-auto rounded-full bg-accent px-2 text-xs font-semibold text-on-accent">
-                                            {mentions[channel.id]}
-                                            <span className="sr-only">{t('shell.unread_mentions')}</span>
-                                        </span>
-                                    )}
-                                </Link>
-                                {shell.channel_mute && (
-                                    <MuteMenu
-                                        url={href}
-                                        name={`#${channel.name}`}
-                                        muted={channel.notification_level === 'nothing'}
-                                        current={url === href}
-                                    />
-                                )}
-                            </div>
-                        );
-                    })}
+                    <ChannelRows data={data} />
                 </nav>
                 <section
                     aria-labelledby="direct-messages-title"
                     className="flex flex-col gap-0.5 border-t border-line p-2"
                 >
                     <div className="flex items-center">
-                        <h2
-                            id="direct-messages-title"
-                            className="px-3 pt-1 pb-0.5 text-xs font-medium uppercase tracking-wide text-muted"
-                        >
+                        <h2 id="direct-messages-title" className={sectionTitle}>
                             {t('shell.direct_messages')}
                         </h2>
                         <NewDirectMessageDrawer
@@ -445,145 +496,13 @@ function Sidebar({ shell, url, className, onOpen }: SidebarProps) {
                             onClose={() => setMessagedAgent(null)}
                         />
                     </div>
-                    {directMessages.map((item) => {
-                        const href = `${base}/${item.id}`;
-                        const other = item.direct.members.find((member) => member.id !== shell.member.id);
-                        const directAgent =
-                            item.direct.agent && agents.find((agent) => agent.id === item.direct.agent?.id);
-                        if (!other && !directAgent) {
-                            return null;
-                        }
-                        const name = directAgent ? `@${directAgent.name}` : (other?.name ?? '');
-
-                        return (
-                            <div key={item.id} className={row}>
-                                <Link
-                                    href={href}
-                                    onClick={onOpen}
-                                    aria-current={url === href ? 'page' : undefined}
-                                    className="flex min-h-11 min-w-0 flex-1 items-center gap-2.5 rounded-lg px-3 text-muted hover:text-ink aria-[current=page]:font-medium aria-[current=page]:text-ink"
-                                >
-                                    {directAgent ? (
-                                        <AgentAvatar
-                                            kit={directAgent.kit}
-                                            size={20}
-                                            ring={ringOf(directAgent)}
-                                            agentId={directAgent.id}
-                                        />
-                                    ) : (
-                                        other && <MemberAvatar memberId={other.id} name={other.name} size={24} />
-                                    )}
-                                    <span
-                                        className={`truncate ${alerts(item.notification_level) && unread[item.id] > 0 ? 'font-semibold text-ink' : ''}`}
-                                    >
-                                        {name}
-                                    </span>
-                                    {item.notification_level === 'nothing' && (
-                                        <>
-                                            <span className="sr-only">{t('shell.muted')}</span>
-                                            {shell.channel_mute && <MutedMark />}
-                                        </>
-                                    )}
-                                    {alerts(item.notification_level) && unread[item.id] > 0 && (
-                                        <span className="ml-auto rounded-full bg-accent px-2 text-xs font-semibold text-on-accent">
-                                            {unread[item.id]}
-                                            <span className="sr-only">{t('shell.unread')}</span>
-                                        </span>
-                                    )}
-                                </Link>
-                                {shell.channel_mute && (
-                                    <MuteMenu
-                                        url={href}
-                                        name={name}
-                                        muted={item.notification_level === 'nothing'}
-                                        current={url === href}
-                                    />
-                                )}
-                            </div>
-                        );
-                    })}
+                    <DirectRows data={data} />
                 </section>
                 <section aria-labelledby="agents-title" className="flex flex-col gap-0.5 border-t border-line p-2">
-                    <h2
-                        id="agents-title"
-                        className="px-3 pt-1 pb-0.5 text-xs font-medium uppercase tracking-wide text-muted"
-                    >
+                    <h2 id="agents-title" className={sectionTitle}>
                         Agents
                     </h2>
-                    {agents.length === 0 && <p className="px-3 py-2 text-sm text-muted">{t('shell.no_agents')}</p>}
-                    {agents.map((agent) => {
-                        const href = `/workspaces/${shell.workspace.id}/agents/${agent.id}`;
-
-                        return (
-                            <div key={agent.id} className="flex items-center">
-                                <Link
-                                    href={href}
-                                    onClick={onOpen}
-                                    aria-current={url === href ? 'page' : undefined}
-                                    className="flex min-h-11 min-w-0 flex-1 items-center gap-2.5 rounded-lg px-3 py-1 text-muted hover:bg-canvas hover:text-ink aria-[current=page]:bg-canvas aria-[current=page]:text-ink"
-                                >
-                                    <AgentAvatar kit={agent.kit} size={24} ring={ringOf(agent)} agentId={agent.id} />
-                                    <span className="flex min-w-0 flex-col leading-tight">
-                                        <span className="flex min-w-0 items-center gap-1.5 text-ink">
-                                            <span className="truncate">{agent.name}</span>
-                                            <CliChip cli={agent.cli} />
-                                            {agent.paused && (
-                                                <span className="text-xs text-muted">{t('shell.paused')}</span>
-                                            )}
-                                        </span>
-                                        <span className="truncate text-xs">
-                                            <DeviceDot state={agent.device.state} />{' '}
-                                            {agent.device.name.replace(/\.local$/, '')} · {agent.root_name}
-                                            <span className="sr-only"> {t(STATUS[ringOf(agent)])}</span>
-                                        </span>
-                                    </span>
-                                </Link>
-                                <button
-                                    type="button"
-                                    aria-label={t('shell.direct_message_to', { name: agent.name })}
-                                    title={t('shell.direct_message')}
-                                    onClick={() => {
-                                        if (agent.direct_message_id === null) {
-                                            setMessagedAgent(agent.id);
-                                        } else {
-                                            onOpen();
-                                            router.visit(`${base}/${agent.direct_message_id}`);
-                                        }
-                                    }}
-                                    className="flex size-11 shrink-0 items-center justify-center rounded-lg text-sm text-muted hover:bg-canvas hover:text-ink"
-                                >
-                                    <span aria-hidden="true">✉</span>
-                                </button>
-                            </div>
-                        );
-                    })}
-                    {onboarding && !isDone(onboarding.steps, 'agent') ? (
-                        <button type="button" onClick={() => openGuide('agent')} className={`${link} text-left`}>
-                            {t('guide.agent')}
-                        </button>
-                    ) : (
-                        shell.member.role !== 'member' && (
-                            <NewAgentDrawer workspaceId={shell.workspace.id} className={`${link} text-left`} />
-                        )
-                    )}
-                    <Link
-                        href={devices}
-                        onClick={onOpen}
-                        aria-current={url === devices ? 'page' : undefined}
-                        className={link}
-                    >
-                        {t('shell.my_devices')}
-                    </Link>
-                    {shell.member.role !== 'member' && (
-                        <Link
-                            href={catalog}
-                            onClick={onOpen}
-                            aria-current={url === catalog ? 'page' : undefined}
-                            className={link}
-                        >
-                            {t('shell.mcp_tools')}
-                        </Link>
-                    )}
+                    <AgentRows data={data} />
                 </section>
             </div>
             <div className="flex flex-col gap-0.5 border-t border-line p-2">
@@ -593,7 +512,412 @@ function Sidebar({ shell, url, className, onOpen }: SidebarProps) {
     );
 }
 
-function WorkspaceMenu({ shell, onOpen }: { shell: Shell; onOpen: () => void }) {
+/**
+ * The sidebar collapsed next to the Rail: one icon per section. The section opens as a panel on hover, on a click or
+ * from the keyboard. Wiki, Routines and "Explorar canais" leave the Rail and live here while the sidebar is collapsed.
+ */
+function CollapsedSidebar({
+    data,
+    messagedAgent,
+    className,
+    onToggle,
+}: {
+    data: SidebarData;
+    messagedAgent: number | null;
+    className: string;
+    onToggle: () => void;
+}) {
+    return (
+        <FlyoutProvider>
+            <CollapsedColumn data={data} messagedAgent={messagedAgent} className={className} onToggle={onToggle} />
+        </FlyoutProvider>
+    );
+}
+
+function CollapsedColumn({
+    data,
+    messagedAgent,
+    className,
+    onToggle,
+}: {
+    data: SidebarData;
+    messagedAgent: number | null;
+    className: string;
+    onToggle: () => void;
+}) {
+    const { t } = useI18n();
+    const { shell, url, onOpen, unread, mentions, directMessages, setMessagedAgent } = data;
+    const { count } = useLiveAttention();
+    const flyouts = useFlyouts();
+    const root = `/workspaces/${shell.workspace.id}`;
+    const base = `${root}/channels`;
+    const path = url.split('?')[0];
+    const channelMentions = shell.channels.reduce(
+        (sum, channel) => sum + (alerts(channel.notification_level) ? (mentions[channel.id] ?? 0) : 0),
+        0,
+    );
+    const directUnread = directMessages.reduce(
+        (sum, item) => sum + (alerts(item.notification_level) ? (unread[item.id] ?? 0) : 0),
+        0,
+    );
+    const inChannel = shell.channels.some((channel) => path === `${base}/${channel.id}`) || path === base;
+    const inDirect = directMessages.some((item) => path === `${base}/${item.id}`);
+    const inAgents = path.startsWith(`${root}/agents/`) || path === `${root}/devices` || path === `${root}/mcp-servers`;
+    const routines = shell.routine_count > 0 ? `Routines (${shell.routine_count})` : 'Routines';
+
+    // "/" and ⌘K open the search panel: the field is not on screen while the sidebar is collapsed.
+    useEffect(() => {
+        const listen = (event: KeyboardEvent) => {
+            const target = event.target as HTMLElement | null;
+            const typing = target?.matches('input, textarea, select, [contenteditable=""], [contenteditable="true"]');
+            const shortcut = event.key === '/' ? !typing : event.key === 'k' && (event.metaKey || event.ctrlKey);
+            if (shortcut && !event.altKey && flyouts.open !== 'search') {
+                event.preventDefault();
+                flyouts.show('search', { focus: true });
+            }
+        };
+        document.addEventListener('keydown', listen);
+
+        return () => document.removeEventListener('keydown', listen);
+    }, [flyouts]);
+
+    return (
+        <aside
+            className={`${className} compact:hidden w-14 shrink-0 flex-col items-center border-r border-line bg-panel`}
+        >
+            <div className="flex min-h-14 w-full items-center justify-center border-b border-line">
+                <SidebarToggle label={t('shell.expand_sidebar')} onClick={onToggle} />
+            </div>
+            <nav
+                aria-label={t('shell.sections')}
+                className="flex min-h-0 w-full flex-1 flex-col items-center gap-1.5 overflow-y-auto pt-2 pb-2"
+            >
+                <FlyoutItem id="search" label={t('search.label')} icon={<SearchIcon />} scroll={false} width={320}>
+                    <div className="pb-2">
+                        <SearchField onOpen={onOpen} />
+                    </div>
+                </FlyoutItem>
+                <FlyoutItem
+                    id="attention"
+                    label={t('shell.attention')}
+                    icon={<AttentionIcon />}
+                    badge={count > 0 && <IconBadge count={count} tone="warn" label={t('shell.in_attention')} />}
+                    width={320}
+                >
+                    <AttentionList shell={shell} onOpen={onOpen} />
+                </FlyoutItem>
+                <FlyoutItem
+                    id="channels"
+                    label={t('shell.channels')}
+                    icon={<ChannelsIcon />}
+                    current={inChannel}
+                    badge={
+                        channelMentions > 0 && (
+                            <IconBadge count={channelMentions} tone="accent" label={t('shell.unread_mentions')} />
+                        )
+                    }
+                >
+                    <div className="flex flex-col gap-0.5 p-2">
+                        <h2 className={sectionTitle}>{t('shell.channels')}</h2>
+                        <Link href={base} aria-current={path === base ? 'page' : undefined} className={`${link} gap-2`}>
+                            <ChannelsIcon />
+                            {t('shell.browse_channels')}
+                        </Link>
+                        <CreateChannel action={base} icon />
+                    </div>
+                    <nav aria-label={t('shell.channels')} className="flex flex-col gap-0.5 border-t border-line p-2">
+                        <ChannelRows data={data} />
+                    </nav>
+                </FlyoutItem>
+                <FlyoutItem
+                    id="inbox"
+                    label={t('shell.direct_messages')}
+                    icon={<InboxIcon />}
+                    current={inDirect}
+                    badge={
+                        directUnread > 0 && <IconBadge count={directUnread} tone="accent" label={t('shell.unread')} />
+                    }
+                >
+                    <div className="flex flex-col gap-0.5 p-2">
+                        <div className="flex items-center">
+                            <h2 className={sectionTitle}>{t('shell.direct_messages')}</h2>
+                            <NewDirectMessageDrawer
+                                workspaceId={shell.workspace.id}
+                                agentId={messagedAgent}
+                                onClose={() => setMessagedAgent(null)}
+                            />
+                        </div>
+                        <DirectRows data={data} />
+                    </div>
+                </FlyoutItem>
+                <FlyoutItem id="agents" label="Agents" icon={<AgentIcon />} current={inAgents}>
+                    <div className="flex flex-col gap-0.5 p-2">
+                        <h2 className={sectionTitle}>Agents</h2>
+                        <AgentRows data={data} />
+                        <NewDirectMessageDrawer
+                            trigger={false}
+                            workspaceId={shell.workspace.id}
+                            agentId={messagedAgent}
+                            onClose={() => setMessagedAgent(null)}
+                        />
+                    </div>
+                </FlyoutItem>
+            </nav>
+            <div className="flex w-full flex-col items-center gap-1.5 border-t border-line pt-1.5 pb-2.5">
+                <FlyoutItem
+                    id="wiki"
+                    label="Wiki"
+                    icon={<BookIcon />}
+                    href={`${root}/wiki`}
+                    current={path.startsWith(`${root}/wiki`)}
+                    onNavigate={onOpen}
+                    align="end"
+                />
+                <FlyoutItem
+                    id="routines"
+                    label={routines}
+                    icon={<RoutineIcon />}
+                    href={`${root}/routines`}
+                    current={path.startsWith(`${root}/routines`)}
+                    onNavigate={onOpen}
+                    align="end"
+                />
+            </div>
+        </aside>
+    );
+}
+
+/** The count over an icon of the collapsed sidebar, in the place of the counts over the Workspaces of the Rail. */
+function IconBadge({ count, tone, label }: { count: number; tone: 'warn' | 'accent'; label: string }) {
+    return (
+        <span
+            className={`absolute -top-1 -right-1 flex h-5 min-w-5 items-center justify-center rounded-full px-1 font-sans text-xs font-semibold tabular-nums ${tone === 'warn' ? 'bg-(--warn-fg) text-canvas' : 'bg-accent text-on-accent'}`}
+        >
+            {dotCount(count)}
+            <span className="sr-only">{label}</span>
+        </span>
+    );
+}
+
+function SidebarToggle({ label, onClick }: { label: string; onClick: () => void }) {
+    return (
+        <button
+            type="button"
+            data-sidebar-toggle=""
+            onClick={onClick}
+            aria-label={label}
+            title={label}
+            className="compact:hidden flex size-11 shrink-0 items-center justify-center rounded-xl text-muted transition-colors duration-200 ease-ui hover:bg-canvas hover:text-ink"
+        >
+            <SidebarIcon />
+        </button>
+    );
+}
+
+function ChannelRows({ data }: { data: SidebarData }) {
+    const { t } = useI18n();
+    const { shell, url, onOpen, unread, mentions } = data;
+    const base = `/workspaces/${shell.workspace.id}/channels`;
+
+    return (
+        <>
+            {shell.channels.map((channel) => {
+                const href = `${base}/${channel.id}`;
+
+                return (
+                    <div key={channel.id} className={row}>
+                        <Link
+                            href={href}
+                            onClick={onOpen}
+                            aria-current={url === href ? 'page' : undefined}
+                            className="flex min-h-11 min-w-0 flex-1 items-center gap-2 rounded-lg px-3 text-muted hover:text-ink aria-[current=page]:font-medium aria-[current=page]:text-ink"
+                        >
+                            <span aria-hidden="true" className="w-4 text-center font-mono">
+                                {channel.visibility === 'private' ? <LockIcon /> : '#'}
+                            </span>
+                            <span
+                                className={`truncate ${alerts(channel.notification_level) && unread[channel.id] > 0 ? 'font-semibold text-ink' : ''}`}
+                            >
+                                {channel.name}
+                            </span>
+                            {channel.visibility === 'private' && <span className="sr-only">{t('shell.private')}</span>}
+                            {channel.notification_level === 'nothing' && (
+                                <>
+                                    <span className="sr-only">{t('shell.muted')}</span>
+                                    {shell.channel_mute && <MutedMark />}
+                                </>
+                            )}
+                            {alerts(channel.notification_level) && mentions[channel.id] > 0 && (
+                                <span className="ml-auto rounded-full bg-accent px-2 text-xs font-semibold text-on-accent">
+                                    {mentions[channel.id]}
+                                    <span className="sr-only">{t('shell.unread_mentions')}</span>
+                                </span>
+                            )}
+                        </Link>
+                        {shell.channel_mute && (
+                            <MuteMenu
+                                url={href}
+                                name={`#${channel.name}`}
+                                muted={channel.notification_level === 'nothing'}
+                                current={url === href}
+                            />
+                        )}
+                    </div>
+                );
+            })}
+        </>
+    );
+}
+
+function DirectRows({ data }: { data: SidebarData }) {
+    const { t } = useI18n();
+    const { shell, url, onOpen, unread, agents, directMessages } = data;
+    const base = `/workspaces/${shell.workspace.id}/channels`;
+
+    return (
+        <>
+            {directMessages.map((item) => {
+                const href = `${base}/${item.id}`;
+                const other = item.direct.members.find((member) => member.id !== shell.member.id);
+                const directAgent = item.direct.agent && agents.find((agent) => agent.id === item.direct.agent?.id);
+                if (!other && !directAgent) {
+                    return null;
+                }
+                const name = directAgent ? `@${directAgent.name}` : (other?.name ?? '');
+
+                return (
+                    <div key={item.id} className={row}>
+                        <Link
+                            href={href}
+                            onClick={onOpen}
+                            aria-current={url === href ? 'page' : undefined}
+                            className="flex min-h-11 min-w-0 flex-1 items-center gap-2.5 rounded-lg px-3 text-muted hover:text-ink aria-[current=page]:font-medium aria-[current=page]:text-ink"
+                        >
+                            {directAgent ? (
+                                <AgentAvatar
+                                    kit={directAgent.kit}
+                                    size={20}
+                                    ring={ringOf(directAgent)}
+                                    agentId={directAgent.id}
+                                />
+                            ) : (
+                                other && <MemberAvatar memberId={other.id} name={other.name} size={24} />
+                            )}
+                            <span
+                                className={`truncate ${alerts(item.notification_level) && unread[item.id] > 0 ? 'font-semibold text-ink' : ''}`}
+                            >
+                                {name}
+                            </span>
+                            {item.notification_level === 'nothing' && (
+                                <>
+                                    <span className="sr-only">{t('shell.muted')}</span>
+                                    {shell.channel_mute && <MutedMark />}
+                                </>
+                            )}
+                            {alerts(item.notification_level) && unread[item.id] > 0 && (
+                                <span className="ml-auto rounded-full bg-accent px-2 text-xs font-semibold text-on-accent">
+                                    {unread[item.id]}
+                                    <span className="sr-only">{t('shell.unread')}</span>
+                                </span>
+                            )}
+                        </Link>
+                        {shell.channel_mute && (
+                            <MuteMenu
+                                url={href}
+                                name={name}
+                                muted={item.notification_level === 'nothing'}
+                                current={url === href}
+                            />
+                        )}
+                    </div>
+                );
+            })}
+        </>
+    );
+}
+
+function AgentRows({ data }: { data: SidebarData }) {
+    const { t } = useI18n();
+    const { shell, url, onOpen, agents, setMessagedAgent } = data;
+    const { onboarding, open: openGuide } = useGuide();
+    const base = `/workspaces/${shell.workspace.id}/channels`;
+    const devices = `/workspaces/${shell.workspace.id}/devices`;
+    const catalog = `/workspaces/${shell.workspace.id}/mcp-servers`;
+
+    return (
+        <>
+            {agents.length === 0 && <p className="px-3 py-2 text-sm text-muted">{t('shell.no_agents')}</p>}
+            {agents.map((agent) => {
+                const href = `/workspaces/${shell.workspace.id}/agents/${agent.id}`;
+
+                return (
+                    <div key={agent.id} className="flex items-center">
+                        <Link
+                            href={href}
+                            onClick={onOpen}
+                            aria-current={url === href ? 'page' : undefined}
+                            className="flex min-h-11 min-w-0 flex-1 items-center gap-2.5 rounded-lg px-3 py-1 text-muted hover:bg-canvas hover:text-ink aria-[current=page]:bg-canvas aria-[current=page]:text-ink"
+                        >
+                            <AgentAvatar kit={agent.kit} size={24} ring={ringOf(agent)} agentId={agent.id} />
+                            <span className="flex min-w-0 flex-col leading-tight">
+                                <span className="flex min-w-0 items-center gap-1.5 text-ink">
+                                    <span className="truncate">{agent.name}</span>
+                                    <CliChip cli={agent.cli} />
+                                    {agent.paused && <span className="text-xs text-muted">{t('shell.paused')}</span>}
+                                </span>
+                                <span className="truncate text-xs">
+                                    <DeviceDot state={agent.device.state} /> {agent.device.name.replace(/\.local$/, '')}{' '}
+                                    · {agent.root_name}
+                                    <span className="sr-only"> {t(STATUS[ringOf(agent)])}</span>
+                                </span>
+                            </span>
+                        </Link>
+                        <button
+                            type="button"
+                            aria-label={t('shell.direct_message_to', { name: agent.name })}
+                            title={t('shell.direct_message')}
+                            onClick={() => {
+                                if (agent.direct_message_id === null) {
+                                    setMessagedAgent(agent.id);
+                                } else {
+                                    onOpen();
+                                    router.visit(`${base}/${agent.direct_message_id}`);
+                                }
+                            }}
+                            className="flex size-11 shrink-0 items-center justify-center rounded-lg text-sm text-muted hover:bg-canvas hover:text-ink"
+                        >
+                            <span aria-hidden="true">✉</span>
+                        </button>
+                    </div>
+                );
+            })}
+            {onboarding && !isDone(onboarding.steps, 'agent') ? (
+                <button type="button" onClick={() => openGuide('agent')} className={`${link} text-left`}>
+                    {t('guide.agent')}
+                </button>
+            ) : (
+                shell.member.role !== 'member' && (
+                    <NewAgentDrawer workspaceId={shell.workspace.id} className={`${link} text-left`} />
+                )
+            )}
+            <Link href={devices} onClick={onOpen} aria-current={url === devices ? 'page' : undefined} className={link}>
+                {t('shell.my_devices')}
+            </Link>
+            {shell.member.role !== 'member' && (
+                <Link
+                    href={catalog}
+                    onClick={onOpen}
+                    aria-current={url === catalog ? 'page' : undefined}
+                    className={link}
+                >
+                    {t('shell.mcp_tools')}
+                </Link>
+            )}
+        </>
+    );
+}
+
+function WorkspaceMenu({ shell, onOpen, onCollapse }: { shell: Shell; onOpen: () => void; onCollapse: () => void }) {
     const { t } = useI18n();
     const dialog = useRef<HTMLDialogElement>(null);
     const menu = useRef<HTMLDivElement>(null);
@@ -602,17 +926,20 @@ function WorkspaceMenu({ shell, onOpen }: { shell: Shell; onOpen: () => void }) 
 
     return (
         <>
-            <button
-                type="button"
-                popoverTarget="workspace-menu"
-                aria-label={t('shell.workspace_menu', { name: shell.workspace.name })}
-                className="flex min-h-14 items-center gap-2 border-b border-line px-4 text-left font-display text-lg font-semibold"
-            >
-                <span className="truncate">{shell.workspace.name}</span>
-                <span aria-hidden="true" className="text-sm text-muted">
-                    ▾
-                </span>
-            </button>
+            <div className="flex min-h-14 items-center gap-1 border-b border-line pr-1.5">
+                <button
+                    type="button"
+                    popoverTarget="workspace-menu"
+                    aria-label={t('shell.workspace_menu', { name: shell.workspace.name })}
+                    className="flex min-h-14 min-w-0 flex-1 items-center gap-2 px-4 text-left font-display text-lg font-semibold"
+                >
+                    <span className="truncate">{shell.workspace.name}</span>
+                    <span aria-hidden="true" className="text-sm text-muted">
+                        ▾
+                    </span>
+                </button>
+                <SidebarToggle label={t('shell.collapse_sidebar')} onClick={onCollapse} />
+            </div>
             <div
                 id="workspace-menu"
                 ref={menu}
@@ -868,7 +1195,7 @@ function useDirectMessages(shell: Shell): DirectItem[] {
 const input =
     'min-h-11 w-full rounded-lg border border-line bg-canvas px-3 text-base text-ink outline-none focus:border-accent focus:ring-2 focus:ring-accent/30';
 
-function CreateChannel({ action }: { action: string }) {
+function CreateChannel({ action, icon = false }: { action: string; icon?: boolean }) {
     const { t } = useI18n();
     const dialog = useRef<HTMLDialogElement>(null);
 
@@ -877,8 +1204,13 @@ function CreateChannel({ action }: { action: string }) {
             <button
                 type="button"
                 onClick={() => dialog.current?.showModal()}
-                className="flex min-h-11 items-center rounded-lg px-3 text-left text-sm text-muted hover:bg-canvas hover:text-ink"
+                className="flex min-h-11 items-center gap-2 rounded-lg px-3 text-left text-sm text-muted hover:bg-canvas hover:text-ink"
             >
+                {icon && (
+                    <span aria-hidden="true" className="w-4 text-center text-base leading-none">
+                        +
+                    </span>
+                )}
                 {t('shell.create_channel')}
             </button>
             <dialog

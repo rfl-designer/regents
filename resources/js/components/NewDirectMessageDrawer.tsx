@@ -28,10 +28,12 @@ type Props = {
     /** An `Agent` to open the drawer for, at the step that warns where its `Message`s go. */
     agentId?: number | null;
     onClose?: () => void;
+    /** `false` renders only the drawer, for a place that opens it by `agentId` (the collapsed sidebar). */
+    trigger?: boolean;
 };
 
 /** The "+" of the `DirectMessage`s section and its drawer: on the right, and a bottom sheet up to 430 px. */
-export default function NewDirectMessageDrawer({ workspaceId, agentId = null, onClose }: Props) {
+export default function NewDirectMessageDrawer({ workspaceId, agentId = null, onClose, trigger = true }: Props) {
     const { t } = useI18n();
     const dialog = useRef<HTMLDialogElement>(null);
     const [choices, setChoices] = useState<Choices | null>(null);
@@ -96,15 +98,17 @@ export default function NewDirectMessageDrawer({ workspaceId, agentId = null, on
 
     return (
         <>
-            <button
-                type="button"
-                onClick={() => open()}
-                aria-label={t('dm.new')}
-                title={t('dm.new')}
-                className="ml-auto flex size-11 items-center justify-center rounded-lg text-lg text-muted hover:bg-canvas hover:text-ink"
-            >
-                +
-            </button>
+            {trigger && (
+                <button
+                    type="button"
+                    onClick={() => open()}
+                    aria-label={t('dm.new')}
+                    title={t('dm.new')}
+                    className="ml-auto flex size-11 items-center justify-center rounded-lg text-lg text-muted hover:bg-canvas hover:text-ink"
+                >
+                    +
+                </button>
+            )}
             <dialog ref={dialog} aria-labelledby="new-direct-message-title" onClose={onClose} className={drawerClass}>
                 <div className="flex items-center justify-between gap-2 pb-4">
                     <h2 id="new-direct-message-title" className="font-display text-lg font-semibold">
