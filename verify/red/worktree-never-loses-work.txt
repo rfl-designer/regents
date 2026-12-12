@@ -1,62 +1,36 @@
 # made by 100x verify mutate
-# command: CARGO_INCREMENTAL=0 cargo test -q -p regents-device --bin regents-device -- a_changed_or_new_file a_commit_missing a_commit_on_the_task_branch a_pushed_branch_deleted only_ignored two_repositories_of_one a_worktree_in_use a_deleted_folder a_git_error_during an_unreachable_origin_checks work_written_after a_new_file_keeps a_file_hidden a_worktree_with_an_initialized a_run_that_starts_while a_clean_pushed
-# defect: device/src/worktree.rs:343 edit: mudança fora de commit deixa de contar
+# command: CARGO_INCREMENTAL=0 cargo test -q -p regents-device --bin regents-device -- a_changed_or_new_file a_commit_missing a_commit_on_the_task_branch a_commit_made_on_a_detached a_commit_inside_a_submodule a_pushed_branch_deleted only_ignored two_repositories_of_one a_worktree_in_use a_deleted_folder a_git_error_during an_unreachable_origin_checks work_written_after a_new_file_keeps a_file_hidden a_worktree_with_an_initialized a_run_that_starts_while a_clean_pushed a_remote_configured an_ignored_folder a_rebase_or_an_amend a_worktree_of_the_person a_worktree_missing
+# defect: device/src/worktree.rs:377 edit: mudança escondida por assume-unchanged deixa de contar
 # exit: 101
-# digest: 63c0cf1771a4e6dd
-FAIL  worktree-never-loses-work. a planted defect made the check fail at device/src/worktree.rs:343: edit: mudança fora de commit deixa de contar (exit 101)
-running 17 tests
-..... 5/17
-worktree::tests::a_new_file_keeps_the_worktree_even_with_show_untracked_files_off --- FAILED
-. 7/17
-worktree::tests::a_changed_or_new_file_keeps_the_worktree_as_dirty --- FAILED
-..... 13/17
-worktree::tests::work_written_after_the_check_is_never_deleted --- FAILED
-worktree::tests::work_written_after_the_check_survives_with_show_untracked_files_off --- FAILED
-. 16/17
-worktree::tests::two_repositories_of_one_task_each_report_their_own_reason --- FAILED
+# digest: 59e6e619a6400c40
+FAIL  worktree-never-loses-work. a planted defect made the check fail at device/src/worktree.rs:377: edit: mudança escondida por assume-unchanged deixa de contar (exit 101)
+warning: function `hidden_from_status` is never used
+   --> device/src/worktree.rs:455:4
+    |
+455 | fn hidden_from_status(line: &str) -> bool {
+    |    ^^^^^^^^^^^^^^^^^^
+    |
+    = note: `#[warn(dead_code)]` (part of `#[warn(unused)]`) on by default
 
+
+running 24 tests
+.. 2/24
+worktree::tests::a_file_hidden_with_assume_unchanged_or_skip_worktree_keeps_the_worktree_as_dirty --- FAILED
+.....................
 failures:
 
----- worktree::tests::a_new_file_keeps_the_worktree_even_with_show_untracked_files_off stdout ----
+---- worktree::tests::a_file_hidden_with_assume_unchanged_or_skip_worktree_keeps_the_worktree_as_dirty stdout ----
 
-thread 'worktree::tests::a_new_file_keeps_the_worktree_even_with_show_untracked_files_off' (11802007) panicked at device/src/worktree.rs:1001:9:
-assertion `left == right` failed
+thread 'worktree::tests::a_file_hidden_with_assume_unchanged_or_skip_worktree_keeps_the_worktree_as_dirty' (41465) panicked at device/src/worktree.rs:1233:13:
+assertion `left == right` failed: --assume-unchanged
   left: []
  right: [KeptWorktree { repository: "repo", reason: Dirty }]
 note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
 
----- worktree::tests::a_changed_or_new_file_keeps_the_worktree_as_dirty stdout ----
-
-thread 'worktree::tests::a_changed_or_new_file_keeps_the_worktree_as_dirty' (11802000) panicked at device/src/worktree.rs:861:9:
-assertion `left == right` failed
-  left: []
- right: [KeptWorktree { repository: "repo", reason: Dirty }]
-
----- worktree::tests::work_written_after_the_check_is_never_deleted stdout ----
-
-thread 'worktree::tests::work_written_after_the_check_is_never_deleted' (11804652) panicked at device/src/worktree.rs:938:9:
-assertion failed: !worktrees.delete(&entry).await
-
----- worktree::tests::work_written_after_the_check_survives_with_show_untracked_files_off stdout ----
-
-thread 'worktree::tests::work_written_after_the_check_survives_with_show_untracked_files_off' (11804840) panicked at device/src/worktree.rs:1015:9:
-assertion failed: !worktrees.delete(&entry).await
-
----- worktree::tests::two_repositories_of_one_task_each_report_their_own_reason stdout ----
-
-thread 'worktree::tests::two_repositories_of_one_task_each_report_their_own_reason' (11804379) panicked at device/src/worktree.rs:1091:9:
-assertion `left == right` failed
-  left: [KeptWorktree { repository: "second", reason: Unpushed }]
- right: [KeptWorktree { repository: "repo", reason: Dirty }, KeptWorktree { repository: "second", reason: Unpushed }]
-
 
 failures:
-    worktree::tests::a_changed_or_new_file_keeps_the_worktree_as_dirty
-    worktree::tests::a_new_file_keeps_the_worktree_even_with_show_untracked_files_off
-    worktree::tests::two_repositories_of_one_task_each_report_their_own_reason
-    worktree::tests::work_written_after_the_check_is_never_deleted
-    worktree::tests::work_written_after_the_check_survives_with_show_untracked_files_off
+    worktree::tests::a_file_hidden_with_assume_unchanged_or_skip_worktree_keeps_the_worktree_as_dirty
 
-test result: FAILED. 12 passed; 5 failed; 0 ignored; 0 measured; 66 filtered out; finished in 2.64s
+test result: FAILED. 23 passed; 1 failed; 0 ignored; 0 measured; 67 filtered out; finished in 3.26s
 
 error: test failed, to rerun pass `-p regents-device --bin regents-device`
