@@ -144,8 +144,8 @@ header.top.dense .t{display:flex;align-items:center;gap:8px}
 header.top.dense .t .chip{flex:none}
 header.top.dense .rail{flex-basis:100%;order:9;margin-inline:-16px -8px}
 .actline{flex:none;display:flex;align-items:center;gap:8px;border-top:1px solid var(--warn-border);background:var(--warn-bg);padding:6px 12px}
-.actline .primary{flex:1}
-.actline .quiet{padding:0 10px}
+.actline .primary{flex:1 1 auto;min-width:0;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.actline .quiet{flex:none;white-space:nowrap;padding:0 12px}
 .composer.reason .hint{color:var(--warn-fg)}
 .composer.reason textarea{flex:1;min-width:0;min-height:76px;border-radius:8px;border:1px solid var(--warn-border);background:var(--canvas);padding:8px 12px;font-size:16px;resize:none}
 .composer.reason .field{font-size:14px;min-height:36px}
@@ -154,6 +154,19 @@ header.top.dense .rail{flex-basis:100%;order:9;margin-inline:-16px -8px}
 .sheet h3{margin:4px 4px 8px;font:600 15px var(--display)}
 .sheet .steplist{animation:none;max-height:min(55dvh,420px)}
 .scrim2{position:absolute;inset:0;z-index:6;background:rgba(0,0,0,.45)}
+
+/* Visualizador de imagem: um dialog dentro do modal */
+.thumb{display:block;margin-top:6px;width:160px;height:100px;border-radius:8px;border:1px solid var(--line);overflow:hidden;background:linear-gradient(135deg,#1e2736,#0f131a)}
+.thumb svg{display:block;width:100%;height:100%}
+.viewer{position:fixed;inset:0;z-index:20;background:rgba(0,0,0,.8);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;padding:16px;animation:fade 160ms ease-out}
+@keyframes fade{from{opacity:0}to{opacity:1}}
+.viewer .img{width:min(90vw,640px);aspect-ratio:16/10;border-radius:8px;overflow:hidden}
+.viewer .img svg{width:100%;height:100%;display:block}
+.viewer p{margin:0;border-radius:999px;background:rgba(0,0,0,.6);padding:4px 12px;font-size:13px}
+.viewer .x{position:absolute;top:12px;right:12px;width:44px;height:44px;border-radius:50%;background:rgba(0,0,0,.6);color:#fff;font-size:22px}
+.reopen{position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);z-index:3}
+.scrim{cursor:pointer}
+@media (max-width:430px){.reopen{top:40%}}
 
 /* ===== Picker (PICKER.md, verbatim) ===== */
 .proto-picker{position:fixed;bottom:24px;left:50%;transform:translateX(-50%);z-index:2147483647;display:flex;align-items:center;gap:2px;padding:4px;border-radius:999px;background:rgba(10,10,10,.82);-webkit-backdrop-filter:blur(12px) saturate(1.4);backdrop-filter:blur(12px) saturate(1.4);box-shadow:0 0 0 1px rgba(255,255,255,.08) inset,0 8px 24px rgba(0,0,0,.24),0 2px 6px rgba(0,0,0,.12);font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;font-size:13px;line-height:1;-webkit-font-smoothing:antialiased;user-select:none;-webkit-user-select:none}
@@ -172,7 +185,7 @@ header.top.dense .rail{flex-basis:100%;order:9;margin-inline:-16px -8px}
 </head>
 <body>
 <div class="board" aria-hidden="true"></div>
-<div class="scrim"></div>
+<div class="scrim" aria-hidden="true"></div>
 <div id="stage"></div>
 
 <nav class="proto-picker" aria-label="Prototype variants" data-position="top">
@@ -207,13 +220,14 @@ const STATES = {
   agent:     {col:8,  chip:'Rodando', run:true},
 };
 const TASK = {id:3, title:'fix: tamanho de página', desc:'Ajustar o tamanho de página da lista de Runs: hoje o select de "por página" some em janelas baixas.'};
+const SHOT = '<svg viewBox="0 0 160 100" aria-hidden="true"><rect width="160" height="100" fill="#0a0d12"/><rect x="8" y="8" width="40" height="84" rx="4" fill="#1e2736"/><rect x="56" y="8" width="96" height="14" rx="3" fill="#1e2736"/><rect x="56" y="28" width="96" height="10" rx="3" fill="#16202d"/><rect x="56" y="42" width="96" height="10" rx="3" fill="#16202d"/><rect x="56" y="56" width="96" height="10" rx="3" fill="#16202d"/><rect x="112" y="78" width="40" height="14" rx="3" fill="#22d3ee"/></svg>';
 const MSGS = [
   ['tokio','Spec aprovada. Quebrei em 3 tickets: tamanho de página, overscroll na aside e teste de janela baixa.','03:02'],
   ['imaestro','Design pronto. Prints do antes e do depois estão no thread. Escolhi a variação B: o select de "por página" vai para o rodapé da lista e fica sempre visível, também em janela de 600px de altura.','03:10'],
   ['deisy','Implementei com <code>overscroll-contain</code> na <code>aside</code>, que rola inteira quando a janela é baixa.','03:31'],
   ['deisy','O que verifiquei: <code>npm run types:check</code> e <code>npm run check</code> passam. Na tela real (cópia descartável do banco) a lista rola sem arrastar a página. Não verifiquei o Safari do iOS: a banda elástica pode voltar lá.','03:32'],
   ['tokio','Revisão de código sem achados. Segue para QA.','03:40'],
-  ['qa','QA: 4 de 4 cenários passam, em 390px e em 1280px. Cenário 3 (janela de 600px): o select fica visível e a lista rola sozinha. Anexei os prints.','03:55'],
+  ['qa','QA: 4 de 4 cenários passam, em 390px e em 1280px. Cenário 3 (janela de 600px): o select fica visível e a lista rola sozinha. Anexei os prints.<button class="thumb" data-act="view" aria-label="Abrir cenario-3-600px.png">'+SHOT+'</button>','03:55'],
   ['sistema','A Task chegou em Aprovação e espera você.','03:56'],
 ];
 const PEOPLE = {tokio:200, imaestro:190, deisy:330, qa:120, sistema:0};
@@ -362,7 +376,9 @@ $('.board').innerHTML = Array.from({length:8}, (_, i) => `<div class="col"><b>${
 
 function moveHighlight(){ const el = items[current]; highlight.style.width = el.offsetWidth+'px'; highlight.style.transform = `translateX(${el.offsetLeft}px)`; }
 function paint(){
-  stage.innerHTML = variants[current]();
+  document.querySelector('.scrim').hidden = !!ui.closed;
+  if (ui.closed) { stage.innerHTML = '<button class="primary reopen" data-act="reopen">Abrir a Task 3</button>'; return; }
+  stage.innerHTML = variants[current]() + (ui.viewer ? `<div class="viewer" role="dialog" aria-modal="true" aria-label="cenario-3-600px.png" data-act="closeviewer"><div class="img">${SHOT}</div><p>cenario-3-600px.png · 84 KB</p><button class="x" data-act="closeviewer" aria-label="Fechar">×</button></div>` : '');
   // O Trilho abre já centrado na etapa atual.
   const rail = $('.rail'); if (rail) { const cu = $('.pill.cur', rail); rail.scrollLeft = cu.offsetLeft - rail.clientWidth/2 + cu.offsetWidth/2; }
   const m = $('.msgs'); if (m) m.scrollTop = m.scrollHeight;
@@ -380,11 +396,18 @@ function setState(s){
   S = s; const url = new URL(location); url.searchParams.set('s', s); history.replaceState(null,'',url); mount(current);
 }
 items.forEach((el, i) => el.addEventListener('click', () => setActive(i)));
+document.querySelector('.scrim').addEventListener('click', () => { if (!ui.viewer) { ui.closed = true; paint(); } });
 replay.addEventListener('click', () => mount(current));
 window.addEventListener('resize', moveHighlight);
 document.addEventListener('keydown', e => {
   if (/^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName) || e.target.isContentEditable) return;
-  if (e.key === 'Escape' && (ui.sheet || ui.menu)) { ui.sheet = null; ui.menu = false; paint(); return; }
+  if (e.key === 'Escape') {
+    if (ui.viewer) ui.viewer = false;
+    else if (ui.sheet || ui.menu) ui.sheet = null, ui.menu = false;
+    else if (!ui.closed) ui.closed = true;
+    else return;
+    paint(); return;
+  }
   if (e.metaKey || e.ctrlKey || e.altKey) return;
   const num = parseInt(e.key, 10);
   if (num >= 1 && num <= variants.length) setActive(num-1);
@@ -406,6 +429,10 @@ stage.addEventListener('click', e => {
   else if (a === 'movesheet') ui.sheet = 'move', ui.menu = false;
   else if (a === 'descsheet') ui.sheet = 'desc', ui.menu = false;
   else if (a === 'closesheet') ui.sheet = null;
+  else if (a === 'view') ui.viewer = true;
+  else if (a === 'closeviewer') { if (e.target.closest('.img')) return; ui.viewer = false; } // fecha só o visualizador; o modal fica
+  else if (a === 'close') ui.closed = true;
+  else if (a === 'reopen') ui.closed = false;
   else if (a === 'approve') ui.toast = 'Aprovada → ' + next().n;
   else if (a === 'moveto') ui.toast = 'Movida para ' + col(+b.dataset.id).n, ui.steps = false, ui.sheet = null;
   else return;
