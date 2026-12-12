@@ -1,5 +1,5 @@
 import { Link, useHttp, usePage } from '@inertiajs/react';
-import { type MouseEvent, type ReactNode, useEffect, useRef, useState } from 'react';
+import { type ReactNode, useEffect, useRef, useState } from 'react';
 
 import BudgetAdvice from '@/components/BudgetAdvice';
 import { drawerClass } from '@/components/AgentFormParts';
@@ -10,6 +10,7 @@ import RetryState from '@/components/RetryState';
 import RunRetryButton from '@/components/RunRetryButton';
 import RunStatusChip from '@/components/RunStatusChip';
 import { useStreamEvent } from '@/hooks/useWorkspaceStream';
+import { closeOnBackdrop } from '@/lib/dialogs';
 import { focusMessage } from '@/lib/focusMessage';
 import { formatDate, formatNumber, useI18n } from '@/lib/i18n';
 import { durationSeconds, runDetailsText, TRIGGER_KEY } from '@/lib/runDetails';
@@ -46,15 +47,6 @@ const LINK =
 const scrollToEnd = (box: HTMLElement | null) => {
     if (box) {
         box.scrollTop = box.scrollHeight;
-    }
-};
-
-/** The drawer is the dialog itself, so a click on its own surface is outside only past its edges. */
-const closeFromBackdrop = (event: MouseEvent<HTMLDialogElement>) => {
-    const { left, right, top, bottom } = event.currentTarget.getBoundingClientRect();
-    const inside = event.clientX >= left && event.clientX <= right && event.clientY >= top && event.clientY <= bottom;
-    if (event.target === event.currentTarget && !inside) {
-        event.currentTarget.close();
     }
 };
 
@@ -164,7 +156,7 @@ export default function RunDetailsDrawer({ url, timeZone, agentHref, messageHref
             ref={dialog}
             aria-labelledby="run-details-title"
             onClose={onClose}
-            onClick={closeFromBackdrop}
+            {...closeOnBackdrop}
             className={drawerClass}
         >
             <div className="flex flex-col gap-5">

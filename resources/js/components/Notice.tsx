@@ -1,5 +1,6 @@
 import { router, usePage } from '@inertiajs/react';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 
 import { translate, useI18n } from '@/lib/i18n';
 
@@ -7,7 +8,38 @@ import { translate, useI18n } from '@/lib/i18n';
 export default function Notice() {
     const { locale, t } = useI18n();
     const { flash } = usePage();
-    const [shown, setShown] = useState<{ text: string; alert: boolean } | null>(null);
+    const [shown, setShownState] = useState<{ text: string; alert: boolean } | null>(null);
+    // A modal `<dialog>` makes everything outside it inert, a top-layer popover too: clicks on it would land on the button under it.
+    const [host, setHost] = useState<Element | null>(null);
+    const setShown = (next: { text: string; alert: boolean } | null) => {
+        if (next) {
+            setHost([...document.querySelectorAll('dialog:modal')].at(-1) ?? null);
+        }
+        setShownState(next);
+    };
+    const region = useRef<HTMLDivElement>(null);
+    useEffect(() => {
+        if (!host) {
+            return;
+        }
+        const leave = () => setHost(null);
+        host.addEventListener('close', leave);
+
+        return () => host.removeEventListener('close', leave);
+    }, [host]);
+    // The top layer puts it above the dialog it is in, and above that dialog's backdrop.
+    useEffect(() => {
+        const element = region.current;
+        if (!element || !('showPopover' in element)) {
+            return;
+        }
+        if (element.matches(':popover-open')) {
+            element.hidePopover();
+        }
+        if (shown) {
+            element.showPopover();
+        }
+    }, [shown, host]);
     useEffect(() => {
         if (typeof flash.notice === 'string') {
             setShown({ text: flash.notice, alert: false });
@@ -30,8 +62,13 @@ export default function Notice() {
         return () => clearTimeout(timer);
     }, [shown]);
 
-    return (
-        <div aria-live="polite" className="pointer-events-none fixed inset-x-0 bottom-20 z-50 flex justify-center px-4">
+    return createPortal(
+        <div
+            ref={region}
+            popover="manual"
+            aria-live="polite"
+            className={`pointer-events-none fixed inset-x-0 z-50 ${host ? 'top-24 bottom-auto' : 'top-auto bottom-20'} m-0 hidden w-auto max-w-none justify-center overflow-visible border-0 bg-transparent p-0 px-4 open:flex`}
+        >
             {shown && (
                 <p
                     role={shown.alert ? 'alert' : 'status'}
@@ -47,6 +84,7 @@ export default function Notice() {
                     </button>
                 </p>
             )}
-        </div>
+        </div>,
+        host ?? document.body,
     );
 }

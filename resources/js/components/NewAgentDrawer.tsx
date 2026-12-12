@@ -15,6 +15,7 @@ import {
 } from '@/components/AgentFormParts';
 import InstructionsField from '@/components/InstructionsField';
 import { type Cli, CLIS, cliProblem, MODEL_EXAMPLE } from '@/lib/clis';
+import { closeOnBackdrop } from '@/lib/dialogs';
 import { useI18n } from '@/lib/i18n';
 import { instructionsBytes } from '@/lib/instructions';
 import { sameKit } from '@/lib/kit';
@@ -85,7 +86,7 @@ export default function NewAgentDrawer({ workspaceId, className }: { workspaceId
             <button type="button" onClick={open} className={className}>
                 {t('agent_new.title')}
             </button>
-            <dialog ref={dialog} aria-labelledby="new-agent-title" className={drawerClass}>
+            <dialog ref={dialog} aria-labelledby="new-agent-title" {...closeOnBackdrop} className={drawerClass}>
                 <div className="flex items-center justify-between gap-2 pb-4">
                     <h2 id="new-agent-title" className="font-display text-lg font-semibold">
                         {t('agent_new.title')}

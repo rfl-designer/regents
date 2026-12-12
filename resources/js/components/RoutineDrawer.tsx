@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from 'react';
 import { drawerClass, fieldClass, Problem } from '@/components/AgentFormParts';
 import BudgetBar from '@/components/BudgetBar';
 import { useUnsavedGuard } from '@/hooks/useUnsavedGuard';
+import { closeOnBackdrop } from '@/lib/dialogs';
 import { useI18n } from '@/lib/i18n';
 import { cronOf, type Preset, PRESETS, presetOf, whenIn } from '@/lib/routines';
 import type { RoutineAgentOption, RoutineDestinationOption, RoutineDetail, SchedulePreview } from '@/types/routines';
@@ -65,6 +66,7 @@ export default function RoutineDrawer(props: Props) {
                 close();
             }}
             onClose={onClose}
+            {...closeOnBackdrop}
             aria-labelledby="routine-drawer-title"
             className={drawerClass}
         >

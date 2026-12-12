@@ -7,6 +7,7 @@ import { NewAgentForm } from '@/components/NewAgentDrawer';
 import { NewGrant } from '@/components/NewGrant';
 import PairingNotice from '@/components/PairingNotice';
 import { useStreamEvent } from '@/hooks/useWorkspaceStream';
+import { closeOnBackdrop } from '@/lib/dialogs';
 import { type Key, useI18n } from '@/lib/i18n';
 import {
     blockers,
@@ -119,7 +120,13 @@ export function GuideProvider({ showMain, children }: { showMain: () => void; ch
     return (
         <GuideContext.Provider value={guide}>
             {children}
-            <dialog ref={dialog} aria-labelledby="guide-title" onClose={() => setAt(null)} className={drawerClass}>
+            <dialog
+                ref={dialog}
+                aria-labelledby="guide-title"
+                onClose={() => setAt(null)}
+                {...closeOnBackdrop}
+                className={drawerClass}
+            >
                 {onboarding && at && step && (
                     <div className="flex flex-col gap-4 text-sm">
                         <div className="flex items-start justify-between gap-2">
