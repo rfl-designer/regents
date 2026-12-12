@@ -65,6 +65,17 @@ Para a primeira conta, rode `laravel setup:link` (com `FEATURE_WORKSPACE=true`, 
 - O Budget conta tokens, não dinheiro: entrada, escrita de cache e saída (a leitura de cache fica de fora), numa janela diária, semanal ou mensal no fuso do Workspace. Um Run conta na janela em que começou.
 - O servidor corta o Run no primeiro aviso de uso que chega ao teto. O `claude` e o `codex` avisam durante o Run; o `agy` só avisa no fim, então ele termina o turno, o excesso conta e o próximo gatilho fica bloqueado.
 
+## Worktrees das Tasks
+
+Quando o Agent de uma Task tem a raiz num repositório git com `origin`, o Run da Task não trabalha na sua cópia. O daemon cria um worktree só da Task, em `<pasta do daemon>/worktrees/<id da Task>/<repositório>` (por padrão `~/.config/regents-device/worktrees/`), na branch `regents/task-<id>`. A branch parte da branch padrão do `origin`, depois de um `git fetch`.
+
+- O Agent não vê o que só existe na sua cópia: commits sem push, mudanças fora de commit, `.env` e `node_modules`.
+- Duas Tasks do mesmo repositório rodam ao mesmo tempo, cada uma na sua pasta.
+- Quando a Task chega à última Column, o daemon remove o worktree se ele está limpo e tudo está no `origin`. A branch `regents/task-<id>` fica no repositório.
+- Se há mudança fora de commit ou commit fora do `origin`, o daemon não apaga nada e a Thread da Task avisa. Faça o commit e o push, ou descarte a mudança, e mova a Task para a última Column de novo.
+- Um worktree com submódulo, ou com um repositório dentro de uma pasta ignorada, o daemon não apaga: confira e rode `git worktree remove --force <pasta>` à mão.
+- O cartão de aprovação mostra a pasta real do Run.
+
 ## Quando um Run falha
 
 - A resposta do Agent diz o motivo curto. **Detalhes** mostra o gatilho, o Device, o modelo, os horários, os tokens, o código de saída e o fim do `stderr` da CLI.

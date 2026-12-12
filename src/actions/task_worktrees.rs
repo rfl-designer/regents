@@ -149,6 +149,7 @@ pub async fn answered(device: &Device, task_id: i64, generation: i32, kept: Vec<
                     KeptReason::Dirty => KeptWhy::Dirty,
                     KeptReason::Unpushed => KeptWhy::Unpushed,
                     KeptReason::Unchecked => KeptWhy::Unchecked,
+                    KeptReason::Nested => KeptWhy::Nested,
                     KeptReason::Busy | KeptReason::Unknown => return None,
                 };
                 Some(KeptItem {

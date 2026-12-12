@@ -67,6 +67,7 @@ pub enum KeptWhy {
     Dirty,
     Unpushed,
     Unchecked,
+    Nested,
 }
 
 impl KeptItem {
@@ -79,6 +80,12 @@ impl KeptItem {
             (KeptWhy::Unpushed, false) => format!("{folder}: there are commits that are not on origin."),
             (KeptWhy::Unchecked, true) => format!("{folder}: não consegui checar o worktree."),
             (KeptWhy::Unchecked, false) => format!("{folder}: the worktree couldn't be checked."),
+            (KeptWhy::Nested, true) => format!(
+                "{folder}: tem submódulo ou um repositório dentro de pasta ignorada, e o Regents não os apaga. Confira e remova à mão."
+            ),
+            (KeptWhy::Nested, false) => format!(
+                "{folder}: it has a submodule or a repository inside an ignored folder, and Regents does not delete them. Check and remove it by hand."
+            ),
         }
     }
 }
@@ -155,12 +162,16 @@ impl Notice {
             }
             .to_owned(),
             Self::TaskWorktreeKept { device, kept } => {
-                let head = match pt {
-                    true => format!("O worktree desta Task ficou no Device {device}:"),
-                    false => format!("This Task's worktree stayed on Device {device}:"),
+                let many = kept.len() > 1;
+                let head = match (pt, many) {
+                    (true, false) => format!("O worktree desta Task ficou no Device {device}:"),
+                    (true, true) => format!("Os worktrees desta Task ficaram no Device {device}:"),
+                    (false, false) => format!("This Task's worktree stayed on Device {device}:"),
+                    (false, true) => format!("This Task's worktrees stayed on Device {device}:"),
                 };
-                kept.iter()
-                    .fold(head, |text, item| format!("{text}\n\n{}", item.line(pt)))
+                // O corpo de um aviso é texto puro na Thread: o separador `·` é o que os outros avisos já usam.
+                let items: Vec<String> = kept.iter().map(|item| item.line(pt)).collect();
+                format!("{head} {}", items.join(" · "))
             }
             Self::TaskWorktreeStaleBase { device } => match pt {
                 true => format!(
@@ -375,16 +386,25 @@ mod tests {
                 item("app", KeptWhy::Dirty),
                 item("lib", KeptWhy::Unpushed),
                 item("api", KeptWhy::Unchecked),
+                item("web", KeptWhy::Nested),
             ],
         };
 
         assert_eq!(
             notice.text(Locale::PtBr),
-            "O worktree desta Task ficou no Device mac:\n\napp: há mudanças fora de commit.\n\nlib: há commits que não estão no origin.\n\napi: não consegui checar o worktree."
+            "Os worktrees desta Task ficaram no Device mac: app: há mudanças fora de commit. · lib: há commits que não estão no origin. · api: não consegui checar o worktree. · web: tem submódulo ou um repositório dentro de pasta ignorada, e o Regents não os apaga. Confira e remova à mão."
         );
         assert_eq!(
             notice.text(Locale::En),
-            "This Task's worktree stayed on Device mac:\n\napp: there are uncommitted changes.\n\nlib: there are commits that are not on origin.\n\napi: the worktree couldn't be checked."
+            "This Task's worktrees stayed on Device mac: app: there are uncommitted changes. · lib: there are commits that are not on origin. · api: the worktree couldn't be checked. · web: it has a submodule or a repository inside an ignored folder, and Regents does not delete them. Check and remove it by hand."
+        );
+        let one = Notice::TaskWorktreeKept {
+            device: "mac".to_owned(),
+            kept: vec![item("app", KeptWhy::Dirty)],
+        };
+        assert_eq!(
+            one.text(Locale::PtBr),
+            "O worktree desta Task ficou no Device mac: app: há mudanças fora de commit."
         );
     }
 

@@ -594,6 +594,14 @@ fn the_workdir_event_roundtrips_and_stale_base_defaults_to_false() {
 }
 
 #[test]
+fn the_nested_kept_reason_goes_on_the_wire_by_its_name() {
+    roundtrip::<DaemonMessage>(json!({
+        "type": "worktree.removal", "task_id": 1, "generation": 1,
+        "kept": [{ "repository": "app", "reason": "nested" }],
+    }));
+}
+
+#[test]
 fn a_new_kept_reason_becomes_unknown() {
     let message: DaemonMessage = parse(json!({
         "type": "worktree.removal", "task_id": 1, "generation": 1,

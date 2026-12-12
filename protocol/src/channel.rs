@@ -70,6 +70,8 @@ pub enum KeptReason {
     Busy,
     /// Um comando git da checagem falhou: na dúvida, o daemon não apaga.
     Unchecked,
+    /// O worktree tem um submódulo ou um repositório dentro de uma pasta ignorada: o daemon não o apaga.
+    Nested,
     #[serde(other)]
     Unknown,
 }

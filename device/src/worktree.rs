@@ -32,6 +32,13 @@ impl Entry {
     fn key(&self) -> Key {
         (self.task_id, self.common_dir.clone())
     }
+
+    /// O nome da pasta do worktree: dois repositórios de mesmo nome na Task se distinguem pelo sufixo (`app-2`).
+    fn label(&self) -> String {
+        self.path
+            .file_name()
+            .map_or_else(|| self.repository.clone(), |name| name.to_string_lossy().into_owned())
+    }
 }
 
 #[derive(Default)]
@@ -194,7 +201,7 @@ impl Worktrees {
             let reason = self.remove_if_clean(&entry, &in_use).await;
             if let Some(reason) = reason {
                 kept.push(KeptWorktree {
-                    repository: entry.repository,
+                    repository: entry.label(),
                     reason,
                 });
             }
@@ -212,21 +219,24 @@ impl Worktrees {
             true => check(&entry.path, &branch_of(entry.task_id)).await,
             false => None,
         };
-        if reason.is_none() && !self.delete(entry).await {
-            return Some(KeptReason::Unchecked);
+        match reason {
+            Some(reason) => Some(reason),
+            None => self.delete(entry).await,
         }
-        reason
     }
 
-    /// Tira o `TaskWorktree` do disco e da lista; `false` se o git recusou e nada saiu.
-    async fn delete(&self, entry: &Entry) -> bool {
+    /// Tira o `TaskWorktree` do disco e da lista; o motivo, se o git recusou e nada saiu.
+    async fn delete(&self, entry: &Entry) -> Option<KeptReason> {
         let common = entry.common_dir.as_path();
         if entry.path.is_dir() {
             let path = entry.path.to_string_lossy();
             // Sem `--force`: o git recusa um worktree que ficou sujo depois da checagem e um que tem submódulo, que
-            // levaria junto o repositório do submódulo; os dois ficam como `Unchecked`.
-            if git(common, &["worktree", "remove", &path]).await.is_err() {
-                return false;
+            // levaria junto o repositório do submódulo.
+            if let Err(refusal) = git(common, &["worktree", "remove", &path]).await {
+                return Some(match refusal.contains("submodule") {
+                    true => KeptReason::Nested,
+                    false => KeptReason::Unchecked,
+                });
             }
         }
         let _ = git(common, &["worktree", "prune"]).await;
@@ -238,7 +248,7 @@ impl Worktrees {
         let key = entry.key();
         state.entries.retain(|other| other.key() != key);
         self.save(&state);
-        true
+        None
     }
 
     fn lock(&self, key: Key) -> Arc<tokio::sync::Mutex<()>> {
@@ -359,7 +369,8 @@ async fn check(path: &Path, branch: &str) -> Option<KeptReason> {
         Ok(_) => {}
     }
     match holds_ignored_repository(path).await {
-        Err(_) | Ok(true) => return Some(KeptReason::Unchecked),
+        Err(_) => return Some(KeptReason::Unchecked),
+        Ok(true) => return Some(KeptReason::Nested),
         Ok(false) => {}
     }
     let has_branch = git(
@@ -1000,7 +1011,7 @@ mod tests {
 
         let left = worktrees.remove(1, never).await;
 
-        assert_eq!(left, [kept("repo", KeptReason::Unchecked)]);
+        assert_eq!(left, [kept("repo", KeptReason::Nested)]);
         assert!(!git(&lib, &["branch", "--list", "lado"]).is_empty());
     }
 
@@ -1061,7 +1072,7 @@ mod tests {
 
         let left = worktrees.remove(1, never).await;
 
-        assert_eq!(left, [kept("repo", KeptReason::Unchecked)]);
+        assert_eq!(left, [kept("repo", KeptReason::Nested)]);
         assert!(path.join("vendor/x/p.txt").is_file());
     }
 
@@ -1116,7 +1127,7 @@ mod tests {
         let entry = worktrees.state().entries[0].clone();
         std::fs::write(path.join("depois.txt"), "novo").unwrap();
 
-        assert!(!worktrees.delete(&entry).await);
+        assert!(worktrees.delete(&entry).await.is_some());
 
         assert!(path.join("depois.txt").is_file());
         assert_eq!(listed(&worktrees, 1), 1);
@@ -1145,7 +1156,7 @@ mod tests {
         );
         assert!(path.join("lib/l.txt").is_file());
 
-        assert_eq!(worktrees.remove(1, never).await, [kept("repo", KeptReason::Unchecked)]);
+        assert_eq!(worktrees.remove(1, never).await, [kept("repo", KeptReason::Nested)]);
 
         assert!(path.join("lib/l.txt").is_file());
         assert_eq!(listed(&worktrees, 1), 1);
@@ -1193,7 +1204,7 @@ mod tests {
         let entry = worktrees.state().entries[0].clone();
         std::fs::write(path.join("depois.txt"), "novo").unwrap();
 
-        assert!(!worktrees.delete(&entry).await);
+        assert!(worktrees.delete(&entry).await.is_some());
 
         assert!(path.join("depois.txt").is_file());
     }
