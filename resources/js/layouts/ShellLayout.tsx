@@ -729,7 +729,10 @@ function useAgents(shell: Shell): AgentItem[] {
     }
 
     // The cards glide to their new `Column`; "Atenção imediata" follows the same event.
-    useStreamEvent('board.updated', () => router.reload({ only: ['shell', 'board'], viewTransition: true }));
+    // Not under an open modal: the snapshots of a View Transition paint above the top layer, so a card would glide over it.
+    useStreamEvent('board.updated', () =>
+        router.reload({ only: ['shell', 'board'], viewTransition: !document.querySelector('dialog[open]') }),
+    );
     useStreamEvent<AgentUpdate>('agent.updated', (update) =>
         setAgents((current) =>
             sortAgents(current.map((agent) => (agent.id === update.id ? { ...agent, ...update } : agent))),
