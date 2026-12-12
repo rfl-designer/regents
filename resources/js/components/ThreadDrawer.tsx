@@ -9,6 +9,7 @@ import NotificationBell from '@/components/NotificationBell';
 import { useReadMarker } from '@/hooks/useReadMarker';
 import { useStreamEvent } from '@/hooks/useWorkspaceStream';
 import type { ChannelAgent } from '@/types/agents';
+import { closeOnBackdrop, ownClose } from '@/lib/dialogs';
 import { useI18n } from '@/lib/i18n';
 import { applyChange } from '@/lib/messageChanges';
 import type { MessageChange, MessagePayload, OutgoingMessage, PendingMessage, ThreadSummary } from '@/types/messages';
@@ -167,7 +168,7 @@ export function useDrawerMessages({
 }
 
 export const drawerDialogClass =
-    'm-0 h-dvh max-h-dvh w-full max-w-full flex-col overflow-hidden border border-line bg-panel p-0 text-ink shadow-lg backdrop:bg-black/40 open:flex min-[431px]:ml-auto min-[431px]:w-[min(32rem,100vw)] min-[431px]:border-y-0 min-[431px]:border-r-0';
+    'drawer m-0 h-dvh max-h-dvh w-full max-w-full flex-col overflow-hidden border border-line bg-panel p-0 text-ink shadow-lg backdrop:bg-black/40 open:flex min-[431px]:ml-auto min-[431px]:w-[min(32rem,100vw)] min-[431px]:border-y-0 min-[431px]:border-r-0';
 
 /** The drawer of a `Thread`: full screen up to 430 px, on the right above. Keyed by the parent `Message`. */
 export default function ThreadDrawer({
@@ -206,7 +207,13 @@ export default function ThreadDrawer({
     });
 
     return (
-        <dialog ref={dialog} aria-labelledby="thread-title" onClose={onClose} className={drawerDialogClass}>
+        <dialog
+            ref={dialog}
+            aria-labelledby="thread-title"
+            onClose={ownClose(onClose)}
+            onClick={closeOnBackdrop}
+            className={drawerDialogClass}
+        >
             <header className="flex min-h-14 items-center gap-2 border-b border-line px-4">
                 <div className="min-w-0 flex-1 leading-tight">
                     <h2 id="thread-title" className="font-display text-lg font-semibold">

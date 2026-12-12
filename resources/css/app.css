@@ -241,6 +241,55 @@
     }
 }
 
+/* A sheet inside a drawer (the steps of "Mover para", the description) rises from the bottom edge. */
+@media (prefers-reduced-motion: no-preference) {
+    .sheet[open] {
+        animation: sheet-in 240ms var(--ease-ui);
+    }
+
+    .sheet[open]::backdrop {
+        animation: backdrop-in 240ms var(--ease-ui);
+    }
+
+    /* The line of actions above the Composer, when it comes in: "Devolver…" opened, a new review step. */
+    .rise-in {
+        animation: rise-in 180ms var(--ease-ui);
+    }
+}
+
+@keyframes sheet-in {
+    from {
+        transform: translateY(100%);
+    }
+}
+
+@keyframes rise-in {
+    from {
+        opacity: 0;
+        transform: translateY(4px);
+    }
+}
+
+/* The path of steps: one line that scrolls, faded at both ends, without a scrollbar. */
+.step-rail {
+    scrollbar-width: none;
+    mask-image: linear-gradient(90deg, transparent, #000 12px, #000 calc(100% - 20px), transparent);
+}
+
+.step-rail::-webkit-scrollbar {
+    display: none;
+}
+
+/* A select with its own chevron: 14px from the right edge, 40px of padding so the text never runs under it. */
+.select-chevron {
+    appearance: none;
+    padding-right: 40px;
+    text-overflow: ellipsis;
+    background: var(--color-canvas)
+        url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%2394a3b8' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E")
+        no-repeat right 14px center;
+}
+
 /* Only the Task cards move between Columns; the rest of the page does not fade. */
 ::view-transition-old(root),
 ::view-transition-new(root) {
