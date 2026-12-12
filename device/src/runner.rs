@@ -272,16 +272,20 @@ impl Runner {
             .collect();
         let redaction = Redaction::new(secrets.iter().map(|(name, value)| (name.as_str(), value.as_str())));
         env.extend(secrets);
-        if let Some(Requested { task_id, repo, path }) = worktree
-            && let Err(detail) = self.worktrees.ensure(task_id, &repo, &path).await
-        {
-            self.release(start.run_id);
-            self.live().journals.remove(&start.run_id);
-            return self.reject(
-                start.run_id,
-                RejectReason::WorktreeFailed,
-                Some(redaction.text(&detail)),
-            );
+        let mut stale_base = false;
+        if let Some(Requested { task_id, repo, path }) = worktree {
+            match self.worktrees.ensure(task_id, &repo, &path).await {
+                Ok(stale) => stale_base = stale,
+                Err(detail) => {
+                    self.release(start.run_id);
+                    self.live().journals.remove(&start.run_id);
+                    return self.reject(
+                        start.run_id,
+                        RejectReason::WorktreeFailed,
+                        Some(redaction.text(&detail)),
+                    );
+                }
+            }
         }
         let gateway = match self.open_gateway(&start, redaction.clone()) {
             Ok(gateway) => gateway,
@@ -300,7 +304,7 @@ impl Runner {
         };
         emitter.send(RunEvent::Workdir {
             root: workdir.to_string_lossy().into_owned(),
-            stale_base: false,
+            stale_base,
         });
         let stop = self.live().runs.get(&start.run_id).map(|process| process.stop.clone());
         let stop = stop.unwrap_or_default();

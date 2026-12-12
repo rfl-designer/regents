@@ -133,9 +133,9 @@ impl Worktrees {
             return Ok(false);
         }
         let branch = format!("regents/task-{task_id}");
-        create(repo, path, &branch).await?;
+        let stale_base = create(repo, path, &branch).await?;
         self.record(task_id, repo, path);
-        Ok(false)
+        Ok(stale_base)
     }
 
     fn record(&self, task_id: i64, repo: &Repository, path: &Path) {
@@ -169,7 +169,8 @@ impl Worktrees {
 }
 
 /// A ordem da Spec 4.2, passo 6: a branch local, depois `origin/regents/task-<id>`, depois a branch padrão do origin.
-async fn create(repo: &Repository, path: &Path, branch: &str) -> Result<(), String> {
+/// O `bool` é o `stale_base`: o `fetch` falhou e a base é o último estado conhecido do origin.
+async fn create(repo: &Repository, path: &Path, branch: &str) -> Result<bool, String> {
     let top = repo.top.as_path();
     let path = path.to_string_lossy();
     if git(
@@ -179,9 +180,9 @@ async fn create(repo: &Repository, path: &Path, branch: &str) -> Result<(), Stri
     .await
     .is_ok()
     {
-        return git(top, &["worktree", "add", "-q", &path, branch]).await.map(drop);
+        return git(top, &["worktree", "add", "-q", &path, branch]).await.map(|_| false);
     }
-    fetch(top).await?;
+    let stale_base = fetch(top).await.is_err();
     let pushed = format!("origin/{branch}");
     if git(
         top,
@@ -192,17 +193,29 @@ async fn create(repo: &Repository, path: &Path, branch: &str) -> Result<(), Stri
     {
         return git(top, &["worktree", "add", "-q", "--track", "-b", branch, &path, &pushed])
             .await
-            .map(drop);
+            .map(|_| stale_base);
     }
-    let default = git(top, &["symbolic-ref", "refs/remotes/origin/HEAD"])
-        .await
-        .map_err(|_| "o origin não tem branch padrão conhecida".to_owned())?;
+    let default = default_branch(top).await?;
     git(
         top,
         &["worktree", "add", "-q", "--no-track", "-b", branch, &path, &default],
     )
     .await
-    .map(drop)
+    .map(|_| stale_base)
+}
+
+/// Sem `origin/HEAD` local, pergunta ao remoto e grava; sem resposta não há branch padrão conhecida.
+async fn default_branch(top: &Path) -> Result<String, String> {
+    let known = || git(top, &["symbolic-ref", "refs/remotes/origin/HEAD"]);
+    if let Ok(default) = known().await {
+        return Ok(default);
+    }
+    let asked = tokio::time::timeout(FETCH_LIMIT, git(top, &["remote", "set-head", "origin", "-a"])).await;
+    let default = match asked {
+        Ok(Ok(_)) => known().await,
+        _ => Err(String::new()),
+    };
+    default.map_err(|_| "não achei a branch padrão do origin".to_owned())
 }
 
 /// Sem `--prune`: uma branch apagada no origin continua como `origin/*` local, que a remoção usa como prova de envio.
@@ -523,5 +536,63 @@ mod tests {
         assert_eq!((first, second), (Ok(false), Ok(false)));
         let listed = git(&fixture.root(), &["worktree", "list", "--porcelain"]);
         assert_eq!(listed.matches("branch refs/heads/regents/task-6").count(), 1);
+    }
+
+    impl Fixture {
+        fn break_origin(&self) {
+            let gone = self.base().join("nao-existe.git");
+            git(&self.root(), &["remote", "set-url", "origin", gone.to_str().unwrap()]);
+        }
+
+        fn without_origin_head(&self) {
+            git(&self.root(), &["remote", "set-head", "origin", "-d"]);
+        }
+    }
+
+    #[tokio::test]
+    async fn an_unreachable_origin_uses_the_known_default_branch_and_marks_stale_base() {
+        let fixture = Fixture::new();
+        let worktrees = Worktrees::load(&fixture.paths);
+        fixture.ensure(&worktrees, 1).await.1.unwrap();
+        fixture.push_file("depois.txt");
+        fixture.break_origin();
+
+        let (path, made) = fixture.ensure(&worktrees, 2).await;
+
+        assert_eq!(made, Ok(true));
+        assert!(path.join("device/a.txt").is_file());
+        assert!(!path.join("depois.txt").exists());
+        assert_eq!(git(&path, &["branch", "--show-current"]), "regents/task-2");
+        let again = worktrees.ensure(2, &fixture.repo(), &path).await;
+        assert_eq!(again, Ok(false), "um worktree que já existe não faz fetch");
+    }
+
+    #[tokio::test]
+    async fn a_clone_without_origin_head_asks_the_remote() {
+        let fixture = Fixture::new();
+        fixture.without_origin_head();
+        let worktrees = Worktrees::load(&fixture.paths);
+
+        let (path, made) = fixture.ensure(&worktrees, 3).await;
+
+        assert_eq!(made, Ok(false));
+        assert!(path.join("device/a.txt").is_file());
+        assert_eq!(
+            git(&fixture.root(), &["symbolic-ref", "refs/remotes/origin/HEAD"]),
+            "refs/remotes/origin/main"
+        );
+    }
+
+    #[tokio::test]
+    async fn without_origin_head_and_without_the_remote_it_fails() {
+        let fixture = Fixture::new();
+        fixture.without_origin_head();
+        fixture.break_origin();
+        let worktrees = Worktrees::load(&fixture.paths);
+
+        let (path, made) = fixture.ensure(&worktrees, 4).await;
+
+        assert_eq!(made, Err("não achei a branch padrão do origin".to_owned()));
+        assert!(!path.exists());
     }
 }

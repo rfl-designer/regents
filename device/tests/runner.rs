@@ -2801,6 +2801,38 @@ fn a_task_run_starts_claude_in_the_task_worktree() {
 }
 
 #[test]
+fn the_workdir_event_carries_stale_base_when_the_fetch_fails() {
+    let instance = Instance::start();
+    let setup = Setup::new(&instance);
+    setup.play_lines(&[init("s-1"), success([0, 0, 0, 0])]);
+    let repo = git_repo(&setup, "repo");
+    let gone = setup.logs.path().join("nao-existe.git");
+    let status = Command::new("git")
+        .arg("-C")
+        .arg(&repo)
+        .args(["remote", "set-url", "origin", gone.to_str().unwrap()])
+        .env("GIT_CONFIG_GLOBAL", "/dev/null")
+        .env("GIT_CONFIG_NOSYSTEM", "1")
+        .status()
+        .unwrap();
+    assert!(status.success());
+    let _daemon = setup.spawn();
+    instance.wait_for_hello();
+
+    instance.send(for_task(run_start(1, &repo), 7));
+    let events = instance.run_events(1);
+
+    let worktree = worktree_of(&setup, 7, "repo");
+    assert_eq!(
+        events[0],
+        (1, json!({ "kind": "workdir", "root": worktree, "stale_base": true }))
+    );
+    assert_eq!(events[1].1["kind"], "started");
+    assert!(worktree.join("a/a.txt").is_file());
+    assert_eq!(finished(&events)["result"], "completed");
+}
+
+#[test]
 fn a_run_in_a_subfolder_of_the_repository_starts_in_the_same_subfolder_of_the_worktree() {
     let instance = Instance::start();
     let setup = Setup::new(&instance);
