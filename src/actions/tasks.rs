@@ -11,6 +11,7 @@ use crate::actions::mentions;
 use crate::actions::message_pushes::schedule_pushes;
 use crate::actions::messages::{lock, recipient_user_ids};
 use crate::actions::runs::{dispatch, enqueue, stop_for_task, stop_in_daemons};
+use crate::actions::task_worktrees;
 use crate::events::{BoardUpdated, MessageCreated};
 use crate::models::{
     Agent, AgentChannelParticipant, Author, Board, BoardColumn, Channel, ChannelVisibility, ColumnKind,
@@ -319,6 +320,7 @@ async fn enter(
         to_column_id: to.id,
     })
     .await?;
+    task_worktrees::after_entry(task, to).await?;
 
     start(tx, task, to, thread, trigger).await
 }

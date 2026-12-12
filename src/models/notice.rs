@@ -44,10 +44,43 @@ pub enum Notice {
     TaskPaused,
     TaskResumed,
     TaskMoreRound,
+    /// The `Device` kept the `TaskWorktrees` of the `Task` that `kept` lists, instead of removing them.
+    TaskWorktreeKept {
+        device: String,
+        kept: Vec<KeptItem>,
+    },
     /// The `Device` could not update the `origin` before it made the `TaskWorktree`.
     TaskWorktreeStaleBase {
         device: String,
     },
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct KeptItem {
+    pub repository: String,
+    pub why: KeptWhy,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum KeptWhy {
+    Dirty,
+    Unpushed,
+    Unchecked,
+}
+
+impl KeptItem {
+    fn line(&self, pt: bool) -> String {
+        let folder = &self.repository;
+        match (self.why, pt) {
+            (KeptWhy::Dirty, true) => format!("{folder}: há mudanças fora de commit."),
+            (KeptWhy::Dirty, false) => format!("{folder}: there are uncommitted changes."),
+            (KeptWhy::Unpushed, true) => format!("{folder}: há commits que não estão no origin."),
+            (KeptWhy::Unpushed, false) => format!("{folder}: there are commits that are not on origin."),
+            (KeptWhy::Unchecked, true) => format!("{folder}: não consegui checar o worktree."),
+            (KeptWhy::Unchecked, false) => format!("{folder}: the worktree couldn't be checked."),
+        }
+    }
 }
 
 impl Notice {
@@ -121,6 +154,14 @@ impl Notice {
                 "Asked for one more round."
             }
             .to_owned(),
+            Self::TaskWorktreeKept { device, kept } => {
+                let head = match pt {
+                    true => format!("O worktree desta Task ficou no Device {device}:"),
+                    false => format!("This Task's worktree stayed on Device {device}:"),
+                };
+                kept.iter()
+                    .fold(head, |text, item| format!("{text}\n{}", item.line(pt)))
+            }
             Self::TaskWorktreeStaleBase { device } => match pt {
                 true => format!(
                     "O Device {device} não conseguiu atualizar o origin. A branch desta Task saiu da última versão conhecida da branch padrão."
@@ -319,6 +360,31 @@ mod tests {
         assert_eq!(
             notice.text(Locale::En),
             "@nora did not run: daily Budget exhausted (12,400 / 12,000) · back at 08:00"
+        );
+    }
+
+    #[test]
+    fn a_kept_worktree_notice_reads_in_both_languages() {
+        let item = |repository: &str, why| KeptItem {
+            repository: repository.to_owned(),
+            why,
+        };
+        let notice = Notice::TaskWorktreeKept {
+            device: "mac".to_owned(),
+            kept: vec![
+                item("app", KeptWhy::Dirty),
+                item("lib", KeptWhy::Unpushed),
+                item("api", KeptWhy::Unchecked),
+            ],
+        };
+
+        assert_eq!(
+            notice.text(Locale::PtBr),
+            "O worktree desta Task ficou no Device mac:\napp: há mudanças fora de commit.\nlib: há commits que não estão no origin.\napi: não consegui checar o worktree."
+        );
+        assert_eq!(
+            notice.text(Locale::En),
+            "This Task's worktree stayed on Device mac:\napp: there are uncommitted changes.\nlib: there are commits that are not on origin.\napi: the worktree couldn't be checked."
         );
     }
 

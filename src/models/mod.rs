@@ -21,6 +21,7 @@ mod read_marker;
 mod routine;
 mod run;
 mod setup_token;
+mod task_worktree_removal;
 mod user;
 mod wiki;
 mod workspace;
@@ -49,7 +50,7 @@ pub use invitation::{Invitation, InvitationFactory, InvitationRole, InvitationSt
 pub use mcp_server::{AgentMcpServer, AgentSecret, McpServer, McpTool, ToolRisk};
 pub use member::{Member, MemberFactory, MemberRole};
 pub use message::{Author, Message, MessageChange, MessageFactory, MessagePage, MessagePayload, ThreadSummary};
-pub use notice::{Notice, resets_when, thousands, window_word};
+pub use notice::{KeptItem, KeptWhy, Notice, resets_when, thousands, window_word};
 pub use notification_level::{NotificationChoice, NotificationLevel};
 pub use pairing_request::{PairingRequest, PairingState};
 pub use push_subscription::{PushSubscription, VapidSecret};
@@ -60,6 +61,7 @@ pub use run::{
     RunPayload, RunStatus, RunTokens, RunTrigger, RunTriggerKind, SessionStart, WaitReason,
 };
 pub use setup_token::{SetupToken, SetupTokenFactory};
+pub use task_worktree_removal::TaskWorktreeRemoval;
 pub use user::{Locale, User, UserFactory};
 pub use wiki::{AgentMemory, AgentMemoryRevision, WikiPage, WikiPageRevision};
 pub use workspace::{OnboardingStep, Workspace, WorkspaceFactory, is_known_timezone};

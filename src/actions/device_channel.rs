@@ -20,6 +20,7 @@ use crate::actions::messages::recipient_user_ids;
 use crate::actions::runs::{
     LiveRuns, apply, dispatch, flush, interrupt_away, reconcile, reject, release_held_and_dispatch, saved_sequences,
 };
+use crate::actions::task_worktrees;
 use crate::events::DeviceUpdated;
 use crate::models::{Channel, Device, DeviceState, Run};
 use crate::services::device_hub::{DeviceHub, HubConnection};
@@ -182,6 +183,7 @@ async fn converse(
         }
     }
     release_held_and_dispatch(device_id).await?;
+    task_worktrees::send_pending(device_id).await?;
 
     let stream = laravel::resolve::<WorkspaceStream>().await?;
     let mut live = LiveRuns::default();
@@ -252,8 +254,8 @@ async fn converse(
                         return Ok(());
                     }
                 }
-                Some(DaemonMessage::WorktreeRemoval { task_id, .. }) => {
-                    tracing::info!(task_id, "the daemon answered a worktree removal");
+                Some(DaemonMessage::WorktreeRemoval { task_id, generation, kept }) => {
+                    task_worktrees::answered(device, task_id, generation, kept).await?;
                 }
                 Some(other) => tracing::warn!(?other, "the daemon sent a message the server ignores"),
             },

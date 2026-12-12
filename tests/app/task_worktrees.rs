@@ -1,10 +1,12 @@
 use crate::support;
 
 use app::actions::device_channel::Presence;
-use app::models::{Agent, ApprovalRequest, BoardColumn, Message, Run, RunStatus, Task, WaitReason};
+use app::models::{
+    Agent, ApprovalRequest, BoardColumn, Device, Message, Run, RunStatus, Task, TaskWorktreeRemoval, WaitReason,
+};
 use laravel::testing::prelude::*;
-use regents_protocol::channel::{DaemonMessage, RejectReason, ServerMessage};
-use regents_protocol::run::{ApprovalAction, ApprovalAsk, RunEvent};
+use regents_protocol::channel::{DaemonMessage, KeptReason, KeptWorktree, RejectReason, ServerMessage};
+use regents_protocol::run::{ApprovalAction, ApprovalAsk, FinishResult, RunEvent, Tokens};
 use serde_json::json;
 use support::fake_daemon::FakeDaemon;
 use support::world::{World, world};
@@ -419,6 +421,490 @@ async fn a_stale_base_posts_one_notice_without_a_run(app: Application) -> larave
         .collect();
     assert_eq!(notices.len(), 1);
     assert_eq!(Run::query().count().await?, before);
+
+    Ok(())
+}
+
+impl Yard {
+    async fn move_to(&self, app: &Application, task: &Task, column_id: i64) {
+        app.post(format!(
+            "{}/tasks/{}/moves",
+            self.world.channel_url(&self.world.general),
+            task.id
+        ))
+        .acting_as(&self.world.owner)
+        .json(json!({ "column_id": column_id }))
+        .await
+        .assert_redirect();
+    }
+
+    /// A `Task` that no `Run` ever touched, in the last `Column`.
+    async fn task_in_done(&self, app: &Application, title: &str) -> laravel::Result<Task> {
+        self.task(app, self.done, title).await
+    }
+
+    /// A `Run` of `agent` in the `Thread` of `task`, written down as one of `device`.
+    async fn run_on(&self, agent: &Agent, task: &Task, device: &Device) -> laravel::Result<Run> {
+        let (channel_id, device_id) = (task.channel_id, device.id);
+        Run::factory()
+            .for_(Run::agent, agent)
+            .state(move |run, _| {
+                run.channel_id(channel_id)
+                    .device_id(device_id)
+                    .status(RunStatus::Completed)
+            })
+            .create()
+            .await
+    }
+
+    async fn other_device(&self, name: &str) -> laravel::Result<Device> {
+        let name = name.to_owned();
+        Device::factory()
+            .for_(Device::user, &self.world.owner)
+            .state(move |device, _| device.name(name.clone()))
+            .create()
+            .await
+    }
+}
+
+fn kept(repository: &str, reason: KeptReason) -> KeptWorktree {
+    KeptWorktree {
+        repository: repository.to_owned(),
+        reason,
+    }
+}
+
+/// The next `worktree.remove` of the daemon: `(task_id, generation)`.
+async fn removal_request(daemon: &mut FakeDaemon) -> Option<(i64, i32)> {
+    while let Some(message) = daemon.recv().await {
+        if let ServerMessage::WorktreeRemove { task_id, generation } = message {
+            return Some((task_id, generation));
+        }
+    }
+
+    None
+}
+
+async fn pending(task: &Task, device: &Device) -> laravel::Result<Option<i32>> {
+    Ok(TaskWorktreeRemoval::query()
+        .filter(TaskWorktreeRemoval::task_id.eq(task.id) & TaskWorktreeRemoval::device_id.eq(device.id))
+        .first()
+        .await?
+        .map(|removal| removal.generation))
+}
+
+/// Waits until `pending` shows `expected`: the server sends the request before the commit and answers run apart.
+async fn pending_becomes(task: &Task, device: &Device, expected: Option<i32>) -> laravel::Result<Option<i32>> {
+    let mut seen = pending(task, device).await?;
+    for _ in 0..100 {
+        if seen == expected {
+            break;
+        }
+        laravel::task::sleep(std::time::Duration::from_millis(20)).await;
+        seen = pending(task, device).await?;
+    }
+
+    Ok(seen)
+}
+
+async fn answer(daemon: &mut FakeDaemon, task: &Task, generation: i32, kept: Vec<KeptWorktree>) {
+    daemon
+        .send(DaemonMessage::WorktreeRemoval {
+            task_id: task.id,
+            generation,
+            kept,
+        })
+        .await;
+}
+
+async fn finish_run(daemon: &mut FakeDaemon, run_id: i64, sequence: i64) {
+    daemon
+        .send(DaemonMessage::Event {
+            run_id,
+            sequence,
+            event: RunEvent::Finished {
+                result: FinishResult::Completed,
+                exit_code: Some(0),
+                error: None,
+                tokens: Tokens {
+                    input: 1,
+                    cache_write: 0,
+                    cache_read: 0,
+                    output: 1,
+                },
+                stderr: None,
+            },
+        })
+        .await;
+}
+
+fn kept_text(device: &Device, lines: &[&str]) -> String {
+    format!(
+        "O worktree desta Task ficou no Device {}:\n{}",
+        device.name,
+        lines.join("\n")
+    )
+}
+
+#[laravel::test]
+async fn entering_the_last_column_asks_each_device_of_the_runs_and_the_offline_one_on_connect(
+    app: Application,
+) -> laravel::Result<()> {
+    let yard = yard(&app).await?;
+    let a = yard.world.agent("a", "/r").await?;
+    let column = yard.column_of(&app, &a).await?;
+    let mut daemon = yard.daemon("2.6").await;
+    let task = yard.task(&app, column, "A").await?;
+    started(&mut daemon).await;
+    let offline = yard.other_device("notebook").await?;
+    yard.run_on(&a, &task, &offline).await?;
+    let channel_id = task.channel_id;
+    let no_device = Run::factory()
+        .for_(Run::agent, &a)
+        .state(move |run, _| run.channel_id(channel_id))
+        .create()
+        .await?;
+
+    yard.move_to(&app, &task, yard.done).await;
+
+    assert_eq!(removal_request(&mut daemon).await, Some((task.id, 1)));
+    assert_eq!(pending_becomes(&task, &yard.world.device, Some(1)).await?, Some(1));
+    assert_eq!(pending(&task, &offline).await?, Some(1));
+    assert_eq!(
+        TaskWorktreeRemoval::query().count().await?,
+        2,
+        "the Run without a Device asks nothing (run {})",
+        no_device.id
+    );
+    let mut late = FakeDaemon::connect(&offline, Presence::default());
+    late.send(FakeDaemon::hello_with_protocol("2.6")).await;
+    late.recv().await.expect("the server welcomes the daemon");
+    assert_eq!(removal_request(&mut late).await, Some((task.id, 1)));
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn a_2_5_device_gets_no_request_and_keeps_the_pending_row(app: Application) -> laravel::Result<()> {
+    let yard = yard(&app).await?;
+    let a = yard.world.agent("a", "/r").await?;
+    let column = yard.column_of(&app, &a).await?;
+    let mut daemon = yard.daemon("2.5").await;
+    let task = yard.task(&app, column, "A").await?;
+    started(&mut daemon).await;
+
+    yard.move_to(&app, &task, yard.done).await;
+
+    assert_eq!(pending_becomes(&task, &yard.world.device, Some(1)).await?, Some(1));
+    assert_eq!(removal_request(&mut daemon).await, None);
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn entering_the_last_column_twice_leaves_one_request_with_the_generation_added(
+    app: Application,
+) -> laravel::Result<()> {
+    let yard = yard(&app).await?;
+    let a = yard.world.agent("a", "/r").await?;
+    let column = yard.column_of(&app, &a).await?;
+    let mut daemon = yard.daemon("2.6").await;
+    let task = yard.task(&app, column, "A").await?;
+    started(&mut daemon).await;
+    yard.move_to(&app, &task, yard.done).await;
+    assert_eq!(removal_request(&mut daemon).await, Some((task.id, 1)));
+
+    yard.move_to(&app, &task, column).await;
+    yard.move_to(&app, &task, yard.done).await;
+
+    assert_eq!(removal_request(&mut daemon).await, Some((task.id, 2)));
+    assert_eq!(pending_becomes(&task, &yard.world.device, Some(2)).await?, Some(2));
+    assert_eq!(TaskWorktreeRemoval::query().count().await?, 1);
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn a_run_that_ends_with_the_task_in_the_last_column_asks_again_with_the_generation_added(
+    app: Application,
+) -> laravel::Result<()> {
+    let yard = yard(&app).await?;
+    let a = yard.world.agent("a", "/r").await?;
+    let mut daemon = yard.daemon("2.6").await;
+    let task = yard.task_in_done(&app, "A").await?;
+    assert_eq!(
+        TaskWorktreeRemoval::query().count().await?,
+        0,
+        "creating the Task asks nothing"
+    );
+
+    yard.mention(&app, &task, "@a entre").await;
+    let first = started(&mut daemon).await;
+    finish_run(&mut daemon, first.run_id, 1).await;
+
+    assert_eq!(removal_request(&mut daemon).await, Some((task.id, 1)));
+    assert_eq!(pending_becomes(&task, &yard.world.device, Some(1)).await?, Some(1));
+
+    yard.mention(&app, &task, "@a de novo").await;
+    let second = started(&mut daemon).await;
+    finish_run(&mut daemon, second.run_id, 1).await;
+
+    assert_eq!(removal_request(&mut daemon).await, Some((task.id, 2)));
+    assert_eq!(pending_becomes(&task, &yard.world.device, Some(2)).await?, Some(2));
+    assert_eq!(support::world::runs_of(&a).await?.len(), 2);
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn a_run_that_ends_outside_the_last_column_asks_nothing(app: Application) -> laravel::Result<()> {
+    let yard = yard(&app).await?;
+    let a = yard.world.agent("a", "/r").await?;
+    let column = yard.column_of(&app, &a).await?;
+    let mut daemon = yard.daemon("2.6").await;
+    yard.task(&app, column, "A").await?;
+    let run = started(&mut daemon).await;
+
+    finish_run(&mut daemon, run.run_id, 1).await;
+    assert_eq!(
+        daemon.recv().await,
+        Some(ServerMessage::Ack {
+            run_id: run.run_id,
+            sequence: 1
+        })
+    );
+
+    assert_eq!(TaskWorktreeRemoval::query().count().await?, 0);
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn an_answer_with_dirty_and_unpushed_items_posts_one_notice_and_ends_the_request(
+    app: Application,
+) -> laravel::Result<()> {
+    let yard = yard(&app).await?;
+    let a = yard.world.agent("a", "/r").await?;
+    let column = yard.column_of(&app, &a).await?;
+    let mut daemon = yard.daemon("2.6").await;
+    let task = yard.task(&app, column, "A").await?;
+    started(&mut daemon).await;
+    yard.move_to(&app, &task, yard.done).await;
+    assert_eq!(removal_request(&mut daemon).await, Some((task.id, 1)));
+    assert_eq!(pending_becomes(&task, &yard.world.device, Some(1)).await?, Some(1));
+    let (runs, messages) = (Run::query().count().await?, notices_of(&task).await?.len());
+
+    answer(
+        &mut daemon,
+        &task,
+        1,
+        vec![kept("app", KeptReason::Dirty), kept("lib", KeptReason::Unpushed)],
+    )
+    .await;
+
+    assert_eq!(pending_becomes(&task, &yard.world.device, None).await?, None);
+    let notices = notices_of(&task).await?;
+    assert_eq!(notices.len(), messages + 1);
+    assert_eq!(
+        notices.last().map(String::as_str),
+        Some(
+            kept_text(
+                &yard.world.device,
+                &[
+                    "app: há mudanças fora de commit.",
+                    "lib: há commits que não estão no origin."
+                ]
+            )
+            .as_str()
+        )
+    );
+    let posted = Message::query()
+        .filter(Message::channel_id.eq(task.channel_id))
+        .order_by(Message::sequence.desc())
+        .first_or_fail()
+        .await?;
+    assert_eq!((posted.member_id, posted.agent_id), (None, None));
+    assert_eq!(Run::query().count().await?, runs);
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn an_empty_answer_ends_the_request_and_posts_nothing(app: Application) -> laravel::Result<()> {
+    let yard = yard(&app).await?;
+    let a = yard.world.agent("a", "/r").await?;
+    let column = yard.column_of(&app, &a).await?;
+    let mut daemon = yard.daemon("2.6").await;
+    let task = yard.task(&app, column, "A").await?;
+    started(&mut daemon).await;
+    yard.move_to(&app, &task, yard.done).await;
+    assert_eq!(removal_request(&mut daemon).await, Some((task.id, 1)));
+    assert_eq!(pending_becomes(&task, &yard.world.device, Some(1)).await?, Some(1));
+    let messages = notices_of(&task).await?.len();
+
+    answer(&mut daemon, &task, 1, vec![]).await;
+
+    assert_eq!(pending_becomes(&task, &yard.world.device, None).await?, None);
+    assert_eq!(notices_of(&task).await?.len(), messages);
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn a_busy_item_posts_nothing_and_keeps_the_request_but_its_dirty_siblings_are_told(
+    app: Application,
+) -> laravel::Result<()> {
+    let yard = yard(&app).await?;
+    let a = yard.world.agent("a", "/r").await?;
+    let column = yard.column_of(&app, &a).await?;
+    let mut daemon = yard.daemon("2.6").await;
+    let task = yard.task(&app, column, "A").await?;
+    started(&mut daemon).await;
+    yard.move_to(&app, &task, yard.done).await;
+    assert_eq!(removal_request(&mut daemon).await, Some((task.id, 1)));
+    assert_eq!(pending_becomes(&task, &yard.world.device, Some(1)).await?, Some(1));
+    let messages = notices_of(&task).await?.len();
+
+    answer(&mut daemon, &task, 1, vec![kept("app", KeptReason::Busy)]).await;
+    answer(
+        &mut daemon,
+        &task,
+        1,
+        vec![kept("app", KeptReason::Busy), kept("lib", KeptReason::Dirty)],
+    )
+    .await;
+    // The answers come in order: once this notice is there, the first answer is done.
+    for _ in 0..100 {
+        if notices_of(&task).await?.len() > messages {
+            break;
+        }
+        laravel::task::sleep(std::time::Duration::from_millis(20)).await;
+    }
+
+    assert_eq!(
+        notices_of(&task).await?.split_off(messages),
+        vec![kept_text(&yard.world.device, &["lib: há mudanças fora de commit."])]
+    );
+    assert_eq!(pending(&task, &yard.world.device).await?, Some(1));
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn a_late_answer_of_an_old_generation_keeps_the_request(app: Application) -> laravel::Result<()> {
+    let yard = yard(&app).await?;
+    let a = yard.world.agent("a", "/r").await?;
+    let column = yard.column_of(&app, &a).await?;
+    let mut daemon = yard.daemon("2.6").await;
+    let task = yard.task(&app, column, "A").await?;
+    started(&mut daemon).await;
+    yard.move_to(&app, &task, yard.done).await;
+    yard.move_to(&app, &task, column).await;
+    yard.move_to(&app, &task, yard.done).await;
+    assert_eq!(pending_becomes(&task, &yard.world.device, Some(2)).await?, Some(2));
+    let messages = notices_of(&task).await?.len();
+
+    answer(&mut daemon, &task, 1, vec![kept("app", KeptReason::Dirty)]).await;
+    for _ in 0..100 {
+        if notices_of(&task).await?.len() > messages {
+            break;
+        }
+        laravel::task::sleep(std::time::Duration::from_millis(20)).await;
+    }
+
+    assert_eq!(
+        notices_of(&task).await?.split_off(messages),
+        vec![kept_text(&yard.world.device, &["app: há mudanças fora de commit."])]
+    );
+    assert_eq!(pending(&task, &yard.world.device).await?, Some(2));
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn an_unchecked_item_tells_the_thread_and_keeps_the_request(app: Application) -> laravel::Result<()> {
+    let yard = yard(&app).await?;
+    let a = yard.world.agent("a", "/r").await?;
+    let column = yard.column_of(&app, &a).await?;
+    let mut daemon = yard.daemon("2.6").await;
+    let task = yard.task(&app, column, "A").await?;
+    started(&mut daemon).await;
+    yard.move_to(&app, &task, yard.done).await;
+    assert_eq!(pending_becomes(&task, &yard.world.device, Some(1)).await?, Some(1));
+    let messages = notices_of(&task).await?.len();
+
+    answer(&mut daemon, &task, 1, vec![kept("app", KeptReason::Unchecked)]).await;
+    for _ in 0..100 {
+        if notices_of(&task).await?.len() > messages {
+            break;
+        }
+        laravel::task::sleep(std::time::Duration::from_millis(20)).await;
+    }
+
+    assert_eq!(
+        notices_of(&task).await?.split_off(messages),
+        vec![kept_text(&yard.world.device, &["app: não consegui checar o worktree."])]
+    );
+    assert_eq!(pending(&task, &yard.world.device).await?, Some(1));
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn an_answer_for_a_task_without_a_request_of_that_device_is_ignored(app: Application) -> laravel::Result<()> {
+    let yard = yard(&app).await?;
+    let a = yard.world.agent("a", "/r").await?;
+    let column = yard.column_of(&app, &a).await?;
+    let mut daemon = yard.daemon("2.6").await;
+    let mine = yard.task(&app, column, "A").await?;
+    started(&mut daemon).await;
+    let other = yard.task(&app, column, "B").await?;
+    let notebook = yard.other_device("notebook").await?;
+    yard.run_on(&a, &other, &notebook).await?;
+    yard.move_to(&app, &mine, yard.done).await;
+    yard.move_to(&app, &other, yard.done).await;
+    assert_eq!(pending_becomes(&mine, &yard.world.device, Some(1)).await?, Some(1));
+    assert_eq!(pending_becomes(&other, &notebook, Some(1)).await?, Some(1));
+    let (mine_before, other_before) = (notices_of(&mine).await?.len(), notices_of(&other).await?.len());
+
+    answer(&mut daemon, &other, 1, vec![kept("app", KeptReason::Dirty)]).await;
+    answer(&mut daemon, &mine, 1, vec![]).await;
+    assert_eq!(pending_becomes(&mine, &yard.world.device, None).await?, None);
+
+    assert_eq!(pending(&other, &notebook).await?, Some(1));
+    assert_eq!(notices_of(&other).await?.len(), other_before);
+    assert_eq!(notices_of(&mine).await?.len(), mine_before);
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn reordering_columns_asks_nothing(app: Application) -> laravel::Result<()> {
+    let yard = yard(&app).await?;
+    let a = yard.world.agent("a", "/r").await?;
+    let column = yard.column_of(&app, &a).await?;
+    let mut daemon = yard.daemon("2.6").await;
+    let task = yard.task(&app, column, "A").await?;
+    started(&mut daemon).await;
+
+    app.put(format!(
+        "{}/columns/{}",
+        yard.world.channel_url(&yard.world.general),
+        yard.done
+    ))
+    .acting_as(&yard.world.owner)
+    .json(json!({ "name": "Done", "kind": "passive", "position": 0 }))
+    .await
+    .assert_redirect();
+
+    let last = BoardColumn::query()
+        .order_by(BoardColumn::position.desc())
+        .first_or_fail()
+        .await?;
+    assert_eq!(last.id, column, "the Task column is now the last one");
+    assert_eq!(Task::find_or_fail(task.id).await?.column_id, column);
+    assert_eq!(TaskWorktreeRemoval::query().count().await?, 0);
+    assert_eq!(removal_request(&mut daemon).await, None);
 
     Ok(())
 }

@@ -19,6 +19,7 @@ use crate::actions::messages::{lock, lock_chain, notice, recipient_user_ids, tri
 use crate::actions::run_alerts;
 use crate::actions::run_input;
 use crate::actions::run_retries::{last_retries, payload_of, retry_outlooks};
+use crate::actions::task_worktrees;
 use crate::actions::tasks;
 use crate::actions::threads::summary;
 use crate::events::{AgentUpdated, MessageCreated, RunUpdated, ThreadUpdated};
@@ -276,7 +277,8 @@ async fn stop_now(run: &mut Run, cause: RunCause) -> laravel::Result<()> {
     })
     .await?;
 
-    run_alerts::announce_end(run).await
+    run_alerts::announce_end(run).await?;
+    task_worktrees::after_run(run).await
 }
 
 const SAVE_EVERY: Duration = Duration::from_secs(1);
@@ -482,6 +484,7 @@ pub async fn reject(device: &Device, run_id: i64, reason: RejectReason, detail: 
             })
             .await?;
             run_alerts::announce_end(&run).await?;
+            task_worktrees::after_run(&run).await?;
         }
         approvals::cancel(run.id).await?;
         publish_run(&agent, &run).await?;
@@ -702,6 +705,7 @@ async fn save(entry: &mut Live, finish: Option<&RunEvent>) -> laravel::Result<bo
             })
             .await?;
             run_alerts::announce_end(&run).await?;
+            task_worktrees::after_run(&run).await?;
             approvals::cancel(run.id).await?;
             if status == RunStatus::Completed {
                 schedule_pushes(&message).await?;
@@ -1468,6 +1472,7 @@ async fn end_runs(runs: Vec<Run>, status: RunStatus, cause: Option<RunCause>) ->
         })
         .await?;
         run_alerts::announce_end(&run).await?;
+        task_worktrees::after_run(&run).await?;
         approvals::cancel(run.id).await?;
         publish_run(&agent, &run).await?;
     }
