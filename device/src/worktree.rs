@@ -306,7 +306,7 @@ async fn default_branch(top: &Path) -> Result<String, String> {
         _ => Err(String::new()),
     };
     default.map_err(|_| {
-        "não achei a branch padrão do origin: rode `git remote set-head origin -a` no repositório".to_owned()
+        "não achei a branch padrão do origin: confira a rede e se o origin tem uma branch, depois rode `git remote set-head origin -a` no repositório".to_owned()
     })
 }
 
@@ -374,7 +374,8 @@ fn command(dir: &Path, args: &[&str]) -> std::process::Command {
         .arg(dir)
         .args(args)
         .env("GIT_TERMINAL_PROMPT", "0")
-        .env("GCM_INTERACTIVE", "never");
+        .env("GCM_INTERACTIVE", "never")
+        .env("LC_ALL", "C");
     command
 }
 
@@ -400,14 +401,19 @@ async fn git(dir: &Path, args: &[&str]) -> Result<String, String> {
     outcome(&output)
 }
 
-/// A primeira linha `fatal:` ou `error:` do `stderr` (senão a primeira não vazia), cortada em 200 caracteres.
+/// A primeira linha `fatal:` ou `error:` do `stderr` (senão a primeira não vazia).
 fn detail(stderr: &str) -> String {
     let lines = || stderr.lines().map(str::trim).filter(|line| !line.is_empty());
     let line = lines()
         .find(|line| line.starts_with("fatal:") || line.starts_with("error:"))
         .or_else(|| lines().next())
         .unwrap_or("o git falhou sem mensagem");
-    line.chars().take(DETAIL_LIMIT).collect()
+    line.to_owned()
+}
+
+/// O corte vem depois da `Redaction`: um segredo cortado no limite sairia sem máscara.
+pub fn clip(detail: &str) -> String {
+    detail.chars().take(DETAIL_LIMIT).collect()
 }
 
 #[cfg(test)]
@@ -670,7 +676,27 @@ mod tests {
             detail.starts_with("fatal:") && detail.contains("regents/task-8"),
             "{detail}"
         );
-        assert!(detail.chars().count() <= 200);
+    }
+
+    #[test]
+    fn detail_keeps_the_whole_line_and_the_secret_is_masked_before_the_cut() {
+        let secret = "s".repeat(60);
+        let line = format!("fatal: {} {secret}", "x".repeat(170));
+        let detail = detail(&format!("hint: algo\n{line}\n"));
+        assert_eq!(detail, line);
+
+        let redaction = crate::redact::Redaction::new([("TOKEN", secret.as_str())]);
+        let shown = clip(&redaction.text(&detail));
+
+        assert!(shown.chars().count() <= 200);
+        assert!(!shown.contains(&"s".repeat(8)), "{shown}");
+    }
+
+    #[test]
+    fn every_git_command_runs_with_the_c_locale() {
+        let command = command(Path::new("."), &["status"]);
+        let locale = command.get_envs().find(|(name, _)| *name == "LC_ALL");
+        assert_eq!(locale.and_then(|(_, value)| value), Some(std::ffi::OsStr::new("C")));
     }
 
     #[tokio::test]
@@ -743,7 +769,7 @@ mod tests {
 
         assert_eq!(
             made,
-            Err("não achei a branch padrão do origin: rode `git remote set-head origin -a` no repositório".to_owned())
+            Err("não achei a branch padrão do origin: confira a rede e se o origin tem uma branch, depois rode `git remote set-head origin -a` no repositório".to_owned())
         );
         assert!(!path.exists());
     }

@@ -293,16 +293,20 @@ impl Runner {
                     return self.abort(
                         start.run_id,
                         RejectReason::WorktreeFailed,
-                        Some(redaction.text(&detail)),
+                        Some(worktree::clip(&redaction.text(&detail))),
                     );
                 }
             }
         }
         if start.task_id.is_some() && !workdir.exists() {
+            let task_id = start.task_id.unwrap_or_default();
+            let detail = format!(
+                "a pasta da raiz não existe na branch `regents/task-{task_id}` da Task: traga a pasta para essa branch ou mude a raiz do Agent"
+            );
             return self.abort(
                 start.run_id,
                 RejectReason::WorktreeFailed,
-                Some(redaction.text("a pasta da raiz não existe na base do worktree da Task: faça commit e push dela ou mude a raiz do Agent")),
+                Some(worktree::clip(&redaction.text(&detail))),
             );
         }
         let gateway = match self.open_gateway(&start, redaction.clone()) {
