@@ -487,16 +487,16 @@ async fn post(
     Ok(message)
 }
 
+pub(crate) async fn of_channel(channel_id: i64) -> laravel::Result<Option<Task>> {
+    Task::query().filter(Task::channel_id.eq(channel_id)).first().await
+}
+
 /// The `Task` of the `Thread` and its `Column`; `None` for any other conversation.
 pub(crate) async fn of_thread(conversation: &Channel) -> laravel::Result<Option<(Task, BoardColumn)>> {
     if !conversation.is_task_thread() {
         return Ok(None);
     }
-    let Some(task) = Task::query()
-        .filter(Task::channel_id.eq(conversation.id))
-        .first()
-        .await?
-    else {
+    let Some(task) = of_channel(conversation.id).await? else {
         return Ok(None);
     };
     let column = BoardColumn::find_or_fail(task.column_id).await?;

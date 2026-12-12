@@ -290,9 +290,7 @@ impl Runner {
             match self.worktrees.ensure(task_id, &repo, &path).await {
                 Ok(stale) => stale_base = stale,
                 Err(detail) => {
-                    self.release(start.run_id);
-                    self.live().journals.remove(&start.run_id);
-                    return self.reject(
+                    return self.abort(
                         start.run_id,
                         RejectReason::WorktreeFailed,
                         Some(redaction.text(&detail)),
@@ -301,9 +299,7 @@ impl Runner {
             }
         }
         if start.task_id.is_some() && !workdir.exists() {
-            self.release(start.run_id);
-            self.live().journals.remove(&start.run_id);
-            return self.reject(
+            return self.abort(
                 start.run_id,
                 RejectReason::WorktreeFailed,
                 Some(redaction.text("a pasta da raiz não existe no worktree da Task")),
@@ -313,9 +309,7 @@ impl Runner {
             Ok(gateway) => gateway,
             Err(error) => {
                 tracing::warn!("não abri o MCP `regents` do run {}: {error}", start.run_id);
-                self.release(start.run_id);
-                self.live().journals.remove(&start.run_id);
-                return self.reject(start.run_id, RejectReason::CliUnavailable, None);
+                return self.abort(start.run_id, RejectReason::CliUnavailable, None);
             }
         };
         let mut emitter = Emitter {
@@ -362,18 +356,14 @@ impl Runner {
             Ok(spawned) => spawned,
             Err(error) => {
                 tracing::warn!("não iniciei o `{}`: {error}", start.cli);
-                self.release(start.run_id);
-                self.live().journals.remove(&start.run_id);
-                return self.reject(start.run_id, RejectReason::CliUnavailable, None);
+                return self.abort(start.run_id, RejectReason::CliUnavailable, None);
             }
         };
         let last_events = match converse(child, adapter, &mut emitter, &stop, &mut decisions).await {
             Conversation::Finished(events) => events,
             Conversation::MissingConversation => {
                 tracing::info!("o `{}` não achou a sessão; recuso o run com `session_lost`", start.cli);
-                self.release(start.run_id);
-                self.live().journals.remove(&start.run_id);
-                return self.reject(start.run_id, RejectReason::SessionLost, None);
+                return self.abort(start.run_id, RejectReason::SessionLost, None);
             }
         };
         self.release(start.run_id);
@@ -881,6 +871,13 @@ impl Runner {
         if let Err(error) = std::fs::write(self.paths.state(), state.to_string()) {
             tracing::warn!("não gravei o state.json: {error}");
         }
+    }
+
+    /// Desfaz o que o `Run` reservou e o recusa.
+    fn abort(&self, run_id: i64, reason: RejectReason, detail: Option<String>) {
+        self.release(run_id);
+        self.live().journals.remove(&run_id);
+        self.reject(run_id, reason, detail);
     }
 
     fn reject(&self, run_id: i64, reason: RejectReason, detail: Option<String>) {

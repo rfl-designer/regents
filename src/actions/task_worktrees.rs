@@ -3,7 +3,7 @@ use std::collections::BTreeSet;
 use laravel::db;
 use regents_protocol::channel::{KeptReason, KeptWorktree, ServerMessage};
 
-use crate::actions::messages;
+use crate::actions::{messages, tasks};
 use crate::models::{BoardColumn, Device, KeptItem, KeptWhy, Notice, Run, Task, TaskWorktreeRemoval};
 use crate::services::device_hub::DeviceHub;
 
@@ -23,11 +23,7 @@ pub(crate) async fn after_run(run: &Run) -> laravel::Result<()> {
     if run.device_id.is_none() {
         return Ok(());
     }
-    let Some(task) = Task::query()
-        .filter(Task::channel_id.eq(run.channel_id))
-        .first()
-        .await?
-    else {
+    let Some(task) = tasks::of_channel(run.channel_id).await? else {
         return Ok(());
     };
     if is_last(&BoardColumn::find_or_fail(task.column_id).await?).await? {

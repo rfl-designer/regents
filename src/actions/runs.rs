@@ -558,11 +558,7 @@ async fn record_workdir(run: &mut Run, device_name: &str, root: &str, stale_base
     if !stale_base {
         return Ok(());
     }
-    let Some(task) = Task::query()
-        .filter(Task::channel_id.eq(run.channel_id))
-        .first()
-        .await?
-    else {
+    let Some(task) = tasks::of_channel(run.channel_id).await? else {
         return Ok(());
     };
 
