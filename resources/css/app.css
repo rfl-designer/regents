@@ -204,6 +204,25 @@
     }
 }
 
+/* A panel of the collapsed sidebar comes out of its icon. A panel that replaces another one shows at once. */
+.flyout {
+    transform-origin: left top;
+    transition:
+        opacity 150ms var(--ease-ui),
+        transform 150ms var(--ease-ui);
+}
+
+.flyout[data-align='end'] {
+    transform-origin: left bottom;
+}
+
+@starting-style {
+    .flyout:not([data-instant]) {
+        opacity: 0;
+        transform: translateX(-4px);
+    }
+}
+
 /* Drawers rise on a phone and come in from the right on a wide screen; the backdrop fades in. */
 @media (prefers-reduced-motion: no-preference) {
     .drawer[open] {
