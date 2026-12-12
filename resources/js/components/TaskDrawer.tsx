@@ -1,5 +1,5 @@
 import { router, useForm, usePage } from '@inertiajs/react';
-import { type FormEvent, type ReactNode, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { type FormEvent, type ReactNode, useEffect, useRef, useState } from 'react';
 
 import { Responsible, StateChip } from '@/components/Board';
 import Composer from '@/components/Composer';
@@ -249,18 +249,22 @@ function StepRail({ task, board, agents }: { task: BoardTask; board: Board; agen
     const rail = useRef<HTMLOListElement>(null);
     const index = board.columns.findIndex((item) => item.id === task.column_id);
 
-    useLayoutEffect(() => {
-        const current = rail.current?.querySelector('[aria-current="step"]');
-        if (!rail.current || !current) {
-            return;
-        }
-        const box = rail.current.getBoundingClientRect();
-        const step = current.getBoundingClientRect();
-        // A current step as wide as the rail starts at its left edge, so the name reads from its start.
-        rail.current.scrollLeft +=
-            step.width >= box.width - 32
-                ? step.left - box.left - 8
-                : step.left + step.width / 2 - (box.left + box.width / 2);
+    // The rail has no box until the drawer's `showModal()`, which runs after this effect: measure a frame later.
+    useEffect(() => {
+        const frame = requestAnimationFrame(() => {
+            const current = rail.current?.querySelector('[aria-current="step"]');
+            if (!rail.current || !current) {
+                return;
+            }
+            const box = rail.current.getBoundingClientRect();
+            const step = current.getBoundingClientRect();
+            // A current step as wide as the rail starts at its left edge, so the name reads from its start.
+            rail.current.scrollLeft +=
+                step.width >= box.width - 32
+                    ? step.left - box.left - 8
+                    : step.left + step.width / 2 - (box.left + box.width / 2);
+        });
+        return () => cancelAnimationFrame(frame);
     }, [task.column_id]);
 
     return (
