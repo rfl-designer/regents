@@ -44,6 +44,10 @@ pub enum Notice {
     TaskPaused,
     TaskResumed,
     TaskMoreRound,
+    /// The `Device` could not update the `origin` before it made the `TaskWorktree`.
+    TaskWorktreeStaleBase {
+        device: String,
+    },
 }
 
 impl Notice {
@@ -117,6 +121,14 @@ impl Notice {
                 "Asked for one more round."
             }
             .to_owned(),
+            Self::TaskWorktreeStaleBase { device } => match pt {
+                true => format!(
+                    "O Device {device} não conseguiu atualizar o origin. A branch desta Task saiu da última versão conhecida da branch padrão."
+                ),
+                false => format!(
+                    "Device {device} could not update origin. This Task's branch started from the last known version of the default branch."
+                ),
+            },
         }
     }
 

@@ -15,7 +15,7 @@ use crate::actions::budgets;
 use crate::actions::mentions;
 use crate::actions::message_changes;
 use crate::actions::message_pushes::schedule_pushes;
-use crate::actions::messages::{lock, lock_chain, recipient_user_ids, trigger_from_agent};
+use crate::actions::messages::{lock, lock_chain, notice, recipient_user_ids, trigger_from_agent};
 use crate::actions::run_alerts;
 use crate::actions::run_input;
 use crate::actions::run_retries::{last_retries, payload_of, retry_outlooks};
@@ -24,8 +24,8 @@ use crate::actions::threads::summary;
 use crate::events::{AgentUpdated, MessageCreated, RunUpdated, ThreadUpdated};
 use crate::models::{
     Agent, AgentActivity, AgentCli, AgentSecret, AgentSession, Author, Channel, ConversationRef, Device, DeviceGrant,
-    DeviceState, Exhaustion, Message, MessagePayload, ProjectedPart, Run, RunCause, RunDetails, RunStatus, RunTrigger,
-    RunTriggerKind, SessionStart, WaitReason,
+    DeviceState, Exhaustion, Message, MessagePayload, Notice, ProjectedPart, Run, RunCause, RunDetails, RunStatus,
+    RunTrigger, RunTriggerKind, SessionStart, Task, WaitReason,
 };
 use crate::services::device_hub::DeviceHub;
 
@@ -354,6 +354,9 @@ pub async fn apply(
     if let RunEvent::Started { native_session_id } = &event {
         record_session(entry.run.id, native_session_id).await?;
     }
+    if let RunEvent::Workdir { root, stale_base } = &event {
+        record_workdir(&mut entry.run, &device.name, root, *stale_base).await?;
+    }
     if let RunEvent::UsageUpdated { tokens } = &event {
         budgets::record_usage(entry.run.id, tokens).await?;
     }
@@ -410,7 +413,7 @@ pub async fn flush(live: &mut LiveRuns) -> laravel::Result<Vec<(i64, i64)>> {
 }
 
 /// The daemon refused the `Run`.
-pub async fn reject(device: &Device, run_id: i64, reason: RejectReason) -> laravel::Result<()> {
+pub async fn reject(device: &Device, run_id: i64, reason: RejectReason, detail: Option<String>) -> laravel::Result<()> {
     let device_id = db::transaction(async |_| {
         let Some(mut run) = Run::query()
             .filter(Run::id.eq(run_id))
@@ -474,7 +477,7 @@ pub async fn reject(device: &Device, run_id: i64, reason: RejectReason) -> larav
             let root = run.root.clone().unwrap_or_else(|| agent.root.clone());
             update!(run {
                 status: RunStatus::Failed,
-                error: rejection_error(reason, &root, agent.cli),
+                error: rejection_error(reason, &root, agent.cli, detail.as_deref()),
                 finished_at: laravel::now(),
             })
             .await?;
@@ -527,16 +530,50 @@ pub(crate) async fn runs_of_device(device_id: i64, ids: &[i64]) -> laravel::Resu
 }
 
 /// The reason comes before the folder: a short place cuts the end of the text, and the folder can be long.
-fn rejection_error(reason: RejectReason, root: &str, cli: AgentCli) -> String {
+fn rejection_error(reason: RejectReason, root: &str, cli: AgentCli, detail: Option<&str>) -> String {
     match reason {
         RejectReason::RootOutside => format!("a pasta está fora dos DeviceRoots do Device: {root}"),
         RejectReason::RootMissing => format!("a pasta não existe no Device: {root}"),
         RejectReason::CliUnavailable => format!("o {} não está disponível no Device", cli.as_str()),
-        RejectReason::WorktreeFailed => "não criei o worktree da Task no Device".to_owned(),
+        RejectReason::WorktreeFailed => match detail {
+            Some(detail) => format!("não criei o worktree da Task no Device: {detail}"),
+            None => "não criei o worktree da Task no Device".to_owned(),
+        },
         RejectReason::RootBusy | RejectReason::SessionLost | RejectReason::Unknown => {
             "o Device recusou o Run".to_owned()
         }
     }
+}
+
+/// The daemon started the CLI in `root`. With a stale base, the `Thread` of the `Task` says so; the sequence check of
+/// `apply` keeps a repeated event from saying it twice.
+async fn record_workdir(run: &mut Run, device_name: &str, root: &str, stale_base: bool) -> laravel::Result<()> {
+    update!(run {
+        workdir: Some(root.to_owned())
+    })
+    .await?;
+    if !stale_base {
+        return Ok(());
+    }
+    let Some(task) = Task::query()
+        .filter(Task::channel_id.eq(run.channel_id))
+        .first()
+        .await?
+    else {
+        return Ok(());
+    };
+
+    db::transaction(async |_| {
+        let mut thread = lock(task.channel_id).await?;
+        notice(
+            &mut thread,
+            &Notice::TaskWorktreeStaleBase {
+                device: device_name.to_owned(),
+            },
+        )
+        .await
+    })
+    .await
 }
 
 /// The entry of the `Run`, loaded on its first event. `None` when the `Run` is not of this `Device`.
@@ -979,9 +1016,6 @@ async fn start_runs(device_id: i64, release: bool) -> laravel::Result<Vec<Server
         .filter(Run::status.eq(RunStatus::Running) & Run::agent_id.is_in(&owned_ids))
         .get()
         .await?;
-    let mut agents_blocked: HashSet<i64> = running.iter().map(|run| run.agent_id).collect();
-    let mut roots_blocked: Vec<String> = running.into_iter().filter_map(|run| run.root).collect();
-
     let queued = Run::query()
         .filter(Run::status.eq(RunStatus::Queued) & Run::agent_id.is_in(&active_ids))
         .order_by(Run::triggered_at)
@@ -989,6 +1023,25 @@ async fn start_runs(device_id: i64, release: bool) -> laravel::Result<Vec<Server
         .lock_for_update()
         .get()
         .await?;
+    // The class of a `Run` in the lock of the roots: its `Task`, or `None`. A `Device` that does not know the
+    // `TaskWorktree` runs every `Run` on the root, so all of them are in one class.
+    let channel_ids: Vec<i64> = running.iter().chain(&queued).map(|run| run.channel_id).collect();
+    let task_of: HashMap<i64, i64> = if device.knows_task_worktrees() {
+        Task::query()
+            .filter(Task::channel_id.is_in(&channel_ids))
+            .get()
+            .await?
+            .into_iter()
+            .map(|task| (task.channel_id, task.id))
+            .collect()
+    } else {
+        HashMap::new()
+    };
+    let mut agents_blocked: HashSet<i64> = running.iter().map(|run| run.agent_id).collect();
+    let mut roots_blocked: Vec<(Option<i64>, String)> = running
+        .into_iter()
+        .filter_map(|run| Some((task_of.get(&run.channel_id).copied(), run.root?)))
+        .collect();
     let mut before = HashMap::new();
     for run in &queued {
         if let Entry::Vacant(slot) = before.entry(run.agent_id) {
@@ -999,17 +1052,22 @@ async fn start_runs(device_id: i64, release: bool) -> laravel::Result<Vec<Server
     let mut starts = Vec::new();
     for mut run in queued {
         let agent = active[&run.agent_id];
+        let task_id = task_of.get(&run.channel_id).copied();
         let reason = if device.state != DeviceState::Online {
             Some(WaitReason::DeviceOffline)
         } else if agents_blocked.contains(&agent.id) {
             Some(WaitReason::AgentBusy)
-        } else if run.held || roots_blocked.iter().any(|root| overlaps(&agent.root, root)) {
+        } else if run.held
+            || roots_blocked
+                .iter()
+                .any(|(class, root)| *class == task_id && overlaps(&agent.root, root))
+        {
             Some(WaitReason::RootBusy)
         } else {
             None
         };
         agents_blocked.insert(agent.id);
-        roots_blocked.push(agent.root.clone());
+        roots_blocked.push((task_id, agent.root.clone()));
 
         match reason {
             Some(reason) if run.wait_reason != Some(reason) => {
@@ -1059,7 +1117,7 @@ async fn start_runs(device_id: i64, release: bool) -> laravel::Result<Vec<Server
                     model: agent.model.clone(),
                     root: agent.root.clone(),
                     native_session_id: resume,
-                    task_id: None,
+                    task_id,
                     session_root: None,
                     input: input.text,
                     autonomy: autonomy.into(),

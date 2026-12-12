@@ -573,6 +573,10 @@ pub static TEXTS: &[(&str, &str)] = &[
         "não criei o worktree da Task no Device",
         "couldn't create the Task's worktree on the Device",
     ),
+    (
+        "não criei o worktree da Task no Device: {}",
+        "couldn't create the Task's worktree on the Device: {}",
+    ),
     // Retrying a Run.
     (
         "Só dá para reexecutar um Run que falhou, foi interrompido ou foi parado.",

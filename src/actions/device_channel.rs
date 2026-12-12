@@ -213,9 +213,9 @@ async fn converse(
                         return Ok(());
                     }
                 }
-                Some(DaemonMessage::RunRejected { run_id, reason, .. }) => {
+                Some(DaemonMessage::RunRejected { run_id, reason, detail }) => {
                     live.forget(run_id);
-                    reject(device, run_id, reason).await?;
+                    reject(device, run_id, reason, detail).await?;
                 }
                 Some(DaemonMessage::McpRequest { run_id, request_id, method, params }) => {
                     // A call may wait minutes for an approval, so it never runs inside the loop of the connection.

@@ -85,7 +85,7 @@ pub(crate) async fn open(run_id: i64, ask: ApprovalAsk) -> laravel::Result<()> {
             state: state,
             expires_at: laravel::now() + LIFETIME_MINUTES.minutes(),
             device_name: run.device_name.clone(),
-            root: run.root.clone().unwrap_or_default(),
+            root: run.workdir.clone().or_else(|| run.root.clone()).unwrap_or_default(),
         })
         .await?;
 

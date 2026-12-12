@@ -794,7 +794,7 @@ async fn session_lost_requeues_the_run_unheld_and_clears_its_state(app: Applicat
         .update()
         .await?;
 
-    reject(&world.device, run.id, RejectReason::SessionLost).await?;
+    reject(&world.device, run.id, RejectReason::SessionLost, None).await?;
 
     let queued = reload(&run).await?;
     assert_eq!(queued.status, RunStatus::Queued);
@@ -822,7 +822,7 @@ async fn a_run_stopped_in_the_queue_after_session_lost_keeps_the_reseed_mark(app
     db::query!("UPDATE devices SET state = 'offline' WHERE id = {device_id}")
         .update()
         .await?;
-    reject(&world.device, run.id, RejectReason::SessionLost).await?;
+    reject(&world.device, run.id, RejectReason::SessionLost, None).await?;
 
     stop(&reload(&run).await?).await?;
 
