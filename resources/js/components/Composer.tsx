@@ -273,13 +273,13 @@ export default function Composer({
                 />
                 <button
                     type="submit"
-                    className="min-h-11 rounded-lg bg-accent px-4 text-sm font-semibold text-on-accent disabled:opacity-50"
+                    className="min-h-11 rounded-lg bg-accent px-4 text-sm font-semibold text-on-accent disabled:bg-line disabled:text-muted"
                     disabled={files.busy || (text.trim() === '' && files.ids.length === 0)}
                 >
                     {files.busy ? t('composer.uploading_files') : t('composer.send')}
                 </button>
             </div>
-            {hint && <p className="px-1 text-xs text-muted">{hint}</p>}
+            {hint && <p className="px-1 text-xs text-muted [@media(max-height:500px)]:hidden">{hint}</p>}
         </form>
     );
 }
@@ -336,7 +336,7 @@ function UploadRow({ upload, onRemove }: { upload: Upload; onRemove: () => void 
     );
 }
 
-function readDraft(key: string): string {
+export function readDraft(key: string): string {
     try {
         return localStorage.getItem(key) ?? '';
     } catch {
@@ -344,7 +344,7 @@ function readDraft(key: string): string {
     }
 }
 
-function writeDraft(key: string, value: string) {
+export function writeDraft(key: string, value: string) {
     try {
         if (value === '') {
             localStorage.removeItem(key);

@@ -3,6 +3,7 @@ import { type ReactNode, useEffect, useRef, useState } from 'react';
 
 import { MoreIcon } from '@/components/Icons';
 import { useAgentCli } from '@/lib/clis';
+import { closeOnBackdrop } from '@/lib/dialogs';
 import { useI18n } from '@/lib/i18n';
 
 export type SessionAgent = { id: number; name: string };
@@ -104,6 +105,7 @@ export default function SessionMenu({ url, agents, onMissing, children, leave }:
                 ref={dialog}
                 onClose={() => setTarget(null)}
                 aria-labelledby="reset-session-title"
+                {...closeOnBackdrop}
                 className="m-auto w-[min(26rem,calc(100vw-2rem))] max-w-full rounded-xl border border-line bg-panel p-5 text-ink shadow-lg backdrop:bg-black/40"
             >
                 <h2 id="reset-session-title" className="font-display text-lg font-semibold">

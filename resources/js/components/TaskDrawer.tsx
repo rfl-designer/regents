@@ -1,21 +1,30 @@
 import { router, useForm, usePage } from '@inertiajs/react';
-import { type FormEvent, useState } from 'react';
+import { type FormEvent, type ReactNode, useEffect, useRef, useState } from 'react';
 
 import { Responsible, StateChip } from '@/components/Board';
-import Composer from '@/components/Composer';
+import Composer, { readDraft, writeDraft } from '@/components/Composer';
+import { MoreIcon } from '@/components/Icons';
 import MessageList from '@/components/MessageList';
 import type { MemberMention } from '@/components/MentionAutocomplete';
 import NotificationBell from '@/components/NotificationBell';
 import TaskRunPanel from '@/components/TaskRunPanel';
 import { drawerDialogClass, useDrawerMessages } from '@/components/ThreadDrawer';
+import { closeOnBackdrop, ownClose } from '@/lib/dialogs';
 import { type Key, useI18n } from '@/lib/i18n';
 import { latestRun } from '@/lib/runs';
 import type { ChannelAgent } from '@/types/agents';
 import { type Board, type BoardTask, type OpenTask, waitsForAPerson } from '@/types/board';
 import type { Shell } from '@/types/shell';
 
-const quiet = 'flex min-h-11 items-center rounded-lg px-3 text-sm text-muted hover:text-ink';
-const field = 'min-h-11 rounded-lg border border-line bg-canvas px-3 text-base text-ink';
+const quiet =
+    'flex min-h-11 shrink-0 items-center rounded-lg px-3 text-sm whitespace-nowrap text-muted transition-[color,background-color,scale] duration-150 ease-ui pointer-fine:hover:bg-ink/5 pointer-fine:hover:text-ink enabled:active:scale-[0.97]';
+const primary =
+    'min-h-11 min-w-0 flex-1 truncate rounded-lg bg-accent px-4 text-sm font-semibold text-on-accent transition-[scale,opacity] duration-150 ease-ui enabled:active:scale-[0.98] disabled:opacity-50';
+const menuItem =
+    'flex min-h-11 w-full items-center rounded-lg px-3 text-left text-sm transition-colors duration-200 ease-ui pointer-fine:hover:bg-canvas';
+/** The line above the `Composer`: what a person can do now. */
+const actionLine = 'rise-in flex shrink-0 items-center gap-2 border-t px-3 py-1.5';
+const warnLine = `${actionLine} border-(--warn-border) bg-(--warn-bg)`;
 
 type Props = {
     task: BoardTask;
@@ -28,7 +37,10 @@ type Props = {
     onClose: () => void;
 };
 
-/** A `Task`: where it is, what a person can do with it, and its `Thread`. Keyed by the `Task`. */
+/**
+ * A `Task`: where it is, what a person can do with it, and its `Thread`. Keyed by the `Task`. The conversation gets the
+ * height: two lines above it (title, then status and path) and one line of actions below it.
+ */
 export default function TaskDrawer({ task, open, board, url, agents, members, onClose }: Props) {
     const { t } = useI18n();
     const { shell, errors } = usePage<{
@@ -49,8 +61,11 @@ export default function TaskDrawer({ task, open, board, url, agents, members, on
     const agent = column?.kind === 'agent' ? agents.find((item) => item.id === column.agent_id) : undefined;
     const latest = latestRun(messages);
     const live = latest?.run?.status === 'queued' || latest?.run?.status === 'running';
-    const [tab, setTab] = useState<'run' | 'conversation'>(live ? 'run' : 'conversation');
+    // A blocked `Task` has its reason above the `Composer`, so it opens on the conversation.
+    const [tab, setTab] = useState<'run' | 'conversation'>(live && task.state !== 'blocked' ? 'run' : 'conversation');
     const [seen, setSeen] = useState(messages.length);
+    const [sheet, setSheet] = useState<'move' | 'description' | null>(null);
+    const moving = useRef(false);
     // The tabs exist only on a phone, where the drawer fills the screen; a wider drawer keeps the conversation.
     const runTab = tab === 'run' && latest?.run && latest.author.type === 'agent';
     const show = (next: 'run' | 'conversation') => {
@@ -58,116 +73,58 @@ export default function TaskDrawer({ task, open, board, url, agents, members, on
         setTab(next);
     };
     const unread = runTab ? messages.length - seen : 0;
+    const reviewing = column?.kind === 'review' && !task.paused;
+    const pausable = task.paused || column?.kind === 'agent';
+    const rerun = column?.kind === 'agent' && !task.paused && waitsForAPerson(task.state);
+    const reason = REASONS[task.state];
+
+    const composer = (
+        <Composer
+            draftKey={`regents:draft:task:${task.id}`}
+            placeholder={t('task.write_placeholder')}
+            agents={agents}
+            members={members}
+            hint={
+                task.paused
+                    ? t('task.hint_paused')
+                    : agent
+                      ? t('task.hint_agent', { name: agent.name })
+                      : t('task.hint_mention')
+            }
+            uploadUrl={`${threadUrl}/attachments`}
+            onSend={send}
+        />
+    );
 
     return (
-        <dialog ref={dialog} aria-labelledby="task-title" onClose={onClose} className={drawerDialogClass}>
-            <header className="flex min-h-14 items-start gap-2 border-b border-line px-4 py-2">
-                <div className="min-w-0 flex-1">
-                    <h2 id="task-title" className="font-display text-lg leading-tight font-semibold break-words">
-                        {task.title}
-                    </h2>
-                    <p className="flex flex-wrap items-center gap-2 pt-1 font-mono text-xs text-muted">
-                        <span role="status" className="font-sans empty:hidden">
-                            <StateChip state={task.state} />
-                        </span>
-                        Task {task.id}
-                        {task.handoffs > 0 &&
-                            ` · ${t('task.handoffs', { count: task.handoffs, limit: board.handoff_limit })}`}
-                    </p>
-                </div>
+        <dialog
+            ref={dialog}
+            aria-labelledby="task-title"
+            onClose={ownClose(onClose)}
+            {...closeOnBackdrop}
+            tabIndex={-1}
+            className={drawerDialogClass}
+        >
+            <header className="flex shrink-0 flex-wrap items-center gap-y-0.5 border-b border-line py-1.5 pr-2 pl-4">
+                <h2
+                    id="task-title"
+                    title={task.title}
+                    className="min-w-0 flex-1 truncate font-display text-base leading-11 font-semibold min-[800px]:[@media(max-height:500px)]:order-first min-[800px]:[@media(max-height:500px)]:max-w-[30%] min-[800px]:[@media(max-height:500px)]:flex-none"
+                >
+                    {task.title}
+                </h2>
                 <NotificationBell url={threadUrl} initial={open.notification_level} />
+                <TaskMenu task={task} board={board} url={url} pausable={pausable} onSheet={setSheet} />
                 <button type="button" onClick={onClose} className={quiet}>
                     {t('common.close')}
                 </button>
-            </header>
-            <div className="flex max-h-[55%] shrink-0 flex-col [@media(max-height:500px)]:max-h-[45%] gap-3 overflow-y-auto border-b border-line p-4">
-                <ol
-                    aria-label={t('task.path')}
-                    className="flex flex-wrap items-center gap-1 [@media(max-height:500px)]:hidden"
-                >
-                    {board.columns.map((item) => (
-                        <li
-                            key={item.id}
-                            aria-current={item.id === task.column_id ? 'step' : undefined}
-                            className={`flex shrink-0 items-center gap-1 rounded-full border py-0.5 pr-2 pl-1 text-xs ${item.id === task.column_id ? 'border-accent bg-accent/10 font-semibold' : task.path.includes(item.id) ? 'border-line text-ink' : 'border-line text-muted'}`}
-                        >
-                            <Responsible column={item} agents={agents} size={18} />
-                            {item.name}
-                        </li>
-                    ))}
-                </ol>
-                {REASONS[task.state] && <p className="text-sm text-muted">{t(REASONS[task.state]!)}</p>}
-                {column?.kind === 'review' && !task.paused && (
-                    <ReviewActions key={task.column_id} task={task} board={board} url={url} />
-                )}
-                <div className="flex flex-wrap items-center gap-2">
-                    <label className="flex items-center gap-2 text-sm text-muted">
-                        {t('task.move_to')}
-                        <select
-                            value=""
-                            onChange={(event) =>
-                                router.post(
-                                    `${url}/tasks/${task.id}/moves`,
-                                    { column_id: Number(event.target.value) },
-                                    { preserveScroll: true },
-                                )
-                            }
-                            className={field}
-                        >
-                            <option value="" disabled>
-                                {t('task.column_placeholder')}
-                            </option>
-                            {board.columns
-                                .filter((item) => item.id !== task.column_id)
-                                .map((item) => (
-                                    <option key={item.id} value={item.id}>
-                                        {item.name}
-                                    </option>
-                                ))}
-                        </select>
-                    </label>
-                    {column?.kind === 'agent' && !task.paused && waitsForAPerson(task.state) && (
-                        <button
-                            type="button"
-                            onClick={() =>
-                                router.delete(`${url}/tasks/${task.id}/pause`, {
-                                    preserveScroll: true,
-                                })
-                            }
-                            className={`border border-line ${quiet}`}
-                        >
-                            {t('task.rerun')}
-                        </button>
-                    )}
-                    {(task.paused || column?.kind === 'agent') && (
-                        <button
-                            type="button"
-                            onClick={() =>
-                                router.visit(`${url}/tasks/${task.id}/pause`, {
-                                    method: task.paused ? 'delete' : 'post',
-                                    preserveScroll: true,
-                                })
-                            }
-                            className={`ml-auto ${quiet}`}
-                        >
-                            {task.paused ? t('task.resume') : t('task.pause')}
-                        </button>
-                    )}
+                <div className="order-last flex min-w-0 basis-full items-center gap-2 min-[800px]:[@media(max-height:500px)]:order-first min-[800px]:[@media(max-height:500px)]:basis-0 min-[800px]:[@media(max-height:500px)]:flex-1">
+                    <span role="status" className="shrink-0 empty:hidden">
+                        <StateChip state={task.state} />
+                    </span>
+                    <StepRail task={task} board={board} agents={agents} />
                 </div>
-                {refusal && (
-                    <p role="alert" className="text-sm text-danger">
-                        {refusal}
-                    </p>
-                )}
-                {task.description !== '' && (
-                    <details className="text-sm [@media(max-height:500px)]:hidden">
-                        <summary className="min-h-11 cursor-pointer content-center text-muted">
-                            {t('task.description')}
-                        </summary>
-                        <p className="mt-1 whitespace-pre-wrap break-words">{task.description}</p>
-                    </details>
-                )}
-            </div>
+            </header>
             {latest?.run && latest.author.type === 'agent' && (
                 <div role="tablist" className="flex shrink-0 border-b border-line min-[431px]:hidden">
                     {(['run', 'conversation'] as const).map((name) => (
@@ -204,6 +161,58 @@ export default function TaskDrawer({ task, open, board, url, agents, members, on
                 </div>
             )}
             <div className={runTab ? 'contents max-[430px]:hidden' : 'contents'}>
+                {/* First in the DOM so Tab reaches the decision before every message; shown below the conversation. */}
+                <div className="order-last flex shrink-0 flex-col">
+                    {refusal && reviewing && (
+                        <p role="alert" className={`${actionLine} border-line text-sm text-danger`}>
+                            {refusal}
+                        </p>
+                    )}
+                    {!reviewing && (refusal || reason || rerun) && (
+                        <div
+                            key={task.state}
+                            className={`flex-wrap ${waitsForAPerson(task.state) ? warnLine : `${actionLine} border-line`}`}
+                        >
+                            {refusal ? (
+                                <p role="alert" className="min-w-0 flex-1 basis-48 py-1 text-sm text-danger">
+                                    {refusal}
+                                </p>
+                            ) : (
+                                reason && <p className="min-w-0 flex-1 basis-48 py-1 text-sm text-muted">{t(reason)}</p>
+                            )}
+                            <div className="ml-auto flex items-center gap-2">
+                                {MOVE_REASONS.includes(task.state) && (
+                                    <button type="button" onClick={() => setSheet('move')} className={quiet}>
+                                        {t('task.move_open')}
+                                    </button>
+                                )}
+                                {rerun && (
+                                    <button
+                                        type="button"
+                                        onClick={() =>
+                                            router.delete(`${url}/tasks/${task.id}/pause`, { preserveScroll: true })
+                                        }
+                                        className={`border border-line bg-panel ${quiet} font-semibold text-ink`}
+                                    >
+                                        {t('task.rerun')}
+                                    </button>
+                                )}
+                            </div>
+                        </div>
+                    )}
+                    {reviewing ? (
+                        <ReviewActions
+                            key={task.column_id}
+                            task={task}
+                            board={board}
+                            url={url}
+                            composer={composer}
+                            onMove={() => setSheet('move')}
+                        />
+                    ) : (
+                        composer
+                    )}
+                </div>
                 <MessageList
                     key={open.messages.at(-1)?.id ?? 0}
                     url={`${threadUrl}/messages`}
@@ -219,25 +228,48 @@ export default function TaskDrawer({ task, open, board, url, agents, members, on
                     runsUrl={`${threadUrl}/runs`}
                     onRun={updateRun}
                 />
-                <Composer
-                    draftKey={`regents:draft:task:${task.id}`}
-                    placeholder={t('task.write_placeholder')}
-                    agents={agents}
-                    members={members}
-                    hint={
-                        task.paused
-                            ? t('task.hint_paused')
-                            : agent
-                              ? t('task.hint_agent', { name: agent.name })
-                              : t('task.hint_mention')
-                    }
-                    uploadUrl={`${threadUrl}/attachments`}
-                    onSend={send}
-                />
             </div>
+            {sheet && (
+                <TaskSheet
+                    title={t(sheet === 'move' ? 'task.move_to' : 'task.description')}
+                    onClose={() => setSheet(null)}
+                >
+                    {sheet === 'move' ? (
+                        <StepList
+                            task={task}
+                            board={board}
+                            agents={agents}
+                            onPick={(id) => {
+                                if (moving.current) {
+                                    return;
+                                }
+                                moving.current = true;
+                                router.post(
+                                    `${url}/tasks/${task.id}/moves`,
+                                    { column_id: id },
+                                    {
+                                        preserveScroll: true,
+                                        onFinish: () => {
+                                            moving.current = false;
+                                            setSheet(null);
+                                        },
+                                    },
+                                );
+                            }}
+                        />
+                    ) : (
+                        <p className="mx-1 mb-2 text-sm leading-relaxed whitespace-pre-wrap break-words">
+                            {task.description}
+                        </p>
+                    )}
+                </TaskSheet>
+            )}
         </dialog>
     );
 }
+
+/** The reasons that ask a person to move the `Task`. */
+const MOVE_REASONS: BoardTask['state'][] = ['no_signal', 'no_destination', 'held', 'limit'];
 
 const REASONS: Partial<Record<BoardTask['state'], Key>> = {
     no_signal: 'task.reason_no_signal',
@@ -252,66 +284,308 @@ const REASONS: Partial<Record<BoardTask['state'], Key>> = {
     approval: 'task.reason_approval',
 };
 
-function ReviewActions({ task, board, url }: { task: BoardTask; board: Board; url: string }) {
+/** The path of the `Task` on one line that scrolls, opened on the current step. Only that step shows its name. */
+function StepRail({ task, board, agents }: { task: BoardTask; board: Board; agents: ChannelAgent[] }) {
+    const { t } = useI18n();
+    const rail = useRef<HTMLOListElement>(null);
+    const index = board.columns.findIndex((item) => item.id === task.column_id);
+    const opened = useRef(false);
+
+    // The rail has no box until the drawer's `showModal()`, which runs after this effect: measure a frame later.
+    useEffect(() => {
+        const frame = requestAnimationFrame(() => {
+            const current = rail.current?.querySelector('[aria-current="step"]');
+            if (!rail.current || !current) {
+                return;
+            }
+            const box = rail.current.getBoundingClientRect();
+            const step = current.getBoundingClientRect();
+            // A current step as wide as the rail starts at its left edge, so the name reads from its start.
+            const shift =
+                step.width >= box.width - 32
+                    ? step.left - box.left - 8
+                    : step.left + step.width / 2 - (box.left + box.width / 2);
+            // Opening lands on the step; a move (an approval) glides to it, so the eye follows the Task.
+            const glide = opened.current && !window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+            rail.current.scrollTo({ left: rail.current.scrollLeft + shift, behavior: glide ? 'smooth' : 'instant' });
+            opened.current = true;
+        });
+        return () => cancelAnimationFrame(frame);
+    }, [task.column_id]);
+
+    return (
+        <ol
+            ref={rail}
+            aria-label={t('task.path_at', { current: index + 1, total: board.columns.length })}
+            className="step-rail -mr-2 flex min-w-0 flex-1 snap-x snap-proximity items-center gap-1.5 overflow-x-auto py-1 pl-2"
+        >
+            {board.columns.map((item) => {
+                const current = item.id === task.column_id;
+                return (
+                    <li
+                        key={item.id}
+                        aria-current={current ? 'step' : undefined}
+                        aria-label={current ? undefined : item.name}
+                        title={item.name}
+                        className={`flex min-h-7 shrink-0 snap-center items-center gap-1 rounded-full border px-1 text-xs ${current ? 'max-w-[calc(100%-12px)] border-accent bg-accent/10 pr-2.5 font-semibold text-ink' : task.path.includes(item.id) ? 'border-line text-ink' : 'border-line text-muted'}`}
+                    >
+                        <Responsible column={item} agents={agents} size={20} />
+                        {current && (
+                            <span className="flex min-w-0 items-baseline gap-1">
+                                <span className="truncate">{item.name}</span>
+                                <small className="shrink-0 font-mono text-xs font-normal text-muted">
+                                    {index + 1}/{board.columns.length}
+                                </small>
+                            </span>
+                        )}
+                    </li>
+                );
+            })}
+        </ol>
+    );
+}
+
+/** The "⋯" of the `Task`: what it is, and the actions a person takes less often. */
+function TaskMenu({
+    task,
+    board,
+    url,
+    pausable,
+    onSheet,
+}: {
+    task: BoardTask;
+    board: Board;
+    url: string;
+    pausable: boolean;
+    onSheet: (sheet: 'move' | 'description') => void;
+}) {
+    const { t } = useI18n();
+    const id = `task-menu-${task.id}`;
+    const run = (action: () => void) => {
+        document.getElementById(id)?.hidePopover();
+        action();
+    };
+
+    return (
+        <>
+            <button
+                type="button"
+                popoverTarget={id}
+                aria-label={t('task.more')}
+                style={{ anchorName: `--${id}` }}
+                className="flex size-11 shrink-0 items-center justify-center rounded-lg text-muted transition-colors duration-200 ease-ui pointer-fine:hover:bg-canvas pointer-fine:hover:text-ink"
+            >
+                <MoreIcon />
+            </button>
+            <div
+                id={id}
+                popover="auto"
+                style={{ positionAnchor: `--${id}`, positionArea: 'bottom span-left' }}
+                className="inset-auto m-0 w-60 rounded-xl border border-line bg-panel p-1 text-ink shadow-lg"
+            >
+                {/* The header cuts the title; touch has no `title` tooltip, so the full title lives here. */}
+                <p className="px-3 pt-2 text-sm font-medium break-words">{task.title}</p>
+                <p className="px-3 pt-0.5 pb-1 font-mono text-xs text-muted">
+                    Task {task.id}
+                    {task.handoffs > 0 &&
+                        ` · ${t('task.handoffs', { count: task.handoffs, limit: board.handoff_limit })}`}
+                </p>
+                <button type="button" onClick={() => run(() => onSheet('move'))} className={menuItem}>
+                    {t('task.move_open')}
+                </button>
+                {task.description !== '' && (
+                    <button type="button" onClick={() => run(() => onSheet('description'))} className={menuItem}>
+                        {t('task.description')}
+                    </button>
+                )}
+                {pausable && (
+                    <button
+                        type="button"
+                        onClick={() =>
+                            run(() =>
+                                router.visit(`${url}/tasks/${task.id}/pause`, {
+                                    method: task.paused ? 'delete' : 'post',
+                                    preserveScroll: true,
+                                }),
+                            )
+                        }
+                        className={menuItem}
+                    >
+                        {task.paused ? t('task.resume') : t('task.pause')}
+                    </button>
+                )}
+            </div>
+        </>
+    );
+}
+
+/** A sheet over the bottom of the drawer: a nested `<dialog>`, so `Esc` and a click outside close only the sheet. */
+function TaskSheet({ title, onClose, children }: { title: string; onClose: () => void; children: ReactNode }) {
+    const { t } = useI18n();
+    const dialog = useRef<HTMLDialogElement>(null);
+    useEffect(() => dialog.current?.showModal(), []);
+
+    return (
+        <dialog
+            ref={dialog}
+            aria-label={title}
+            onClose={onClose}
+            {...closeOnBackdrop}
+            className="sheet m-0 mt-auto w-full max-w-full rounded-t-2xl border-t border-line bg-panel px-3 pt-2 pb-[calc(12px+env(safe-area-inset-bottom))] text-ink shadow-lg backdrop:bg-black/45 min-[431px]:ml-auto min-[431px]:w-[min(32rem,100vw)]"
+        >
+            <div className="mb-1 flex items-center">
+                <h3 className="mx-1 min-w-0 flex-1 font-display text-[15px] font-semibold">{title}</h3>
+                <button type="button" onClick={() => dialog.current?.close()} className={quiet}>
+                    {t('common.close')}
+                </button>
+            </div>
+            {children}
+        </dialog>
+    );
+}
+
+/** The steps of the `Board` to move the `Task` to: the current one is marked, the ones it came through are checked. */
+function StepList({
+    task,
+    board,
+    agents,
+    onPick,
+}: {
+    task: BoardTask;
+    board: Board;
+    agents: ChannelAgent[];
+    onPick: (columnId: number) => void;
+}) {
+    const { t } = useI18n();
+    const list = useRef<HTMLOListElement>(null);
+    const [picked, setPicked] = useState<number | null>(null);
+    // The sheet opens with `showModal()` after this effect: measure a frame later, as the rail does.
+    useEffect(() => {
+        const frame = requestAnimationFrame(() => {
+            const current = list.current?.querySelector('[aria-current="step"]');
+            if (!list.current || !current) {
+                return;
+            }
+            const box = list.current.getBoundingClientRect();
+            const step = current.getBoundingClientRect();
+            list.current.scrollTop += step.top + step.height / 2 - (box.top + box.height / 2);
+        });
+        return () => cancelAnimationFrame(frame);
+    }, []);
+
+    return (
+        <>
+            <p className="mx-1 mb-1.5 text-xs text-muted">{t('task.move_hint')}</p>
+            <ol
+                ref={list}
+                aria-label={t('task.path')}
+                className="max-h-[min(55dvh,420px)] overflow-y-auto rounded-xl border border-line bg-canvas p-1"
+            >
+                {board.columns.map((item) => {
+                    const current = item.id === task.column_id;
+                    const came = task.path.includes(item.id);
+                    return (
+                        <li key={item.id} aria-current={current ? 'step' : undefined}>
+                            <button
+                                type="button"
+                                disabled={current || picked !== null}
+                                aria-busy={picked === item.id}
+                                onClick={() => {
+                                    setPicked(item.id);
+                                    onPick(item.id);
+                                }}
+                                className={`flex min-h-11 w-full items-center gap-2.5 rounded-lg px-2 text-left text-sm transition-[color,background-color,opacity] duration-200 ease-ui pointer-fine:enabled:hover:bg-panel aria-busy:bg-panel aria-busy:opacity-60 ${current ? 'font-semibold text-accent' : came ? 'text-ink' : 'text-muted'}`}
+                            >
+                                <Responsible column={item} agents={agents} size={20} />
+                                <span className="min-w-0 flex-1 truncate">{item.name}</span>
+                                <span className="shrink-0 font-mono text-xs text-muted">
+                                    {current ? t('task.here') : came ? '✓' : ''}
+                                </span>
+                            </button>
+                        </li>
+                    );
+                })}
+            </ol>
+        </>
+    );
+}
+
+/**
+ * Approve or send back, on one line above the `Composer`. With "Devolver…" open, the line picks the step and the
+ * `Composer` becomes the field of the reason. Keyed by the `Column`, so a new review step starts closed.
+ */
+function ReviewActions({
+    task,
+    board,
+    url,
+    composer,
+    onMove,
+}: {
+    task: BoardTask;
+    board: Board;
+    url: string;
+    composer: ReactNode;
+    onMove: () => void;
+}) {
     const { t } = useI18n();
     // After a rejection of an `Agent`, sending it back is the likely act, and approving is the exception.
     const rejected = task.state === 'rejected';
+    const draftKey = `regents:draft:task:${task.id}:reason`;
+    // A close of the drawer (backdrop, Esc, Fechar) keeps the reason for the next "Devolver…"; Cancelar drops it.
     const [rejecting, setRejecting] = useState(false);
+    const reopen = useRef<HTMLButtonElement>(null);
+    const closing = useRef(false);
+    // The text stays in the form: a later "Devolver…" shows it again.
+    const stopRejecting = () => {
+        closing.current = true;
+        setRejecting(false);
+    };
+    useEffect(() => {
+        if (!rejecting && closing.current) {
+            closing.current = false;
+            reopen.current?.focus();
+        }
+    }, [rejecting]);
     // A second click must not approve the next review `Column` without the person seeing it.
     const approval = useForm({ decision: 'approve' });
     const form = useForm({
         decision: 'reject',
         column_id: task.path[0] ?? null,
-        instruction: '',
+        instruction: readDraft(draftKey),
     });
     const column = board.columns.find((item) => item.id === task.column_id);
     const next = board.columns.find((item) => item.id === column?.next_column_id);
     const back = task.path.flatMap((id) => board.columns.filter((item) => item.id === id));
     const submit = (event: FormEvent) => {
         event.preventDefault();
-        form.post(`${url}/tasks/${task.id}/reviews`, { preserveScroll: true });
+        form.post(`${url}/tasks/${task.id}/reviews`, {
+            preserveScroll: true,
+            onSuccess: () => writeDraft(draftKey, ''),
+        });
     };
+    const approve = () => approval.post(`${url}/tasks/${task.id}/reviews`, { preserveScroll: true });
 
-    return (
-        <div className="flex flex-col gap-2 rounded-xl border border-(--warn-border) bg-(--warn-bg) p-3">
-            <div className="flex flex-wrap items-center gap-2">
-                {next ? (
-                    <button
-                        type="button"
-                        disabled={approval.processing}
-                        onClick={() =>
-                            approval.post(`${url}/tasks/${task.id}/reviews`, {
-                                preserveScroll: true,
-                            })
-                        }
-                        className={`min-h-11 rounded-lg px-4 text-sm font-semibold disabled:opacity-50 ${rejected ? 'order-last border border-line bg-panel' : 'bg-accent text-on-accent'}`}
-                    >
-                        {rejected ? t('task.approve_anyway') : t('approval.approve')} → {next.name}
-                    </button>
-                ) : (
-                    <p className="text-sm text-muted">{t('task.no_destination')}</p>
-                )}
-                {back.length > 0 && (
-                    <button
-                        type="button"
-                        aria-expanded={rejecting}
-                        onClick={() => setRejecting(!rejecting)}
-                        className={
-                            rejected ? 'min-h-11 rounded-lg bg-accent px-4 text-sm font-semibold text-on-accent' : quiet
-                        }
-                    >
-                        {t('task.send_back_open')}
-                    </button>
-                )}
-            </div>
-            {rejecting && (
-                <form onSubmit={submit} className="flex flex-col gap-2">
-                    <label className="flex items-center gap-2 text-sm">
-                        {t('task.to')}
+    if (rejecting) {
+        return (
+            <form
+                onSubmit={submit}
+                onKeyDown={(event) => {
+                    // Esc closes only this row; without this the drawer closes and the reason is lost.
+                    if (event.key === 'Escape') {
+                        event.preventDefault();
+                        stopRejecting();
+                    }
+                }}
+                className="contents"
+            >
+                <div className={warnLine}>
+                    <label className="flex min-w-0 flex-1 items-center gap-2 text-sm whitespace-nowrap text-(--warn-fg)">
+                        <span className="max-[359px]:hidden">{t('task.send_back_to')}</span>
+                        <span className="min-[360px]:hidden">{t('task.send_back_to_short')}</span>
                         <select
                             value={form.data.column_id ?? ''}
                             onChange={(event) => form.setData('column_id', Number(event.target.value))}
-                            className={field}
+                            className="select-chevron min-h-11 w-0 min-w-0 flex-1 rounded-lg border border-line pl-3 text-sm text-ink"
                         >
                             {back.map((item) => (
                                 <option key={item.id} value={item.id}>
@@ -321,31 +595,107 @@ function ReviewActions({ task, board, url }: { task: BoardTask; board: Board; ur
                             ))}
                         </select>
                     </label>
-                    <textarea
-                        autoFocus
-                        required
-                        rows={3}
-                        maxLength={8000}
-                        aria-label={t('task.needs')}
-                        placeholder={t('task.needs')}
-                        value={form.data.instruction}
-                        onChange={(event) => form.setData('instruction', event.target.value)}
-                        className={`${field} py-2`}
-                    />
-                    {form.errors.instruction && (
-                        <p role="alert" className="text-sm text-danger">
+                    <button
+                        type="button"
+                        onClick={() => {
+                            form.setData('instruction', '');
+                            writeDraft(draftKey, '');
+                            stopRejecting();
+                        }}
+                        className={quiet}
+                    >
+                        {t('common.cancel')}
+                    </button>
+                </div>
+                <div className="rise-in shrink-0 border-t border-line px-3 pt-2 pb-[calc(8px+env(safe-area-inset-bottom))]">
+                    <div className="flex items-end gap-2">
+                        <textarea
+                            autoFocus
+                            required
+                            rows={2}
+                            maxLength={8000}
+                            aria-label={t('task.needs')}
+                            placeholder={t('task.needs')}
+                            value={form.data.instruction}
+                            onChange={(event) => {
+                                form.setData('instruction', event.target.value);
+                                writeDraft(draftKey, event.target.value);
+                            }}
+                            className="field-sizing-content max-h-[30dvh] min-h-11 min-w-0 flex-1 resize-none rounded-lg [@media(min-height:560px)]:min-h-19 border border-(--warn-border) bg-canvas px-3 py-2 text-base text-ink"
+                        />
+                        <button
+                            type="submit"
+                            disabled={form.processing}
+                            className="min-h-11 shrink-0 rounded-lg bg-(--warn-fg) px-4 text-sm font-semibold text-canvas disabled:opacity-50"
+                        >
+                            {t('task.send_back')}
+                        </button>
+                    </div>
+                    {form.errors.instruction ? (
+                        <p role="alert" className="pt-1.5 text-xs text-danger">
                             {form.errors.instruction}
                         </p>
+                    ) : (
+                        <p className="pt-1.5 text-xs text-muted">{t('task.send_back_hint')}</p>
                     )}
-                    <button
-                        type="submit"
-                        disabled={form.processing}
-                        className="min-h-11 self-start rounded-lg border border-line bg-panel px-4 text-sm font-semibold"
-                    >
-                        {t('task.send_back')}
-                    </button>
-                </form>
-            )}
-        </div>
+                </div>
+            </form>
+        );
+    }
+
+    const openBack = back.length > 0 && (
+        <button
+            ref={reopen}
+            type="button"
+            aria-expanded="false"
+            onClick={() => setRejecting(true)}
+            className={rejected ? primary : quiet}
+        >
+            {t('task.send_back_open')}
+        </button>
+    );
+    const approveLabel = next && `${t('approval.approve')} → ${next.name}`;
+
+    return (
+        <>
+            <div className={warnLine}>
+                {!next ? (
+                    <>
+                        <p className="min-w-0 flex-1 py-1 text-sm text-muted">{t('task.no_destination')}</p>
+                        <button type="button" onClick={onMove} className={quiet}>
+                            {t('task.move_open')}
+                        </button>
+                        {openBack}
+                    </>
+                ) : rejected ? (
+                    <>
+                        {openBack}
+                        <button
+                            type="button"
+                            disabled={approval.processing}
+                            onClick={approve}
+                            title={`${t('task.approve_anyway')} → ${next.name}`}
+                            className={`${quiet} disabled:opacity-50`}
+                        >
+                            {t('task.approve_anyway')}
+                        </button>
+                    </>
+                ) : (
+                    <>
+                        <button
+                            type="button"
+                            disabled={approval.processing}
+                            onClick={approve}
+                            title={approveLabel || undefined}
+                            className={primary}
+                        >
+                            {approveLabel}
+                        </button>
+                        {openBack}
+                    </>
+                )}
+            </div>
+            {composer}
+        </>
     );
 }

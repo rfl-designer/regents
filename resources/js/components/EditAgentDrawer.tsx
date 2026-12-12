@@ -14,6 +14,7 @@ import {
     showFirstProblem,
 } from '@/components/AgentFormParts';
 import { type Cli, MODEL_EXAMPLE } from '@/lib/clis';
+import { closeOnBackdrop } from '@/lib/dialogs';
 import { useI18n } from '@/lib/i18n';
 import { sameKit } from '@/lib/kit';
 import type { AutonomyLevel, Kit } from '@/types/agents';
@@ -83,7 +84,7 @@ export default function EditAgentDrawer({
             <button type="button" onClick={open} className={className}>
                 {t('common.edit')}
             </button>
-            <dialog ref={dialog} aria-labelledby="edit-agent-title" className={drawerClass}>
+            <dialog ref={dialog} aria-labelledby="edit-agent-title" {...closeOnBackdrop} className={drawerClass}>
                 <div className="flex items-center justify-between gap-2 pb-4">
                     <h2 id="edit-agent-title" className="font-display text-lg font-semibold">
                         {t('agent_edit.title', { name: agent.name })}

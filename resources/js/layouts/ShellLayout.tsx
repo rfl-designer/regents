@@ -1,4 +1,5 @@
 import CliChip from '@/components/CliChip';
+import { closeOnBackdrop } from '@/lib/dialogs';
 import { TASK_STATES } from '@/types/board';
 import { Form, Link, router, usePage } from '@inertiajs/react';
 import { createContext, type ReactNode, useContext, useEffect, useRef, useState } from 'react';
@@ -639,6 +640,7 @@ function WorkspaceMenu({ shell, onOpen }: { shell: Shell; onOpen: () => void }) 
             <dialog
                 ref={dialog}
                 aria-labelledby="leave-workspace-title"
+                {...closeOnBackdrop}
                 className="m-auto w-[min(26rem,calc(100vw-2rem))] rounded-xl border border-line bg-panel p-5 text-ink shadow-lg backdrop:bg-black/40"
             >
                 <Form
@@ -865,6 +867,7 @@ function CreateChannel({ action }: { action: string }) {
             <dialog
                 ref={dialog}
                 aria-labelledby="create-channel-title"
+                {...closeOnBackdrop}
                 className="m-auto w-[min(26rem,calc(100vw-2rem))] rounded-xl border border-line bg-panel p-5 text-ink shadow-lg backdrop:bg-black/40"
             >
                 <Form
