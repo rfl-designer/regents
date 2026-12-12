@@ -279,7 +279,7 @@ export default function Composer({
                     {files.busy ? t('composer.uploading_files') : t('composer.send')}
                 </button>
             </div>
-            {hint && <p className="px-1 text-xs text-muted">{hint}</p>}
+            {hint && <p className="px-1 text-xs text-muted [@media(max-height:500px)]:hidden">{hint}</p>}
         </form>
     );
 }

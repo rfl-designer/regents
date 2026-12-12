@@ -61,7 +61,8 @@ export default function TaskDrawer({ task, open, board, url, agents, members, on
     const agent = column?.kind === 'agent' ? agents.find((item) => item.id === column.agent_id) : undefined;
     const latest = latestRun(messages);
     const live = latest?.run?.status === 'queued' || latest?.run?.status === 'running';
-    const [tab, setTab] = useState<'run' | 'conversation'>(live ? 'run' : 'conversation');
+    // A blocked `Task` has its reason above the `Composer`, so it opens on the conversation.
+    const [tab, setTab] = useState<'run' | 'conversation'>(live && task.state !== 'blocked' ? 'run' : 'conversation');
     const [seen, setSeen] = useState(messages.length);
     const [sheet, setSheet] = useState<'move' | 'description' | null>(null);
     // The tabs exist only on a phone, where the drawer fills the screen; a wider drawer keeps the conversation.
