@@ -384,7 +384,7 @@ fn sleep(millis: u64) -> Value {
     json!({ "sleep_ms": millis })
 }
 
-/// started, part.opened e 3 `part.delta`: 5 eventos, e depois o `Run` segue vivo por `after_ms`.
+/// workdir, started, part.opened e 3 `part.delta`: 6 eventos, os 5 primeiros antes da queda, e depois o `Run` segue vivo por `after_ms`.
 fn five_events_then(after: Vec<Value>) -> Vec<Value> {
     let mut script = vec![
         init(),
@@ -446,7 +446,7 @@ fn the_hello_after_a_drop_reports_the_live_run_with_the_highest_sent_sequence() 
 
     assert_eq!(
         instance.wait_for_hello(1)["runs"],
-        json!([{ "run_id": 5, "last_sequence": 5 }])
+        json!([{ "run_id": 5, "last_sequence": 6 }])
     );
 }
 
@@ -481,8 +481,8 @@ fn a_finished_run_with_every_event_acked_leaves_the_hello() {
     let _daemon = setup.spawn();
     instance.wait_for_hello(0);
     instance.send(run_start(5, &setup.project()));
-    assert_eq!(instance.wait_for_events(0, 4), [1, 2, 3, 4]);
-    instance.send(json!({ "type": "ack", "run_id": 5, "sequence": 4 }));
+    assert_eq!(instance.wait_for_events(0, 5), [1, 2, 3, 4, 5]);
+    instance.send(json!({ "type": "ack", "run_id": 5, "sequence": 5 }));
     instance.send(json!({ "type": "close" }));
 
     assert_eq!(instance.wait_for_hello(1)["runs"], json!([]));

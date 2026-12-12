@@ -1,0 +1,527 @@
+//! Todo comando git do daemon: o `TaskWorktree` de uma `Task` por repositório (Spec #165).
+
+use crate::config::Paths;
+use serde::{Deserialize, Serialize};
+use std::collections::HashMap;
+use std::path::{Path, PathBuf};
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+use std::time::Duration;
+
+const FETCH_LIMIT: Duration = Duration::from_secs(60);
+const DETAIL_LIMIT: usize = 200;
+
+pub struct Repository {
+    pub top: PathBuf,
+    pub common_dir: PathBuf,
+    pub name: String,
+}
+
+type Key = (i64, PathBuf);
+
+/// Uma linha de `worktrees.json`: o caminho de uma chave, que não muda mais.
+#[derive(Clone, Serialize, Deserialize)]
+struct Entry {
+    task_id: i64,
+    common_dir: PathBuf,
+    path: PathBuf,
+    repository: String,
+}
+
+impl Entry {
+    fn key(&self) -> Key {
+        (self.task_id, self.common_dir.clone())
+    }
+}
+
+#[derive(Default)]
+struct State {
+    entries: Vec<Entry>,
+    /// O caminho já dado a uma chave que ainda não criou o `TaskWorktree`.
+    reserved: HashMap<Key, PathBuf>,
+    locks: HashMap<Key, Arc<tokio::sync::Mutex<()>>>,
+}
+
+#[derive(Clone)]
+pub struct Worktrees {
+    folder: PathBuf,
+    list: PathBuf,
+    state: Arc<Mutex<State>>,
+}
+
+/// O repositório git da raiz, quando ele tem `origin`; sem um dos dois a raiz roda como está.
+pub fn repository_of(root: &Path) -> Option<Repository> {
+    let paths = git_now(
+        root,
+        &[
+            "rev-parse",
+            "--path-format=absolute",
+            "--show-toplevel",
+            "--git-common-dir",
+        ],
+    )
+    .ok()?;
+    git_now(root, &["remote", "get-url", "origin"]).ok()?;
+    let mut lines = paths.lines();
+    let top = std::fs::canonicalize(lines.next()?).ok()?;
+    let common_dir = std::fs::canonicalize(lines.next()?).ok()?;
+    let name = top.file_name()?.to_string_lossy().into_owned();
+    Some(Repository { top, common_dir, name })
+}
+
+impl Worktrees {
+    pub fn load(paths: &Paths) -> Self {
+        let folder = paths.home().join("worktrees");
+        let folder = match std::fs::create_dir_all(&folder).and_then(|()| std::fs::canonicalize(&folder)) {
+            Ok(canonical) => canonical,
+            Err(error) => {
+                tracing::warn!("não criei a pasta dos TaskWorktrees: {error}");
+                folder
+            }
+        };
+        let list = paths.home().join("worktrees.json");
+        let entries = match std::fs::read(&list) {
+            Ok(bytes) => serde_json::from_slice(&bytes).unwrap_or_else(|error| {
+                tracing::warn!("não li o worktrees.json: {error}");
+                Vec::new()
+            }),
+            Err(_) => Vec::new(),
+        };
+        let state = State {
+            entries,
+            ..State::default()
+        };
+        Self {
+            folder,
+            list,
+            state: Arc::new(Mutex::new(state)),
+        }
+    }
+
+    pub fn folder(&self) -> &Path {
+        &self.folder
+    }
+
+    /// O caminho da chave: o da lista, ou um novo `<pasta>/<task_id>/<repositório>` que fica reservado.
+    pub fn place(&self, task_id: i64, repo: &Repository) -> PathBuf {
+        let key = (task_id, repo.common_dir.clone());
+        let mut state = self.state();
+        if let Some(entry) = state.entries.iter().find(|entry| entry.key() == key) {
+            return entry.path.clone();
+        }
+        if let Some(path) = state.reserved.get(&key) {
+            return path.clone();
+        }
+        let taken = |path: &PathBuf| {
+            let others = state.entries.iter().map(|entry| &entry.path);
+            others.chain(state.reserved.values()).any(|other| other == path)
+        };
+        let base = self.folder.join(task_id.to_string());
+        let path = std::iter::once(base.join(&repo.name))
+            .chain((2..).map(|n| base.join(format!("{}-{n}", repo.name))))
+            .find(|path| !taken(path))
+            .expect("a sequência de sufixos não acaba");
+        state.reserved.insert(key, path.clone());
+        path
+    }
+
+    /// Cria o `TaskWorktree` da chave se ele não existe. O `bool` é o `stale_base`.
+    pub async fn ensure(&self, task_id: i64, repo: &Repository, path: &Path) -> Result<bool, String> {
+        let key = (task_id, repo.common_dir.clone());
+        let lock = self.state().locks.entry(key).or_default().clone();
+        let _creating = lock.lock().await;
+        if git(path, &["rev-parse", "--is-inside-work-tree"]).await.is_ok() {
+            return Ok(false);
+        }
+        let branch = format!("regents/task-{task_id}");
+        create(repo, path, &branch).await?;
+        self.record(task_id, repo, path);
+        Ok(false)
+    }
+
+    fn record(&self, task_id: i64, repo: &Repository, path: &Path) {
+        let mut state = self.state();
+        let key = (task_id, repo.common_dir.clone());
+        state.reserved.remove(&key);
+        if state.entries.iter().any(|entry| entry.key() == key) {
+            return;
+        }
+        state.entries.push(Entry {
+            task_id,
+            common_dir: repo.common_dir.clone(),
+            path: path.to_owned(),
+            repository: repo.name.clone(),
+        });
+        let saved = serde_json::to_vec_pretty(&state.entries)
+            .map_err(std::io::Error::from)
+            .and_then(|bytes| {
+                let temporary = self.list.with_extension("json.tmp");
+                std::fs::write(&temporary, bytes)?;
+                std::fs::rename(&temporary, &self.list)
+            });
+        if let Err(error) = saved {
+            tracing::warn!("não gravei o worktrees.json: {error}");
+        }
+    }
+
+    fn state(&self) -> MutexGuard<'_, State> {
+        self.state.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+}
+
+/// A ordem da Spec 4.2, passo 6: a branch local, depois `origin/regents/task-<id>`, depois a branch padrão do origin.
+async fn create(repo: &Repository, path: &Path, branch: &str) -> Result<(), String> {
+    let top = repo.top.as_path();
+    let path = path.to_string_lossy();
+    if git(
+        top,
+        &["show-ref", "--verify", "--quiet", &format!("refs/heads/{branch}")],
+    )
+    .await
+    .is_ok()
+    {
+        return git(top, &["worktree", "add", "-q", &path, branch]).await.map(drop);
+    }
+    fetch(top).await?;
+    let pushed = format!("origin/{branch}");
+    if git(
+        top,
+        &["show-ref", "--verify", "--quiet", &format!("refs/remotes/{pushed}")],
+    )
+    .await
+    .is_ok()
+    {
+        return git(top, &["worktree", "add", "-q", "--track", "-b", branch, &path, &pushed])
+            .await
+            .map(drop);
+    }
+    let default = git(top, &["symbolic-ref", "refs/remotes/origin/HEAD"])
+        .await
+        .map_err(|_| "o origin não tem branch padrão conhecida".to_owned())?;
+    git(
+        top,
+        &["worktree", "add", "-q", "--no-track", "-b", branch, &path, &default],
+    )
+    .await
+    .map(drop)
+}
+
+/// Sem `--prune`: uma branch apagada no origin continua como `origin/*` local, que a remoção usa como prova de envio.
+async fn fetch(top: &Path) -> Result<(), String> {
+    let args = [
+        "-c",
+        "fetch.prune=false",
+        "-c",
+        "fetch.pruneTags=false",
+        "fetch",
+        "origin",
+    ];
+    match tokio::time::timeout(FETCH_LIMIT, git(top, &args)).await {
+        Ok(fetched) => fetched.map(drop),
+        Err(_) => Err("fatal: o fetch passou de 60 s".to_owned()),
+    }
+}
+
+fn command(dir: &Path, args: &[&str]) -> std::process::Command {
+    let mut command = std::process::Command::new("git");
+    command
+        .args(["-c", "core.hooksPath=/dev/null", "-C"])
+        .arg(dir)
+        .args(args)
+        .env("GIT_TERMINAL_PROMPT", "0")
+        .env("GCM_INTERACTIVE", "never");
+    command
+}
+
+fn outcome(output: &std::process::Output) -> Result<String, String> {
+    match output.status.success() {
+        true => Ok(String::from_utf8_lossy(&output.stdout).trim().to_owned()),
+        false => Err(detail(&String::from_utf8_lossy(&output.stderr))),
+    }
+}
+
+fn git_now(dir: &Path, args: &[&str]) -> Result<String, String> {
+    let output = command(dir, args).output().map_err(|error| error.to_string())?;
+    outcome(&output)
+}
+
+async fn git(dir: &Path, args: &[&str]) -> Result<String, String> {
+    let mut command = tokio::process::Command::from(command(dir, args));
+    let output = command
+        .kill_on_drop(true)
+        .output()
+        .await
+        .map_err(|error| error.to_string())?;
+    outcome(&output)
+}
+
+/// A primeira linha `fatal:` ou `error:` do `stderr` (senão a primeira não vazia), cortada em 200 caracteres.
+fn detail(stderr: &str) -> String {
+    let lines = || stderr.lines().map(str::trim).filter(|line| !line.is_empty());
+    let line = lines()
+        .find(|line| line.starts_with("fatal:") || line.starts_with("error:"))
+        .or_else(|| lines().next())
+        .unwrap_or("o git falhou sem mensagem");
+    line.chars().take(DETAIL_LIMIT).collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::process::Command;
+    use tempfile::TempDir;
+
+    /// Um origin local (`git init --bare`), um clone que faz de raiz do `Agent` e um clone que faz de outro `Device`.
+    struct Fixture {
+        dir: TempDir,
+        paths: Paths,
+    }
+
+    fn git(dir: &Path, args: &[&str]) -> String {
+        let output = Command::new("git")
+            .arg("-C")
+            .arg(dir)
+            .args(args)
+            .env("GIT_CONFIG_GLOBAL", "/dev/null")
+            .env("GIT_CONFIG_NOSYSTEM", "1")
+            .env("GIT_AUTHOR_NAME", "t")
+            .env("GIT_AUTHOR_EMAIL", "t@t")
+            .env("GIT_COMMITTER_NAME", "t")
+            .env("GIT_COMMITTER_EMAIL", "t@t")
+            .output()
+            .unwrap();
+        assert!(
+            output.status.success(),
+            "git {args:?}: {}",
+            String::from_utf8_lossy(&output.stderr)
+        );
+        String::from_utf8(output.stdout).unwrap().trim().to_owned()
+    }
+
+    impl Fixture {
+        fn new() -> Self {
+            let dir = TempDir::new().unwrap();
+            let base = std::fs::canonicalize(dir.path()).unwrap();
+            git(&base, &["init", "-q", "--bare", "-b", "main", "origin.git"]);
+            git(&base, &["clone", "-q", "origin.git", "seed"]);
+            let seed = base.join("seed");
+            std::fs::create_dir(seed.join("device")).unwrap();
+            std::fs::write(seed.join("device/a.txt"), "a").unwrap();
+            git(&seed, &["add", "-A"]);
+            git(&seed, &["commit", "-qm", "c1"]);
+            git(&seed, &["push", "-q", "origin", "main"]);
+            git(&base, &["clone", "-q", "origin.git", "repo"]);
+            let paths = Paths::at(base.join("home"));
+            Self { dir, paths }
+        }
+
+        fn base(&self) -> PathBuf {
+            std::fs::canonicalize(self.dir.path()).unwrap()
+        }
+
+        fn seed(&self) -> PathBuf {
+            self.base().join("seed")
+        }
+
+        fn root(&self) -> PathBuf {
+            self.base().join("repo")
+        }
+
+        fn repo(&self) -> Repository {
+            repository_of(&self.root()).expect("a raiz é um repositório com origin")
+        }
+
+        /// Um commit novo no origin, pelo clone `seed`.
+        fn push_file(&self, name: &str) {
+            std::fs::write(self.seed().join(name), "x").unwrap();
+            git(&self.seed(), &["add", "-A"]);
+            git(&self.seed(), &["commit", "-qm", name]);
+            git(&self.seed(), &["push", "-q", "origin", "HEAD"]);
+        }
+
+        async fn ensure(&self, worktrees: &Worktrees, task_id: i64) -> (PathBuf, Result<bool, String>) {
+            let repo = self.repo();
+            let path = worktrees.place(task_id, &repo);
+            let made = worktrees.ensure(task_id, &repo, &path).await;
+            (path, made)
+        }
+    }
+
+    #[tokio::test]
+    async fn a_new_worktree_starts_from_the_origin_default_branch_after_a_fetch() {
+        let fixture = Fixture::new();
+        fixture.push_file("depois.txt");
+        let worktrees = Worktrees::load(&fixture.paths);
+
+        let (path, made) = fixture.ensure(&worktrees, 7).await;
+
+        assert_eq!(made, Ok(false));
+        assert_eq!(path, worktrees.folder().join("7/repo"));
+        assert!(path.join("depois.txt").is_file());
+        assert_eq!(git(&path, &["branch", "--show-current"]), "regents/task-7");
+        let upstream = Command::new("git")
+            .arg("-C")
+            .arg(&path)
+            .args(["config", "branch.regents/task-7.merge"])
+            .output()
+            .unwrap();
+        assert!(upstream.stdout.is_empty(), "a branch da Task não segue a main");
+    }
+
+    #[tokio::test]
+    async fn the_second_run_of_the_same_key_uses_the_same_path_and_does_not_fetch() {
+        let fixture = Fixture::new();
+        let worktrees = Worktrees::load(&fixture.paths);
+        let (first, made) = fixture.ensure(&worktrees, 1).await;
+        assert_eq!(made, Ok(false));
+        fixture.push_file("novo.txt");
+
+        let (second, made) = fixture.ensure(&worktrees, 1).await;
+
+        assert_eq!(made, Ok(false));
+        assert_eq!(first, second);
+        assert!(!second.join("novo.txt").exists());
+    }
+
+    #[tokio::test]
+    async fn a_removed_worktree_comes_back_on_its_local_branch_with_no_fetch() {
+        let fixture = Fixture::new();
+        let worktrees = Worktrees::load(&fixture.paths);
+        let (path, _) = fixture.ensure(&worktrees, 3).await;
+        std::fs::write(path.join("trabalho.txt"), "w").unwrap();
+        git(&path, &["add", "-A"]);
+        git(&path, &["commit", "-qm", "w1"]);
+        git(
+            &fixture.root(),
+            &["worktree", "remove", "--force", path.to_str().unwrap()],
+        );
+        fixture.push_file("novo.txt");
+
+        let (again, made) = fixture.ensure(&worktrees, 3).await;
+
+        assert_eq!(made, Ok(false));
+        assert_eq!(again, path);
+        assert!(again.join("trabalho.txt").is_file());
+        assert!(!again.join("novo.txt").exists());
+    }
+
+    #[tokio::test]
+    async fn a_task_branch_pushed_by_another_device_is_the_base_and_is_tracked() {
+        let fixture = Fixture::new();
+        git(&fixture.seed(), &["checkout", "-q", "-b", "regents/task-2"]);
+        fixture.push_file("t2.txt");
+        git(&fixture.seed(), &["checkout", "-q", "main"]);
+        let worktrees = Worktrees::load(&fixture.paths);
+
+        let (path, made) = fixture.ensure(&worktrees, 2).await;
+
+        assert_eq!(made, Ok(false));
+        assert!(path.join("t2.txt").is_file());
+        assert_eq!(
+            git(&path, &["config", "branch.regents/task-2.merge"]),
+            "refs/heads/regents/task-2"
+        );
+    }
+
+    #[tokio::test]
+    async fn a_root_in_a_subfolder_maps_to_the_same_subfolder_of_the_worktree() {
+        let fixture = Fixture::new();
+        let repo = repository_of(&fixture.root().join("device")).unwrap();
+        assert_eq!(repo.top, fixture.root());
+        assert_eq!(repo.name, "repo");
+        let worktrees = Worktrees::load(&fixture.paths);
+        let path = worktrees.place(1, &repo);
+
+        worktrees.ensure(1, &repo, &path).await.unwrap();
+
+        assert!(path.join("device/a.txt").is_file());
+    }
+
+    #[tokio::test]
+    async fn a_post_checkout_hook_does_not_run() {
+        let fixture = Fixture::new();
+        let marker = fixture.base().join("hook-ran");
+        let hook = fixture.root().join(".git/hooks/post-checkout");
+        std::fs::write(&hook, format!("#!/bin/sh\necho ran >> {}\n", marker.display())).unwrap();
+        std::fs::set_permissions(&hook, std::os::unix::fs::PermissionsExt::from_mode(0o755)).unwrap();
+        let worktrees = Worktrees::load(&fixture.paths);
+
+        let (path, made) = fixture.ensure(&worktrees, 1).await;
+
+        assert_eq!(made, Ok(false));
+        assert!(path.is_dir());
+        assert!(!marker.exists());
+    }
+
+    #[test]
+    fn a_repository_without_origin_has_no_repository_of_the_root() {
+        let fixture = Fixture::new();
+        assert!(repository_of(&fixture.root()).is_some());
+        git(&fixture.root(), &["remote", "remove", "origin"]);
+        assert!(repository_of(&fixture.root()).is_none());
+        assert!(repository_of(fixture.dir.path().join("home").as_path()).is_none());
+    }
+
+    #[tokio::test]
+    async fn the_same_key_finds_the_same_path_after_a_reload() {
+        let fixture = Fixture::new();
+        let first = Worktrees::load(&fixture.paths);
+        let (path, _) = fixture.ensure(&first, 5).await;
+
+        let second = Worktrees::load(&fixture.paths);
+
+        assert_eq!(second.place(5, &fixture.repo()), path);
+    }
+
+    #[tokio::test]
+    async fn a_second_repository_with_the_same_name_gets_a_suffix() {
+        let fixture = Fixture::new();
+        git(&fixture.base(), &["clone", "-q", "origin.git", "outro/repo"]);
+        let other = repository_of(&fixture.base().join("outro/repo")).unwrap();
+        let worktrees = Worktrees::load(&fixture.paths);
+        let (first, _) = fixture.ensure(&worktrees, 4).await;
+
+        let second = worktrees.place(4, &other);
+
+        assert_eq!(first, worktrees.folder().join("4/repo"));
+        assert_eq!(second, worktrees.folder().join("4/repo-2"));
+    }
+
+    #[tokio::test]
+    async fn a_branch_checked_out_in_another_worktree_fails_with_the_git_line() {
+        let fixture = Fixture::new();
+        let worktrees = Worktrees::load(&fixture.paths);
+        let (path, _) = fixture.ensure(&worktrees, 8).await;
+        git(
+            &fixture.root(),
+            &["worktree", "remove", "--force", path.to_str().unwrap()],
+        );
+        let elsewhere = fixture.base().join("outro-worktree");
+        git(
+            &fixture.root(),
+            &["worktree", "add", "-q", elsewhere.to_str().unwrap(), "regents/task-8"],
+        );
+
+        let (_, made) = fixture.ensure(&worktrees, 8).await;
+
+        let detail = made.unwrap_err();
+        assert!(
+            detail.starts_with("fatal:") && detail.contains("regents/task-8"),
+            "{detail}"
+        );
+        assert!(detail.chars().count() <= 200);
+    }
+
+    #[tokio::test]
+    async fn two_creations_of_the_same_key_at_once_make_one_worktree() {
+        let fixture = Fixture::new();
+        let worktrees = Worktrees::load(&fixture.paths);
+        let repo = fixture.repo();
+        let path = worktrees.place(6, &repo);
+
+        let (first, second) = tokio::join!(worktrees.ensure(6, &repo, &path), worktrees.ensure(6, &repo, &path));
+
+        assert_eq!((first, second), (Ok(false), Ok(false)));
+        let listed = git(&fixture.root(), &["worktree", "list", "--porcelain"]);
+        assert_eq!(listed.matches("branch refs/heads/regents/task-6").count(), 1);
+    }
+}

@@ -193,7 +193,8 @@ async fn session(
                 device_mcp,
                 env,
                 attachments,
-                ..
+                task_id,
+                session_root,
             } => runner.start(StartRun {
                 run_id,
                 cli,
@@ -205,6 +206,8 @@ async fn session(
                 device_mcp,
                 env,
                 attachments,
+                task_id,
+                session_root,
             }),
             ServerMessage::AttachmentChunk {
                 run_id,

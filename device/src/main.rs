@@ -18,6 +18,7 @@ mod redact;
 mod runner;
 mod service;
 mod status;
+mod worktree;
 
 use config::{Paths, Result};
 use regents_protocol::PROTOCOL_VERSION;

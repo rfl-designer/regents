@@ -530,12 +530,13 @@ fn the_full_fixture_becomes_numbered_events_and_every_permission_waits_for_the_s
 
     assert_numbered_from_one(&events);
     assert_eq!(
-        events[0].1,
+        events[1].1,
         json!({ "kind": "started", "native_session_id": "810edc52-3ab2-4545-bdff-852fc658c88c" })
     );
     assert_eq!(
         shape(&events),
         [
+            "workdir",
             "started",
             "opened reasoning",
             "closed reasoning",
@@ -830,6 +831,7 @@ fn a_todo_list_opens_one_plan_and_updates_it_with_the_tool_results_kept() {
     assert_eq!(
         shape(&events),
         [
+            "workdir",
             "started",
             "opened reasoning",
             "closed reasoning",
@@ -948,16 +950,16 @@ fn text_deltas_are_grouped_in_windows_of_100_ms() {
     assert_numbered_from_one(&events);
     let kinds: Vec<&Value> = events.iter().map(|(_, event)| event).collect();
     assert_eq!(
-        kinds[1],
+        kinds[2],
         &json!({ "kind": "part.opened", "index": 0, "part": { "type": "text", "text": "" } })
     );
-    assert_eq!(kinds[2], &json!({ "kind": "part.delta", "index": 0, "text": "abc" }));
-    assert_eq!(kinds[3], &json!({ "kind": "part.delta", "index": 0, "text": "de" }));
+    assert_eq!(kinds[3], &json!({ "kind": "part.delta", "index": 0, "text": "abc" }));
+    assert_eq!(kinds[4], &json!({ "kind": "part.delta", "index": 0, "text": "de" }));
     assert_eq!(
-        kinds[4],
+        kinds[5],
         &json!({ "kind": "part.closed", "index": 0, "part": { "type": "text", "text": "abcde" } })
     );
-    assert_eq!(kinds.len(), 6);
+    assert_eq!(kinds.len(), 7);
 }
 
 #[test]
@@ -1158,7 +1160,12 @@ fn a_missing_conversation_rejects_the_run_with_session_lost_and_does_not_run_cla
     assert_eq!(rejected.len(), 1);
     assert_eq!(rejected[0]["run_id"], 1);
     assert_eq!(rejected[0]["reason"], "session_lost");
-    assert!(inbox.iter().all(|m| m["type"] != "run.event"), "no event: {inbox:?}");
+    assert!(
+        inbox
+            .iter()
+            .all(|m| m["type"] != "run.event" || m["event"]["kind"] == "workdir"),
+        "no event but the workdir: {inbox:?}"
+    );
     std::thread::sleep(Duration::from_millis(500));
     assert_eq!(setup.invocations().len(), 1);
 }
@@ -1740,12 +1747,13 @@ fn a_supervised_codex_run_opens_its_thread_strict_and_waits_for_each_approval_by
     assert_eq!(lines.len(), 6);
 
     assert_eq!(
-        events[0].1,
+        events[1].1,
         json!({ "kind": "started", "native_session_id": "01a2537c-3526-7b20-b10e-ca1ba2809f4c" })
     );
     assert_eq!(
         shape(&events),
         [
+            "workdir",
             "started",
             "opened text",
             "closed text",
@@ -1811,7 +1819,7 @@ fn a_codex_resume_continues_the_thread_and_a_missing_one_is_session_lost() {
     assert_eq!(lines[2]["params"]["threadId"], thread);
     assert_eq!(lines[2]["params"]["sandbox"], "workspace-write");
     assert_eq!(lines[3]["params"]["threadId"], thread);
-    assert_eq!(events[0].1["native_session_id"], thread);
+    assert_eq!(events[1].1["native_session_id"], thread);
     assert_eq!(finished(&events)["result"], "completed");
 
     setup.play(&recorded("codex", "lost"));
@@ -1822,7 +1830,8 @@ fn a_codex_resume_continues_the_thread_and_a_missing_one_is_session_lost() {
         json!("01a2537c-0000-7000-8000-000000000000"),
     ));
     assert_eq!(instance.rejection(23)["reason"], "session_lost");
-    assert!(instance.events(23).is_empty());
+    let events = instance.events(23);
+    assert_eq!(workdirs(&events), events, "só o workdir saiu antes da recusa");
 }
 
 #[test]
@@ -1869,7 +1878,7 @@ fn an_agy_run_rejects_a_foreign_mcp_by_itself_and_asks_each_command() {
     assert_eq!(instance.approvals(24, 2).len(), 2, "o MCP de fora não chega ao humano");
 
     assert_eq!(
-        events[0].1,
+        events[1].1,
         json!({ "kind": "started", "native_session_id": "9d962027-425c-4499-9123-a489dd87c45d" })
     );
     let shape = shape(&events);
@@ -2706,4 +2715,374 @@ fn fetch_attachment_saves_the_file_in_the_run_folder_once_and_a_refusal_of_the_s
         .collect();
     assert_eq!(requested, [7, 8, 10], "o 7 já estava na pasta e não baixa de novo");
     assert!(!folder.exists(), "a pasta some no fim do Run");
+}
+
+/// Um repositório git em `roots/<name>` com um origin local fora das raízes, sem tocar em nenhum repositório real.
+fn git_repo(setup: &Setup, name: &str) -> PathBuf {
+    let git = |dir: &Path, args: &[&str]| {
+        let status = Command::new("git")
+            .arg("-C")
+            .arg(dir)
+            .args(args)
+            .env("GIT_CONFIG_GLOBAL", "/dev/null")
+            .env("GIT_CONFIG_NOSYSTEM", "1")
+            .env("GIT_AUTHOR_NAME", "t")
+            .env("GIT_AUTHOR_EMAIL", "t@t")
+            .env("GIT_COMMITTER_NAME", "t")
+            .env("GIT_COMMITTER_EMAIL", "t@t")
+            .stdout(Stdio::null())
+            .status()
+            .unwrap();
+        assert!(status.success(), "git {args:?}");
+    };
+    let origin = setup.logs.path().join(format!("{name}-origin.git"));
+    let seed = setup.logs.path().join(format!("{name}-seed"));
+    let origin_arg = origin.to_str().unwrap();
+    git(setup.logs.path(), &["init", "-q", "--bare", "-b", "main", origin_arg]);
+    git(setup.logs.path(), &["clone", "-q", origin_arg, seed.to_str().unwrap()]);
+    std::fs::create_dir_all(seed.join("a")).unwrap();
+    std::fs::create_dir_all(seed.join("b")).unwrap();
+    std::fs::write(seed.join("a/a.txt"), "a").unwrap();
+    std::fs::write(seed.join("b/b.txt"), "b").unwrap();
+    git(&seed, &["add", "-A"]);
+    git(&seed, &["commit", "-qm", "c1"]);
+    git(&seed, &["push", "-q", "origin", "main"]);
+    let repo = setup.roots.path().join(name);
+    git(setup.roots.path(), &["clone", "-q", origin_arg, repo.to_str().unwrap()]);
+    PathBuf::from(real(&repo))
+}
+
+fn for_task(message: Value, task_id: i64) -> Value {
+    with(message, "task_id", json!(task_id))
+}
+
+fn worktree_of(setup: &Setup, task_id: i64, repository: &str) -> PathBuf {
+    PathBuf::from(real(setup.home.path()))
+        .join("worktrees")
+        .join(task_id.to_string())
+        .join(repository)
+}
+
+fn started(inbox: &[Value], run_id: i64) -> bool {
+    inbox
+        .iter()
+        .any(|m| m["run_id"] == run_id && m["event"]["kind"] == "started")
+}
+
+fn workdirs(events: &[(i64, Value)]) -> Vec<(i64, Value)> {
+    events
+        .iter()
+        .filter(|(_, event)| event["kind"] == "workdir")
+        .cloned()
+        .collect()
+}
+
+#[test]
+fn a_task_run_starts_claude_in_the_task_worktree() {
+    let instance = Instance::start();
+    let setup = Setup::new(&instance);
+    setup.play_lines(&[init("s-1"), success([0, 0, 0, 0])]);
+    let repo = git_repo(&setup, "repo");
+    let _daemon = setup.spawn();
+    instance.wait_for_hello();
+
+    instance.send(for_task(run_start(1, &repo), 7));
+    let events = instance.run_events(1);
+
+    let worktree = worktree_of(&setup, 7, "repo");
+    assert_eq!(setup.invocations()[0]["cwd"], json!(worktree));
+    assert_eq!(
+        events[0],
+        (1, json!({ "kind": "workdir", "root": worktree, "stale_base": false }))
+    );
+    assert_eq!(events[1].1["kind"], "started");
+    assert_eq!(workdirs(&events).len(), 1);
+    assert_eq!(finished(&events)["result"], "completed");
+}
+
+#[test]
+fn a_run_in_a_subfolder_of_the_repository_starts_in_the_same_subfolder_of_the_worktree() {
+    let instance = Instance::start();
+    let setup = Setup::new(&instance);
+    setup.play_lines(&[init("s-1"), success([0, 0, 0, 0])]);
+    let repo = git_repo(&setup, "repo");
+    let _daemon = setup.spawn();
+    instance.wait_for_hello();
+
+    instance.send(for_task(run_start(1, &repo.join("a")), 7));
+    instance.run_events(1);
+
+    assert_eq!(
+        setup.invocations()[0]["cwd"],
+        json!(worktree_of(&setup, 7, "repo").join("a"))
+    );
+}
+
+#[test]
+fn a_task_run_on_a_root_without_git_runs_in_the_root() {
+    let instance = Instance::start();
+    let setup = Setup::new(&instance);
+    setup.play_lines(&[init("s-1"), success([0, 0, 0, 0])]);
+    let _daemon = setup.spawn();
+    instance.wait_for_hello();
+    let root = setup.dir("sem-git");
+
+    instance.send(for_task(run_start(1, &root), 7));
+    let events = instance.run_events(1);
+
+    assert_eq!(setup.invocations()[0]["cwd"], json!(real(&root)));
+    assert_eq!(
+        events[0].1,
+        json!({ "kind": "workdir", "root": real(&root), "stale_base": false })
+    );
+    assert!(!worktree_of(&setup, 7, "sem-git").exists());
+}
+
+#[test]
+fn a_run_without_task_id_runs_in_the_root_even_inside_a_git_repository() {
+    let instance = Instance::start();
+    let setup = Setup::new(&instance);
+    setup.play_lines(&[init("s-1"), success([0, 0, 0, 0])]);
+    let repo = git_repo(&setup, "repo");
+    let _daemon = setup.spawn();
+    instance.wait_for_hello();
+
+    instance.send(run_start(1, &repo));
+    let events = instance.run_events(1);
+
+    assert_eq!(setup.invocations()[0]["cwd"], json!(repo));
+    assert_eq!(events[0].1["root"], json!(repo));
+    assert!(!setup.home.path().join("worktrees/7").exists());
+}
+
+fn slow(setup: &Setup) {
+    setup.play_lines(&[init("s-1"), json!({ "sleep_ms": 1500 }), success([0, 0, 0, 0])]);
+}
+
+#[test]
+fn runs_of_different_tasks_on_the_same_root_run_together() {
+    let instance = Instance::start();
+    let setup = Setup::new(&instance);
+    slow(&setup);
+    let repo = git_repo(&setup, "repo");
+    let _daemon = setup.spawn();
+    instance.wait_for_hello();
+
+    instance.send(for_task(run_start(1, &repo), 1));
+    instance.send(for_task(run_start(2, &repo), 2));
+    instance.wait_until("os dois started", |inbox| started(inbox, 1) && started(inbox, 2));
+
+    let cwds: Vec<Value> = setup.invocations().iter().map(|call| call["cwd"].clone()).collect();
+    assert!(cwds.contains(&json!(worktree_of(&setup, 1, "repo"))));
+    assert!(cwds.contains(&json!(worktree_of(&setup, 2, "repo"))));
+}
+
+#[test]
+fn a_second_run_of_the_same_task_on_the_same_root_is_busy() {
+    let instance = Instance::start();
+    let setup = Setup::new(&instance);
+    slow(&setup);
+    let repo = git_repo(&setup, "repo");
+    let _daemon = setup.spawn();
+    instance.wait_for_hello();
+
+    instance.send(for_task(run_start(1, &repo), 1));
+    instance.wait_until("o started", |inbox| started(inbox, 1));
+    instance.send(for_task(run_start(2, &repo), 1));
+
+    assert_eq!(instance.rejection(2)["reason"], "root_busy");
+}
+
+#[test]
+fn runs_of_the_same_task_on_sibling_subfolders_run_together() {
+    let instance = Instance::start();
+    let setup = Setup::new(&instance);
+    slow(&setup);
+    let repo = git_repo(&setup, "repo");
+    let _daemon = setup.spawn();
+    instance.wait_for_hello();
+
+    instance.send(for_task(run_start(1, &repo.join("a")), 1));
+    instance.send(for_task(run_start(2, &repo.join("b")), 1));
+    instance.wait_until("os dois started", |inbox| started(inbox, 1) && started(inbox, 2));
+
+    let worktree = worktree_of(&setup, 1, "repo");
+    let cwds: Vec<Value> = setup.invocations().iter().map(|call| call["cwd"].clone()).collect();
+    assert!(cwds.contains(&json!(worktree.join("a"))) && cwds.contains(&json!(worktree.join("b"))));
+    let branches = Command::new("git")
+        .arg("-C")
+        .arg(&repo)
+        .args(["worktree", "list", "--porcelain"])
+        .output()
+        .unwrap();
+    let listed = String::from_utf8(branches.stdout).unwrap();
+    assert_eq!(listed.matches("branch refs/heads/regents/task-1").count(), 1);
+}
+
+#[test]
+fn a_chat_run_and_a_task_run_on_the_same_root_run_together() {
+    let instance = Instance::start();
+    let setup = Setup::new(&instance);
+    slow(&setup);
+    let repo = git_repo(&setup, "repo");
+    let _daemon = setup.spawn();
+    instance.wait_for_hello();
+
+    instance.send(run_start(1, &repo));
+    instance.send(for_task(run_start(2, &repo), 1));
+
+    instance.wait_until("os dois started", |inbox| started(inbox, 1) && started(inbox, 2));
+}
+
+#[test]
+fn a_chat_root_that_contains_the_managed_folder_blocks_a_task_run() {
+    let instance = Instance::start();
+    let setup = Setup::new(&instance);
+    slow(&setup);
+    let repo = git_repo(&setup, "repo");
+    setup.cli(&["roots", "add", setup.home.path().to_str().unwrap()]);
+    let _daemon = setup.spawn();
+    instance.wait_for_hello();
+
+    instance.send(run_start(1, setup.home.path()));
+    instance.wait_until("o started", |inbox| started(inbox, 1));
+    instance.send(for_task(run_start(2, &repo), 1));
+
+    assert_eq!(instance.rejection(2)["reason"], "root_busy");
+    assert!(!worktree_of(&setup, 1, "repo").exists());
+}
+
+#[test]
+fn a_task_run_outside_the_roots_or_inside_the_managed_folder_is_root_outside() {
+    let instance = Instance::start();
+    let setup = Setup::new(&instance);
+    let outside = git_repo(&setup, "fora");
+    setup.cli(&["roots", "remove", setup.roots.path().to_str().unwrap()]);
+    setup.cli(&["roots", "add", setup.home.path().to_str().unwrap()]);
+    let _daemon = setup.spawn();
+    instance.wait_for_hello();
+    let managed = PathBuf::from(real(setup.home.path())).join("worktrees");
+
+    instance.send(for_task(run_start(1, &outside), 1));
+    instance.send(for_task(run_start(2, &managed), 1));
+
+    assert_eq!(instance.rejection(1)["reason"], "root_outside");
+    assert_eq!(instance.rejection(2)["reason"], "root_outside");
+    assert!(!managed.join("1").exists());
+}
+
+#[test]
+fn a_session_root_other_than_the_workdir_is_session_lost_before_any_worktree_exists() {
+    let instance = Instance::start();
+    let setup = Setup::new(&instance);
+    setup.play_lines(&[init("s-1"), success([0, 0, 0, 0])]);
+    let repo = git_repo(&setup, "repo");
+    let _daemon = setup.spawn();
+    instance.wait_for_hello();
+    let resumed = |run_id, session_root: &str| {
+        let start = for_task(
+            with(run_start(run_id, &repo), "native_session_id", json!("sessao-1")),
+            1,
+        );
+        with(start, "session_root", json!(session_root))
+    };
+
+    instance.send(resumed(1, repo.to_str().unwrap()));
+    assert_eq!(instance.rejection(1)["reason"], "session_lost");
+    assert!(!worktree_of(&setup, 1, "repo").exists());
+    assert!(setup.invocations().is_empty());
+
+    instance.send(for_task(run_start(2, &repo), 1));
+    instance.run_events(2);
+    let worktree = worktree_of(&setup, 1, "repo");
+    instance.send(resumed(3, &format!("{}/", worktree.display())));
+    instance.run_events(3);
+
+    assert_eq!(setup.invocations().len(), 2);
+    assert_eq!(setup.invocations()[1]["cwd"], json!(worktree));
+}
+
+#[test]
+fn a_session_root_with_a_symlink_or_a_trailing_slash_resumes_a_run_without_task_id() {
+    let instance = Instance::start();
+    let setup = Setup::new(&instance);
+    setup.play_lines(&[init("s-1"), success([0, 0, 0, 0])]);
+    let root = setup.dir("projeto");
+    let link = setup.roots.path().join("atalho");
+    std::os::unix::fs::symlink(&root, &link).unwrap();
+    let _daemon = setup.spawn();
+    instance.wait_for_hello();
+    let resumed = |run_id, session_root: String| {
+        with(
+            with(run_start(run_id, &root), "native_session_id", json!("sessao-1")),
+            "session_root",
+            json!(session_root),
+        )
+    };
+
+    instance.send(resumed(1, format!("{}/", root.display())));
+    instance.run_events(1);
+    instance.send(resumed(2, link.display().to_string()));
+    instance.run_events(2);
+    instance.send(resumed(3, setup.dir("outra").display().to_string()));
+
+    assert_eq!(setup.invocations().len(), 2);
+    assert_eq!(instance.rejection(3)["reason"], "session_lost");
+}
+
+#[test]
+fn a_git_failure_rejects_with_worktree_failed_and_a_detail() {
+    let instance = Instance::start();
+    let setup = Setup::new(&instance);
+    setup.play_lines(&[init("s-1"), success([0, 0, 0, 0])]);
+    let repo = git_repo(&setup, "repo");
+    let elsewhere = setup.logs.path().join("outro-worktree");
+    let status = Command::new("git")
+        .arg("-C")
+        .arg(&repo)
+        .args([
+            "worktree",
+            "add",
+            "-q",
+            "-b",
+            "regents/task-9",
+            elsewhere.to_str().unwrap(),
+        ])
+        .status()
+        .unwrap();
+    assert!(status.success());
+    let _daemon = setup.spawn();
+    instance.wait_for_hello();
+
+    instance.send(for_task(run_start(1, &repo), 9));
+    let rejection = instance.rejection(1);
+
+    assert_eq!(rejection["reason"], "worktree_failed");
+    let detail = rejection["detail"].as_str().unwrap();
+    assert!(
+        detail.starts_with("fatal:") && detail.contains("regents/task-9"),
+        "{detail}"
+    );
+    assert!(detail.chars().count() <= 200);
+    assert!(setup.invocations().is_empty());
+    assert!(instance.events(1).is_empty());
+}
+
+#[test]
+fn a_task_id_below_one_rejects_with_worktree_failed() {
+    let instance = Instance::start();
+    let setup = Setup::new(&instance);
+    let repo = git_repo(&setup, "repo");
+    let _daemon = setup.spawn();
+    instance.wait_for_hello();
+
+    instance.send(for_task(run_start(1, &repo), 0));
+    instance.send(for_task(run_start(2, &repo), -3));
+
+    for run_id in [1, 2] {
+        let rejection = instance.rejection(run_id);
+        assert_eq!(rejection["reason"], "worktree_failed");
+        assert_eq!(rejection["detail"], "task_id inválido");
+    }
+    assert!(setup.invocations().is_empty());
 }
