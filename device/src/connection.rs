@@ -169,6 +169,7 @@ async fn session(
             }
             ServerMessage::Ack { run_id, sequence } => runner.ack(run_id, sequence),
             ServerMessage::RunStop { run_id } => runner.stop(run_id),
+            ServerMessage::WorktreeRemove { task_id, generation } => runner.remove_worktrees(task_id, generation),
             ServerMessage::ApprovalDecided {
                 run_id,
                 key,
@@ -193,6 +194,8 @@ async fn session(
                 device_mcp,
                 env,
                 attachments,
+                task_id,
+                session_root,
             } => runner.start(StartRun {
                 run_id,
                 cli,
@@ -204,6 +207,8 @@ async fn session(
                 device_mcp,
                 env,
                 attachments,
+                task_id,
+                session_root,
             }),
             ServerMessage::AttachmentChunk {
                 run_id,

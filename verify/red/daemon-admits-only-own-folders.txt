@@ -1,0 +1,55 @@
+# made by 100x verify mutate
+# command: CARGO_INCREMENTAL=0 cargo build -q -p regents-device --examples && CARGO_INCREMENTAL=0 cargo test -q -p regents-device --test runner -- a_task_id_below_one a_task_run_outside_the_roots a_session_root_other_than a_session_root_with_a_symlink a_git_failure_rejects a_git_that_cannot_answer a_task_run_on_a_root_without_git a_run_without_task_id
+# defect: device/src/runner.rs:196 edit: task_id 0 passa
+# exit: 101
+# digest: 0a1afebdf76fbff6
+FAIL  daemon-admits-only-own-folders. a planted defect made the check fail at device/src/runner.rs:196: edit: task_id 0 passa (exit 101)
+running 8 tests
+warning: You appear to have cloned an empty repository.
+warning: You appear to have cloned an empty repository.
+warning: You appear to have cloned an empty repository.
+warning: You appear to have cloned an empty repository.
+warning: You appear to have cloned an empty repository.
+warning: You appear to have cloned an empty repository.
+Error reading the log directory/files: No such file or directory (os error 2)
+Error reading the log directory/files: No such file or directory (os error 2)
+2026-12-12T13:31:55.836814Z  INFO regents_device::connection: conectando a http://127.0.0.1:61009
+2026-12-12T13:31:55.836837Z  INFO regents_device::connection: conectando a http://127.0.0.1:61007
+Error reading the log directory/files: No such file or directory (os error 2)
+2026-12-12T13:31:56.021357Z  INFO regents_device::connection: conectando a http://127.0.0.1:61008
+Error reading the log directory/files: No such file or directory (os error 2)
+2026-12-12T13:31:56.032573Z  INFO regents_device::connection: conectando a http://127.0.0.1:61013
+Error reading the log directory/files: No such file or directory (os error 2)
+Error reading the log directory/files: No such file or directory (os error 2)
+Error reading the log directory/files: No such file or directory (os error 2)
+2026-12-12T13:31:56.069236Z  INFO regents_device::connection: conectando a http://127.0.0.1:61011
+2026-12-12T13:31:56.069913Z  INFO regents_device::connection: conectando a http://127.0.0.1:61012
+2026-12-12T13:31:56.070919Z  INFO regents_device::connection: conectando a http://127.0.0.1:61006
+Error reading the log directory/files: No such file or directory (os error 2)
+2026-12-12T13:31:56.135830Z  INFO regents_device::connection: conectando a http://127.0.0.1:61010
+2026-12-12T13:31:56.148052Z  INFO regents_device::connection: conectado como `Mac` (#7)
+2026-12-12T13:31:56.148052Z  INFO regents_device::connection: conectado como `Mac` (#7)
+2026-12-12T13:31:56.176742Z  INFO regents_device::connection: conectado como `Mac` (#7)
+2026-12-12T13:31:56.199609Z  INFO regents_device::connection: conectado como `Mac` (#7)
+..2026-12-12T13:31:56.248304Z  INFO regents_device::connection: conectado como `Mac` (#7)
+2026-12-12T13:31:56.249699Z  INFO regents_device::connection: conectado como `Mac` (#7)
+2026-12-12T13:31:56.252848Z  INFO regents_device::connection: conectado como `Mac` (#7)
+.2026-12-12T13:31:56.285609Z  INFO regents_device::connection: conectado como `Mac` (#7)
+... 6/8
+a_task_id_below_one_rejects_with_worktree_failed --- FAILED
+.
+failures:
+
+---- a_task_id_below_one_rejects_with_worktree_failed stdout ----
+
+thread 'a_task_id_below_one_rejects_with_worktree_failed' (11859796) panicked at device/tests/runner.rs:162:18:
+o run foi aceito
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+
+failures:
+    a_task_id_below_one_rejects_with_worktree_failed
+
+test result: FAILED. 7 passed; 1 failed; 0 ignored; 0 measured; 75 filtered out; finished in 1.49s
+
+error: test failed, to rerun pass `-p regents-device --test runner`

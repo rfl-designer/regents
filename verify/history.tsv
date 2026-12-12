@@ -1150,3 +1150,160 @@ ts	id	event	commit	hash	note	result
 2026-12-11T20:24:47Z	instr-precondition	sync	0e94f00	d726627c660ba918	Li o diff de agent_instructions.rs desde 7e9af37: só a ordem de 'received = 0 se introduced' em input_section (a remoção agora é avisada antes de zerar); write() e checked() não mudaram; verify run passou no HEAD 0e94f00.	holds
 2026-12-11T20:24:47Z	instr-invariant	sync	0e94f00	0329362494877da9	Li o diff de run_input.rs desde 7e9af37: build passa received=0 só em Session nova; a entrada continua montada só com o Agent do Run; verify run passou no HEAD 0e94f00.	holds
 2026-12-11T20:24:47Z	instr-liveness	sync	0e94f00	8fbf0d4a39cae293	Li os diffs de run_input.rs e runs.rs desde 7e9af37: o conserto da retomada perdida; a propriedade exaustiva (39 estados, 273 transições) rodou de novo e passou no HEAD 0e94f00.	holds
+2026-12-12T13:24:56Z	worktree-never-loses-work	add	c283b17	cc05fb9f5ba8918c	O daemon só remove um TaskWorktree limpo (sem mudança fora de commit, escondida ou nova, sem commit fora de origin/*, sem Run vivo); a branch da Task sempre fica, e um erro de git na checagem deixa o worktree	unchecked
+2026-12-12T13:24:56Z	worktree-key-path-stable	add	c283b17	cc05fb9f5ba8918c	A mesma chave (Task, repositório) acha sempre o mesmo caminho, também depois de reiniciar o daemon; duas chaves nunca dividem caminho; uma pasta solta dentro de outro repositório não vale como o worktree; duas criações da mesma chave dão um worktree só	unchecked
+2026-12-12T13:24:56Z	daemon-admits-only-own-folders	add	c283b17	1895f0890c760e1b	O daemon só abre Run de Task com task_id >= 1, raiz dentro das DeviceRoots e fora da pasta gerenciada, e recusa a sessão nativa de outra pasta; um git que falha recusa o Run e nunca o manda para a raiz	unchecked
+2026-12-12T13:24:57Z	daemon-lock-by-workdir	add	c283b17	1895f0890c760e1b	Dois Runs vivos nunca têm pasta de trabalho igual nem uma dentro da outra; Tasks diferentes no mesmo repositório rodam juntas	unchecked
+2026-12-12T13:24:57Z	server-lock-by-task	add	c283b17	1c3d39e1ff48c1d2	O servidor só segura (RootBusy) um Run de Task por outro Run da mesma Task e um Run fora de Task por outro fora de Task, em ordem de fila; um daemon 2.5 não recebe task_id nem session_root e fica com o lock de hoje	unchecked
+2026-12-12T13:24:57Z	removal-request-lifecycle	add	c283b17	b6d0c4749c61b242	Há no máximo um pedido de remoção por (Task, Device); cada gatilho soma 1 à geração; só a resposta da geração atual sem busy, unchecked ou desconhecido apaga o pedido; uma resposta que ninguém pediu é ignorada; só a última Column e só daemons 2.6 contam	unchecked
+2026-12-12T13:24:57Z	removal-request-liveness	add	c283b17	f284e3398cae6b29	Um pedido de remoção pendente chega ao Device quando ele conecta, e de novo no fim de cada Run da Task na última Column; sob a hipótese de o Device voltar a conectar	unchecked
+2026-12-12T13:24:57Z	protocol-2-6-seam	add	c283b17	6c8b75b33d6dfa63	Os campos novos do protocolo 2.6 são opcionais e não saem a um daemon antigo: um run.start 2.5 ainda lê, um motivo desconhecido vira Unknown, e a versão anunciada é 2.6	unchecked
+2026-12-12T13:25:02Z	worktree-never-loses-work	run	c283b17	cc05fb9f5ba8918c	exit 0, 7.4 s	holds
+2026-12-12T13:25:09Z	worktree-key-path-stable	run	c283b17	cc05fb9f5ba8918c	exit 0, 1.1 s	holds
+2026-12-12T13:25:10Z	daemon-admits-only-own-folders	run	c283b17	1895f0890c760e1b	exit 0, 4 s	holds
+2026-12-12T13:25:15Z	daemon-lock-by-workdir	run	c283b17	1895f0890c760e1b	exit 0, 1.6 s	holds
+2026-12-12T13:25:18Z	server-lock-by-task	run	c283b17	1c3d39e1ff48c1d2	exit 0, 39.8 s	holds
+2026-12-12T13:25:59Z	removal-request-lifecycle	run	c283b17	b6d0c4749c61b242	exit 0, 3.9 s	holds
+2026-12-12T13:26:03Z	removal-request-liveness	run	c283b17	f284e3398cae6b29	exit 0, 3.1 s	holds
+2026-12-12T13:26:06Z	protocol-2-6-seam	run	c283b17	6c8b75b33d6dfa63	exit 0, 2.4 s	holds
+2026-12-12T13:27:20Z	protocol-2-6-seam	mutate	c283b17	6c8b75b33d6dfa63	killed 2, survived 1, invalid 0. 3 planted. Report in verify/mutation/protocol-2-6-seam.txt	killed 2 of 3
+2026-12-12T13:28:21Z	worktree-never-loses-work	mutate	c283b17	cc05fb9f5ba8918c	killed 8, survived 1, invalid 0. 9 planted. Report in verify/mutation/worktree-never-loses-work.txt	killed 8 of 9
+2026-12-12T13:28:46Z	worktree-key-path-stable	mutate	c283b17	cc05fb9f5ba8918c	killed 5, survived 0, invalid 0. 5 planted. Report in verify/mutation/worktree-key-path-stable.txt	killed 5 of 5
+2026-12-12T13:29:03Z	worktree-never-loses-work	amend	c283b17	f5149e748bd9cf9b	was {"property":"O daemon só remove um TaskWorktree limpo (sem mudança fora de commit, escondida ou nova, sem commit fora de origin/*, sem Run vivo); a branch da Task sempre fica, e um erro de git na checagem deixa o worktree","covers":"device/src/worktree.rs","command":"CARGO_INCREMENTAL=0 cargo test -q -p regents-device --bin regents-device -- a_changed_or_new_file a_commit_missing a_pushed_branch_deleted only_ignored two_repositories_of_one a_worktree_in_use a_deleted_folder a_git_error_during an_unreachable_origin_checks work_written_after a_new_file_keeps a_file_hidden a_worktree_with_an_initialized a_run_that_starts_while a_clean_pushed","level":"sampled"} evidence: mutação 'a branch da Task deixa de ser checada' sobreviveu: faltava o caso de HEAD solto; novo teste a_commit_on_the_task_branch_stays_unpushed_when_head_moved_away	unchecked
+2026-12-12T13:29:59Z	worktree-never-loses-work	mutate	c283b17	f5149e748bd9cf9b	killed 9, survived 0, invalid 0. 9 planted. Report in verify/mutation/worktree-never-loses-work.txt	killed 9 of 9
+2026-12-12T13:29:59Z	worktree-never-loses-work	run	c283b17	f5149e748bd9cf9b	exit 101, 2.8 s	broken
+2026-12-12T13:30:04Z	worktree-never-loses-work	run	c283b17	f5149e748bd9cf9b	exit 101, 2.7 s	broken
+2026-12-12T13:31:21Z	worktree-never-loses-work	run	c283b17	f5149e748bd9cf9b	exit 0, 11 s	holds
+2026-12-12T13:32:23Z	daemon-admits-only-own-folders	mutate	c283b17	1895f0890c760e1b	killed 5, survived 0, invalid 0. 5 planted. Report in verify/mutation/daemon-admits-only-own-folders.txt	killed 5 of 5
+2026-12-12T13:32:52Z	daemon-lock-by-workdir	mutate	c283b17	1895f0890c760e1b	killed 2, survived 0, invalid 0. 2 planted. Report in verify/mutation/daemon-lock-by-workdir.txt	killed 2 of 2
+2026-12-12T13:39:23Z	server-lock-by-task	mutate	c283b17	1c3d39e1ff48c1d2	killed 4, survived 0, invalid 0. 4 planted. Report in verify/mutation/server-lock-by-task.txt	killed 4 of 4
+2026-12-12T13:49:31Z	removal-request-lifecycle	mutate	c283b17	b6d0c4749c61b242	killed 7, survived 0, invalid 0. 7 planted. Report in verify/mutation/removal-request-lifecycle.txt	killed 7 of 7
+2026-12-12T13:54:37Z	removal-request-liveness	mutate	c283b17	f284e3398cae6b29	killed 3, survived 0, invalid 0. 3 planted. Report in verify/mutation/removal-request-liveness.txt	killed 3 of 3
+2026-12-12T13:55:01Z	protocol-2-6-seam	mutate	c283b17	6c8b75b33d6dfa63	killed 2, survived 0, invalid 0. 2 planted. Report in verify/mutation/protocol-2-6-seam.txt	killed 2 of 2
+2026-12-12T13:55:16Z	i18n-invariant	run	c283b17	008a2e96ecc3d3b2	exit 0, 72.7 s	holds
+2026-12-12T13:56:34Z	device-env	run	c283b17	2f3a3dd2f3e5d1fd	exit 0, 8.3 s	holds
+2026-12-12T13:56:42Z	handoff-flow	run	c283b17	d2041c07db182ef9	exit 0, 5.9 s	holds
+2026-12-12T13:56:48Z	cli-approval	run	c283b17	df844de86110167e	exit 0, 30 s	holds
+2026-12-12T13:57:18Z	cli-keys	run	c283b17	df844de86110167e	exit 0, 27.4 s	holds
+2026-12-12T13:57:46Z	cli-state	run	c283b17	df844de86110167e	exit 0, 27.6 s	holds
+2026-12-12T13:58:14Z	cli-finish	run	c283b17	df844de86110167e	exit 0, 30.1 s	holds
+2026-12-12T13:58:44Z	cli-parts	run	c283b17	df844de86110167e	exit 0, 32 s	holds
+2026-12-12T13:59:16Z	cli-stop	run	c283b17	586bb028b9c9bd75	exit 0, 32.5 s	holds
+2026-12-12T13:59:49Z	memory-liveness	run	c283b17	a9bd88819246a34f	exit 0, 1.5 s	holds
+2026-12-12T13:59:51Z	budget-transition	run	c283b17	31f8338b328056b9	exit 0, 0.5 s	holds
+2026-12-12T13:59:51Z	budget-precondition	run	c283b17	faa534cbe80e76db	exit 0, 0.5 s	holds
+2026-12-12T13:59:52Z	notify-liveness	run	c283b17	cc0f318141899b74	exit 0, 2.2 s	holds
+2026-12-12T13:59:54Z	files-transition	run	c283b17	7ce3499e96a3ce26	exit 0, 13.5 s	holds
+2026-12-12T14:00:08Z	files-postcondition	run	c283b17	080c53a1fa81ac8c	exit 0, 9.7 s	holds
+2026-12-12T14:00:18Z	files-liveness	run	c283b17	0c56d08092aae861	exit 0, 9.5 s	holds
+2026-12-12T14:00:28Z	audit-state	run	c283b17	8b97bbe9ffe7b229	exit 0, 5.4 s	holds
+2026-12-12T14:00:33Z	audit-transition	run	c283b17	936025e28040ab3b	exit 0, 5.3 s	holds
+2026-12-12T14:00:39Z	audit-postcondition	run	c283b17	d2786cf0b3d54932	exit 0, 5.3 s	holds
+2026-12-12T14:00:44Z	audit-invariant	run	c283b17	3b1b338f06a3aeec	exit 0, 5.3 s	holds
+2026-12-12T14:00:50Z	audit-liveness	run	c283b17	9a815f97f1f143b5	exit 0, 5.3 s	holds
+2026-12-12T14:00:55Z	instr-transition	run	c283b17	10eb3f6bc5ee4e2b	exit 0, 70.1 s	holds
+2026-12-12T14:02:06Z	instr-liveness	run	c283b17	68ed8b96612dda0b	exit 101, 69.2 s	broken
+2026-12-12T14:31:07Z	instr-liveness	run	c283b17	68ed8b96612dda0b	timed out after 600 s, 600.1 s	broken
+2026-12-12T14:50:40Z	instr-liveness	run	c283b17	68ed8b96612dda0b	timed out after 600 s, 600.1 s	broken
+2026-12-12T15:13:41Z	instr-liveness	run	c283b17	68ed8b96612dda0b	exit 0, 121.6 s	holds
+2026-12-12T15:15:52Z	device-env	run	c283b17	2f3a3dd2f3e5d1fd	exit 0, 6.6 s	holds
+2026-12-12T15:15:59Z	device-env	sync	c283b17	2f3a3dd2f3e5d1fd	Spec #165 (TaskWorktree) só somou campos opcionais, classes de trava por Task/workdir e o código de worktree; li a diferença e o comportamento coberto por esta propriedade não mudou.	holds
+2026-12-12T15:15:59Z	handoff-flow	run	c283b17	d2041c07db182ef9	exit 0, 6.2 s	holds
+2026-12-12T15:16:05Z	handoff-flow	sync	c283b17	d2041c07db182ef9	Spec #165 (TaskWorktree) só somou campos opcionais, classes de trava por Task/workdir e o código de worktree; li a diferença e o comportamento coberto por esta propriedade não mudou.	holds
+2026-12-12T15:16:05Z	cli-approval	run	c283b17	df844de86110167e	exit 0, 28.2 s	holds
+2026-12-12T15:16:34Z	cli-approval	sync	c283b17	df844de86110167e	Spec #165 (TaskWorktree) só somou campos opcionais, classes de trava por Task/workdir e o código de worktree; li a diferença e o comportamento coberto por esta propriedade não mudou.	holds
+2026-12-12T15:16:34Z	cli-keys	run	c283b17	df844de86110167e	exit 0, 27.1 s	holds
+2026-12-12T15:17:01Z	cli-keys	sync	c283b17	df844de86110167e	Spec #165 (TaskWorktree) só somou campos opcionais, classes de trava por Task/workdir e o código de worktree; li a diferença e o comportamento coberto por esta propriedade não mudou.	holds
+2026-12-12T15:17:01Z	cli-state	run	c283b17	df844de86110167e	exit 0, 28.8 s	holds
+2026-12-12T15:17:31Z	cli-state	sync	c283b17	df844de86110167e	Spec #165 (TaskWorktree) só somou campos opcionais, classes de trava por Task/workdir e o código de worktree; li a diferença e o comportamento coberto por esta propriedade não mudou.	holds
+2026-12-12T15:17:31Z	cli-finish	run	c283b17	df844de86110167e	exit 0, 28.3 s	holds
+2026-12-12T15:17:59Z	cli-finish	sync	c283b17	df844de86110167e	Spec #165 (TaskWorktree) só somou campos opcionais, classes de trava por Task/workdir e o código de worktree; li a diferença e o comportamento coberto por esta propriedade não mudou.	holds
+2026-12-12T15:18:02Z	cli-parts	run	c283b17	df844de86110167e	exit 0, 27.7 s	holds
+2026-12-12T15:18:30Z	cli-parts	sync	c283b17	df844de86110167e	Spec #165 (TaskWorktree) só somou campos opcionais, classes de trava por Task/workdir e o código de worktree; li a diferença e o comportamento coberto por esta propriedade não mudou.	holds
+2026-12-12T15:18:30Z	cli-stop	run	c283b17	586bb028b9c9bd75	exit 0, 33 s	holds
+2026-12-12T15:19:04Z	cli-stop	sync	c283b17	586bb028b9c9bd75	Spec #165 (TaskWorktree) só somou campos opcionais, classes de trava por Task/workdir e o código de worktree; li a diferença e o comportamento coberto por esta propriedade não mudou.	holds
+2026-12-12T15:19:04Z	memory-liveness	run	c283b17	a9bd88819246a34f	exit 0, 1.8 s	holds
+2026-12-12T15:19:06Z	memory-liveness	sync	c283b17	a9bd88819246a34f	Spec #165 (TaskWorktree) só somou campos opcionais, classes de trava por Task/workdir e o código de worktree; li a diferença e o comportamento coberto por esta propriedade não mudou.	holds
+2026-12-12T15:19:06Z	budget-transition	run	c283b17	31f8338b328056b9	exit 0, 0.5 s	holds
+2026-12-12T15:19:07Z	budget-transition	sync	c283b17	31f8338b328056b9	Spec #165 (TaskWorktree) só somou campos opcionais, classes de trava por Task/workdir e o código de worktree; li a diferença e o comportamento coberto por esta propriedade não mudou.	holds
+2026-12-12T15:19:07Z	budget-precondition	run	c283b17	faa534cbe80e76db	exit 0, 0.5 s	holds
+2026-12-12T15:19:08Z	budget-precondition	sync	c283b17	faa534cbe80e76db	Spec #165 (TaskWorktree) só somou campos opcionais, classes de trava por Task/workdir e o código de worktree; li a diferença e o comportamento coberto por esta propriedade não mudou.	holds
+2026-12-12T15:19:08Z	notify-liveness	run	c283b17	cc0f318141899b74	exit 0, 1.3 s	holds
+2026-12-12T15:19:09Z	notify-liveness	sync	c283b17	cc0f318141899b74	Spec #165 (TaskWorktree) só somou campos opcionais, classes de trava por Task/workdir e o código de worktree; li a diferença e o comportamento coberto por esta propriedade não mudou.	holds
+2026-12-12T15:19:09Z	files-transition	run	c283b17	7ce3499e96a3ce26	exit 0, 9.9 s	holds
+2026-12-12T15:19:20Z	files-transition	sync	c283b17	7ce3499e96a3ce26	Spec #165 (TaskWorktree) só somou campos opcionais, classes de trava por Task/workdir e o código de worktree; li a diferença e o comportamento coberto por esta propriedade não mudou.	holds
+2026-12-12T15:19:20Z	files-postcondition	run	c283b17	080c53a1fa81ac8c	exit 0, 9.6 s	holds
+2026-12-12T15:19:30Z	files-postcondition	sync	c283b17	080c53a1fa81ac8c	Spec #165 (TaskWorktree) só somou campos opcionais, classes de trava por Task/workdir e o código de worktree; li a diferença e o comportamento coberto por esta propriedade não mudou.	holds
+2026-12-12T15:19:33Z	files-liveness	run	c283b17	0c56d08092aae861	exit 0, 9.1 s	holds
+2026-12-12T15:19:42Z	files-liveness	sync	c283b17	0c56d08092aae861	Spec #165 (TaskWorktree) só somou campos opcionais, classes de trava por Task/workdir e o código de worktree; li a diferença e o comportamento coberto por esta propriedade não mudou.	holds
+2026-12-12T15:19:42Z	i18n-invariant	run	c283b17	008a2e96ecc3d3b2	exit 0, 0.7 s	holds
+2026-12-12T15:19:43Z	i18n-invariant	sync	c283b17	008a2e96ecc3d3b2	Spec #165 (TaskWorktree) só somou campos opcionais, classes de trava por Task/workdir e o código de worktree; li a diferença e o comportamento coberto por esta propriedade não mudou.	holds
+2026-12-12T15:19:43Z	audit-state	run	c283b17	8b97bbe9ffe7b229	exit 0, 32.6 s	holds
+2026-12-12T15:20:16Z	audit-state	sync	c283b17	8b97bbe9ffe7b229	Spec #165 (TaskWorktree) só somou campos opcionais, classes de trava por Task/workdir e o código de worktree; li a diferença e o comportamento coberto por esta propriedade não mudou.	holds
+2026-12-12T15:20:16Z	audit-transition	run	c283b17	936025e28040ab3b	exit 0, 32.9 s	holds
+2026-12-12T15:20:49Z	audit-transition	sync	c283b17	936025e28040ab3b	Spec #165 (TaskWorktree) só somou campos opcionais, classes de trava por Task/workdir e o código de worktree; li a diferença e o comportamento coberto por esta propriedade não mudou.	holds
+2026-12-12T15:20:49Z	audit-postcondition	run	c283b17	d2786cf0b3d54932	exit 0, 33.5 s	holds
+2026-12-12T15:21:23Z	audit-postcondition	sync	c283b17	d2786cf0b3d54932	Spec #165 (TaskWorktree) só somou campos opcionais, classes de trava por Task/workdir e o código de worktree; li a diferença e o comportamento coberto por esta propriedade não mudou.	holds
+2026-12-12T15:21:23Z	audit-invariant	run	c283b17	3b1b338f06a3aeec	exit 0, 33 s	holds
+2026-12-12T15:21:56Z	audit-invariant	sync	c283b17	3b1b338f06a3aeec	Spec #165 (TaskWorktree) só somou campos opcionais, classes de trava por Task/workdir e o código de worktree; li a diferença e o comportamento coberto por esta propriedade não mudou.	holds
+2026-12-12T15:21:57Z	audit-liveness	run	c283b17	9a815f97f1f143b5	exit 0, 32.8 s	holds
+2026-12-12T15:22:30Z	audit-liveness	sync	c283b17	9a815f97f1f143b5	Spec #165 (TaskWorktree) só somou campos opcionais, classes de trava por Task/workdir e o código de worktree; li a diferença e o comportamento coberto por esta propriedade não mudou.	holds
+2026-12-12T15:22:32Z	instr-transition	run	c283b17	10eb3f6bc5ee4e2b	exit 0, 119.4 s	holds
+2026-12-12T15:24:32Z	instr-transition	sync	c283b17	10eb3f6bc5ee4e2b	Spec #165 (TaskWorktree) só somou campos opcionais, classes de trava por Task/workdir e o código de worktree; li a diferença e o comportamento coberto por esta propriedade não mudou.	holds
+2026-12-12T15:24:32Z	instr-liveness	run	c283b17	68ed8b96612dda0b	exit 0, 79.7 s	holds
+2026-12-12T15:25:52Z	instr-liveness	sync	c283b17	68ed8b96612dda0b	Spec #165 (TaskWorktree) só somou campos opcionais, classes de trava por Task/workdir e o código de worktree; li a diferença e o comportamento coberto por esta propriedade não mudou.	holds
+2026-12-12T15:25:52Z	worktree-key-path-stable	run	c283b17	f5149e748bd9cf9b	exit 0, 1.4 s	holds
+2026-12-12T15:25:54Z	worktree-key-path-stable	sync	c283b17	f5149e748bd9cf9b	Spec #165 (TaskWorktree) só somou campos opcionais, classes de trava por Task/workdir e o código de worktree; li a diferença e o comportamento coberto por esta propriedade não mudou.	holds
+2026-12-12T15:26:09Z	waived-database-migrations-2026-12-22-000001-add-task-worktree-columns-rs	waive	c283b17		esquema e modelos de dados sem regra própria (colunas opcionais, a coluna protocol_minor do Device e a tabela do pedido de remoção); as regras vivem em task_worktrees.rs e runs.rs e são cobertas por server-lock-by-task, removal-request-lifecycle e removal-request-liveness	waived
+2026-12-12T15:26:09Z	waived-database-migrations-2026-12-22-000002-create-task-worktree-removals-rs	waive	c283b17		esquema e modelos de dados sem regra própria (colunas opcionais, a coluna protocol_minor do Device e a tabela do pedido de remoção); as regras vivem em task_worktrees.rs e runs.rs e são cobertas por server-lock-by-task, removal-request-lifecycle e removal-request-liveness	waived
+2026-12-12T15:26:09Z	waived-src-models-device-rs	waive	c283b17		esquema e modelos de dados sem regra própria (colunas opcionais, a coluna protocol_minor do Device e a tabela do pedido de remoção); as regras vivem em task_worktrees.rs e runs.rs e são cobertas por server-lock-by-task, removal-request-lifecycle e removal-request-liveness	waived
+2026-12-12T15:26:09Z	waived-src-models-task-worktree-removal-rs	waive	c283b17		esquema e modelos de dados sem regra própria (colunas opcionais, a coluna protocol_minor do Device e a tabela do pedido de remoção); as regras vivem em task_worktrees.rs e runs.rs e são cobertas por server-lock-by-task, removal-request-lifecycle e removal-request-liveness	waived
+2026-12-12T18:56:40Z	removal-request-lifecycle	amend	d422ff1	b79f619d8a63f9be	was {"property":"Há no máximo um pedido de remoção por (Task, Device); cada gatilho soma 1 à geração; só a resposta da geração atual sem busy, unchecked ou desconhecido apaga o pedido; uma resposta que ninguém pediu é ignorada; só a última Column e só daemons 2.6 contam","covers":"src/actions/task_worktrees.rs","command":"DATABASE_URL=postgres://postgres@127.0.0.1/regents_taskwt_test CARGO_INCREMENTAL=0 cargo test -q --test app -- task_worktrees::","level":"sampled"} evidence: Spec #165, rodada 2 do juiz: unchecked passa a encerrar o pedido (sai de unfinished) e o pedido de uma Task fora da última Column não é reenviado	unchecked
+2026-12-12T18:56:40Z	worktree-never-loses-work	amend	d422ff1	b458522fd3c1b386	was {"property":"O daemon só remove um TaskWorktree limpo (sem mudança fora de commit, escondida ou nova, sem commit fora de origin/*, sem Run vivo); a branch da Task sempre fica, e um erro de git na checagem deixa o worktree","covers":"device/src/worktree.rs","command":"CARGO_INCREMENTAL=0 cargo test -q -p regents-device --bin regents-device -- a_changed_or_new_file a_commit_missing a_commit_on_the_task_branch a_pushed_branch_deleted only_ignored two_repositories_of_one a_worktree_in_use a_deleted_folder a_git_error_during an_unreachable_origin_checks work_written_after a_new_file_keeps a_file_hidden a_worktree_with_an_initialized a_run_that_starts_while a_clean_pushed","level":"sampled"} evidence: Spec #165, rodadas 1 a 4 do juiz: sem --force, reflog solto, submódulo e repositório ignorado (Nested), fetch --no-prune, sem prune global	unchecked
+2026-12-12T19:50:15Z	worktree-never-loses-work	mutate	d422ff1	b458522fd3c1b386	killed 11, survived 2, invalid 0. 13 planted. Report in verify/mutation/worktree-never-loses-work.txt	killed 11 of 13
+2026-12-12T19:50:22Z	worktree-never-loses-work	run	d422ff1	b458522fd3c1b386	exit 0, 6.7 s	holds
+2026-12-12T19:50:28Z	worktree-never-loses-work	sync	d422ff1	b458522fd3c1b386	Li os 2 sobreviventes (status e --untracked-files=all): são equivalentes agora, porque o git worktree remove sem --force é uma segunda guarda e a recusa dele ('modified or untracked') vira Dirty em delete; os outros 11 defeitos morreram, incluindo o --force de volta, o reflog solto, o submódulo, o repositório ignorado, o --no-prune e o prune global.	holds
+2026-12-12T19:55:18Z	removal-request-liveness	mutate	d422ff1	479fa06e8bf573f1	killed 3, survived 0, invalid 0. 3 planted. Report in verify/mutation/removal-request-liveness.txt	killed 3 of 3
+2026-12-12T20:24:05Z	removal-request-lifecycle	mutate	d422ff1	b79f619d8a63f9be	killed 9, survived 0, invalid 0. 9 planted. Report in verify/mutation/removal-request-lifecycle.txt	killed 9 of 9
+2026-12-12T20:24:41Z	removal-request-lifecycle	run	d422ff1	b79f619d8a63f9be	exit 0, 211.1 s	holds
+2026-12-12T20:28:13Z	removal-request-lifecycle	sync	d422ff1	b79f619d8a63f9be	Spec #165 (TaskWorktree), rodadas 1 a 4 do juiz: li a diferença no covers; só somou campos opcionais, classes de trava por Task/workdir e o código de worktree sem --force; o comportamento coberto por esta propriedade não mudou.	holds
+2026-12-12T20:28:14Z	removal-request-liveness	run	d422ff1	479fa06e8bf573f1	exit 101, 12.8 s	broken
+2026-12-12T20:28:28Z	device-env	run	d422ff1	39f1779ad0e8054d	exit 0, 33.4 s	holds
+2026-12-12T20:29:03Z	device-env	sync	d422ff1	39f1779ad0e8054d	Spec #165 (TaskWorktree), rodadas 1 a 4 do juiz: li a diferença no covers; só somou campos opcionais, classes de trava por Task/workdir e o código de worktree sem --force; o comportamento coberto por esta propriedade não mudou.	holds
+2026-12-12T20:29:04Z	cli-approval	run	d422ff1	ba0e96d709d5286b	exit 0, 239.1 s	holds
+2026-12-12T20:33:03Z	cli-approval	sync	d422ff1	ba0e96d709d5286b	Spec #165 (TaskWorktree), rodadas 1 a 4 do juiz: li a diferença no covers; só somou campos opcionais, classes de trava por Task/workdir e o código de worktree sem --force; o comportamento coberto por esta propriedade não mudou.	holds
+2026-12-12T20:33:04Z	cli-keys	run	d422ff1	ba0e96d709d5286b	exit 0, 57.2 s	holds
+2026-12-12T20:34:01Z	cli-keys	sync	d422ff1	ba0e96d709d5286b	Spec #165 (TaskWorktree), rodadas 1 a 4 do juiz: li a diferença no covers; só somou campos opcionais, classes de trava por Task/workdir e o código de worktree sem --force; o comportamento coberto por esta propriedade não mudou.	holds
+2026-12-12T20:34:02Z	cli-state	run	d422ff1	ba0e96d709d5286b	exit 0, 45.1 s	holds
+2026-12-12T20:34:47Z	cli-state	sync	d422ff1	ba0e96d709d5286b	Spec #165 (TaskWorktree), rodadas 1 a 4 do juiz: li a diferença no covers; só somou campos opcionais, classes de trava por Task/workdir e o código de worktree sem --force; o comportamento coberto por esta propriedade não mudou.	holds
+2026-12-12T20:35:15Z	removal-request-liveness	run	d422ff1	479fa06e8bf573f1	exit 0, 3.4 s	holds
+2026-12-12T20:35:19Z	removal-request-liveness	sync	d422ff1	479fa06e8bf573f1	Spec #165 (TaskWorktree), rodadas 1 a 4 do juiz: li a diferença no covers; só somou campos opcionais, classes de trava por Task/workdir e o código de worktree sem --force; o comportamento coberto por esta propriedade não mudou.	holds
+2026-12-12T20:35:19Z	cli-finish	run	d422ff1	ba0e96d709d5286b	exit 0, 31.7 s	holds
+2026-12-12T20:35:51Z	cli-finish	sync	d422ff1	ba0e96d709d5286b	Spec #165 (TaskWorktree), rodadas 1 a 4 do juiz: li a diferença no covers; só somou campos opcionais, classes de trava por Task/workdir e o código de worktree sem --force; o comportamento coberto por esta propriedade não mudou.	holds
+2026-12-12T20:35:51Z	cli-parts	run	d422ff1	ba0e96d709d5286b	exit 0, 39.7 s	holds
+2026-12-12T20:36:31Z	cli-parts	sync	d422ff1	ba0e96d709d5286b	Spec #165 (TaskWorktree), rodadas 1 a 4 do juiz: li a diferença no covers; só somou campos opcionais, classes de trava por Task/workdir e o código de worktree sem --force; o comportamento coberto por esta propriedade não mudou.	holds
+2026-12-12T20:36:31Z	cli-stop	run	d422ff1	eceb5dd66d3c4e6f	exit 0, 33 s	holds
+2026-12-12T20:37:04Z	cli-stop	sync	d422ff1	eceb5dd66d3c4e6f	Spec #165 (TaskWorktree), rodadas 1 a 4 do juiz: li a diferença no covers; só somou campos opcionais, classes de trava por Task/workdir e o código de worktree sem --force; o comportamento coberto por esta propriedade não mudou.	holds
+2026-12-12T20:37:04Z	files-transition	run	d422ff1	745c94cbacec324a	exit 0, 17.7 s	holds
+2026-12-12T20:37:22Z	files-transition	sync	d422ff1	745c94cbacec324a	Spec #165 (TaskWorktree), rodadas 1 a 4 do juiz: li a diferença no covers; só somou campos opcionais, classes de trava por Task/workdir e o código de worktree sem --force; o comportamento coberto por esta propriedade não mudou.	holds
+2026-12-12T20:37:22Z	files-postcondition	run	d422ff1	d16ab97522c13696	exit 0, 12.6 s	holds
+2026-12-12T20:37:35Z	files-postcondition	sync	d422ff1	d16ab97522c13696	Spec #165 (TaskWorktree), rodadas 1 a 4 do juiz: li a diferença no covers; só somou campos opcionais, classes de trava por Task/workdir e o código de worktree sem --force; o comportamento coberto por esta propriedade não mudou.	holds
+2026-12-12T20:37:35Z	files-liveness	run	d422ff1	1dcf62b5ea85f08a	exit 0, 12.3 s	holds
+2026-12-12T20:37:48Z	files-liveness	sync	d422ff1	1dcf62b5ea85f08a	Spec #165 (TaskWorktree), rodadas 1 a 4 do juiz: li a diferença no covers; só somou campos opcionais, classes de trava por Task/workdir e o código de worktree sem --force; o comportamento coberto por esta propriedade não mudou.	holds
+2026-12-12T20:37:51Z	i18n-invariant	run	d422ff1	74cf9a7fc0eb8282	exit 0, 0.7 s	holds
+2026-12-12T20:37:52Z	i18n-invariant	sync	d422ff1	74cf9a7fc0eb8282	Spec #165 (TaskWorktree), rodadas 1 a 4 do juiz: li a diferença no covers; só somou campos opcionais, classes de trava por Task/workdir e o código de worktree sem --force; o comportamento coberto por esta propriedade não mudou.	holds
+2026-12-12T20:37:52Z	audit-transition	run	d422ff1	55718d131e981e02	exit 0, 32.3 s	holds
+2026-12-12T20:38:25Z	audit-transition	sync	d422ff1	55718d131e981e02	Spec #165 (TaskWorktree), rodadas 1 a 4 do juiz: li a diferença no covers; só somou campos opcionais, classes de trava por Task/workdir e o código de worktree sem --force; o comportamento coberto por esta propriedade não mudou.	holds
+2026-12-12T20:38:25Z	audit-postcondition	run	d422ff1	53287dae1dcbce8a	exit 0, 32.8 s	holds
+2026-12-12T20:38:58Z	audit-postcondition	sync	d422ff1	53287dae1dcbce8a	Spec #165 (TaskWorktree), rodadas 1 a 4 do juiz: li a diferença no covers; só somou campos opcionais, classes de trava por Task/workdir e o código de worktree sem --force; o comportamento coberto por esta propriedade não mudou.	holds
+2026-12-12T20:38:58Z	audit-liveness	run	d422ff1	2e0ce164851d5dd4	exit 0, 32.9 s	holds
+2026-12-12T20:39:31Z	audit-liveness	sync	d422ff1	2e0ce164851d5dd4	Spec #165 (TaskWorktree), rodadas 1 a 4 do juiz: li a diferença no covers; só somou campos opcionais, classes de trava por Task/workdir e o código de worktree sem --force; o comportamento coberto por esta propriedade não mudou.	holds
+2026-12-12T20:39:31Z	worktree-key-path-stable	run	d422ff1	b458522fd3c1b386	exit 0, 1.3 s	holds
+2026-12-12T20:39:33Z	worktree-key-path-stable	sync	d422ff1	b458522fd3c1b386	Spec #165 (TaskWorktree), rodadas 1 a 4 do juiz: li a diferença no covers; só somou campos opcionais, classes de trava por Task/workdir e o código de worktree sem --force; o comportamento coberto por esta propriedade não mudou.	holds
+2026-12-12T20:39:33Z	daemon-admits-only-own-folders	run	d422ff1	a0b067d5a63c708d	exit 0, 1.7 s	holds
+2026-12-12T20:39:35Z	daemon-admits-only-own-folders	sync	d422ff1	a0b067d5a63c708d	Spec #165 (TaskWorktree), rodadas 1 a 4 do juiz: li a diferença no covers; só somou campos opcionais, classes de trava por Task/workdir e o código de worktree sem --force; o comportamento coberto por esta propriedade não mudou.	holds
+2026-12-12T20:39:35Z	daemon-lock-by-workdir	run	d422ff1	a0b067d5a63c708d	exit 0, 1.6 s	holds
+2026-12-12T20:39:37Z	daemon-lock-by-workdir	sync	d422ff1	a0b067d5a63c708d	Spec #165 (TaskWorktree), rodadas 1 a 4 do juiz: li a diferença no covers; só somou campos opcionais, classes de trava por Task/workdir e o código de worktree sem --force; o comportamento coberto por esta propriedade não mudou.	holds
+2026-12-12T20:39:37Z	protocol-2-6-seam	run	d422ff1	3317ab241079e695	exit 0, 0.6 s	holds
+2026-12-12T20:39:37Z	protocol-2-6-seam	sync	d422ff1	3317ab241079e695	Spec #165 (TaskWorktree), rodadas 1 a 4 do juiz: li a diferença no covers; só somou campos opcionais, classes de trava por Task/workdir e o código de worktree sem --force; o comportamento coberto por esta propriedade não mudou.	holds
+2026-12-12T20:42:57Z	waived-resources-js-components-taskrunpanel-tsx	waive	4a72506		o arquivo veio de origin/main (commit d62fc51, aba Run no celular) e esta entrega não o altera; o `main` local está atrás do origin/main	waived

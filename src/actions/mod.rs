@@ -41,6 +41,7 @@ pub mod run_tabs;
 pub mod runs;
 pub mod search;
 pub mod setup;
+pub mod task_worktrees;
 pub mod tasks;
 pub mod threads;
 pub mod wiki;

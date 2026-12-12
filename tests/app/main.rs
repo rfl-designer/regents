@@ -62,6 +62,7 @@ mod search;
 mod sentry;
 mod setup;
 mod stream;
+mod task_worktrees;
 mod threads;
 mod web_push;
 mod welcome;

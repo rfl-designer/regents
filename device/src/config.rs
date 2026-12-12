@@ -33,6 +33,11 @@ pub struct LocalMcpServer {
 }
 
 impl Paths {
+    #[cfg(test)]
+    pub fn at(home: PathBuf) -> Self {
+        Self { home }
+    }
+
     pub fn from_env() -> Result<Self> {
         let var = |name| {
             std::env::var_os(name)

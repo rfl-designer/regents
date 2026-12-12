@@ -1,0 +1,20 @@
+[
+    {
+        "file": "src/actions/task_worktrees.rs",
+        "find": "if !Device::find_or_fail(device_id).await?.knows_task_worktrees() {",
+        "replace": "if true {",
+        "why": "o daemon que conecta nunca ouve o pedido pendente"
+    },
+    {
+        "file": "src/actions/device_channel.rs",
+        "find": "task_worktrees::send_pending(device_id).await?;",
+        "replace": "",
+        "why": "a conexão não reenvia o pedido"
+    },
+    {
+        "file": "src/actions/task_worktrees.rs",
+        "find": "if run.device_id.is_none() {",
+        "replace": "if true {",
+        "why": "o fim do Run nunca refaz o pedido"
+    }
+]

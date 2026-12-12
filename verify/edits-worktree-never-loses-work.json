@@ -1,0 +1,80 @@
+[
+  {
+    "file": "device/src/worktree.rs",
+    "find": "Ok(changes) if !changes.is_empty() => return Some(KeptReason::Dirty),",
+    "replace": "Ok(changes) if !changes.is_empty() && false => return Some(KeptReason::Dirty),",
+    "why": "mudança fora de commit deixa de contar"
+  },
+  {
+    "file": "device/src/worktree.rs",
+    "find": "\"--untracked-files=all\",",
+    "replace": "\"--untracked-files=no\",",
+    "why": "arquivo novo deixa de aparecer"
+  },
+  {
+    "file": "device/src/worktree.rs",
+    "find": "Ok(files) if files.lines().any(hidden_from_status) => return Some(KeptReason::Dirty),",
+    "replace": "Ok(files) if files.lines().any(|_| false) => return Some(KeptReason::Dirty),",
+    "why": "mudança escondida por assume-unchanged deixa de contar"
+  },
+  {
+    "file": "device/src/worktree.rs",
+    "find": "Ok(ahead) if !ahead.is_empty() => Some(KeptReason::Unpushed),",
+    "replace": "Ok(ahead) if !ahead.is_empty() && false => Some(KeptReason::Unpushed),",
+    "why": "commit fora do origin deixa de contar"
+  },
+  {
+    "file": "device/src/worktree.rs",
+    "find": "args.extend([\"--not\", \"--remotes=origin\"]);",
+    "replace": "args.extend([\"--not\", \"--all\"]);",
+    "why": "qualquer ref conta como enviada"
+  },
+  {
+    "file": "device/src/worktree.rs",
+    "find": "    if has_branch {",
+    "replace": "    if false && has_branch {",
+    "why": "a branch da Task deixa de ser checada"
+  },
+  {
+    "file": "device/src/worktree.rs",
+    "find": "if in_use(&entry.path) {",
+    "replace": "if false && in_use(&entry.path) {",
+    "why": "Run vivo não segura a remoção"
+  },
+  {
+    "file": "device/src/worktree.rs",
+    "find": "    args.extend(loose);",
+    "replace": "    let _ = loose;",
+    "why": "commit solto no reflog do HEAD deixa de contar"
+  },
+  {
+    "file": "device/src/worktree.rs",
+    "find": "if let Err(refusal) = git(common, &[\"worktree\", \"remove\", &path]).await {",
+    "replace": "if let Err(refusal) = git(common, &[\"worktree\", \"remove\", \"--force\", &path]).await {",
+    "why": "volta o --force: submódulo e trabalho sujo saem junto"
+  },
+  {
+    "file": "device/src/worktree.rs",
+    "find": "refusal if refusal.contains(\"submodule\") => KeptReason::Nested,",
+    "replace": "refusal if refusal.contains(\"submodule\") && false => KeptReason::Nested,",
+    "why": "submódulo deixa de ser motivo próprio"
+  },
+  {
+    "file": "device/src/worktree.rs",
+    "find": "        Ok(true) => return Some(KeptReason::Nested),",
+    "replace": "        Ok(true) => {}",
+    "why": "repositório dentro de pasta ignorada deixa de segurar"
+  },
+  {
+    "file": "device/src/worktree.rs",
+    "find": "        \"--no-prune\",\n",
+    "replace": "",
+    "why": "o remote.origin.prune apaga a prova de envio"
+  },
+  {
+    "file": "device/src/worktree.rs",
+    "find": "let _ = git(&repo.top, &[\"worktree\", \"remove\", &path.to_string_lossy()]).await;",
+    "replace": "let _ = git(&repo.top, &[\"worktree\", \"prune\"]).await;",
+    "why": "volta o prune global que apaga worktrees da pessoa"
+  }
+]

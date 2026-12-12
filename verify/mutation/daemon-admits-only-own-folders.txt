@@ -1,0 +1,20 @@
+$ CARGO_INCREMENTAL=0 cargo build -q -p regents-device --examples && CARGO_INCREMENTAL=0 cargo test -q -p regents-device --test runner -- a_task_id_below_one a_task_run_outside_the_roots a_session_root_other_than a_session_root_with_a_symlink a_git_failure_rejects a_git_that_cannot_answer a_task_run_on_a_root_without_git a_run_without_task_id
+mutate daemon-admits-only-own-folders
+files device/src/runner.rs
+planted 5 edits from the list you wrote.
+killed    5. The check failed on a planted defect.
+survived  0. The check passed with the defect in place.
+invalid   0. The edit left code that does not parse, so it was not run.
+score     5 of 5 caught of the defects that ran, 100%.
+
+What this cannot show. A survivor is a defect the check did not notice, or an edit that changes nothing a person could see (an equivalent defect). Only a reader can tell which.
+A count is about the defects planted and says nothing about the ones that were not.
+Edits are single and come from a fixed list, so a defect that needs two is not measured.
+The automatic edits read JavaScript and TypeScript. --edits takes a list of edits for any other language.
+
+every defect
+  killed    device/src/runner.rs:196  edit: task_id 0 passa. exit 101
+  killed    device/src/runner.rs:215  edit: raiz dentro da pasta gerenciada passa. exit 101
+  killed    device/src/runner.rs:214  edit: raiz fora das DeviceRoots passa. exit 101
+  killed    device/src/runner.rs:249  edit: sessão de outra pasta retoma no worktree. exit 101
+  killed    device/src/runner.rs:222  edit: o git que falha manda o Run para a raiz. exit 101

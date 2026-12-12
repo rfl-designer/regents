@@ -1,0 +1,20 @@
+$ CARGO_INCREMENTAL=0 cargo test -q -p regents-device --bin regents-device -- the_same_key_finds a_second_repository_with a_removed_worktree_comes_back the_second_run_of_the_same_key an_empty_folder_inside a_worktree_folder_deleted_by_hand two_creations_of_the_same_key a_branch_checked_out
+mutate worktree-key-path-stable
+files device/src/worktree.rs
+planted 5 edits from the list you wrote.
+killed    5. The check failed on a planted defect.
+survived  0. The check passed with the defect in place.
+invalid   0. The edit left code that does not parse, so it was not run.
+score     5 of 5 caught of the defects that ran, 100%.
+
+What this cannot show. A survivor is a defect the check did not notice, or an edit that changes nothing a person could see (an equivalent defect). Only a reader can tell which.
+A count is about the defects planted and says nothing about the ones that were not.
+Edits are single and come from a fixed list, so a defect that needs two is not measured.
+The automatic edits read JavaScript and TypeScript. --edits takes a list of edits for any other language.
+
+every defect
+  killed    device/src/worktree.rs:121  edit: a chave listada acha outro caminho. exit 101
+  killed    device/src/worktree.rs:133  edit: duas chaves podem dividir o caminho. exit 101
+  killed    device/src/worktree.rs:170  edit: uma pasta solta dentro do repositório vale como o worktree. exit 101
+  killed    device/src/worktree.rs:143  edit: duas criações da mesma chave correm juntas. exit 101
+  killed    device/src/worktree.rs:144  edit: a segunda admissão recria em vez de abrir. exit 101
