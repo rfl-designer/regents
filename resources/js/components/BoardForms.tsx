@@ -4,6 +4,7 @@ import { type FormEvent, type ReactNode, useEffect, useRef } from 'react';
 import { useI18n } from '@/lib/i18n';
 import type { ChannelAgent } from '@/types/agents';
 import type { Board, BoardColumn, ColumnKind } from '@/types/board';
+import { closeOnBackdrop } from '@/lib/dialogs';
 
 const field =
     'min-h-11 w-full rounded-lg border border-line bg-canvas px-3 text-base text-ink outline-none focus:border-accent focus:ring-2 focus:ring-accent/30';
@@ -23,6 +24,7 @@ function Dialog({ title, onClose, children }: { title: string; onClose: () => vo
             ref={dialog}
             aria-label={title}
             onClose={onClose}
+            {...closeOnBackdrop}
             className="m-0 mt-auto max-h-[92dvh] w-full max-w-full overflow-y-auto rounded-t-2xl border border-line bg-panel p-5 text-ink shadow-lg backdrop:bg-black/40 min-[431px]:m-auto min-[431px]:w-[min(28rem,calc(100vw-2rem))] min-[431px]:rounded-2xl"
         >
             <div className="flex items-center justify-between gap-2 pb-3">

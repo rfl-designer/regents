@@ -7,6 +7,7 @@ import { drawerClass, fieldClass } from '@/components/AgentFormParts';
 import MemberAvatar from '@/components/MemberAvatar';
 import { useI18n } from '@/lib/i18n';
 import type { Kit } from '@/types/agents';
+import { closeOnBackdrop } from '@/lib/dialogs';
 
 type AgentChoice = {
     id: number;
@@ -105,7 +106,13 @@ export default function NewDirectMessageDrawer({ workspaceId, agentId = null, on
             >
                 +
             </button>
-            <dialog ref={dialog} aria-labelledby="new-direct-message-title" onClose={onClose} className={drawerClass}>
+            <dialog
+                ref={dialog}
+                aria-labelledby="new-direct-message-title"
+                onClose={onClose}
+                {...closeOnBackdrop}
+                className={drawerClass}
+            >
                 <div className="flex items-center justify-between gap-2 pb-4">
                     <h2 id="new-direct-message-title" className="font-display text-lg font-semibold">
                         {t('dm.new')}

@@ -156,7 +156,7 @@ export default function RunDetailsDrawer({ url, timeZone, agentHref, messageHref
             ref={dialog}
             aria-labelledby="run-details-title"
             onClose={onClose}
-            onClick={closeOnBackdrop}
+            {...closeOnBackdrop}
             className={drawerClass}
         >
             <div className="flex flex-col gap-5">

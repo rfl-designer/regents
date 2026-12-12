@@ -7,6 +7,7 @@ import { useUnsavedGuard } from '@/hooks/useUnsavedGuard';
 import { useI18n } from '@/lib/i18n';
 import { cronOf, type Preset, PRESETS, presetOf, whenIn } from '@/lib/routines';
 import type { RoutineAgentOption, RoutineDestinationOption, RoutineDetail, SchedulePreview } from '@/types/routines';
+import { closeOnBackdrop } from '@/lib/dialogs';
 
 const MAX_BYTES = 8192;
 
@@ -65,6 +66,7 @@ export default function RoutineDrawer(props: Props) {
                 close();
             }}
             onClose={onClose}
+            {...closeOnBackdrop}
             aria-labelledby="routine-drawer-title"
             className={drawerClass}
         >

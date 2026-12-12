@@ -34,6 +34,7 @@ import { logoutHere, registerWorker, syncSubscription } from '@/lib/push';
 import type { AttentionItem as Item, DirectItem, NotificationLevel, Shell } from '@/types/shell';
 import { AttentionEntry, EnableNotifications } from '@/components/AttentionEntries';
 import type { RunPayload } from '@/types/runs';
+import { closeOnBackdrop } from '@/lib/dialogs';
 
 const ShowChannelList = createContext<() => void>(() => {});
 
@@ -639,6 +640,7 @@ function WorkspaceMenu({ shell, onOpen }: { shell: Shell; onOpen: () => void }) 
             <dialog
                 ref={dialog}
                 aria-labelledby="leave-workspace-title"
+                {...closeOnBackdrop}
                 className="m-auto w-[min(26rem,calc(100vw-2rem))] rounded-xl border border-line bg-panel p-5 text-ink shadow-lg backdrop:bg-black/40"
             >
                 <Form
@@ -865,6 +867,7 @@ function CreateChannel({ action }: { action: string }) {
             <dialog
                 ref={dialog}
                 aria-labelledby="create-channel-title"
+                {...closeOnBackdrop}
                 className="m-auto w-[min(26rem,calc(100vw-2rem))] rounded-xl border border-line bg-panel p-5 text-ink shadow-lg backdrop:bg-black/40"
             >
                 <Form

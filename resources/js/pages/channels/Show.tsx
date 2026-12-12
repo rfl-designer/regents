@@ -28,6 +28,7 @@ import type { MessagePayload, OutgoingMessage, PendingMessage, ThreadSummary } f
 import type { RunPayload } from '@/types/runs';
 import type { ChannelVisibility, ConversationKind, DirectInfo, EffectiveLevel, Shell } from '@/types/shell';
 import { queryParam } from '@/lib/query';
+import { closeOnBackdrop } from '@/lib/dialogs';
 
 type SessionReset = { agent_id: number; conversation_id: number; member_name: string; at: string };
 
@@ -545,6 +546,7 @@ function RemoveAgent({ url, agent }: { url: string; agent: ChannelAgent }) {
             <dialog
                 ref={dialog}
                 aria-labelledby={`remove-agent-${agent.id}`}
+                {...closeOnBackdrop}
                 className="m-auto w-[min(26rem,calc(100vw-2rem))] max-w-full rounded-xl border border-line bg-panel p-5 text-ink shadow-lg backdrop:bg-black/40"
             >
                 <h2 id={`remove-agent-${agent.id}`} className="font-display text-lg font-semibold">
@@ -605,6 +607,7 @@ function AddAgent({ url, agents, openSignal }: { url: string; agents: AddableAge
             <dialog
                 ref={dialog}
                 aria-labelledby="add-agent-title"
+                {...closeOnBackdrop}
                 className="m-0 mt-auto max-h-[92dvh] w-full max-w-full overflow-y-auto rounded-t-2xl border border-line bg-panel p-5 text-ink shadow-lg backdrop:bg-black/40 min-[431px]:m-auto min-[431px]:w-[min(28rem,calc(100vw-2rem))] min-[431px]:rounded-2xl"
             >
                 <div className="flex items-center justify-between gap-2 pb-3">

@@ -99,7 +99,7 @@ export default function TaskDrawer({ task, open, board, url, agents, members, on
             ref={dialog}
             aria-labelledby="task-title"
             onClose={ownClose(onClose)}
-            onClick={closeOnBackdrop}
+            {...closeOnBackdrop}
             className={drawerDialogClass}
         >
             <header className="flex shrink-0 flex-wrap items-center gap-y-0.5 border-b border-line py-1.5 pr-2 pl-4">
@@ -382,7 +382,7 @@ function TaskSheet({ title, onClose, children }: { title: string; onClose: () =>
             ref={dialog}
             aria-label={title}
             onClose={onClose}
-            onClick={closeOnBackdrop}
+            {...closeOnBackdrop}
             className="sheet m-0 mt-auto w-full max-w-full rounded-t-2xl border-t border-line bg-panel px-3 pt-2 pb-[calc(12px+env(safe-area-inset-bottom))] text-ink shadow-lg backdrop:bg-black/45 min-[431px]:ml-auto min-[431px]:w-[min(32rem,100vw)]"
         >
             <h3 className="mx-1 mt-1 mb-2 font-display text-[15px] font-semibold">{title}</h3>

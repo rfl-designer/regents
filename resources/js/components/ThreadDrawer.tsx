@@ -211,7 +211,7 @@ export default function ThreadDrawer({
             ref={dialog}
             aria-labelledby="thread-title"
             onClose={ownClose(onClose)}
-            onClick={closeOnBackdrop}
+            {...closeOnBackdrop}
             className={drawerDialogClass}
         >
             <header className="flex min-h-14 items-center gap-2 border-b border-line px-4">

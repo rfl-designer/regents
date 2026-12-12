@@ -19,6 +19,7 @@ import {
     type StepId,
 } from '@/lib/onboarding';
 import type { Shell } from '@/types/shell';
+import { closeOnBackdrop } from '@/lib/dialogs';
 
 /** The name in the list, the title of the drawer and the sentence under it. */
 const TEXTS: Record<StepId, { name: Key; title: Key; lead: Key }> = {
@@ -119,7 +120,13 @@ export function GuideProvider({ showMain, children }: { showMain: () => void; ch
     return (
         <GuideContext.Provider value={guide}>
             {children}
-            <dialog ref={dialog} aria-labelledby="guide-title" onClose={() => setAt(null)} className={drawerClass}>
+            <dialog
+                ref={dialog}
+                aria-labelledby="guide-title"
+                onClose={() => setAt(null)}
+                {...closeOnBackdrop}
+                className={drawerClass}
+            >
                 {onboarding && at && step && (
                     <div className="flex flex-col gap-4 text-sm">
                         <div className="flex items-start justify-between gap-2">
