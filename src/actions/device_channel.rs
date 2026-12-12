@@ -213,7 +213,7 @@ async fn converse(
                         return Ok(());
                     }
                 }
-                Some(DaemonMessage::RunRejected { run_id, reason }) => {
+                Some(DaemonMessage::RunRejected { run_id, reason, .. }) => {
                     live.forget(run_id);
                     reject(device, run_id, reason).await?;
                 }
@@ -251,6 +251,9 @@ async fn converse(
                     {
                         return Ok(());
                     }
+                }
+                Some(DaemonMessage::WorktreeRemoval { task_id, .. }) => {
+                    tracing::info!(task_id, "the daemon answered a worktree removal");
                 }
                 Some(other) => tracing::warn!(?other, "the daemon sent a message the server ignores"),
             },
@@ -324,6 +327,7 @@ async fn admit(device_id: i64, hello: Hello, hello_at: Timestamp) -> laravel::Re
             roots: Json(hello.roots.clone()),
             inventory: Json(hello.inventory.clone()),
             daemon_version: hello.daemon_version.clone(),
+            protocol_minor: i32::from(hello.protocol.minor),
             outdated: false,
             state: DeviceState::Online,
             last_connected_at: laravel::now(),

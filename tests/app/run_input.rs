@@ -555,6 +555,7 @@ async fn a_rejection_with_root_missing_fails_the_run_and_the_session_stays(app: 
         .send(DaemonMessage::RunRejected {
             run_id: first.run_id,
             reason: RejectReason::RootMissing,
+            detail: None,
         })
         .await;
     until(async || {
@@ -587,6 +588,7 @@ async fn a_run_back_in_the_queue_by_root_busy_starts_again_with_a_rebuilt_input(
         .send(DaemonMessage::RunRejected {
             run_id: first.run_id,
             reason: RejectReason::RootBusy,
+            detail: None,
         })
         .await;
     until(async || Run::find_or_fail(first.run_id).await.is_ok_and(|run| run.held)).await;

@@ -11,3 +11,5 @@ A **Run** holds an exclusive lock on its **Agent**'s root directory on the **Dev
 
 - A read-only reviewer also waits; parallel work on one repository waits for git worktrees in v2.
 - A **Run** waiting for a busy root also holds its own **Agent**'s queue (ADR 0002). The server enforces the lock when scheduling and the daemon checks it again.
+
+Amended by ADR 0017 for the Runs of a Task.

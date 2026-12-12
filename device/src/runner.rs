@@ -782,7 +782,11 @@ impl Runner {
     }
 
     fn reject(&self, run_id: i64, reason: RejectReason) {
-        let _ = self.out.send(DaemonMessage::RunRejected { run_id, reason });
+        let _ = self.out.send(DaemonMessage::RunRejected {
+            run_id,
+            reason,
+            detail: None,
+        });
     }
 
     fn live(&self) -> MutexGuard<'_, Live> {

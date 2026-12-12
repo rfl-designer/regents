@@ -56,8 +56,29 @@ pub enum RejectReason {
     RootBusy,
     CliUnavailable,
     SessionLost,
+    WorktreeFailed,
     #[serde(other)]
     Unknown,
+}
+
+/// Por que o daemon deixou um `TaskWorktree` no disco ao atender um `worktree.remove`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum KeptReason {
+    Dirty,
+    Unpushed,
+    Busy,
+    /// Um comando git da checagem falhou: na dúvida, o daemon não apaga.
+    Unchecked,
+    #[serde(other)]
+    Unknown,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct KeptWorktree {
+    /// O nome da pasta do topo do repositório.
+    pub repository: String,
+    pub reason: KeptReason,
 }
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -123,6 +144,12 @@ pub enum ServerMessage {
         model: Option<String>,
         root: String,
         native_session_id: Option<String>,
+        /// Só num `Run` de `Task`, para um daemon 2.6 ou mais.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        task_id: Option<i64>,
+        /// A pasta de trabalho em que a sessão nativa começou; só com `native_session_id`.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        session_root: Option<String>,
         input: String,
         autonomy: Autonomy,
         /// Os `DeviceMcpServer`s que o `Agent` liga, por nome.
@@ -169,6 +196,9 @@ pub enum ServerMessage {
         request_id: u64,
         result: Value,
     },
+    /// Pede que o daemon remova os `TaskWorktrees` limpos da `Task`; ele responde `worktree.removal`.
+    #[serde(rename = "worktree.remove")]
+    WorktreeRemove { task_id: i64, generation: i32 },
     #[serde(rename = "run.stop")]
     RunStop { run_id: i64 },
     #[serde(rename = "inventory.refresh")]
@@ -225,7 +255,20 @@ pub enum DaemonMessage {
         data: String,
     },
     #[serde(rename = "run.rejected")]
-    RunRejected { run_id: i64, reason: RejectReason },
+    RunRejected {
+        run_id: i64,
+        reason: RejectReason,
+        /// A primeira linha do erro do git, no `worktree_failed`.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        detail: Option<String>,
+    },
+    /// Os `TaskWorktrees` que ficaram; lista vazia: tudo saiu, ou não havia nenhum.
+    #[serde(rename = "worktree.removal")]
+    WorktreeRemoval {
+        task_id: i64,
+        generation: i32,
+        kept: Vec<KeptWorktree>,
+    },
     #[serde(rename = "inventory")]
     Inventory { inventory: Inventory },
     #[serde(rename = "pong")]

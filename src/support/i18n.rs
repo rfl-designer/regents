@@ -569,6 +569,10 @@ pub static TEXTS: &[(&str, &str)] = &[
         "{} is not available on the Device",
     ),
     ("o Device recusou o Run", "the Device refused the Run"),
+    (
+        "não criei o worktree da Task no Device",
+        "couldn't create the Task's worktree on the Device",
+    ),
     // Retrying a Run.
     (
         "Só dá para reexecutar um Run que falhou, foi interrompido ou foi parado.",

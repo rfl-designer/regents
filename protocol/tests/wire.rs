@@ -1,4 +1,6 @@
-use regents_protocol::channel::{Autonomy, DaemonMessage, Decision, Hello, Platform, RejectReason, ServerMessage};
+use regents_protocol::channel::{
+    Autonomy, DaemonMessage, Decision, Hello, KeptReason, Platform, RejectReason, ServerMessage,
+};
 use regents_protocol::inventory::CliInventory;
 use regents_protocol::pairing::{PairingStarted, StartPairing, TokenPoll, TokenStatus};
 use regents_protocol::run::{ApprovalAction, FinishResult, Part, PlanState, RunEvent, ToolState};
@@ -45,6 +47,22 @@ fn server_messages_roundtrip() {
         "runs": [{ "run_id": 3, "last_sequence": 12 }],
     }));
     roundtrip::<ServerMessage>(json!({ "type": "incompatible", "expected": "2.0" }));
+    roundtrip::<ServerMessage>(json!({ "type": "worktree.remove", "task_id": 12, "generation": 2 }));
+    roundtrip::<ServerMessage>(json!({
+        "type": "run.start",
+        "run_id": 3,
+        "cli": "claude",
+        "model": null,
+        "root": "/Users/rafa/code/app",
+        "native_session_id": "abc-123",
+        "task_id": 12,
+        "session_root": "/Users/rafa/code/app",
+        "input": "oi",
+        "autonomy": "supervised",
+        "device_mcp": [],
+        "env": {},
+        "attachments": [],
+    }));
     roundtrip::<ServerMessage>(json!({
         "type": "run.start",
         "run_id": 3,
@@ -147,6 +165,24 @@ fn daemon_messages_roundtrip() {
         "event": { "kind": "started", "native_session_id": "abc-123" },
     }));
     roundtrip::<DaemonMessage>(json!({ "type": "run.rejected", "run_id": 3, "reason": "root_busy" }));
+    roundtrip::<DaemonMessage>(json!({
+        "type": "run.rejected",
+        "run_id": 3,
+        "reason": "worktree_failed",
+        "detail": "fatal: a branch já está em uso",
+    }));
+    roundtrip::<DaemonMessage>(json!({
+        "type": "worktree.removal",
+        "task_id": 12,
+        "generation": 2,
+        "kept": [
+            { "repository": "app", "reason": "dirty" },
+            { "repository": "api", "reason": "unpushed" },
+            { "repository": "web", "reason": "busy" },
+            { "repository": "docs", "reason": "unchecked" },
+        ],
+    }));
+    roundtrip::<DaemonMessage>(json!({ "type": "worktree.removal", "task_id": 12, "generation": 1, "kept": [] }));
     roundtrip::<DaemonMessage>(json!({
         "type": "inventory",
         "inventory": { "claude": { "installed": true, "version": "2.1.0", "logged_in": false }, "codex": { "installed": false, "version": null, "logged_in": false }, "agy": { "installed": false, "version": null, "logged_in": false } },
@@ -251,7 +287,8 @@ fn a_message_with_an_extra_field_still_deserializes() {
         message,
         DaemonMessage::RunRejected {
             run_id: 3,
-            reason: RejectReason::RootBusy
+            reason: RejectReason::RootBusy,
+            detail: None
         }
     );
 
@@ -339,7 +376,8 @@ fn a_new_reject_reason_becomes_unknown() {
         message,
         DaemonMessage::RunRejected {
             run_id: 3,
-            reason: RejectReason::Unknown
+            reason: RejectReason::Unknown,
+            detail: None
         }
     );
 }
@@ -351,7 +389,8 @@ fn session_lost_is_a_reject_reason() {
         message,
         DaemonMessage::RunRejected {
             run_id: 3,
-            reason: RejectReason::SessionLost
+            reason: RejectReason::SessionLost,
+            detail: None
         }
     );
     assert_eq!(
@@ -384,7 +423,7 @@ fn version_parses_and_displays() {
     let version = Version::parse("1.3").unwrap();
     assert_eq!(version, Version { major: 1, minor: 3 });
     assert_eq!(version.to_string(), "1.3");
-    assert_eq!(PROTOCOL_VERSION.to_string(), "2.5");
+    assert_eq!(PROTOCOL_VERSION.to_string(), "2.6");
 }
 
 #[test]
@@ -524,4 +563,44 @@ fn a_run_start_without_attachments_parses_with_an_empty_list() {
         panic!("expected run.start");
     };
     assert!(attachments.is_empty());
+}
+
+#[test]
+fn a_run_start_of_protocol_2_5_still_parses() {
+    let message: ServerMessage = parse(json!({
+        "type": "run.start", "run_id": 1, "cli": "claude", "model": null, "root": "/r",
+        "native_session_id": null, "input": "oi", "autonomy": "supervised",
+    }));
+    let ServerMessage::RunStart {
+        task_id, session_root, ..
+    } = message
+    else {
+        panic!("expected run.start");
+    };
+    assert_eq!((task_id, session_root), (None, None));
+}
+
+#[test]
+fn the_workdir_event_roundtrips_and_stale_base_defaults_to_false() {
+    roundtrip::<RunEvent>(json!({ "kind": "workdir", "root": "/h/worktrees/12/app", "stale_base": true }));
+    let event: RunEvent = parse(json!({ "kind": "workdir", "root": "/h/worktrees/12/app" }));
+    assert_eq!(
+        event,
+        RunEvent::Workdir {
+            root: "/h/worktrees/12/app".into(),
+            stale_base: false
+        }
+    );
+}
+
+#[test]
+fn a_new_kept_reason_becomes_unknown() {
+    let message: DaemonMessage = parse(json!({
+        "type": "worktree.removal", "task_id": 1, "generation": 1,
+        "kept": [{ "repository": "app", "reason": "locked" }],
+    }));
+    let DaemonMessage::WorktreeRemoval { kept, .. } = message else {
+        panic!("expected worktree.removal");
+    };
+    assert_eq!(kept[0].reason, KeptReason::Unknown);
 }

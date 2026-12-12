@@ -193,6 +193,7 @@ async fn session(
                 device_mcp,
                 env,
                 attachments,
+                ..
             } => runner.start(StartRun {
                 run_id,
                 cli,

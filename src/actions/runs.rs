@@ -532,6 +532,7 @@ fn rejection_error(reason: RejectReason, root: &str, cli: AgentCli) -> String {
         RejectReason::RootOutside => format!("a pasta está fora dos DeviceRoots do Device: {root}"),
         RejectReason::RootMissing => format!("a pasta não existe no Device: {root}"),
         RejectReason::CliUnavailable => format!("o {} não está disponível no Device", cli.as_str()),
+        RejectReason::WorktreeFailed => "não criei o worktree da Task no Device".to_owned(),
         RejectReason::RootBusy | RejectReason::SessionLost | RejectReason::Unknown => {
             "o Device recusou o Run".to_owned()
         }
@@ -820,6 +821,7 @@ fn project(parts: &mut Vec<ProjectedPart>, event: &RunEvent) {
             }
         }
         RunEvent::Started { .. }
+        | RunEvent::Workdir { .. }
         | RunEvent::ApprovalRequested(_)
         | RunEvent::UsageUpdated { .. }
         | RunEvent::Unknown => {}
@@ -1023,6 +1025,7 @@ async fn start_runs(device_id: i64, release: bool) -> laravel::Result<Vec<Server
                     cli: agent.cli,
                     model: agent.model.clone(),
                     root: agent.root.clone(),
+                    device_id: Some(device_id),
                     autonomy: autonomy,
                     wait_reason: None::<WaitReason>,
                 })
@@ -1056,6 +1059,8 @@ async fn start_runs(device_id: i64, release: bool) -> laravel::Result<Vec<Server
                     model: agent.model.clone(),
                     root: agent.root.clone(),
                     native_session_id: resume,
+                    task_id: None,
+                    session_root: None,
                     input: input.text,
                     autonomy: autonomy.into(),
                     device_mcp: agent.device_mcp.0.clone(),

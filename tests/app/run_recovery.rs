@@ -652,6 +652,7 @@ async fn a_rejected_run_cancels_the_pending_request(app: Application) -> laravel
         .send(DaemonMessage::RunRejected {
             run_id: run.id,
             reason: RejectReason::RootMissing,
+            detail: None,
         })
         .await;
     daemon.recv().await;
@@ -733,6 +734,7 @@ async fn session_lost_requeues_the_run_and_restarts_it_with_the_transcript(app: 
         .send(DaemonMessage::RunRejected {
             run_id: run.id,
             reason: RejectReason::SessionLost,
+            detail: None,
         })
         .await;
 
@@ -846,6 +848,7 @@ async fn session_lost_of_a_run_being_stopped_stops_it_and_keeps_the_session(app:
         .send(DaemonMessage::RunRejected {
             run_id: run.id,
             reason: RejectReason::SessionLost,
+            detail: None,
         })
         .await;
     daemon.recv().await;

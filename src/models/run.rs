@@ -28,6 +28,10 @@ pub struct Run {
     pub cli: AgentCli,
     pub model: Option<String>,
     pub root: Option<String>,
+    /// The `Device` the `Run` went out to; `None` for a `Run` that never started.
+    pub device_id: Option<i64>,
+    /// The folder where the daemon started the CLI, from its `workdir` event.
+    pub workdir: Option<String>,
     pub autonomy: Option<AutonomyLevel>,
     pub triggered_at: Timestamp,
     pub started_at: Option<Timestamp>,

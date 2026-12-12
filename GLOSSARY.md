@@ -36,6 +36,10 @@ _Avoid_: Mount, shared folder, workspace dir
 An explicit authorization by a **Device**'s owning **User** exposing that **Device** and an allowlist of root directories inside its **DeviceRoots** to a specific **Workspace**, capping the **AutonomyLevel** of the **Agents** bound through it and optionally restricting **ApprovalRequests** on that **Device** to the owning **User**.
 _Avoid_: Device share, mount, folder binding, device link
 
+**TaskWorktree**:
+A git worktree that a **Device** creates and manages for one **Task** and one repository, on a branch named after that **Task**, where every **Run** of that **Task** works instead of the **Agent**'s root directory; once the **Task** reaches the last **Column** of its **Board**, it disappears unless it holds work missing from the remote, and its branch always stays.
+_Avoid_: Sandbox, checkout, task folder, workspace copy
+
 **Agent**:
 A CLI-backed AI collaborator belonging to a **Workspace**, known to **Members** and to other **Agents** by its name and a short description of what it does, bound to a fixed root directory within an authorized **DeviceGrant**, that participates in **Channels**, **DirectMessages**, and **Columns**.
 _Avoid_: Bot, assistant, worker, participant, actor
