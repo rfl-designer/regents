@@ -1,0 +1,423 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Protótipo 2: modal da Task, Trilho com ações acima do campo de mensagem</title>
+<style>
+/* Tokens do produto (resources/css/app.css, tema escuro). */
+:root{
+  --canvas:#0a0d12;--panel:#0f131a;--ink:#edf2f7;--muted:#94a3b8;--line:#1e2736;
+  --accent:#22d3ee;--on-accent:#0a0d12;--danger:#f87171;
+  --warn-fg:#fbbf24;--warn-bg:rgba(251,191,36,.07);--warn-border:rgba(251,191,36,.3);
+  --ease:cubic-bezier(.22,1,.36,1);
+  --font:Inter,ui-sans-serif,system-ui,sans-serif;--display:'Bricolage Grotesque',var(--font);--mono:'IBM Plex Mono',ui-monospace,monospace;
+  color-scheme:dark;
+}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;background:var(--canvas);color:var(--ink);font:14px/1.4 var(--font);-webkit-font-smoothing:antialiased}
+button,select,textarea,input{font:inherit;color:inherit}
+button{cursor:pointer;background:none;border:0;padding:0}
+button:active{transform:scale(.97)}
+button{transition:transform 160ms var(--ease),background-color 150ms ease-out,color 150ms ease-out,border-color 150ms ease-out}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+@media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
+
+/* Fundo: o Board atrás do drawer (só aparece acima de 430px). */
+.board{position:fixed;inset:0;display:flex;gap:12px;padding:16px;overflow:hidden;opacity:.5}
+.board .col{flex:0 0 220px;border:1px solid var(--line);border-radius:12px;background:var(--panel);padding:10px}
+.board .col i{display:block;height:44px;margin-top:8px;border-radius:8px;background:var(--canvas);border:1px solid var(--line)}
+@media (max-width:430px){.board{display:none}}
+
+/* O drawer: tela cheia até 430px, 32rem à direita acima (ThreadDrawer.drawerDialogClass). */
+.scrim{position:fixed;inset:0;background:rgba(0,0,0,.4)}
+.drawer{position:fixed;top:0;bottom:0;right:0;width:min(32rem,100vw);display:flex;flex-direction:column;overflow:hidden;
+  background:var(--panel);border-left:1px solid var(--line);box-shadow:0 10px 30px rgba(0,0,0,.5);animation:in 220ms var(--ease)}
+@media (max-width:430px){.drawer{width:100%;border-left:0}}
+@keyframes in{from{transform:translateX(24px);opacity:0}to{transform:none;opacity:1}}
+
+header.top{display:flex;align-items:flex-start;gap:8px;min-height:56px;padding:8px 16px;border-bottom:1px solid var(--line)}
+header.top .t{flex:1;min-width:0}
+header.top h2{margin:0;font:600 18px/1.15 var(--display);overflow-wrap:anywhere}
+header.top p{margin:4px 0 0;display:flex;flex-wrap:wrap;gap:8px;align-items:center;font:12px var(--mono);color:var(--muted)}
+.chip{font:12px var(--font);border:1px solid var(--warn-border);background:var(--warn-bg);color:var(--warn-fg);border-radius:999px;padding:2px 10px}
+.chip.run{border-color:rgba(34,211,238,.35);background:rgba(34,211,238,.08);color:var(--accent)}
+.quiet{display:flex;align-items:center;min-height:44px;border-radius:8px;padding:0 12px;font-size:14px;color:var(--muted)}
+.quiet:hover{color:var(--ink)}
+.ico{display:flex;align-items:center;justify-content:center;min-width:44px;min-height:44px;color:var(--muted)}
+
+.ctl{display:flex;flex-direction:column;gap:12px;flex:0 0 auto;max-height:55%;overflow-y:auto;border-bottom:1px solid var(--line);padding:16px}
+.field{min-height:44px;border-radius:8px;border:1px solid var(--line);background:var(--canvas);padding:0 12px;font-size:16px}
+.row{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
+.lbl{display:flex;align-items:center;gap:8px;font-size:14px;color:var(--muted)}
+.primary{min-height:44px;border-radius:8px;padding:0 16px;background:var(--accent);color:var(--on-accent);font-weight:600;font-size:14px}
+.ghost{min-height:44px;border-radius:8px;padding:0 16px;border:1px solid var(--line);background:var(--panel);font-weight:600;font-size:14px}
+.warnbox{display:flex;flex-direction:column;gap:8px;border-radius:12px;border:1px solid var(--warn-border);background:var(--warn-bg);padding:12px}
+.reject{display:flex;flex-direction:column;gap:8px}
+.reject textarea{min-height:76px;padding:8px 12px;resize:none;font-size:16px}
+details summary{min-height:44px;display:flex;align-items:center;cursor:pointer;color:var(--muted)}
+details p{margin:4px 0 0;white-space:pre-wrap}
+
+/* Avatares */
+.av{flex:none;display:inline-block;border-radius:50%}
+.pill{display:flex;flex:none;align-items:center;gap:4px;border:1px solid var(--line);border-radius:999px;padding:2px 8px 2px 4px;font-size:12px;color:var(--muted);white-space:nowrap}
+.pill.done{color:var(--ink)}
+.pill.cur{border-color:var(--accent);background:rgba(34,211,238,.1);color:var(--ink);font-weight:600}
+
+/* Conversa */
+.msgs{flex:1;min-height:0;overflow-y:auto;padding:12px 16px;display:flex;flex-direction:column;gap:14px}
+.msg{display:flex;gap:10px}
+.msg b{font-size:13px}
+.msg small{color:var(--muted);font-size:12px;margin-left:6px}
+.msg p{margin:2px 0 0;font-size:14px;line-height:1.5}
+.msg code{font:12px var(--mono);background:var(--canvas);border:1px solid var(--line);border-radius:4px;padding:0 4px}
+.composer{flex:none;border-top:1px solid var(--line);padding:8px 12px calc(8px + env(safe-area-inset-bottom))}
+.composer .in{display:flex;gap:8px}
+.composer .in input{flex:1;min-width:0;min-height:44px;border-radius:8px;border:1px solid var(--line);background:var(--canvas);padding:0 12px;font-size:16px}
+.composer .send{min-height:44px;padding:0 16px;border-radius:8px;background:rgba(34,211,238,.55);color:var(--on-accent);font-weight:600}
+.composer .attach{min-width:44px;min-height:44px;border:1px solid var(--line);border-radius:8px;color:var(--muted);display:flex;align-items:center;justify-content:center}
+.composer .hint{margin:6px 0 0;font-size:12px;color:var(--muted)}
+
+/* ===== B · Trilho ===== */
+.rail{list-style:none;margin:0;padding:0 16px;display:flex;gap:6px;overflow-x:auto;scroll-snap-type:x proximity;scrollbar-width:none;
+  -webkit-mask-image:linear-gradient(90deg,transparent,#000 16px,#000 calc(100% - 24px),transparent);mask-image:linear-gradient(90deg,transparent,#000 16px,#000 calc(100% - 24px),transparent);
+  margin-inline:-16px}
+.rail::-webkit-scrollbar{display:none}
+.rail .pill{scroll-snap-align:center;min-height:28px;padding:0 4px}
+.rail .pill.cur{padding:0 10px 0 4px}
+.rail .pill:not(.cur) span{display:none}
+.rail .pill:not(.cur){padding:0 4px}
+.railmeta{display:flex;justify-content:space-between;font:12px var(--mono);color:var(--muted);margin-top:-4px}
+
+/* ===== C · Etapa ===== */
+.stepbtn{display:flex;align-items:center;gap:10px;width:100%;min-height:48px;border:1px solid var(--line);border-radius:12px;background:var(--canvas);padding:0 12px;text-align:left}
+.stepbtn[aria-expanded=true]{border-color:var(--accent)}
+.stepbtn .n{font:12px var(--mono);color:var(--muted)}
+.stepbtn .grow{flex:1;font-weight:600}
+.stepbtn svg.chev{transition:transform 200ms var(--ease);color:var(--muted)}
+.stepbtn[aria-expanded=true] svg.chev{transform:rotate(180deg)}
+.seg{display:flex;gap:3px}
+.seg i{flex:1;height:4px;border-radius:2px;background:var(--line)}
+.seg i.done{background:rgba(34,211,238,.45)}
+.seg i.cur{background:var(--accent)}
+.steplist{list-style:none;margin:0;padding:4px;border:1px solid var(--line);border-radius:12px;background:var(--canvas);max-height:min(40dvh,320px);overflow-y:auto;animation:drop 180ms var(--ease);transform-origin:top}
+@keyframes drop{from{opacity:0;transform:translateY(-4px)}to{opacity:1;transform:none}}
+.steplist li button{display:flex;align-items:center;gap:10px;width:100%;min-height:44px;border-radius:8px;padding:0 8px;text-align:left}
+.steplist li button:hover{background:var(--panel)}
+.steplist li[aria-current=step] button{font-weight:600;color:var(--accent)}
+.steplist li.todo button{color:var(--muted)}
+.steplist .mk{margin-left:auto;font:12px var(--mono);color:var(--muted)}
+.steplist .hd{padding:8px 8px 4px;font-size:12px;color:var(--muted)}
+.menu{position:absolute;z-index:5;right:12px;min-width:200px;border:1px solid var(--line);border-radius:12px;background:var(--panel);box-shadow:0 10px 30px rgba(0,0,0,.5);padding:4px;animation:drop 160ms var(--ease);transform-origin:top right}
+.menu button{display:flex;align-items:center;width:100%;min-height:44px;border-radius:8px;padding:0 12px;text-align:left}
+.menu button:hover{background:var(--canvas)}
+.toast{position:absolute;left:12px;right:12px;bottom:12px;z-index:6;border-radius:8px;background:var(--ink);color:var(--canvas);padding:10px 12px;font-weight:600;animation:drop 180ms var(--ease)}
+
+/* ===== D · Barra de ação ===== */
+.slim{display:flex;flex-direction:column;gap:8px;border-bottom:1px solid var(--line);padding:8px 16px 12px}
+.slim .stepbtn{min-height:44px;border:0;background:none;padding:0}
+.bar{flex:none;display:flex;flex-direction:column;gap:8px;border-top:1px solid var(--warn-border);background:var(--warn-bg);padding:8px 12px}
+.bar .row{flex-wrap:nowrap}
+.bar .primary{flex:1}
+
+
+/* Abas Run | Conversa: só no celular (TaskDrawer.tsx) */
+.tabs{display:none;flex:none;border-bottom:1px solid var(--line)}
+.tabs button{flex:1;min-height:44px;border-bottom:2px solid transparent;color:var(--muted);font-size:14px;font-weight:500}
+.tabs button[aria-selected=true]{border-color:var(--accent);color:var(--ink)}
+@media (max-width:430px){.tabs{display:flex}}
+
+/* ===== Card: trilho no topo, ações num card acima do campo de mensagem ===== */
+.railband{flex:none;display:flex;flex-direction:column;gap:6px;border-bottom:1px solid var(--line);padding:10px 16px 8px}
+.railband .railmeta{margin-top:0}
+.actcard{flex:none;margin:0 12px 8px;display:flex;flex-direction:column;gap:8px;border-radius:12px;border:1px solid var(--warn-border);background:var(--warn-bg);padding:8px}
+.actcard .row{flex-wrap:nowrap}
+.actcard .primary{flex:1}
+.actcard .ask{font-size:12px;color:var(--warn-fg);padding:0 4px}
+.msgs + .actcard{margin-top:0}
+.relmenu{position:relative}
+
+/* ===== Compacto: trilho dentro do cabeçalho, card numa linha ===== */
+header.top.dense{flex-wrap:wrap;padding:6px 8px 6px 16px;min-height:0;row-gap:4px}
+header.top.dense h2{font-size:16px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;line-height:44px}
+header.top.dense .t{display:flex;align-items:center;gap:8px}
+header.top.dense .t .chip{flex:none}
+header.top.dense .rail{flex-basis:100%;order:9;margin-inline:-16px -8px}
+.actline{flex:none;display:flex;align-items:center;gap:8px;border-top:1px solid var(--warn-border);background:var(--warn-bg);padding:6px 12px}
+.actline .primary{flex:1}
+.actline .quiet{padding:0 10px}
+.composer.reason .hint{color:var(--warn-fg)}
+.composer.reason textarea{flex:1;min-width:0;min-height:76px;border-radius:8px;border:1px solid var(--warn-border);background:var(--canvas);padding:8px 12px;font-size:16px;resize:none}
+.composer.reason .field{font-size:14px;min-height:36px}
+.sheet{position:absolute;inset:auto 0 0 0;z-index:7;border-top:1px solid var(--line);border-radius:16px 16px 0 0;background:var(--panel);box-shadow:0 -10px 30px rgba(0,0,0,.5);padding:8px 12px calc(12px + env(safe-area-inset-bottom));animation:up 240ms var(--ease)}
+@keyframes up{from{transform:translateY(16px);opacity:0}to{transform:none;opacity:1}}
+.sheet h3{margin:4px 4px 8px;font:600 15px var(--display)}
+.sheet .steplist{animation:none;max-height:min(55dvh,420px)}
+.scrim2{position:absolute;inset:0;z-index:6;background:rgba(0,0,0,.45)}
+
+/* ===== Picker (PICKER.md, verbatim) ===== */
+.proto-picker{position:fixed;bottom:24px;left:50%;transform:translateX(-50%);z-index:2147483647;display:flex;align-items:center;gap:2px;padding:4px;border-radius:999px;background:rgba(10,10,10,.82);-webkit-backdrop-filter:blur(12px) saturate(1.4);backdrop-filter:blur(12px) saturate(1.4);box-shadow:0 0 0 1px rgba(255,255,255,.08) inset,0 8px 24px rgba(0,0,0,.24),0 2px 6px rgba(0,0,0,.12);font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;font-size:13px;line-height:1;-webkit-font-smoothing:antialiased;user-select:none;-webkit-user-select:none}
+.proto-picker-highlight{position:absolute;top:4px;left:0;height:28px;border-radius:999px;background:rgba(255,255,255,.12)}
+.proto-picker[data-ready] .proto-picker-highlight{transition:transform 250ms cubic-bezier(.23,1,.32,1),width 250ms cubic-bezier(.23,1,.32,1)}
+@media (prefers-reduced-motion:reduce){.proto-picker[data-ready] .proto-picker-highlight{transition:none}}
+.proto-picker-item{position:relative;display:flex;align-items:center;height:28px;padding:0 12px;border:0;border-radius:999px;background:transparent;color:rgba(255,255,255,.55);font:inherit;cursor:pointer;transition:color 150ms ease-out,transform 160ms cubic-bezier(.23,1,.32,1)}
+@media (hover:hover) and (pointer:fine){.proto-picker-item:hover{color:rgba(255,255,255,.85)}}
+.proto-picker-item:active{transform:scale(.97)}
+.proto-picker-item:focus-visible{outline:2px solid rgba(255,255,255,.4);outline-offset:2px}
+.proto-picker-item[data-active]{color:#fff}
+.proto-picker-divider{width:1px;height:16px;margin:0 4px;background:rgba(255,255,255,.12)}
+.proto-picker-replay{padding:0 10px;font-size:14px}
+.proto-picker[data-position="top"]{bottom:auto;top:24px}
+</style>
+</head>
+<body>
+<div class="board" aria-hidden="true"></div>
+<div class="scrim"></div>
+<div id="stage"></div>
+
+<nav class="proto-picker" aria-label="Prototype variants" data-position="top">
+  <span class="proto-picker-highlight" aria-hidden="true"></span>
+  <button class="proto-picker-item" data-active aria-current="true">Atual</button>
+  <button class="proto-picker-item">Trilho</button>
+  <button class="proto-picker-item">Card</button>
+  <button class="proto-picker-item">Compacto</button>
+  <span class="proto-picker-divider" aria-hidden="true"></span>
+  <button class="proto-picker-item proto-picker-replay" aria-label="Replay animation (R)">↻</button>
+</nav>
+
+<script>
+/* ---------- Dados: um Board com 12 etapas, como o do print, com mais três ---------- */
+const COLS = [
+  {id:1, n:'Backlog', k:'human'},
+  {id:2, n:'Design', k:'agent', h:190},
+  {id:3, n:'100x', k:'agent', h:150},
+  {id:4, n:'Grill', k:'agent', h:280},
+  {id:5, n:'Spec', k:'agent', h:320},
+  {id:6, n:'Aprovar Spec', k:'review'},
+  {id:7, n:'Tickets', k:'agent', h:20},
+  {id:8, n:'Implementar', k:'agent', h:35},
+  {id:9, n:'Revisão de código', k:'agent', h:210},
+  {id:10, n:'QA', k:'agent', h:100},
+  {id:11, n:'Aprovação', k:'review'},
+  {id:12, n:'Done', k:'human'},
+];
+const STATES = {
+  review:    {col:11, chip:'Esperando você', run:false},
+  rejecting: {col:11, chip:'Esperando você', run:false, rejecting:true},
+  agent:     {col:8,  chip:'Rodando', run:true},
+};
+const TASK = {id:3, title:'fix: tamanho de página', desc:'Ajustar o tamanho de página da lista de Runs: hoje o select de "por página" some em janelas baixas.'};
+const MSGS = [
+  ['tokio','Spec aprovada. Quebrei em 3 tickets: tamanho de página, overscroll na aside e teste de janela baixa.','03:02'],
+  ['imaestro','Design pronto. Prints do antes e do depois estão no thread. Escolhi a variação B: o select de "por página" vai para o rodapé da lista e fica sempre visível, também em janela de 600px de altura.','03:10'],
+  ['deisy','Implementei com <code>overscroll-contain</code> na <code>aside</code>, que rola inteira quando a janela é baixa.','03:31'],
+  ['deisy','O que verifiquei: <code>npm run types:check</code> e <code>npm run check</code> passam. Na tela real (cópia descartável do banco) a lista rola sem arrastar a página. Não verifiquei o Safari do iOS: a banda elástica pode voltar lá.','03:32'],
+  ['tokio','Revisão de código sem achados. Segue para QA.','03:40'],
+  ['qa','QA: 4 de 4 cenários passam, em 390px e em 1280px. Cenário 3 (janela de 600px): o select fica visível e a lista rola sozinha. Anexei os prints.','03:55'],
+  ['sistema','A Task chegou em Aprovação e espera você.','03:56'],
+];
+const PEOPLE = {tokio:200, imaestro:190, deisy:330, qa:120, sistema:0};
+
+/* ---------- Peças ---------- */
+const $ = (s, r=document) => r.querySelector(s);
+const col = id => COLS.find(c => c.id === id);
+function avatar(c, size=18){
+  if (c.k === 'agent') {
+    return `<svg class="av" width="${size}" height="${size}" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="11" fill="hsl(${c.h} 70% 78%)"/><rect x="4.5" y="8" width="15" height="8.5" rx="4" fill="#0c121c"/><circle cx="9.2" cy="12.2" r="1.5" fill="#eaf8fd"/><circle cx="14.8" cy="12.2" r="1.5" fill="#eaf8fd"/></svg>`;
+  }
+  const inner = c.k === 'review'
+    ? '<circle cx="12" cy="8.5" r="3.5"/><path d="M5.5 19.5c1-3.6 3.5-5 6.5-5s5.5 1.4 6.5 5"/>'
+    : '<rect x="6" y="6" width="12" height="12" rx="3"/>';
+  return `<svg class="av" width="${size}" height="${size}" viewBox="0 0 24 24" aria-hidden="true" style="color:var(--muted);border-radius:0"><g fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round">${inner}</g></svg>`;
+}
+const chev = '<svg class="chev" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>';
+const bell = '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9M10.3 21a1.9 1.9 0 0 0 3.4 0"/></svg>';
+const dots = '<svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="5" cy="12" r="1.7"/><circle cx="12" cy="12" r="1.7"/><circle cx="19" cy="12" r="1.7"/></svg>';
+const clip = '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m21 11-8.5 8.5a5 5 0 0 1-7-7L14 4a3.5 3.5 0 0 1 5 5l-8.6 8.5a2 2 0 0 1-3-3L15 7"/></svg>';
+
+let S = 'review';            // estado da Task (?s=)
+let ui = {};                 // estado de UI efêmero
+const st = () => STATES[S];
+const cur = () => col(st().col);
+const next = () => col(st().col + 1);
+const visited = c => c.id < st().col;
+const isReview = () => cur().k === 'review';
+
+function header(extra=''){
+  return `<header class="top"><div class="t"><h2 id="title">${TASK.title}</h2>
+    <p><span class="chip ${st().run ? 'run' : ''}" role="status">${st().chip}</span>Task ${TASK.id}</p></div>
+    <button class="ico" aria-label="Notificações">${bell}</button>${extra}<button class="quiet" data-act="close">Fechar</button></header>`;
+}
+function conversation(){
+  return `<div class="msgs">${MSGS.map(([w,t,h]) => `<div class="msg">${w==='sistema' ? '<span class="av" style="width:24px;height:24px;background:var(--line)"></span>' : avatar({k:'agent',h:PEOPLE[w]},24)}<div><b>${w}</b><small>${h}</small><p>${t}</p></div></div>`).join('')}</div>`;
+}
+function composer(){
+  const hint = st().run ? 'Mensagem vai para @deisy, a Agent desta etapa.' : 'Use @ para chamar um Agent';
+  return `<div class="composer"><div class="in"><button class="attach" aria-label="Anexar">${clip}</button><input placeholder="Escrever nesta Task…" aria-label="Mensagem"><button class="send">Enviar</button></div><p class="hint">${hint}</p></div>`;
+}
+function rejectForm(){
+  const back = COLS.filter(visited);
+  return `<form class="reject" data-act="noop"><label class="lbl">Para <select class="field">${back.map(c=>`<option>${c.n}${c.k==='agent'?' (Agent)':''}</option>`).join('')}</select></label>
+    <textarea class="field" rows="3" placeholder="O que precisa mudar?" aria-label="O que precisa mudar?"></textarea>
+    <button type="button" class="ghost" style="align-self:flex-start">Devolver</button></form>`;
+}
+function reviewActions(){
+  if (!isReview()) return '';
+  return `<div class="warnbox"><div class="row">
+    <button class="primary" data-act="approve">Aprovar → ${next().n}</button>
+    <button class="quiet" data-act="reject" aria-expanded="${!!ui.rejecting}">Devolver…</button></div>
+    ${ui.rejecting ? rejectForm() : ''}</div>`;
+}
+function moveSelect(){
+  return `<label class="lbl">Mover para<select class="field" data-act="move"><option value="" disabled selected>coluna…</option>${COLS.filter(c=>c.id!==st().col).map(c=>`<option value="${c.id}">${c.n}</option>`).join('')}</select></label>`;
+}
+function pauseBtn(cls='quiet'){ return st().run ? `<button class="${cls}" data-act="noop" style="margin-left:auto">Pausar</button>` : ''; }
+function description(){
+  return `<details><summary>Descrição</summary><p>${TASK.desc}</p></details>`;
+}
+function stepList(mode){ // mode: 'move' | 'view'
+  return `<ol class="steplist" aria-label="Caminho no Board">${mode==='move'?'<li class="hd">Toque numa etapa para mover a Task</li>':''}${COLS.map(c => {
+    const cls = c.id===st().col ? 'cur' : visited(c) ? 'done' : 'todo';
+    const mark = c.id===st().col ? 'aqui' : visited(c) ? '✓' : '';
+    return `<li class="${cls}" ${c.id===st().col?'aria-current="step"':''}><button data-act="${mode==='move'?'moveto':'noop'}" data-id="${c.id}">${avatar(c,20)}${c.n}<span class="mk">${mark}</span></button></li>`;
+  }).join('')}</ol>`;
+}
+function seg(){ return `<div class="seg" aria-hidden="true">${COLS.map(c=>`<i class="${c.id===st().col?'cur':visited(c)?'done':''}"></i>`).join('')}</div>`; }
+function stepBtn(label){
+  return `<button class="stepbtn" data-act="steps" aria-expanded="${!!ui.steps}">${avatar(cur(),22)}<span class="grow">${cur().n}</span><span class="n">${st().col} de ${COLS.length}</span>${chev}</button>`;
+}
+function toast(){ return ui.toast ? `<div class="toast" role="status">${ui.toast}</div>` : ''; }
+
+function tabs(){ return `<div class="tabs" role="tablist"><button role="tab" aria-selected="false">Run</button><button role="tab" aria-selected="true">Conversa</button></div>`; }
+function rail(withCount){
+  return `<ol class="rail" aria-label="Caminho no Board: etapa ${st().col} de ${COLS.length}">${COLS.map(c=>`<li class="pill ${c.id===st().col?'cur':visited(c)?'done':''}" ${c.id===st().col?'aria-current="step"':''} title="${c.n}" aria-label="${c.n}">${avatar(c,20)}<span>${c.n}${withCount && c.id===st().col ? ` <small style="font:11px var(--mono);color:var(--muted);font-weight:400">${st().col}/${COLS.length}</small>`:''}</span></li>`).join('')}</ol>`;
+}
+function moreBtn(){ return `<button class="ico" data-act="menu" aria-label="Mais ações" aria-haspopup="menu" aria-expanded="${!!ui.menu}">${dots}</button>`; }
+function moreMenu(){
+  return ui.menu ? `<div class="menu" role="menu" style="top:52px"><button role="menuitem" data-act="movesheet">Mover para…</button><button role="menuitem" data-act="descsheet">Descrição</button>${st().run?'<button role="menuitem" data-act="noop">Pausar</button>':''}</div>` : '';
+}
+function sheet(){
+  if (!ui.sheet) return '';
+  const body = ui.sheet==='move' ? stepList('move') : `<p style="margin:0 4px 8px;line-height:1.5">${TASK.desc}</p>`;
+  return `<div class="scrim2" data-act="closesheet"></div><div class="sheet" role="dialog" aria-label="${ui.sheet==='move'?'Mover para':'Descrição'}"><h3>${ui.sheet==='move'?'Mover para':'Descrição'}</h3>${body}</div>`;
+}
+function actCard(){
+  if (!isReview()) return '';
+  if (ui.rejecting) return `<div class="actcard"><label class="lbl">Para <select class="field" style="flex:1;min-width:0;width:0">${COLS.filter(visited).reverse().map(c=>`<option>${c.n}${c.k==='agent'?' (Agent)':''}</option>`).join('')}</select></label>
+    <textarea class="field" rows="3" style="min-height:76px;padding:8px 12px;resize:none" placeholder="O que precisa mudar?" aria-label="O que precisa mudar?"></textarea>
+    <div class="row"><button class="primary" style="background:var(--warn-fg)" data-act="noop">Devolver</button><button class="quiet" data-act="reject" aria-expanded="true">Cancelar</button></div></div>`;
+  return `<div class="actcard"><div class="row">
+    <button class="primary" data-act="approve">Aprovar → ${next().n}</button>
+    <button class="quiet" data-act="reject" aria-expanded="false">Devolver…</button></div></div>`;
+}
+function actLine(){
+  if (!isReview()) return '';
+  if (ui.rejecting) return `<div class="actline"><label class="lbl" style="flex:1;min-width:0;color:var(--warn-fg)">Devolver para <select class="field" style="flex:1;min-width:0;width:0">${COLS.filter(visited).reverse().map(c=>`<option>${c.n}${c.k==='agent'?' (Agent)':''}</option>`).join('')}</select></label><button class="quiet" data-act="reject" aria-expanded="true">Cancelar</button></div>`;
+  return `<div class="actline"><button class="primary" data-act="approve">Aprovar → ${next().n}</button><button class="quiet" data-act="reject" aria-expanded="false">Devolver…</button></div>`;
+}
+function reasonComposer(){
+  return `<div class="composer reason"><div class="in" style="align-items:flex-end"><textarea placeholder="O que precisa mudar?" aria-label="O que precisa mudar?"></textarea><button class="send" style="background:var(--warn-fg)">Devolver</button></div><p class="hint">O motivo vai para o thread e a Task volta para a etapa escolhida.</p></div>`;
+}
+
+/* ---------- Variantes ---------- */
+const variants = [
+  // 0 · Atual: o que está em produção (TaskDrawer.tsx)
+  () => `<div class="drawer" role="dialog" aria-labelledby="title">${header()}
+    <div class="ctl">
+      <ol class="row" aria-label="Caminho no Board" style="list-style:none;margin:0;padding:0;gap:4px">${COLS.map(c=>`<li class="pill ${c.id===st().col?'cur':visited(c)?'done':''}">${avatar(c)}${c.n}</li>`).join('')}</ol>
+      ${reviewActions()}
+      <div class="row">${moveSelect()}${pauseBtn()}</div>
+      ${description()}
+    </div>${tabs()}${conversation()}${composer()}${toast()}</div>`,
+
+  // 1 · Trilho: o caminho vira uma linha só, com rolagem, centrada na etapa atual
+  () => `<div class="drawer" role="dialog" aria-labelledby="title">${header()}
+    <div class="ctl" style="gap:10px;padding-top:12px">
+      <ol class="rail" aria-label="Caminho no Board">${COLS.map(c=>`<li class="pill ${c.id===st().col?'cur':visited(c)?'done':''}" ${c.id===st().col?'aria-current="step"':''} title="${c.n}" aria-label="${c.n}">${avatar(c,20)}<span>${c.n}</span></li>`).join('')}</ol>
+      <div class="railmeta"><span>Etapa ${st().col} de ${COLS.length}</span><span>${next()?'Próxima: '+next().n:''}</span></div>
+      ${reviewActions()}
+      <div class="row">${moveSelect()}${pauseBtn()}</div>
+      ${description()}
+    </div>${tabs()}${conversation()}${composer()}${toast()}</div>`,
+
+  // 2 · Card: o pedido. Topo = título, status e trilho. Aprovar e Devolver num card fixo acima do campo de mensagem.
+  () => `<div class="drawer" role="dialog" aria-labelledby="title">${header(moreBtn())}${moreMenu()}
+    <div class="railband">${rail(false)}<div class="railmeta"><span>Etapa ${st().col} de ${COLS.length}</span><span>${next()?'Próxima: '+next().n:''}</span></div></div>
+    ${tabs()}${conversation()}${actCard()}${composer()}${sheet()}${toast()}</div>`,
+
+  // 3 · Compacto: o trilho entra no cabeçalho; as ações ocupam uma linha; com Devolver aberto, o campo de mensagem vira o motivo.
+  () => `<div class="drawer" role="dialog" aria-labelledby="title">
+    <header class="top dense"><div class="t" style="flex:1;min-width:0"><h2 id="title">${TASK.title}</h2><span class="chip ${st().run ? 'run' : ''}" role="status">${st().chip}</span></div>
+    <button class="ico" aria-label="Notificações">${bell}</button>${moreBtn()}<button class="quiet" data-act="close">Fechar</button>${rail(true)}</header>${moreMenu()}
+    ${tabs()}${conversation()}${actLine()}${isReview() && ui.rejecting ? reasonComposer() : composer()}${sheet()}${toast()}</div>`,
+];
+
+/* ---------- Harness (PICKER.md) ---------- */
+const stage = $('#stage'), picker = $('.proto-picker'), highlight = $('.proto-picker-highlight');
+const items = [...picker.querySelectorAll('.proto-picker-item:not(.proto-picker-replay)')];
+const replay = $('.proto-picker-replay');
+let current = 0;
+
+$('.board').innerHTML = Array.from({length:8}, (_, i) => `<div class="col"><b>${COLS[i].n}</b>${'<i></i>'.repeat(1 + (i*3)%4)}</div>`).join('');
+
+function moveHighlight(){ const el = items[current]; highlight.style.width = el.offsetWidth+'px'; highlight.style.transform = `translateX(${el.offsetLeft}px)`; }
+function paint(){
+  stage.innerHTML = variants[current]();
+  // O Trilho abre já centrado na etapa atual.
+  const rail = $('.rail'); if (rail) { const cu = $('.pill.cur', rail); rail.scrollLeft = cu.offsetLeft - rail.clientWidth/2 + cu.offsetWidth/2; }
+  const m = $('.msgs'); if (m) m.scrollTop = m.scrollHeight;
+}
+function mount(i){ ui = {rejecting: !!st().rejecting}; stage.innerHTML = ''; requestAnimationFrame(paint); }
+function setActive(i){
+  if (i < 0 || i >= variants.length) return;
+  current = i;
+  items.forEach((el, j) => { el.toggleAttribute('data-active', j===i); if (j===i) el.setAttribute('aria-current','true'); else el.removeAttribute('aria-current'); });
+  moveHighlight();
+  const url = new URL(location); url.searchParams.set('v', i+1); history.replaceState(null,'',url);
+  mount(i);
+}
+function setState(s){
+  S = s; const url = new URL(location); url.searchParams.set('s', s); history.replaceState(null,'',url); mount(current);
+}
+items.forEach((el, i) => el.addEventListener('click', () => setActive(i)));
+replay.addEventListener('click', () => mount(current));
+window.addEventListener('resize', moveHighlight);
+document.addEventListener('keydown', e => {
+  if (/^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName) || e.target.isContentEditable) return;
+  if (e.key === 'Escape' && (ui.sheet || ui.menu)) { ui.sheet = null; ui.menu = false; paint(); return; }
+  if (e.metaKey || e.ctrlKey || e.altKey) return;
+  const num = parseInt(e.key, 10);
+  if (num >= 1 && num <= variants.length) setActive(num-1);
+  else if (e.key === 'ArrowRight') setActive((current+1) % variants.length);
+  else if (e.key === 'ArrowLeft') setActive((current-1+variants.length) % variants.length);
+  else if (e.key === 'r' || e.key === 'R') mount(current);
+  else if (e.key === 's' || e.key === 'S') { const k = Object.keys(STATES); setState(k[(k.indexOf(S)+1) % k.length]); } // extra do harness: troca o estado da Task
+});
+
+/* ---------- Interações das variantes ---------- */
+stage.addEventListener('click', e => {
+  const b = e.target.closest('[data-act]'); if (!b) return;
+  const a = b.dataset.act;
+  if (a === 'steps') ui.steps = !ui.steps, ui.stepsMode = ui.stepsMode || undefined;
+  else if (a === 'menu') ui.menu = !ui.menu;
+  else if (a === 'desc') ui.desc = !ui.desc, ui.menu = false;
+  else if (a === 'movemenu') ui.steps = true, ui.stepsMode = 'move', ui.menu = false;
+  else if (a === 'reject') ui.rejecting = !ui.rejecting;
+  else if (a === 'movesheet') ui.sheet = 'move', ui.menu = false;
+  else if (a === 'descsheet') ui.sheet = 'desc', ui.menu = false;
+  else if (a === 'closesheet') ui.sheet = null;
+  else if (a === 'approve') ui.toast = 'Aprovada → ' + next().n;
+  else if (a === 'moveto') ui.toast = 'Movida para ' + col(+b.dataset.id).n, ui.steps = false, ui.sheet = null;
+  else return;
+  paint(); // sem remontar: o estado de UI fica
+});
+stage.addEventListener('change', e => { if (e.target.dataset.act === 'move') { ui.toast = 'Movida para ' + col(+e.target.value).n; paint(); } });
+
+const q = new URLSearchParams(location.search);
+if (STATES[q.get('s')]) S = q.get('s');
+const requested = parseInt(q.get('v'), 10);
+setActive(requested >= 1 && requested <= variants.length ? requested-1 : 0);
+requestAnimationFrame(() => requestAnimationFrame(() => picker.setAttribute('data-ready','')));
+</script>
+</body>
+</html>
