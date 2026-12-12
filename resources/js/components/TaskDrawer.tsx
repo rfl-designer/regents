@@ -287,7 +287,7 @@ function StepRail({ task, board, agents }: { task: BoardTask; board: Board; agen
                         {current && (
                             <span className="flex min-w-0 items-baseline gap-1">
                                 <span className="truncate">{item.name}</span>
-                                <small className="shrink-0 font-mono text-[11px] font-normal text-muted">
+                                <small className="shrink-0 font-mono text-xs font-normal text-muted">
                                     {index + 1}/{board.columns.length}
                                 </small>
                             </span>
@@ -494,7 +494,7 @@ function ReviewActions({
                         <select
                             value={form.data.column_id ?? ''}
                             onChange={(event) => form.setData('column_id', Number(event.target.value))}
-                            className="select-chevron min-h-9 w-0 min-w-0 flex-1 rounded-lg border border-line pl-3 text-sm text-ink"
+                            className="select-chevron min-h-11 w-0 min-w-0 flex-1 rounded-lg border border-line pl-3 text-sm text-ink"
                         >
                             {back.map((item) => (
                                 <option key={item.id} value={item.id}>
@@ -513,13 +513,13 @@ function ReviewActions({
                         <textarea
                             autoFocus
                             required
-                            rows={3}
+                            rows={2}
                             maxLength={8000}
                             aria-label={t('task.needs')}
                             placeholder={t('task.needs')}
                             value={form.data.instruction}
                             onChange={(event) => form.setData('instruction', event.target.value)}
-                            className="min-h-19 min-w-0 flex-1 resize-none rounded-lg border border-(--warn-border) bg-canvas px-3 py-2 text-base text-ink"
+                            className="field-sizing-content max-h-[30dvh] min-h-11 min-w-0 flex-1 resize-none rounded-lg [@media(min-height:560px)]:min-h-19 border border-(--warn-border) bg-canvas px-3 py-2 text-base text-ink"
                         />
                         <button
                             type="submit"
