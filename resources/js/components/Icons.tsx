@@ -87,3 +87,30 @@ export function CheckIcon() {
         </Icon>
     );
 }
+
+export function BookIcon() {
+    return (
+        <Icon>
+            <path d="M3 3.5A1.5 1.5 0 0 1 4.5 2H13v10H4.5A1.5 1.5 0 0 0 3 13.5v-10Z" />
+            <path d="M3 13.5A1.5 1.5 0 0 0 4.5 15H13v-3" />
+            <path d="M6 5.5h4" />
+        </Icon>
+    );
+}
+
+export function RoutineIcon() {
+    return (
+        <Icon>
+            <circle cx="8" cy="8" r="5.5" />
+            <path d="M8 5v3l2 1.5" />
+        </Icon>
+    );
+}
+
+export function ChannelsIcon() {
+    return (
+        <Icon>
+            <path d="M6 2.5 4.5 13.5M11.5 2.5 10 13.5M2.5 5.5h11M2 10.5h11" />
+        </Icon>
+    );
+}
