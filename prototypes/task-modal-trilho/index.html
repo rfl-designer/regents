@@ -32,9 +32,8 @@ button{transition:transform 160ms var(--ease),background-color 150ms ease-out,co
 /* O drawer: tela cheia até 430px, 32rem à direita acima (ThreadDrawer.drawerDialogClass). */
 .scrim{position:fixed;inset:0;background:rgba(0,0,0,.4)}
 .drawer{position:fixed;top:0;bottom:0;right:0;width:min(32rem,100vw);display:flex;flex-direction:column;overflow:hidden;
-  background:var(--panel);border-left:1px solid var(--line);box-shadow:0 10px 30px rgba(0,0,0,.5);animation:in 220ms var(--ease)}
+  background:var(--panel);border-left:1px solid var(--line);box-shadow:0 10px 30px rgba(0,0,0,.5)}
 @media (max-width:430px){.drawer{width:100%;border-left:0}}
-@keyframes in{from{transform:translateX(24px);opacity:0}to{transform:none;opacity:1}}
 
 header.top{display:flex;align-items:flex-start;gap:8px;min-height:56px;padding:8px 16px;border-bottom:1px solid var(--line)}
 header.top .t{flex:1;min-width:0}
@@ -108,10 +107,10 @@ details p{margin:4px 0 0;white-space:pre-wrap}
 .steplist li.todo button{color:var(--muted)}
 .steplist .mk{margin-left:auto;font:12px var(--mono);color:var(--muted)}
 .steplist .hd{padding:8px 8px 4px;font-size:12px;color:var(--muted)}
-.menu{position:absolute;z-index:5;right:12px;min-width:200px;border:1px solid var(--line);border-radius:12px;background:var(--panel);box-shadow:0 10px 30px rgba(0,0,0,.5);padding:4px;animation:drop 160ms var(--ease);transform-origin:top right}
+.menu{position:absolute;z-index:5;right:12px;min-width:200px;border:1px solid var(--line);border-radius:12px;background:var(--panel);box-shadow:0 10px 30px rgba(0,0,0,.5);padding:4px;transform-origin:top right}
 .menu button{display:flex;align-items:center;width:100%;min-height:44px;border-radius:8px;padding:0 12px;text-align:left}
 .menu button:hover{background:var(--canvas)}
-.toast{position:absolute;left:12px;right:12px;bottom:12px;z-index:6;border-radius:8px;background:var(--ink);color:var(--canvas);padding:10px 12px;font-weight:600;animation:drop 180ms var(--ease)}
+.toast{position:absolute;left:12px;right:12px;bottom:12px;z-index:6;border-radius:8px;background:var(--ink);color:var(--canvas);padding:10px 12px;font-weight:600;transition:opacity 180ms var(--ease),transform 180ms var(--ease)}
 
 /* ===== D · Barra de ação ===== */
 .slim{display:flex;flex-direction:column;gap:8px;border-bottom:1px solid var(--line);padding:8px 16px 12px}
@@ -149,8 +148,7 @@ header.top.dense .rail{flex-basis:100%;order:9;margin-inline:-16px -8px}
 .composer.reason .hint{color:var(--warn-fg)}
 .composer.reason textarea{flex:1;min-width:0;min-height:76px;border-radius:8px;border:1px solid var(--warn-border);background:var(--canvas);padding:8px 12px;font-size:16px;resize:none}
 .composer.reason .field{font-size:14px;min-height:36px}
-.sheet{position:absolute;inset:auto 0 0 0;z-index:7;border-top:1px solid var(--line);border-radius:16px 16px 0 0;background:var(--panel);box-shadow:0 -10px 30px rgba(0,0,0,.5);padding:8px 12px calc(12px + env(safe-area-inset-bottom));animation:up 240ms var(--ease)}
-@keyframes up{from{transform:translateY(16px);opacity:0}to{transform:none;opacity:1}}
+.sheet{position:absolute;inset:auto 0 0 0;z-index:7;border-top:1px solid var(--line);border-radius:16px 16px 0 0;background:var(--panel);box-shadow:0 -10px 30px rgba(0,0,0,.5);padding:8px 12px calc(12px + env(safe-area-inset-bottom))}
 .sheet h3{margin:4px 4px 8px;font:600 15px var(--display)}
 .sheet .steplist{animation:none;max-height:min(55dvh,420px)}
 .scrim2{position:absolute;inset:0;z-index:6;background:rgba(0,0,0,.45)}
@@ -158,7 +156,7 @@ header.top.dense .rail{flex-basis:100%;order:9;margin-inline:-16px -8px}
 /* Visualizador de imagem: um dialog dentro do modal */
 .thumb{display:block;margin-top:6px;width:160px;height:100px;border-radius:8px;border:1px solid var(--line);overflow:hidden;background:linear-gradient(135deg,#1e2736,#0f131a)}
 .thumb svg{display:block;width:100%;height:100%}
-.viewer{position:fixed;inset:0;z-index:20;background:rgba(0,0,0,.8);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;padding:16px;animation:fade 160ms ease-out}
+.viewer{position:fixed;inset:0;z-index:20;background:rgba(0,0,0,.8);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;padding:16px}
 @keyframes fade{from{opacity:0}to{opacity:1}}
 .viewer .img{width:min(90vw,640px);aspect-ratio:16/10;border-radius:8px;overflow:hidden}
 .viewer .img svg{width:100%;height:100%;display:block}
@@ -170,6 +168,41 @@ header.top.dense .rail{flex-basis:100%;order:9;margin-inline:-16px -8px}
 
 .backto{appearance:none;-webkit-appearance:none;padding-right:40px;text-overflow:ellipsis;cursor:pointer;
   background:var(--canvas) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%2394a3b8' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E") no-repeat right 14px center}
+
+/* ===== Movimento (skill animate). Tokens do produto: --ease-ui = --ease, 180ms em menus, 200ms em drawers.
+   Só anima o que entra agora ([data-enter]) ou sai agora ([data-leave]); um repaint não repete nada. ===== */
+@keyframes drawer-slide{from{opacity:0;transform:translateX(24px)}}
+@keyframes drawer-slide-out{to{opacity:0;transform:translateX(24px)}}
+@keyframes drawer-rise{from{opacity:0;transform:translateY(24px)}}
+@keyframes drawer-rise-out{to{opacity:0;transform:translateY(24px)}}
+@keyframes fade-in{from{opacity:0}}
+@keyframes fade-out{to{opacity:0}}
+@keyframes pop{from{opacity:0;transform:translateY(-4px)}}
+@keyframes rise4{from{opacity:0;transform:translateY(4px)}}
+@keyframes sheet-in{from{transform:translateY(100%)}}
+@keyframes sheet-out{to{transform:translateY(100%)}}
+@keyframes zoom-in{from{opacity:0;transform:scale(.96)}}
+.drawer[data-enter]{animation:drawer-slide 200ms var(--ease)}
+.drawer[data-leave]{animation:drawer-slide-out 160ms var(--ease) forwards}
+.scrim[data-enter]{animation:fade-in 200ms var(--ease)}
+.scrim[data-leave]{animation:fade-out 160ms var(--ease) forwards}
+@media (max-width:430px){
+  .drawer[data-enter]{animation-name:drawer-rise}
+  .drawer[data-leave]{animation-name:drawer-rise-out}
+}
+.menu[data-enter]{animation:pop 180ms var(--ease)}
+[data-enter].actline,[data-enter].composer{animation:rise4 180ms var(--ease)}
+.scrim2[data-enter]{animation:fade-in 200ms var(--ease)}
+.scrim2[data-leave]{animation:fade-out 180ms var(--ease) forwards}
+.sheet[data-enter]{animation:sheet-in 240ms var(--ease)}
+.sheet[data-leave]{animation:sheet-out 180ms var(--ease) forwards}
+.viewer[data-enter]{animation:fade-in 200ms var(--ease)}
+.viewer[data-enter] .img{animation:zoom-in 200ms var(--ease)}
+.viewer[data-leave]{animation:fade-out 150ms var(--ease) forwards}
+.toast[data-leave]{opacity:0;transform:translateY(8px)}
+@starting-style{.toast[data-enter]{opacity:0;transform:translateY(8px)}}
+/* Harness: no celular o picker fica no topo e cobriria o cabeçalho; o modal desce abaixo dele. Some quando o picker some (prints). */
+@media (max-width:430px){body:has(.proto-picker:not([style*="none"])) .drawer{top:52px}}
 /* ===== Picker (PICKER.md, verbatim) ===== */
 .proto-picker{position:fixed;bottom:24px;left:50%;transform:translateX(-50%);z-index:2147483647;display:flex;align-items:center;gap:2px;padding:4px;border-radius:999px;background:rgba(10,10,10,.82);-webkit-backdrop-filter:blur(12px) saturate(1.4);backdrop-filter:blur(12px) saturate(1.4);box-shadow:0 0 0 1px rgba(255,255,255,.08) inset,0 8px 24px rgba(0,0,0,.24),0 2px 6px rgba(0,0,0,.12);font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;font-size:13px;line-height:1;-webkit-font-smoothing:antialiased;user-select:none;-webkit-user-select:none}
 .proto-picker-highlight{position:absolute;top:4px;left:0;height:28px;border-radius:999px;background:rgba(255,255,255,.12)}
@@ -302,7 +335,8 @@ function seg(){ return `<div class="seg" aria-hidden="true">${COLS.map(c=>`<i cl
 function stepBtn(label){
   return `<button class="stepbtn" data-act="steps" aria-expanded="${!!ui.steps}">${avatar(cur(),22)}<span class="grow">${cur().n}</span><span class="n">${st().col} de ${COLS.length}</span>${chev}</button>`;
 }
-function toast(){ return ui.toast ? `<div class="toast" role="status">${ui.toast}</div>` : ''; }
+// O data-enter vai no HTML: @starting-style só vale no primeiro estilo do elemento.
+function toast(){ return ui.toast ? `<div class="toast" role="status" ${ui.enter?.has('toast') ? 'data-enter' : ''}>${ui.toast}</div>` : ''; }
 
 function tabs(){ return `<div class="tabs" role="tablist"><button role="tab" aria-selected="false">Run</button><button role="tab" aria-selected="true">Conversa</button></div>`; }
 function rail(withCount){
@@ -377,15 +411,28 @@ let current = 0;
 $('.board').innerHTML = Array.from({length:8}, (_, i) => `<div class="col"><b>${COLS[i].n}</b>${'<i></i>'.repeat(1 + (i*3)%4)}</div>`).join('');
 
 function moveHighlight(){ const el = items[current]; highlight.style.width = el.offsetWidth+'px'; highlight.style.transform = `translateX(${el.offsetLeft}px)`; }
+const ENTER = {drawer:'.drawer', act:'.actline, .composer.reason, .actline + .composer', menu:'.menu', sheet:'.scrim2, .sheet', viewer:'.viewer', toast:'.toast'};
+function enter(...names){ (ui.enter ||= new Set()); names.forEach(n => ui.enter.add(n)); }
+// Sai com animação e só depois muda o estado. Escape não passa por aqui: ação de teclado fecha na hora.
+function leave(sel, ms, then){
+  const els = [...document.querySelectorAll(sel)]; if (!els.length || els.some(el => el.hasAttribute('data-leave'))) return;
+  els.forEach(el => el.setAttribute('data-leave',''));
+  setTimeout(() => { then(); paint(); }, matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : ms);
+}
+let toastTimer;
 function paint(){
-  document.querySelector('.scrim').hidden = !!ui.closed;
+  const scrim = document.querySelector('.scrim');
+  scrim.hidden = !!ui.closed; scrim.removeAttribute('data-leave'); scrim.toggleAttribute('data-enter', !!ui.enter?.has('drawer'));
   if (ui.closed) { stage.innerHTML = '<button class="primary reopen" data-act="reopen">Abrir a Task 3</button>'; return; }
   stage.innerHTML = variants[current]() + (ui.viewer ? `<div class="viewer" role="dialog" aria-modal="true" aria-label="cenario-3-600px.png" data-act="closeviewer"><div class="img">${SHOT}</div><p>cenario-3-600px.png · 84 KB</p><button class="x" data-act="closeviewer" aria-label="Fechar">×</button></div>` : '');
   // O Trilho abre já centrado na etapa atual.
   const rail = $('.rail'); if (rail) { const cu = $('.pill.cur', rail); rail.scrollLeft = cu.offsetLeft - rail.clientWidth/2 + cu.offsetWidth/2; }
   const m = $('.msgs'); if (m) m.scrollTop = m.scrollHeight;
+  for (const n of ui.enter || []) document.querySelectorAll(ENTER[n]).forEach(el => el.setAttribute('data-enter',''));
+  ui.enter = null;
+  if ($('.toast')) { clearTimeout(toastTimer); toastTimer = setTimeout(() => leave('.toast', 180, () => ui.toast = null), 2400); }
 }
-function mount(i){ ui = {rejecting: !!st().rejecting}; stage.innerHTML = ''; requestAnimationFrame(paint); }
+function mount(i){ ui = {rejecting: !!st().rejecting, enter: new Set(['drawer'])}; stage.innerHTML = ''; requestAnimationFrame(paint); }
 function setActive(i){
   if (i < 0 || i >= variants.length) return;
   current = i;
@@ -398,7 +445,7 @@ function setState(s){
   S = s; const url = new URL(location); url.searchParams.set('s', s); history.replaceState(null,'',url); mount(current);
 }
 items.forEach((el, i) => el.addEventListener('click', () => setActive(i)));
-document.querySelector('.scrim').addEventListener('click', () => { if (!ui.viewer) { ui.closed = true; paint(); } });
+document.querySelector('.scrim').addEventListener('click', () => { if (!ui.viewer && !ui.closed) leave('.drawer, .scrim', 160, () => ui.closed = true); });
 replay.addEventListener('click', () => mount(current));
 window.addEventListener('resize', moveHighlight);
 document.addEventListener('keydown', e => {
@@ -424,23 +471,23 @@ stage.addEventListener('click', e => {
   const b = e.target.closest('[data-act]'); if (!b) return;
   const a = b.dataset.act;
   if (a === 'steps') ui.steps = !ui.steps, ui.stepsMode = ui.stepsMode || undefined;
-  else if (a === 'menu') ui.menu = !ui.menu;
+  else if (a === 'menu') { ui.menu = !ui.menu; if (ui.menu) enter('menu'); }
   else if (a === 'desc') ui.desc = !ui.desc, ui.menu = false;
   else if (a === 'movemenu') ui.steps = true, ui.stepsMode = 'move', ui.menu = false;
-  else if (a === 'reject') ui.rejecting = !ui.rejecting;
-  else if (a === 'movesheet') ui.sheet = 'move', ui.menu = false;
-  else if (a === 'descsheet') ui.sheet = 'desc', ui.menu = false;
-  else if (a === 'closesheet') ui.sheet = null;
-  else if (a === 'view') ui.viewer = true;
-  else if (a === 'closeviewer') { if (e.target.closest('.img')) return; ui.viewer = false; } // fecha só o visualizador; o modal fica
-  else if (a === 'close') ui.closed = true;
-  else if (a === 'reopen') ui.closed = false;
-  else if (a === 'approve') ui.toast = 'Aprovada → ' + next().n;
-  else if (a === 'moveto') ui.toast = 'Movida para ' + col(+b.dataset.id).n, ui.steps = false, ui.sheet = null;
+  else if (a === 'reject') { ui.rejecting = !ui.rejecting; enter('act'); }
+  else if (a === 'movesheet') { ui.sheet = 'move'; ui.menu = false; enter('sheet'); }
+  else if (a === 'descsheet') { ui.sheet = 'desc'; ui.menu = false; enter('sheet'); }
+  else if (a === 'closesheet') return leave('.sheet, .scrim2', 180, () => ui.sheet = null);
+  else if (a === 'view') { ui.viewer = true; enter('viewer'); }
+  else if (a === 'closeviewer') { if (e.target.closest('.img')) return; e.stopPropagation(); return leave('.viewer', 150, () => ui.viewer = false); } // fecha só o visualizador; o modal fica
+  else if (a === 'close') return leave('.drawer, .scrim', 160, () => ui.closed = true);
+  else if (a === 'reopen') { ui.closed = false; enter('drawer'); }
+  else if (a === 'approve') { ui.toast = 'Aprovada → ' + next().n; enter('toast'); }
+  else if (a === 'moveto') { ui.toast = 'Movida para ' + col(+b.dataset.id).n; ui.steps = false; ui.sheet = null; enter('toast'); }
   else return;
   paint(); // sem remontar: o estado de UI fica
 });
-stage.addEventListener('change', e => { if (e.target.dataset.act === 'move') { ui.toast = 'Movida para ' + col(+e.target.value).n; paint(); } });
+stage.addEventListener('change', e => { if (e.target.dataset.act === 'move') { ui.toast = 'Movida para ' + col(+e.target.value).n; enter('toast'); paint(); } });
 
 const q = new URLSearchParams(location.search);
 if (STATES[q.get('s')]) S = q.get('s');
