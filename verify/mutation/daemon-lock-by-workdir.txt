@@ -1,0 +1,17 @@
+$ CARGO_INCREMENTAL=0 cargo build -q -p regents-device --examples && CARGO_INCREMENTAL=0 cargo test -q -p regents-device --test runner -- runs_of_different_tasks_on_the_same_root a_second_run_of_the_same_task runs_of_the_same_task_on_sibling a_chat_run_and_a_task_run a_chat_root_that_contains
+mutate daemon-lock-by-workdir
+files device/src/runner.rs
+planted 2 edits from the list you wrote.
+killed    2. The check failed on a planted defect.
+survived  0. The check passed with the defect in place.
+invalid   0. The edit left code that does not parse, so it was not run.
+score     2 of 2 caught of the defects that ran, 100%.
+
+What this cannot show. A survivor is a defect the check did not notice, or an edit that changes nothing a person could see (an equivalent defect). Only a reader can tell which.
+A count is about the defects planted and says nothing about the ones that were not.
+Edits are single and come from a fixed list, so a defect that needs two is not measured.
+The automatic edits read JavaScript and TypeScript. --edits takes a list of edits for any other language.
+
+every defect
+  killed    device/src/runner.rs:241  edit: pastas contidas uma na outra deixam de colidir. exit 101
+  killed    device/src/runner.rs:242  edit: dois Runs na mesma pasta de trabalho. exit 101

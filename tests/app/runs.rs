@@ -138,6 +138,21 @@ async fn a_mention_with_the_device_online_starts_the_run_at_once(app: Applicatio
 }
 
 #[laravel::test]
+async fn a_started_run_records_its_device(app: Application) -> laravel::Result<()> {
+    let world = world().await?;
+    let agent = world.agent("revisor", "/r").await?;
+    let mut daemon = daemon_of(&world).await;
+
+    world.say(&app, &world.general, "@revisor oi").await.assert_status(201);
+
+    run_start(&mut daemon).await;
+    let run = runs_of(&agent).await?.remove(0);
+    assert_eq!((run.status, run.device_id), (RunStatus::Running, Some(world.device.id)));
+
+    Ok(())
+}
+
+#[laravel::test]
 async fn a_mention_after_the_run_started_queues_a_new_run(app: Application) -> laravel::Result<()> {
     let world = world().await?;
     let agent = world.agent("revisor", "/r").await?;

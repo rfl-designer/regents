@@ -1,0 +1,14 @@
+[
+    {
+        "file": "protocol/src/channel.rs",
+        "find": "        /// Só num `Run` de `Task`, para um daemon 2.6 ou mais.\n        #[serde(default, skip_serializing_if = \"Option::is_none\")]\n        task_id: Option<i64>,",
+        "replace": "        /// Só num `Run` de `Task`, para um daemon 2.6 ou mais.\n        #[serde(default)]\n        task_id: Option<i64>,",
+        "why": "o run.start de um daemon antigo leva task_id: null"
+    },
+    {
+        "file": "protocol/src/lib.rs",
+        "find": "minor: 6 }",
+        "replace": "minor: 5 }",
+        "why": "o daemon se apresenta como 2.5"
+    }
+]

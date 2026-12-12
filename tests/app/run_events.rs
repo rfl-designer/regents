@@ -571,6 +571,7 @@ async fn an_event_of_a_run_of_another_device_is_dropped_and_the_connection_goes_
         .send(DaemonMessage::RunRejected {
             run_id: foreign.id,
             reason: RejectReason::RootMissing,
+            detail: None,
         })
         .await;
     event(&daemon, &run, 1, closed_text(0, "meu")).await;
@@ -602,7 +603,13 @@ async fn a_rejection_for_the_root_fails_the_run_with_the_reason(app: Application
         let Live { mut daemon, run, .. } = live(&app).await?;
         let events = event::fake();
 
-        daemon.send(DaemonMessage::RunRejected { run_id: run.id, reason }).await;
+        daemon
+            .send(DaemonMessage::RunRejected {
+                run_id: run.id,
+                reason,
+                detail: None,
+            })
+            .await;
         event(&daemon, &run, 1, finished(FinishResult::Completed, None)).await;
         ack(&mut daemon, &run, 1).await;
 
@@ -639,6 +646,7 @@ async fn a_rejection_for_a_busy_root_requeues_the_run_until_another_run_of_the_d
         .send(DaemonMessage::RunRejected {
             run_id: run.id,
             reason: RejectReason::RootBusy,
+            detail: None,
         })
         .await;
     until(async || reload(&run).await.is_ok_and(|run| run.held)).await;
@@ -692,6 +700,7 @@ async fn a_hello_releases_a_held_run(app: Application) -> laravel::Result<()> {
         .send(DaemonMessage::RunRejected {
             run_id: run.id,
             reason: RejectReason::RootBusy,
+            detail: None,
         })
         .await;
     until(async || reload(&run).await.is_ok_and(|run| run.held)).await;
@@ -712,7 +721,13 @@ async fn a_rejection_of_a_run_already_stopped_changes_nothing(app: Application) 
     let before = reload(&run).await?;
 
     for reason in [RejectReason::RootBusy, RejectReason::RootMissing] {
-        daemon.send(DaemonMessage::RunRejected { run_id: run.id, reason }).await;
+        daemon
+            .send(DaemonMessage::RunRejected {
+                run_id: run.id,
+                reason,
+                detail: None,
+            })
+            .await;
     }
     event(&daemon, &run, 1, closed_text(0, "fim")).await;
     ack(&mut daemon, &run, 1).await;
@@ -876,6 +891,7 @@ async fn a_rejection_of_a_run_that_a_member_asked_to_stop_stops_it_instead_of_re
         .send(DaemonMessage::RunRejected {
             run_id: run.id,
             reason: RejectReason::RootBusy,
+            detail: None,
         })
         .await;
 

@@ -1,0 +1,55 @@
+# made by 100x verify mutate
+# command: CARGO_INCREMENTAL=0 cargo test -q -p regents-device --bin regents-device -- the_same_key_finds a_second_repository_with a_removed_worktree_comes_back the_second_run_of_the_same_key an_empty_folder_inside a_worktree_folder_deleted_by_hand two_creations_of_the_same_key a_branch_checked_out
+# defect: device/src/worktree.rs:121 edit: a chave listada acha outro caminho
+# exit: 101
+# digest: 78e7faec00ab6165
+FAIL  worktree-key-path-stable. a planted defect made the check fail at device/src/worktree.rs:121: edit: a chave listada acha outro caminho (exit 101)
+running 8 tests
+worktree::tests::the_same_key_finds_the_same_path_after_a_reload --- FAILED
+... 4/8
+worktree::tests::a_worktree_folder_deleted_by_hand_is_recreated_on_the_same_branch_and_path --- FAILED
+. 6/8
+worktree::tests::the_second_run_of_the_same_key_uses_the_same_path_and_does_not_fetch --- FAILED
+worktree::tests::a_removed_worktree_comes_back_on_its_local_branch_with_no_fetch --- FAILED
+
+failures:
+
+---- worktree::tests::the_same_key_finds_the_same_path_after_a_reload stdout ----
+
+thread 'worktree::tests::the_same_key_finds_the_same_path_after_a_reload' (11788878) panicked at device/src/worktree.rs:671:9:
+assertion `left == right` failed
+  left: "<tmp>/.tmpg9vZpf/home/worktrees/5/repo/x"
+ right: "<tmp>/.tmpg9vZpf/home/worktrees/5/repo"
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+---- worktree::tests::a_worktree_folder_deleted_by_hand_is_recreated_on_the_same_branch_and_path stdout ----
+
+thread 'worktree::tests::a_worktree_folder_deleted_by_hand_is_recreated_on_the_same_branch_and_path' (11788876) panicked at device/src/worktree.rs:562:9:
+assertion `left == right` failed
+  left: "<tmp>/.tmpNZ0DHu/home/worktrees/1/repo/x"
+ right: "<tmp>/.tmpNZ0DHu/home/worktrees/1/repo"
+
+---- worktree::tests::the_second_run_of_the_same_key_uses_the_same_path_and_does_not_fetch stdout ----
+
+thread 'worktree::tests::the_second_run_of_the_same_key_uses_the_same_path_and_does_not_fetch' (11788879) panicked at device/src/worktree.rs:577:9:
+assertion `left == right` failed
+  left: Err("fatal: 'regents/task-1' is already used by worktree at '<tmp>/.tmpknz9TB/home/worktrees/1/repo'")
+ right: Ok(false)
+
+---- worktree::tests::a_removed_worktree_comes_back_on_its_local_branch_with_no_fetch stdout ----
+
+thread 'worktree::tests::a_removed_worktree_comes_back_on_its_local_branch_with_no_fetch' (11788874) panicked at device/src/worktree.rs:599:9:
+assertion `left == right` failed
+  left: "<tmp>/.tmprzvtdB/home/worktrees/3/repo/x"
+ right: "<tmp>/.tmprzvtdB/home/worktrees/3/repo"
+
+
+failures:
+    worktree::tests::a_removed_worktree_comes_back_on_its_local_branch_with_no_fetch
+    worktree::tests::a_worktree_folder_deleted_by_hand_is_recreated_on_the_same_branch_and_path
+    worktree::tests::the_same_key_finds_the_same_path_after_a_reload
+    worktree::tests::the_second_run_of_the_same_key_uses_the_same_path_and_does_not_fetch
+
+test result: FAILED. 4 passed; 4 failed; 0 ignored; 0 measured; 74 filtered out; finished in 0.97s
+
+error: test failed, to rerun pass `-p regents-device --bin regents-device`

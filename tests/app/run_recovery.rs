@@ -652,6 +652,7 @@ async fn a_rejected_run_cancels_the_pending_request(app: Application) -> laravel
         .send(DaemonMessage::RunRejected {
             run_id: run.id,
             reason: RejectReason::RootMissing,
+            detail: None,
         })
         .await;
     daemon.recv().await;
@@ -733,6 +734,7 @@ async fn session_lost_requeues_the_run_and_restarts_it_with_the_transcript(app: 
         .send(DaemonMessage::RunRejected {
             run_id: run.id,
             reason: RejectReason::SessionLost,
+            detail: None,
         })
         .await;
 
@@ -792,7 +794,7 @@ async fn session_lost_requeues_the_run_unheld_and_clears_its_state(app: Applicat
         .update()
         .await?;
 
-    reject(&world.device, run.id, RejectReason::SessionLost).await?;
+    reject(&world.device, run.id, RejectReason::SessionLost, None).await?;
 
     let queued = reload(&run).await?;
     assert_eq!(queued.status, RunStatus::Queued);
@@ -820,7 +822,7 @@ async fn a_run_stopped_in_the_queue_after_session_lost_keeps_the_reseed_mark(app
     db::query!("UPDATE devices SET state = 'offline' WHERE id = {device_id}")
         .update()
         .await?;
-    reject(&world.device, run.id, RejectReason::SessionLost).await?;
+    reject(&world.device, run.id, RejectReason::SessionLost, None).await?;
 
     stop(&reload(&run).await?).await?;
 
@@ -846,6 +848,7 @@ async fn session_lost_of_a_run_being_stopped_stops_it_and_keeps_the_session(app:
         .send(DaemonMessage::RunRejected {
             run_id: run.id,
             reason: RejectReason::SessionLost,
+            detail: None,
         })
         .await;
     daemon.recv().await;

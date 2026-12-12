@@ -87,3 +87,67 @@ export function CheckIcon() {
         </Icon>
     );
 }
+
+export function BookIcon() {
+    return (
+        <Icon>
+            <path d="M3 3.5A1.5 1.5 0 0 1 4.5 2H13v10H4.5A1.5 1.5 0 0 0 3 13.5v-10Z" />
+            <path d="M3 13.5A1.5 1.5 0 0 0 4.5 15H13v-3" />
+            <path d="M6 5.5h4" />
+        </Icon>
+    );
+}
+
+export function RoutineIcon() {
+    return (
+        <Icon>
+            <circle cx="8" cy="8" r="5.5" />
+            <path d="M8 5v3l2 1.5" />
+        </Icon>
+    );
+}
+
+export function ChannelsIcon() {
+    return (
+        <Icon>
+            <path d="M6 2.5 4.5 13.5M11.5 2.5 10 13.5M2.5 5.5h11M2 10.5h11" />
+        </Icon>
+    );
+}
+
+/** The sidebar as a panel: the collapse and expand button of the shell. */
+export function SidebarIcon() {
+    return (
+        <Icon>
+            <rect x="2" y="2.5" width="12" height="11" rx="2" />
+            <path d="M6 2.5v11" />
+        </Icon>
+    );
+}
+
+export function InboxIcon() {
+    return (
+        <Icon>
+            <path d="M2.5 9.5 4 3.5h8l1.5 6v3a1 1 0 0 1-1 1h-9a1 1 0 0 1-1-1v-3Z" />
+            <path d="M2.5 9.5h3l1 1.5h3l1-1.5h3" />
+        </Icon>
+    );
+}
+
+export function AgentIcon() {
+    return (
+        <Icon>
+            <rect x="3" y="5" width="10" height="8" rx="2.5" />
+            <path d="M8 5V2.5M6 8.5v1M10 8.5v1" />
+        </Icon>
+    );
+}
+
+export function AttentionIcon() {
+    return (
+        <Icon>
+            <path d="M8 2 14.5 13.5h-13L8 2Z" />
+            <path d="M8 6.5v3M8 11.5h.01" />
+        </Icon>
+    );
+}

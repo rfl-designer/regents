@@ -11,6 +11,7 @@ use crate::actions::mentions;
 use crate::actions::message_pushes::schedule_pushes;
 use crate::actions::messages::{lock, recipient_user_ids};
 use crate::actions::runs::{dispatch, enqueue, stop_for_task, stop_in_daemons};
+use crate::actions::task_worktrees;
 use crate::events::{BoardUpdated, MessageCreated};
 use crate::models::{
     Agent, AgentChannelParticipant, Author, Board, BoardColumn, Channel, ChannelVisibility, ColumnKind,
@@ -319,6 +320,7 @@ async fn enter(
         to_column_id: to.id,
     })
     .await?;
+    task_worktrees::after_entry(task, to).await?;
 
     start(tx, task, to, thread, trigger).await
 }
@@ -485,16 +487,16 @@ async fn post(
     Ok(message)
 }
 
+pub(crate) async fn of_channel(channel_id: i64) -> laravel::Result<Option<Task>> {
+    Task::query().filter(Task::channel_id.eq(channel_id)).first().await
+}
+
 /// The `Task` of the `Thread` and its `Column`; `None` for any other conversation.
 pub(crate) async fn of_thread(conversation: &Channel) -> laravel::Result<Option<(Task, BoardColumn)>> {
     if !conversation.is_task_thread() {
         return Ok(None);
     }
-    let Some(task) = Task::query()
-        .filter(Task::channel_id.eq(conversation.id))
-        .first()
-        .await?
-    else {
+    let Some(task) = of_channel(conversation.id).await? else {
         return Ok(None);
     };
     let column = BoardColumn::find_or_fail(task.column_id).await?;

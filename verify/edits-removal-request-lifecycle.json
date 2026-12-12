@@ -1,0 +1,56 @@
+[
+  {
+    "file": "src/actions/task_worktrees.rs",
+    "find": "generation = task_worktree_removals.generation + 1",
+    "replace": "generation = task_worktree_removals.generation",
+    "why": "a geração não soma"
+  },
+  {
+    "file": "src/actions/task_worktrees.rs",
+    "find": "WHERE task_id = {task_id} AND device_id = {device_id} AND generation = {generation}\"",
+    "replace": "WHERE task_id = {task_id} AND device_id = {device_id}\"",
+    "why": "uma resposta atrasada apaga o pedido novo"
+  },
+  {
+    "file": "src/actions/task_worktrees.rs",
+    "find": "matches!(item.reason, KeptReason::Busy | KeptReason::Unknown)",
+    "replace": "matches!(item.reason, KeptReason::Unknown)",
+    "why": "um item busy apaga o pedido"
+  },
+  {
+    "file": "src/actions/task_worktrees.rs",
+    "find": "if !asked {",
+    "replace": "if false {",
+    "why": "um aviso que ninguém pediu vale"
+  },
+  {
+    "file": "src/actions/task_worktrees.rs",
+    "find": "if is_last(to).await? {",
+    "replace": "if true {",
+    "why": "toda entrada numa Column pede a remoção"
+  },
+  {
+    "file": "src/actions/task_worktrees.rs",
+    "find": "Ok(!after && before)",
+    "replace": "Ok(!after)",
+    "why": "um Board com uma só Column vira a última Column"
+  },
+  {
+    "file": "src/actions/task_worktrees.rs",
+    "find": ".is_some_and(|device| device.knows_task_worktrees())",
+    "replace": ".is_some()",
+    "why": "o worktree.remove vai a um daemon 2.5"
+  },
+  {
+    "file": "src/actions/task_worktrees.rs",
+    "find": "        if !is_last(&BoardColumn::find_or_fail(task.column_id).await?).await? {\n            continue;\n        }\n",
+    "replace": "",
+    "why": "uma Task que saiu da última Column recebe o pedido na conexão"
+  },
+  {
+    "file": "src/actions/task_worktrees.rs",
+    "find": "matches!(item.reason, KeptReason::Busy | KeptReason::Unknown)",
+    "replace": "matches!(item.reason, KeptReason::Busy | KeptReason::Unknown | KeptReason::Unchecked)",
+    "why": "o unchecked mantém o pedido e repete o aviso"
+  }
+]

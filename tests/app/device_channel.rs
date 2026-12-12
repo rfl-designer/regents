@@ -77,6 +77,26 @@ async fn a_hello_of_protocol_2_0_connects_without_incompatible(_app: Application
 }
 
 #[laravel::test]
+async fn the_hello_records_the_protocol_minor(_app: Application) -> laravel::Result<()> {
+    for (hello, minor, knows) in [
+        (FakeDaemon::hello_with_protocol("2.6"), 6, true),
+        (FakeDaemon::hello_with_protocol("2.5"), 5, false),
+        (FakeDaemon::default_hello(), 2, false),
+    ] {
+        let device = Device::factory().create().await?;
+        let mut daemon = FakeDaemon::connect(&device, Presence::default());
+
+        daemon.send(hello).await;
+
+        assert!(matches!(daemon.recv().await, Some(ServerMessage::Welcome { .. })));
+        let device = reload(&device).await?;
+        assert_eq!((device.protocol_minor, device.knows_task_worktrees()), (minor, knows));
+    }
+
+    Ok(())
+}
+
+#[laravel::test]
 async fn a_valid_hello_records_roots_and_inventory_and_marks_the_device_online(
     _app: Application,
 ) -> laravel::Result<()> {

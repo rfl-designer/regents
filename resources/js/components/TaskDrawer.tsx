@@ -327,7 +327,7 @@ function StepRail({ task, board, agents }: { task: BoardTask; board: Board; agen
                         aria-current={current ? 'step' : undefined}
                         aria-label={current ? undefined : item.name}
                         title={item.name}
-                        className={`flex min-h-7 shrink-0 snap-center items-center gap-1 rounded-full border px-1 text-xs ${current ? 'max-w-[calc(100%-12px)] border-accent bg-accent/10 pr-2.5 font-semibold text-ink' : task.path.includes(item.id) ? 'border-line text-ink' : 'border-line text-muted'}`}
+                        className={`flex min-h-7 shrink-0 snap-center items-center gap-1 rounded-full border px-1 text-xs transition-colors duration-200 ease-ui ${current ? 'max-w-[calc(100%-12px)] border-accent bg-accent/10 pr-2.5 font-semibold text-ink' : task.path.includes(item.id) ? 'border-line text-ink' : 'border-line text-muted'}`}
                     >
                         <Responsible column={item} agents={agents} size={20} />
                         {current && (

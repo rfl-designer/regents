@@ -1,0 +1,46 @@
+# made by 100x verify mutate
+# command: DATABASE_URL=postgres://postgres@127.0.0.1/regents_taskwt_test CARGO_INCREMENTAL=0 cargo test -q --test app -- task_worktrees::
+# defect: src/actions/runs.rs:1064 edit: Tasks diferentes voltam a colidir
+# exit: 101
+# digest: 39ff2503a41744f8
+FAIL  server-lock-by-task. a planted defect made the check fail at src/actions/runs.rs:1064: edit: Tasks diferentes voltam a colidir (exit 101)
+warning: linker stderr: ld: __eh_frame section too large (max 16MB) to encode dwarf unwind offsets in compact unwind table, performance of exception handling might be affected
+  |
+  = note: `#[warn(linker_messages)]` on by default
+
+
+running 26 tests
+.................. 18/26
+task_worktrees::a_chat_run_and_a_task_run_share_a_root_but_two_chat_runs_do_not --- FAILED
+. 20/26
+task_worktrees::a_task_run_that_waits_for_its_agent_holds_the_next_run_of_its_task_and_not_of_another --- FAILED
+.. 23/26
+task_worktrees::runs_of_different_tasks_on_one_root_start_together_on_a_2_6_device --- FAILED
+..
+failures:
+
+---- task_worktrees::a_chat_run_and_a_task_run_share_a_root_but_two_chat_runs_do_not stdout ----
+
+thread 'task_worktrees::a_chat_run_and_a_task_run_share_a_root_but_two_chat_runs_do_not' (11872635) panicked at tests/app/task_worktrees.rs:100:18:
+expected run.start, got None
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+---- task_worktrees::a_task_run_that_waits_for_its_agent_holds_the_next_run_of_its_task_and_not_of_another stdout ----
+
+thread 'task_worktrees::a_task_run_that_waits_for_its_agent_holds_the_next_run_of_its_task_and_not_of_another' (11872687) panicked at tests/app/task_worktrees.rs:100:18:
+expected run.start, got None
+
+---- task_worktrees::runs_of_different_tasks_on_one_root_start_together_on_a_2_6_device stdout ----
+
+thread 'task_worktrees::runs_of_different_tasks_on_one_root_start_together_on_a_2_6_device' (11872719) panicked at tests/app/task_worktrees.rs:100:18:
+expected run.start, got None
+
+
+failures:
+    task_worktrees::a_chat_run_and_a_task_run_share_a_root_but_two_chat_runs_do_not
+    task_worktrees::a_task_run_that_waits_for_its_agent_holds_the_next_run_of_its_task_and_not_of_another
+    task_worktrees::runs_of_different_tasks_on_one_root_start_together_on_a_2_6_device
+
+test result: FAILED. 23 passed; 3 failed; 0 ignored; 0 measured; 926 filtered out; finished in 3.80s
+
+error: test failed, to rerun pass `--test app`

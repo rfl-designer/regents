@@ -6,6 +6,13 @@ use serde_json::Value;
 pub enum RunEvent {
     #[serde(rename = "started")]
     Started { native_session_id: String },
+    /// A pasta de trabalho real do `Run`; `stale_base` vale quando o `TaskWorktree` nasceu de um `fetch` que falhou.
+    #[serde(rename = "workdir")]
+    Workdir {
+        root: String,
+        #[serde(default)]
+        stale_base: bool,
+    },
     #[serde(rename = "part.opened")]
     PartOpened { index: u32, part: Part },
     #[serde(rename = "part.delta")]

@@ -16,7 +16,8 @@ fn main() {
     }
     let log_path = std::env::var("FAKE_CLAUDE_LOG").expect("FAKE_CLAUDE_LOG");
     let mut log = OpenOptions::new().create(true).append(true).open(log_path).unwrap();
-    let mut record = |entry: Value| writeln!(log, "{entry}").unwrap();
+    // Uma só escrita por linha: dois fakes concorrentes não misturam bytes no mesmo log.
+    let mut record = |entry: Value| log.write_all(format!("{entry}\n").as_bytes()).unwrap();
     let args: Vec<String> = std::env::args().skip(1).collect();
     let cwd = std::env::current_dir().unwrap();
     record(json!({ "args": args, "cwd": cwd, "foo": std::env::var("FOO").ok(), "pid": std::process::id() }));

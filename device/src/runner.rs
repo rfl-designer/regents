@@ -3,6 +3,7 @@ use crate::attachments::{self, Delivery, RunDir};
 use crate::config::{self, Paths};
 use crate::environment::login_env;
 use crate::redact::Redaction;
+use crate::worktree::{self, Repository, Worktrees};
 use crate::{mcp, power};
 use base64::Engine as _;
 use base64::engine::general_purpose::STANDARD;
@@ -52,6 +53,8 @@ pub struct StartRun {
     pub device_mcp: Vec<String>,
     pub env: Secrets,
     pub attachments: Vec<AttachmentRef>,
+    pub task_id: Option<i64>,
+    pub session_root: Option<String>,
 }
 
 struct Process {
@@ -111,6 +114,7 @@ impl Drop for Gateway {
 #[derive(Clone)]
 pub struct Runner {
     paths: Arc<Paths>,
+    worktrees: Worktrees,
     out: UnboundedSender<DaemonMessage>,
     live: Arc<Mutex<Live>>,
 }
@@ -123,6 +127,28 @@ struct Emitter {
     held: BTreeMap<u32, String>,
 }
 
+/// Por que `admit` recusa o `Run`; só o `worktree_failed` leva um `detail`.
+struct Refusal(RejectReason, Option<String>);
+
+impl From<RejectReason> for Refusal {
+    fn from(reason: RejectReason) -> Self {
+        Self(reason, None)
+    }
+}
+
+/// O `TaskWorktree` que o `Run` pede: `execute` o cria antes de iniciar a CLI.
+struct Requested {
+    task_id: i64,
+    repo: Repository,
+    path: PathBuf,
+}
+
+struct Admitted {
+    workdir: PathBuf,
+    worktree: Option<Requested>,
+    decisions: UnboundedReceiver<Verdict>,
+}
+
 enum Conversation {
     MissingConversation,
     Finished(Vec<RunEvent>),
@@ -132,6 +158,7 @@ impl Runner {
     pub fn new(paths: Paths) -> (Self, UnboundedReceiver<DaemonMessage>) {
         let (out, outgoing) = unbounded_channel();
         let runner = Self {
+            worktrees: Worktrees::load(&paths),
             paths: Arc::new(paths),
             out,
             live: Arc::default(),
@@ -145,14 +172,33 @@ impl Runner {
             return;
         }
         match self.admit(&start) {
-            Ok((root, decisions)) => {
-                tokio::spawn(self.clone().execute(start, root, decisions));
+            Ok(admitted) => {
+                tokio::spawn(self.clone().execute(start, admitted));
             }
-            Err(reason) => self.reject(start.run_id, reason),
+            Err(Refusal(reason, detail)) => self.reject(start.run_id, reason, detail),
         }
     }
 
-    fn admit(&self, start: &StartRun) -> Result<(PathBuf, UnboundedReceiver<Verdict>), RejectReason> {
+    pub fn remove_worktrees(&self, task_id: i64, generation: i32) {
+        let runner = self.clone();
+        tokio::spawn(async move {
+            let in_use = |path: &Path| runner.live().runs.values().any(|run| run.root.starts_with(path));
+            let kept = runner.worktrees.remove(task_id, in_use).await;
+            let _ = runner.out.send(DaemonMessage::WorktreeRemoval {
+                task_id,
+                generation,
+                kept,
+            });
+        });
+    }
+
+    fn admit(&self, start: &StartRun) -> Result<Admitted, Refusal> {
+        if start.task_id.is_some_and(|task_id| task_id < 1) {
+            return Err(Refusal(
+                RejectReason::WorktreeFailed,
+                Some("task_id inválido".to_owned()),
+            ));
+        }
         let config = self.paths.load().map_err(|error| {
             tracing::warn!("não li o config.json: {error}");
             RejectReason::RootOutside
@@ -166,25 +212,53 @@ impl Runner {
             .iter()
             .filter_map(|allowed| std::fs::canonicalize(allowed).ok())
             .any(|allowed| root.starts_with(allowed));
-        if !allowed {
-            return Err(RejectReason::RootOutside);
+        if !allowed || root.starts_with(self.worktrees.folder()) {
+            return Err(RejectReason::RootOutside.into());
         }
         if !CLIS.contains(&start.cli.as_str()) {
-            return Err(RejectReason::CliUnavailable);
+            return Err(RejectReason::CliUnavailable.into());
         }
+        let worktree = match start.task_id {
+            Some(task_id) => worktree::repository_of(&root)
+                .map_err(|detail| {
+                    let detail = redaction_of(&secrets_of(start)).text(&detail);
+                    Refusal(RejectReason::WorktreeFailed, Some(worktree::clip(&detail)))
+                })?
+                .map(|repo| {
+                    let path = self.worktrees.place(task_id, &repo);
+                    Requested { task_id, repo, path }
+                }),
+            None => None,
+        };
+        let workdir = match &worktree {
+            Some(worktree) => match root.strip_prefix(&worktree.repo.top) {
+                Ok(inside) if !inside.as_os_str().is_empty() => worktree.path.join(inside),
+                _ => worktree.path.clone(),
+            },
+            None => root,
+        };
         let mut live = self.live();
         let overlaps = live
             .runs
             .values()
-            .any(|run| run.root.starts_with(&root) || root.starts_with(&run.root));
+            .any(|run| run.root.starts_with(&workdir) || workdir.starts_with(&run.root));
         if overlaps {
-            return Err(RejectReason::RootBusy);
+            return Err(RejectReason::RootBusy.into());
+        }
+        // A pasta de um worktree removido ainda não existe aqui: o caminho igual ao da chave é a mesma pasta, e a
+        // sessão da CLI, que vive pelo caminho, volta com ela.
+        let moved = start
+            .session_root
+            .as_ref()
+            .is_some_and(|session| std::fs::canonicalize(session).unwrap_or_else(|_| session.into()) != workdir);
+        if moved {
+            return Err(RejectReason::SessionLost.into());
         }
         let (decisions, verdicts) = unbounded_channel();
         live.runs.insert(
             start.run_id,
             Process {
-                root: root.clone(),
+                root: workdir.clone(),
                 since: unix_now(),
                 pid: None,
                 stop: Arc::default(),
@@ -197,27 +271,52 @@ impl Runner {
             live.awake = power::hold();
         }
         self.persist(&live);
-        Ok((root, verdicts))
+        Ok(Admitted {
+            workdir,
+            worktree,
+            decisions: verdicts,
+        })
     }
 
-    async fn execute(self, start: StartRun, root: PathBuf, mut decisions: UnboundedReceiver<Verdict>) {
+    async fn execute(self, start: StartRun, admitted: Admitted) {
+        let Admitted {
+            workdir,
+            worktree,
+            mut decisions,
+        } = admitted;
         let mut env = login_env().await;
-        let secrets: Vec<(String, String)> = start
-            .env
-            .0
-            .iter()
-            .filter(|(name, _)| is_secret_name(name))
-            .map(|(name, value)| (name.clone(), value.clone()))
-            .collect();
-        let redaction = Redaction::new(secrets.iter().map(|(name, value)| (name.as_str(), value.as_str())));
+        let secrets = secrets_of(&start);
+        let redaction = redaction_of(&secrets);
         env.extend(secrets);
+        let mut stale_base = false;
+        if let Some(Requested { task_id, repo, path }) = worktree {
+            match self.worktrees.ensure(task_id, &repo, &path).await {
+                Ok(stale) => stale_base = stale,
+                Err(detail) => {
+                    return self.abort(
+                        start.run_id,
+                        RejectReason::WorktreeFailed,
+                        Some(worktree::clip(&redaction.text(&detail))),
+                    );
+                }
+            }
+        }
+        if start.task_id.is_some() && !workdir.exists() {
+            let task_id = start.task_id.unwrap_or_default();
+            let detail = format!(
+                "a pasta da raiz não existe na branch `regents/task-{task_id}` da Task: traga a pasta para essa branch ou mude a raiz do Agent"
+            );
+            return self.abort(
+                start.run_id,
+                RejectReason::WorktreeFailed,
+                Some(worktree::clip(&redaction.text(&detail))),
+            );
+        }
         let gateway = match self.open_gateway(&start, redaction.clone()) {
             Ok(gateway) => gateway,
             Err(error) => {
                 tracing::warn!("não abri o MCP `regents` do run {}: {error}", start.run_id);
-                self.release(start.run_id);
-                self.live().journals.remove(&start.run_id);
-                return self.reject(start.run_id, RejectReason::CliUnavailable);
+                return self.abort(start.run_id, RejectReason::CliUnavailable, None);
             }
         };
         let mut emitter = Emitter {
@@ -226,6 +325,10 @@ impl Runner {
             redaction,
             held: BTreeMap::new(),
         };
+        emitter.send(RunEvent::Workdir {
+            root: workdir.to_string_lossy().into_owned(),
+            stale_base,
+        });
         let stop = self.live().runs.get(&start.run_id).map(|process| process.stop.clone());
         let stop = stop.unwrap_or_default();
         let folder = self.open_folder(start.run_id);
@@ -243,7 +346,7 @@ impl Runner {
             model: start.model.as_deref().filter(|model| !model.is_empty()),
             resume: start.native_session_id.as_deref(),
             autonomy: start.autonomy,
-            root: &root,
+            root: &workdir,
             input: &input,
             env: &env,
             mcp_config: &gateway.config,
@@ -260,18 +363,14 @@ impl Runner {
             Ok(spawned) => spawned,
             Err(error) => {
                 tracing::warn!("não iniciei o `{}`: {error}", start.cli);
-                self.release(start.run_id);
-                self.live().journals.remove(&start.run_id);
-                return self.reject(start.run_id, RejectReason::CliUnavailable);
+                return self.abort(start.run_id, RejectReason::CliUnavailable, None);
             }
         };
         let last_events = match converse(child, adapter, &mut emitter, &stop, &mut decisions).await {
             Conversation::Finished(events) => events,
             Conversation::MissingConversation => {
                 tracing::info!("o `{}` não achou a sessão; recuso o run com `session_lost`", start.cli);
-                self.release(start.run_id);
-                self.live().journals.remove(&start.run_id);
-                return self.reject(start.run_id, RejectReason::SessionLost);
+                return self.abort(start.run_id, RejectReason::SessionLost, None);
             }
         };
         self.release(start.run_id);
@@ -781,8 +880,15 @@ impl Runner {
         }
     }
 
-    fn reject(&self, run_id: i64, reason: RejectReason) {
-        let _ = self.out.send(DaemonMessage::RunRejected { run_id, reason });
+    /// Desfaz o que o `Run` reservou e o recusa.
+    fn abort(&self, run_id: i64, reason: RejectReason, detail: Option<String>) {
+        self.release(run_id);
+        self.live().journals.remove(&run_id);
+        self.reject(run_id, reason, detail);
+    }
+
+    fn reject(&self, run_id: i64, reason: RejectReason, detail: Option<String>) {
+        let _ = self.out.send(DaemonMessage::RunRejected { run_id, reason, detail });
     }
 
     fn live(&self) -> MutexGuard<'_, Live> {
@@ -1058,4 +1164,18 @@ async fn read_tail(stderr: ChildStderr, redaction: Redaction) -> String {
     let cut = tail.ceil_char_boundary(tail.len().saturating_sub(STDERR_KEPT));
     tail.drain(..cut);
     tail
+}
+
+fn secrets_of(start: &StartRun) -> Vec<(String, String)> {
+    start
+        .env
+        .0
+        .iter()
+        .filter(|(name, _)| is_secret_name(name))
+        .map(|(name, value)| (name.clone(), value.clone()))
+        .collect()
+}
+
+fn redaction_of(secrets: &[(String, String)]) -> Redaction {
+    Redaction::new(secrets.iter().map(|(name, value)| (name.as_str(), value.as_str())))
 }

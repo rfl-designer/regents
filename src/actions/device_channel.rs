@@ -20,6 +20,7 @@ use crate::actions::messages::recipient_user_ids;
 use crate::actions::runs::{
     LiveRuns, apply, dispatch, flush, interrupt_away, reconcile, reject, release_held_and_dispatch, saved_sequences,
 };
+use crate::actions::task_worktrees;
 use crate::events::DeviceUpdated;
 use crate::models::{Channel, Device, DeviceState, Run};
 use crate::services::device_hub::{DeviceHub, HubConnection};
@@ -182,6 +183,7 @@ async fn converse(
         }
     }
     release_held_and_dispatch(device_id).await?;
+    task_worktrees::send_pending(device_id).await?;
 
     let stream = laravel::resolve::<WorkspaceStream>().await?;
     let mut live = LiveRuns::default();
@@ -213,9 +215,9 @@ async fn converse(
                         return Ok(());
                     }
                 }
-                Some(DaemonMessage::RunRejected { run_id, reason }) => {
+                Some(DaemonMessage::RunRejected { run_id, reason, detail }) => {
                     live.forget(run_id);
-                    reject(device, run_id, reason).await?;
+                    reject(device, run_id, reason, detail).await?;
                 }
                 Some(DaemonMessage::McpRequest { run_id, request_id, method, params }) => {
                     // A call may wait minutes for an approval, so it never runs inside the loop of the connection.
@@ -251,6 +253,9 @@ async fn converse(
                     {
                         return Ok(());
                     }
+                }
+                Some(DaemonMessage::WorktreeRemoval { task_id, generation, kept }) => {
+                    task_worktrees::answered(device, task_id, generation, kept).await?;
                 }
                 Some(other) => tracing::warn!(?other, "the daemon sent a message the server ignores"),
             },
@@ -324,6 +329,7 @@ async fn admit(device_id: i64, hello: Hello, hello_at: Timestamp) -> laravel::Re
             roots: Json(hello.roots.clone()),
             inventory: Json(hello.inventory.clone()),
             daemon_version: hello.daemon_version.clone(),
+            protocol_minor: i32::from(hello.protocol.minor),
             outdated: false,
             state: DeviceState::Online,
             last_connected_at: laravel::now(),

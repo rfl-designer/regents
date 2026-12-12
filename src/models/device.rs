@@ -19,6 +19,9 @@ pub struct Device {
     #[default]
     pub outdated: bool,
     pub daemon_version: Option<String>,
+    /// The `minor` of the protocol in the last `hello`; the major is always the server's.
+    #[default]
+    pub protocol_minor: i32,
     pub token_hash: Option<String>,
     #[default]
     pub roots: Json<Vec<String>>,
@@ -31,6 +34,13 @@ pub struct Device {
 
     #[belongs_to]
     pub user: BelongsTo<User>,
+}
+
+impl Device {
+    /// The daemon speaks protocol 2.6 or more: it understands `task_id`, `session_root` and `worktree.remove`.
+    pub fn knows_task_worktrees(&self) -> bool {
+        self.protocol_minor >= 6
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, laravel::Enum)]

@@ -30,6 +30,8 @@ pub struct AgentSession {
     /// The CLI opened another session in place of the resumed one: the next `Run` treats it as new.
     #[default]
     pub resume_lost: bool,
+    /// The working folder where the native session began; `None` before this field: the root of the `Agent`.
+    pub native_root: Option<String>,
     pub created_at: Timestamp,
     pub updated_at: Timestamp,
 

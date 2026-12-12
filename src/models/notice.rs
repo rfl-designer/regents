@@ -44,6 +44,50 @@ pub enum Notice {
     TaskPaused,
     TaskResumed,
     TaskMoreRound,
+    /// The `Device` kept the `TaskWorktrees` of the `Task` that `kept` lists, instead of removing them.
+    TaskWorktreeKept {
+        device: String,
+        kept: Vec<KeptItem>,
+    },
+    /// The `Device` could not update the `origin` before it made the `TaskWorktree`.
+    TaskWorktreeStaleBase {
+        device: String,
+    },
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct KeptItem {
+    pub repository: String,
+    pub why: KeptWhy,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum KeptWhy {
+    Dirty,
+    Unpushed,
+    Unchecked,
+    Nested,
+}
+
+impl KeptItem {
+    fn line(&self, pt: bool) -> String {
+        let folder = &self.repository;
+        match (self.why, pt) {
+            (KeptWhy::Dirty, true) => format!("{folder}: há mudanças fora de commit."),
+            (KeptWhy::Dirty, false) => format!("{folder}: there are uncommitted changes."),
+            (KeptWhy::Unpushed, true) => format!("{folder}: há commits que não estão no origin."),
+            (KeptWhy::Unpushed, false) => format!("{folder}: there are commits that are not on origin."),
+            (KeptWhy::Unchecked, true) => format!("{folder}: não consegui checar o worktree."),
+            (KeptWhy::Unchecked, false) => format!("{folder}: the worktree couldn't be checked."),
+            (KeptWhy::Nested, true) => format!(
+                "{folder}: tem submódulo ou um repositório dentro de pasta ignorada, e o Regents não os apaga. Confira e remova à mão."
+            ),
+            (KeptWhy::Nested, false) => format!(
+                "{folder}: it has a submodule or a repository inside an ignored folder, and Regents does not delete them. Check and remove it by hand."
+            ),
+        }
+    }
 }
 
 impl Notice {
@@ -117,6 +161,26 @@ impl Notice {
                 "Asked for one more round."
             }
             .to_owned(),
+            Self::TaskWorktreeKept { device, kept } => {
+                let many = kept.len() > 1;
+                let head = match (pt, many) {
+                    (true, false) => format!("O worktree desta Task ficou no Device {device}:"),
+                    (true, true) => format!("Os worktrees desta Task ficaram no Device {device}:"),
+                    (false, false) => format!("This Task's worktree stayed on Device {device}:"),
+                    (false, true) => format!("This Task's worktrees stayed on Device {device}:"),
+                };
+                // O corpo de um aviso é texto puro na Thread: o separador `·` é o que os outros avisos já usam.
+                let items: Vec<String> = kept.iter().map(|item| item.line(pt)).collect();
+                format!("{head} {}", items.join(" · "))
+            }
+            Self::TaskWorktreeStaleBase { device } => match pt {
+                true => format!(
+                    "O Device {device} não conseguiu atualizar o origin. A branch desta Task saiu da última versão conhecida da branch padrão."
+                ),
+                false => format!(
+                    "Device {device} could not update origin. This Task's branch started from the last known version of the default branch."
+                ),
+            },
         }
     }
 
@@ -307,6 +371,40 @@ mod tests {
         assert_eq!(
             notice.text(Locale::En),
             "@nora did not run: daily Budget exhausted (12,400 / 12,000) · back at 08:00"
+        );
+    }
+
+    #[test]
+    fn a_kept_worktree_notice_reads_in_both_languages() {
+        let item = |repository: &str, why| KeptItem {
+            repository: repository.to_owned(),
+            why,
+        };
+        let notice = Notice::TaskWorktreeKept {
+            device: "mac".to_owned(),
+            kept: vec![
+                item("app", KeptWhy::Dirty),
+                item("lib", KeptWhy::Unpushed),
+                item("api", KeptWhy::Unchecked),
+                item("web", KeptWhy::Nested),
+            ],
+        };
+
+        assert_eq!(
+            notice.text(Locale::PtBr),
+            "Os worktrees desta Task ficaram no Device mac: app: há mudanças fora de commit. · lib: há commits que não estão no origin. · api: não consegui checar o worktree. · web: tem submódulo ou um repositório dentro de pasta ignorada, e o Regents não os apaga. Confira e remova à mão."
+        );
+        assert_eq!(
+            notice.text(Locale::En),
+            "This Task's worktrees stayed on Device mac: app: there are uncommitted changes. · lib: there are commits that are not on origin. · api: the worktree couldn't be checked. · web: it has a submodule or a repository inside an ignored folder, and Regents does not delete them. Check and remove it by hand."
+        );
+        let one = Notice::TaskWorktreeKept {
+            device: "mac".to_owned(),
+            kept: vec![item("app", KeptWhy::Dirty)],
+        };
+        assert_eq!(
+            one.text(Locale::PtBr),
+            "O worktree desta Task ficou no Device mac: app: há mudanças fora de commit."
         );
     }
 
