@@ -49,8 +49,8 @@ pub struct Worktrees {
     state: Arc<Mutex<State>>,
 }
 
-/// O repositório git da raiz, quando ele tem `origin`; sem um dos dois a raiz roda como está.
-pub fn repository_of(root: &Path) -> Option<Repository> {
+/// `Ok(None)`: a raiz não é um repositório com `origin` e roda como está. `Err`: o git não soube responder.
+pub fn repository_of(root: &Path) -> Result<Option<Repository>, String> {
     let paths = git_now(
         root,
         &[
@@ -59,14 +59,25 @@ pub fn repository_of(root: &Path) -> Option<Repository> {
             "--show-toplevel",
             "--git-common-dir",
         ],
-    )
-    .ok()?;
-    git_now(root, &["remote", "get-url", "origin"]).ok()?;
+    );
+    let paths = match paths {
+        Ok(paths) => paths,
+        Err(detail) if detail.contains("not a git repository") => return Ok(None),
+        Err(detail) => return Err(detail),
+    };
+    if git_now(root, &["remote", "get-url", "origin"]).is_err() {
+        return Ok(None);
+    }
     let mut lines = paths.lines();
-    let top = std::fs::canonicalize(lines.next()?).ok()?;
-    let common_dir = std::fs::canonicalize(lines.next()?).ok()?;
-    let name = top.file_name()?.to_string_lossy().into_owned();
-    Some(Repository { top, common_dir, name })
+    let top = lines.next().and_then(|line| std::fs::canonicalize(line).ok());
+    let common_dir = lines.next().and_then(|line| std::fs::canonicalize(line).ok());
+    let (Some(top), Some(common_dir)) = (top, common_dir) else {
+        return Ok(None);
+    };
+    let Some(name) = top.file_name().map(|name| name.to_string_lossy().into_owned()) else {
+        return Ok(None);
+    };
+    Ok(Some(Repository { top, common_dir, name }))
 }
 
 impl Worktrees {
@@ -205,7 +216,11 @@ impl Worktrees {
             let path = entry.path.to_string_lossy();
             // Sem `--force`: o git recusa um worktree que ficou sujo depois da checagem e apaga só os ignorados.
             if git(common, &["worktree", "remove", &path]).await.is_err() {
-                return false;
+                // O `--force` só vale depois de uma segunda checagem limpa, porque o git o exige com submódulo.
+                let clean = check(&entry.path, &branch_of(entry.task_id)).await.is_none();
+                if !clean || git(common, &["worktree", "remove", "--force", &path]).await.is_err() {
+                    return false;
+                }
             }
         }
         let _ = git(common, &["worktree", "prune"]).await;
@@ -328,6 +343,11 @@ async fn check(path: &Path, branch: &str) -> Option<KeptReason> {
         Ok(changes) if !changes.is_empty() => return Some(KeptReason::Dirty),
         Ok(_) => {}
     }
+    match git(path, &["ls-files", "-v"]).await {
+        Err(_) => return Some(KeptReason::Unchecked),
+        Ok(files) if files.lines().any(hidden_from_status) => return Some(KeptReason::Dirty),
+        Ok(_) => {}
+    }
     let has_branch = git(
         path,
         &["show-ref", "--verify", "--quiet", &format!("refs/heads/{branch}")],
@@ -343,6 +363,13 @@ async fn check(path: &Path, branch: &str) -> Option<KeptReason> {
         Ok(ahead) if !ahead.is_empty() => Some(KeptReason::Unpushed),
         Ok(_) => None,
     }
+}
+
+/// `--assume-unchanged` (letra minúscula) e `--skip-worktree` (`S`) escondem a mudança do `status`.
+fn hidden_from_status(line: &str) -> bool {
+    line.chars()
+        .next()
+        .is_some_and(|tag| tag.is_ascii_lowercase() || tag == 'S')
 }
 
 /// Sem `--prune`: uma branch apagada no origin continua como `origin/*` local, que a remoção usa como prova de envio.
@@ -479,7 +506,9 @@ mod tests {
         }
 
         fn repo(&self) -> Repository {
-            repository_of(&self.root()).expect("a raiz é um repositório com origin")
+            repository_of(&self.root())
+                .unwrap()
+                .expect("a raiz é um repositório com origin")
         }
 
         /// Um commit novo no origin, pelo clone `seed`.
@@ -593,7 +622,7 @@ mod tests {
     #[tokio::test]
     async fn a_root_in_a_subfolder_maps_to_the_same_subfolder_of_the_worktree() {
         let fixture = Fixture::new();
-        let repo = repository_of(&fixture.root().join("device")).unwrap();
+        let repo = repository_of(&fixture.root().join("device")).unwrap().unwrap();
         assert_eq!(repo.top, fixture.root());
         assert_eq!(repo.name, "repo");
         let worktrees = Worktrees::load(&fixture.paths);
@@ -623,10 +652,12 @@ mod tests {
     #[test]
     fn a_repository_without_origin_has_no_repository_of_the_root() {
         let fixture = Fixture::new();
-        assert!(repository_of(&fixture.root()).is_some());
+        assert!(repository_of(&fixture.root()).unwrap().is_some());
         git(&fixture.root(), &["remote", "remove", "origin"]);
-        assert!(repository_of(&fixture.root()).is_none());
-        assert!(repository_of(fixture.dir.path().join("home").as_path()).is_none());
+        assert!(repository_of(&fixture.root()).unwrap().is_none());
+        let outside = fixture.base().join("fora");
+        std::fs::create_dir(&outside).unwrap();
+        assert!(repository_of(&outside).unwrap().is_none());
     }
 
     #[tokio::test]
@@ -644,7 +675,7 @@ mod tests {
     async fn a_second_repository_with_the_same_name_gets_a_suffix() {
         let fixture = Fixture::new();
         git(&fixture.base(), &["clone", "-q", "origin.git", "outro/repo"]);
-        let other = repository_of(&fixture.base().join("outro/repo")).unwrap();
+        let other = repository_of(&fixture.base().join("outro/repo")).unwrap().unwrap();
         let worktrees = Worktrees::load(&fixture.paths);
         let (first, _) = fixture.ensure(&worktrees, 4).await;
 
@@ -895,6 +926,55 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn a_worktree_with_an_initialized_submodule_is_removed_when_the_check_is_clean() {
+        let fixture = Fixture::new();
+        let library = fixture.base().join("library");
+        git(&fixture.base(), &["init", "-q", "-b", "main", "library"]);
+        std::fs::write(library.join("l.txt"), "l").unwrap();
+        git(&library, &["add", "-A"]);
+        git(&library, &["commit", "-qm", "l"]);
+        let url = library.to_str().unwrap();
+        git(
+            &fixture.seed(),
+            &["-c", "protocol.file.allow=always", "submodule", "add", "-q", url, "lib"],
+        );
+        git(&fixture.seed(), &["commit", "-qm", "submodule"]);
+        git(&fixture.seed(), &["push", "-q", "origin", "main"]);
+        let worktrees = Worktrees::load(&fixture.paths);
+        let (path, _) = fixture.ensure(&worktrees, 1).await;
+        git(
+            &path,
+            &["-c", "protocol.file.allow=always", "submodule", "update", "--init"],
+        );
+        assert!(path.join("lib/l.txt").is_file());
+
+        assert_eq!(worktrees.remove(1, never).await, []);
+
+        assert!(!path.exists());
+        assert_eq!(listed(&worktrees, 1), 0);
+    }
+
+    #[tokio::test]
+    async fn a_file_hidden_with_assume_unchanged_or_skip_worktree_keeps_the_worktree_as_dirty() {
+        let fixture = Fixture::new();
+        let worktrees = Worktrees::load(&fixture.paths);
+        for (task_id, marker) in [(1, "--assume-unchanged"), (2, "--skip-worktree")] {
+            let (path, _) = fixture.ensure(&worktrees, task_id).await;
+            git(&path, &["update-index", marker, "device/a.txt"]);
+            if marker == "--assume-unchanged" {
+                std::fs::write(path.join("device/a.txt"), "trabalho").unwrap();
+            }
+
+            assert_eq!(
+                worktrees.remove(task_id, never).await,
+                [kept("repo", KeptReason::Dirty)],
+                "{marker}"
+            );
+            assert!(path.join("device/a.txt").is_file());
+        }
+    }
+
+    #[tokio::test]
     async fn a_new_file_keeps_the_worktree_even_with_show_untracked_files_off() {
         let fixture = Fixture::new();
         git(&fixture.root(), &["config", "status.showUntrackedFiles", "no"]);
@@ -980,7 +1060,7 @@ mod tests {
     async fn two_repositories_of_one_task_each_report_their_own_reason() {
         let fixture = Fixture::new();
         git(&fixture.base(), &["clone", "-q", "origin.git", "outro/second"]);
-        let other = repository_of(&fixture.base().join("outro/second")).unwrap();
+        let other = repository_of(&fixture.base().join("outro/second")).unwrap().unwrap();
         let worktrees = Worktrees::load(&fixture.paths);
         let (first, _) = fixture.ensure(&worktrees, 1).await;
         std::fs::write(first.join("novo.txt"), "n").unwrap();
@@ -1006,7 +1086,7 @@ mod tests {
         let repo = fixture.repo();
         let other_root = fixture.base().join("outro/second");
         git(&fixture.base(), &["clone", "-q", "origin.git", "outro/second"]);
-        let other = repository_of(&other_root).unwrap();
+        let other = repository_of(&other_root).unwrap().unwrap();
         let free = worktrees.place(1, &other);
         worktrees.ensure(1, &other, &free).await.unwrap();
         assert_eq!(repo.name, "repo");

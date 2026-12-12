@@ -218,11 +218,15 @@ impl Runner {
         if !CLIS.contains(&start.cli.as_str()) {
             return Err(RejectReason::CliUnavailable.into());
         }
-        let worktree = start.task_id.and_then(|task_id| {
-            let repo = worktree::repository_of(&root)?;
-            let path = self.worktrees.place(task_id, &repo);
-            Some(Requested { task_id, repo, path })
-        });
+        let worktree = match start.task_id {
+            Some(task_id) => worktree::repository_of(&root)
+                .map_err(|detail| Refusal(RejectReason::WorktreeFailed, Some(detail)))?
+                .map(|repo| {
+                    let path = self.worktrees.place(task_id, &repo);
+                    Requested { task_id, repo, path }
+                }),
+            None => None,
+        };
         let workdir = match &worktree {
             Some(worktree) => match root.strip_prefix(&worktree.repo.top) {
                 Ok(inside) if !inside.as_os_str().is_empty() => worktree.path.join(inside),

@@ -2896,6 +2896,30 @@ fn a_task_run_on_a_root_without_git_runs_in_the_root() {
 }
 
 #[test]
+fn a_git_that_cannot_answer_rejects_the_task_run_with_worktree_failed() {
+    let instance = Instance::start();
+    let setup = Setup::new(&instance);
+    setup.play_lines(&[init("s-1"), success([0, 0, 0, 0])]);
+    let repo = git_repo(&setup, "repo");
+    setup.script(
+        "git",
+        "echo \"fatal: detected dubious ownership in repository at '/x'\" >&2\nexit 128",
+    );
+    let _daemon = setup.spawn();
+    instance.wait_for_hello();
+
+    instance.send(for_task(run_start(1, &repo), 7));
+    let rejection = instance.rejection(1);
+
+    assert_eq!(rejection["reason"], "worktree_failed");
+    assert_eq!(
+        rejection["detail"],
+        "fatal: detected dubious ownership in repository at '/x'"
+    );
+    assert!(setup.invocations().is_empty());
+}
+
+#[test]
 fn a_run_without_task_id_runs_in_the_root_even_inside_a_git_repository() {
     let instance = Instance::start();
     let setup = Setup::new(&instance);
