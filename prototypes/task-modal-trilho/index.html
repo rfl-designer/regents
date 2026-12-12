@@ -68,11 +68,14 @@ details p{margin:4px 0 0;white-space:pre-wrap}
 .msg{display:flex;gap:10px}
 .msg b{font-size:13px}
 .msg small{color:var(--muted);font-size:12px;margin-left:6px}
-.msg p{margin:2px 0 0;font-size:14px;line-height:1.5}
+.msg p{margin:2px 0 0;font-size:14px;line-height:1.5;overflow-wrap:anywhere}
+.msg > div{flex:1;min-width:0}
+.msg b{overflow-wrap:anywhere}
+.empty{margin:auto;max-width:28ch;text-align:center;color:var(--muted);font-size:14px;line-height:1.5}
 .msg code{font:12px var(--mono);background:var(--canvas);border:1px solid var(--line);border-radius:4px;padding:0 4px}
 .composer{flex:none;border-top:1px solid var(--line);padding:8px 12px calc(8px + env(safe-area-inset-bottom))}
 .composer .in{display:flex;gap:8px}
-.composer .in input{flex:1;min-width:0;min-height:44px;border-radius:8px;border:1px solid var(--line);background:var(--canvas);padding:0 12px;font-size:16px}
+.composer .in input{flex:1;min-width:0;min-height:44px;border-radius:8px;border:1px solid var(--line);background:var(--canvas);padding:0 12px;font-size:16px;text-overflow:ellipsis}
 .composer .send{min-height:44px;padding:0 16px;border-radius:8px;background:rgba(34,211,238,.55);color:var(--on-accent);font-weight:600}
 .composer .attach{min-width:44px;min-height:44px;border:1px solid var(--line);border-radius:8px;color:var(--muted);display:flex;align-items:center;justify-content:center}
 .composer .hint{margin:6px 0 0;font-size:12px;color:var(--muted)}
@@ -140,8 +143,13 @@ details p{margin:4px 0 0;white-space:pre-wrap}
 header.top.dense{flex-wrap:wrap;padding:6px 8px 6px 16px;min-height:0;row-gap:4px}
 header.top.dense h2{font-size:16px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;line-height:44px}
 header.top.dense .t{display:flex;align-items:center;gap:8px}
-header.top.dense .t .chip{flex:none}
-header.top.dense .rail{flex-basis:100%;order:9;margin-inline:-16px -8px}
+header.top.dense .track{flex-basis:100%;order:9;display:flex;align-items:center;gap:8px;min-width:0}
+header.top.dense .track .chip{flex:none;white-space:nowrap}
+header.top.dense .rail{flex:1;min-width:0;margin-inline:0 -8px;padding-left:8px}
+.rail .pill.cur{max-width:calc(100% - 12px)}
+.rail .pill.cur > span{display:flex;align-items:baseline;gap:4px;min-width:0}
+.rail .nm{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.rail .count{flex:none;font:11px var(--mono);color:var(--muted);font-weight:400}
 .actline{flex:none;display:flex;align-items:center;gap:8px;border-top:1px solid var(--warn-border);background:var(--warn-bg);padding:6px 12px}
 .actline .primary{flex:1 1 auto;min-width:0;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
 .actline .quiet{flex:none;white-space:nowrap;padding:0 12px}
@@ -203,6 +211,11 @@ header.top.dense .rail{flex-basis:100%;order:9;margin-inline:-16px -8px}
 @starting-style{.toast[data-enter]{opacity:0;transform:translateY(8px)}}
 /* Harness: no celular o picker fica no topo e cobriria o cabeçalho; o modal desce abaixo dele. Some quando o picker some (prints). */
 @media (max-width:430px){body:has(.proto-picker:not([style*="none"])) .drawer{top:52px}}
+/* Harness break-ui: alterna os dados. Não vai para produção. */
+.data-toggle{position:fixed;top:64px;left:50%;transform:translateX(-50%);z-index:2147483646;display:flex;gap:2px;padding:3px;border-radius:999px;background:#e5e7eb;font:12px -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif}
+.data-toggle a{padding:5px 10px;border-radius:999px;color:#374151;text-decoration:none}
+.data-toggle a[aria-current]{background:#fff;color:#111;box-shadow:0 1px 2px rgba(0,0,0,.15)}
+@media (max-width:430px){body:has(.data-toggle:not([style*="none"])) .drawer{top:100px}}
 /* ===== Picker (PICKER.md, verbatim) ===== */
 .proto-picker{position:fixed;bottom:24px;left:50%;transform:translateX(-50%);z-index:2147483647;display:flex;align-items:center;gap:2px;padding:4px;border-radius:999px;background:rgba(10,10,10,.82);-webkit-backdrop-filter:blur(12px) saturate(1.4);backdrop-filter:blur(12px) saturate(1.4);box-shadow:0 0 0 1px rgba(255,255,255,.08) inset,0 8px 24px rgba(0,0,0,.24),0 2px 6px rgba(0,0,0,.12);font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;font-size:13px;line-height:1;-webkit-font-smoothing:antialiased;user-select:none;-webkit-user-select:none}
 .proto-picker-highlight{position:absolute;top:4px;left:0;height:28px;border-radius:999px;background:rgba(255,255,255,.12)}
@@ -233,9 +246,12 @@ header.top.dense .rail{flex-basis:100%;order:9;margin-inline:-16px -8px}
   <button class="proto-picker-item proto-picker-replay" aria-label="Replay animation (R)">↻</button>
 </nav>
 
+<nav class="data-toggle" aria-label="Dados">
+  <a href="?data=demo">Demo</a><a href="?data=worst">Pior caso</a><a href="?data=empty">Vazio</a>
+</nav>
 <script>
 /* ---------- Dados: um Board com 12 etapas, como o do print, com mais três ---------- */
-const COLS = [
+let COLS = [
   {id:1, n:'Backlog', k:'human'},
   {id:2, n:'Design', k:'agent', h:190},
   {id:3, n:'100x', k:'agent', h:150},
@@ -249,14 +265,14 @@ const COLS = [
   {id:11, n:'Aprovação', k:'review'},
   {id:12, n:'Done', k:'human'},
 ];
-const STATES = {
+let STATES = {
   review:    {col:11, chip:'Esperando você', run:false},
   rejecting: {col:11, chip:'Esperando você', run:false, rejecting:true},
   agent:     {col:8,  chip:'Rodando', run:true},
 };
-const TASK = {id:3, title:'fix: tamanho de página', desc:'Ajustar o tamanho de página da lista de Runs: hoje o select de "por página" some em janelas baixas.'};
+let TASK = {id:3, title:'fix: tamanho de página', desc:'Ajustar o tamanho de página da lista de Runs: hoje o select de "por página" some em janelas baixas.'};
 const SHOT = '<svg viewBox="0 0 160 100" aria-hidden="true"><rect width="160" height="100" fill="#0a0d12"/><rect x="8" y="8" width="40" height="84" rx="4" fill="#1e2736"/><rect x="56" y="8" width="96" height="14" rx="3" fill="#1e2736"/><rect x="56" y="28" width="96" height="10" rx="3" fill="#16202d"/><rect x="56" y="42" width="96" height="10" rx="3" fill="#16202d"/><rect x="56" y="56" width="96" height="10" rx="3" fill="#16202d"/><rect x="112" y="78" width="40" height="14" rx="3" fill="#22d3ee"/></svg>';
-const MSGS = [
+let MSGS = [
   ['tokio','Spec aprovada. Quebrei em 3 tickets: tamanho de página, overscroll na aside e teste de janela baixa.','03:02'],
   ['imaestro','Design pronto. Prints do antes e do depois estão no thread. Escolhi a variação B: o select de "por página" vai para o rodapé da lista e fica sempre visível, também em janela de 600px de altura.','03:10'],
   ['deisy','Implementei com <code>overscroll-contain</code> na <code>aside</code>, que rola inteira quando a janela é baixa.','03:31'],
@@ -265,7 +281,38 @@ const MSGS = [
   ['qa','QA: 4 de 4 cenários passam, em 390px e em 1280px. Cenário 3 (janela de 600px): o select fica visível e a lista rola sozinha. Anexei os prints.<button class="thumb" data-act="view" aria-label="Abrir cenario-3-600px.png">'+SHOT+'</button>','03:55'],
   ['sistema','A Task chegou em Aprovação e espera você.','03:56'],
 ];
-const PEOPLE = {tokio:200, imaestro:190, deisy:330, qa:120, sistema:0};
+let PEOPLE = {tokio:200, imaestro:190, deisy:330, qa:120, sistema:0};
+let AGENT = 'deisy';
+
+/* ---------- break-ui: dados de pior caso, na mesma fronteira dos dados de demo (?data=) ----------
+   Limites do backend: título 200 (tasks.rs:15), nome de coluna 40 (columns.rs:13), 20 colunas (actions/boards.rs:25).
+   Nome de anexo e nome de Agent: nenhum limite encontrado. */
+const DATA = new URLSearchParams(location.search).get('data') || 'demo';
+if (DATA === 'worst' || DATA === 'empty') {
+  COLS = [
+    ['Backlog','human'],['Triagem','agent',30],['Design de interface e prototipação','agent',190],['100x','agent',150],['Grill','agent',280],
+    ['Spec','agent',320],['Aprovar Spec','review'],['Tickets','agent',20],['Implementar backend','agent',35],['Implementar frontend','agent',60],
+    ['Testes de integração','agent',90],['Revisão de código','agent',210],['Revisão de segurança e conformidade LGPD','agent',0],['QA','agent',100],
+    ['QA em dispositivos reais (iOS e Android)','agent',130],['Documentação','agent',250],['Staging','human'],['Aprovação final do cliente','review'],
+    ['Deploy em produção com janela noturna','agent',170],['Done','human'],
+  ].map(([n,k,h],i) => ({id:i+1, n, k, h}));
+  STATES = {
+    review:    {col:18, chip:'Esperando você', run:false},
+    rejecting: {col:18, chip:'Esperando você', run:false, rejecting:true},
+    agent:     {col:13, chip:'Rodando', run:true},
+  };
+  TASK = {id:1284, title:'fix: o modal da Task fica ilegível em um Board com 20 etapas, porque o caminho ocupa quatro linhas no celular e a conversa some quando o formulário de devolver está aberto em telas baixas', desc:'—'};
+  AGENT = 'revisor-de-seguranca-lgpd';
+  PEOPLE = {...PEOPLE, 'revisor-de-seguranca-lgpd':0, 'Aleksandra Wiśniewska-Kowalczyk':40, Jo:280};
+  MSGS = DATA === 'empty' ? [] : [
+    ['Aleksandra Wiśniewska-Kowalczyk','Abri a Task. O print está em https://northwind-industries-holdings.example.com/boards/regents/tasks/1284/attachments/Screenshot_20261212_001843_Chrome-modal-task-board-com-20-etapas.jpg?download=1','02:41'],
+    ['revisor-de-seguranca-lgpd','Rodei <code>npm run types:check -- --project resources/js/tsconfig.json --noEmit --pretty false</code> e passou. Sem dados pessoais no payload.<button class="thumb" data-act="view" aria-label="Abrir Screenshot_20261212_001843_Chrome-modal-task-board-com-20-etapas.jpg">'+SHOT+'</button>','03:12'],
+    ['Jo','ok','03:13'],
+    ['qa','QA: 1 de 1 cenário passa. 🇧🇷 Teste em pt-BR, com acentuação: ação, revisão, conformidade, Ñandú, Tiếng Việt.','03:55'],
+    ['sistema','A Task chegou em Aprovação final do cliente e espera você.','03:56'],
+  ];
+}
+
 
 /* ---------- Peças ---------- */
 const $ = (s, r=document) => r.querySelector(s);
@@ -298,10 +345,11 @@ function header(extra=''){
     <button class="ico" aria-label="Notificações">${bell}</button>${extra}<button class="quiet" data-act="close">Fechar</button></header>`;
 }
 function conversation(){
+  if (!MSGS.length) return `<div class="msgs"><p class="empty">Ainda não há mensagens nesta Task. Escreva abaixo ou use @ para chamar um Agent.</p></div>`;
   return `<div class="msgs">${MSGS.map(([w,t,h]) => `<div class="msg">${w==='sistema' ? '<span class="av" style="width:24px;height:24px;background:var(--line)"></span>' : avatar({k:'agent',h:PEOPLE[w]},24)}<div><b>${w}</b><small>${h}</small><p>${t}</p></div></div>`).join('')}</div>`;
 }
 function composer(){
-  const hint = st().run ? 'Mensagem vai para @deisy, a Agent desta etapa.' : 'Use @ para chamar um Agent';
+  const hint = st().run ? `Mensagem vai para @${AGENT}, a Agent desta etapa.` : 'Use @ para chamar um Agent';
   return `<div class="composer"><div class="in"><button class="attach" aria-label="Anexar">${clip}</button><input placeholder="Escrever nesta Task…" aria-label="Mensagem"><button class="send">Enviar</button></div><p class="hint">${hint}</p></div>`;
 }
 function rejectForm(){
@@ -340,7 +388,7 @@ function toast(){ return ui.toast ? `<div class="toast" role="status" ${ui.enter
 
 function tabs(){ return `<div class="tabs" role="tablist"><button role="tab" aria-selected="false">Run</button><button role="tab" aria-selected="true">Conversa</button></div>`; }
 function rail(withCount){
-  return `<ol class="rail" aria-label="Caminho no Board: etapa ${st().col} de ${COLS.length}">${COLS.map(c=>`<li class="pill ${c.id===st().col?'cur':visited(c)?'done':''}" ${c.id===st().col?'aria-current="step"':''} title="${c.n}" aria-label="${c.n}">${avatar(c,20)}<span>${c.n}${withCount && c.id===st().col ? ` <small style="font:11px var(--mono);color:var(--muted);font-weight:400">${st().col}/${COLS.length}</small>`:''}</span></li>`).join('')}</ol>`;
+  return `<ol class="rail" aria-label="Caminho no Board: etapa ${st().col} de ${COLS.length}">${COLS.map(c=>`<li class="pill ${c.id===st().col?'cur':visited(c)?'done':''}" ${c.id===st().col?'aria-current="step"':''} title="${c.n}" aria-label="${c.n}">${avatar(c,20)}<span><span class="nm">${c.n}</span>${withCount && c.id===st().col ? `<small class="count">${st().col}/${COLS.length}</small>`:''}</span></li>`).join('')}</ol>`;
 }
 function moreBtn(){ return `<button class="ico" data-act="menu" aria-label="Mais ações" aria-haspopup="menu" aria-expanded="${!!ui.menu}">${dots}</button>`; }
 function moreMenu(){
@@ -363,7 +411,7 @@ function actCard(){
 function actLine(){
   if (!isReview()) return '';
   if (ui.rejecting) return `<div class="actline"><label class="lbl" style="flex:1;min-width:0;color:var(--warn-fg)">Devolver para <select class="field backto" style="flex:1;min-width:0;width:0">${COLS.filter(visited).reverse().map(c=>`<option>${c.n}${c.k==='agent'?' (Agent)':''}</option>`).join('')}</select></label><button class="quiet" data-act="reject" aria-expanded="true">Cancelar</button></div>`;
-  return `<div class="actline"><button class="primary" data-act="approve">Aprovar → ${next().n}</button><button class="quiet" data-act="reject" aria-expanded="false">Devolver…</button></div>`;
+  return `<div class="actline"><button class="primary" data-act="approve" title="Aprovar e mover para ${next().n}">Aprovar → ${next().n}</button><button class="quiet" data-act="reject" aria-expanded="false">Devolver…</button></div>`;
 }
 function reasonComposer(){
   return `<div class="composer reason"><div class="in" style="align-items:flex-end"><textarea placeholder="O que precisa mudar?" aria-label="O que precisa mudar?"></textarea><button class="send" style="background:var(--warn-fg)">Devolver</button></div><p class="hint">O motivo vai para o thread e a Task volta para a etapa escolhida.</p></div>`;
@@ -397,8 +445,9 @@ const variants = [
 
   // 3 · Compacto: o trilho entra no cabeçalho; as ações ocupam uma linha; com Devolver aberto, o campo de mensagem vira o motivo.
   () => `<div class="drawer" role="dialog" aria-labelledby="title">
-    <header class="top dense"><div class="t" style="flex:1;min-width:0"><h2 id="title">${TASK.title}</h2><span class="chip ${st().run ? 'run' : ''}" role="status">${st().chip}</span></div>
-    <button class="ico" aria-label="Notificações">${bell}</button>${moreBtn()}<button class="quiet" data-act="close">Fechar</button>${rail(true)}</header>${moreMenu()}
+    <header class="top dense"><div class="t" style="flex:1;min-width:0"><h2 id="title" title="${TASK.title}">${TASK.title}</h2></div>
+    <button class="ico" aria-label="Notificações">${bell}</button>${moreBtn()}<button class="quiet" data-act="close">Fechar</button>
+    <div class="track"><span class="chip ${st().run ? 'run' : ''}" role="status">${st().chip}</span>${rail(true)}</div></header>${moreMenu()}
     ${tabs()}${conversation()}${actLine()}${isReview() && ui.rejecting ? reasonComposer() : composer()}${sheet()}${toast()}</div>`,
 ];
 
@@ -426,7 +475,11 @@ function paint(){
   if (ui.closed) { stage.innerHTML = '<button class="primary reopen" data-act="reopen">Abrir a Task 3</button>'; return; }
   stage.innerHTML = variants[current]() + (ui.viewer ? `<div class="viewer" role="dialog" aria-modal="true" aria-label="cenario-3-600px.png" data-act="closeviewer"><div class="img">${SHOT}</div><p>cenario-3-600px.png · 84 KB</p><button class="x" data-act="closeviewer" aria-label="Fechar">×</button></div>` : '');
   // O Trilho abre já centrado na etapa atual.
-  const rail = $('.rail'); if (rail) { const cu = $('.pill.cur', rail); rail.scrollLeft = cu.offsetLeft - rail.clientWidth/2 + cu.offsetWidth/2; }
+  const rail = $('.rail'); if (rail) {
+    // Medido pelo retângulo, não pelo offsetLeft: o trilho divide a linha com o status e não é o offsetParent.
+    const cu = $('.pill.cur', rail).getBoundingClientRect(), r = rail.getBoundingClientRect();
+    rail.scrollLeft += cu.width >= r.width - 32 ? cu.left - r.left - 8 : (cu.left + cu.width/2) - (r.left + r.width/2);
+  }
   const m = $('.msgs'); if (m) m.scrollTop = m.scrollHeight;
   for (const n of ui.enter || []) document.querySelectorAll(ENTER[n]).forEach(el => el.setAttribute('data-enter',''));
   ui.enter = null;
@@ -489,6 +542,10 @@ stage.addEventListener('click', e => {
 });
 stage.addEventListener('change', e => { if (e.target.dataset.act === 'move') { ui.toast = 'Movida para ' + col(+e.target.value).n; enter('toast'); paint(); } });
 
+document.querySelectorAll('.data-toggle a').forEach(a => {
+  const u = new URL(location); u.searchParams.set('data', new URL(a.href).searchParams.get('data')); a.href = u.search;
+  if (a.href.includes('data='+DATA)) a.setAttribute('aria-current','true');
+});
 const q = new URLSearchParams(location.search);
 if (STATES[q.get('s')]) S = q.get('s');
 const requested = parseInt(q.get('v'), 10);
