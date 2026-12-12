@@ -248,7 +248,7 @@
 }
 
 ::view-transition-group(*) {
-    animation-duration: 420ms;
+    animation-duration: 300ms;
     animation-timing-function: cubic-bezier(0.22, 1, 0.36, 1);
 }
 
