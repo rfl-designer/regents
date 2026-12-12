@@ -1150,3 +1150,9 @@ ts	id	event	commit	hash	note	result
 2026-12-11T20:24:47Z	instr-precondition	sync	0e94f00	d726627c660ba918	Li o diff de agent_instructions.rs desde 7e9af37: só a ordem de 'received = 0 se introduced' em input_section (a remoção agora é avisada antes de zerar); write() e checked() não mudaram; verify run passou no HEAD 0e94f00.	holds
 2026-12-11T20:24:47Z	instr-invariant	sync	0e94f00	0329362494877da9	Li o diff de run_input.rs desde 7e9af37: build passa received=0 só em Session nova; a entrada continua montada só com o Agent do Run; verify run passou no HEAD 0e94f00.	holds
 2026-12-11T20:24:47Z	instr-liveness	sync	0e94f00	8fbf0d4a39cae293	Li os diffs de run_input.rs e runs.rs desde 7e9af37: o conserto da retomada perdida; a propriedade exaustiva (39 estados, 273 transições) rodou de novo e passou no HEAD 0e94f00.	holds
+2026-12-12T16:32:43Z	dialog-layers	add	094b3b4	4b3cd54b8350d868	Um dialog fecha só com um press que começa e termina no próprio fundo, e o close de uma camada interna (sheet) não fecha o drawer	unchecked
+2026-12-12T16:32:43Z	dialog-layers	run	094b3b4	4b3cd54b8350d868	exit 0, 0.9 s	holds
+2026-12-12T16:33:00Z	dialog-layers	run	094b3b4	4b3cd54b8350d868	exit 0, 0.9 s	holds
+2026-12-12T16:33:07Z	dialog-layers	run	094b3b4	4b3cd54b8350d868	exit 0, 0.9 s	holds
+2026-12-12T16:33:14Z	waived-resources-js-components-onboarding-tsx	waive	094b3b4		Tela: só ganhou closeOnBackdrop; a regra de fechar está em dialogs.ts (dialog-layers).	waived
+2026-12-12T16:33:14Z	waived-resources-js-components-taskrunpanel-tsx	waive	094b3b4		Tela: layout do painel do Run no drawer da Task; sem regra própria, dados vêm de runs.ts.	waived

@@ -1,0 +1,20 @@
+FAIL
+# typed by hand: planted defect = ownClose sem a guarda event.target === event.currentTarget (pedido 11)
+$ npx vp test run resources/js/lib/dialogs.test.ts
+   × the close of a nested viewer does not close the drawer 3ms
+   × the drawer closes only on a press that starts and ends on its own backdrop; a sheet closes only itself 2ms
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 2 ⎯⎯⎯⎯⎯⎯⎯
+ FAIL  resources/js/lib/dialogs.test.ts > the close of a nested viewer does not close the drawer
+AssertionError: expected 1 to be +0 // Object.is equality
+ FAIL  resources/js/lib/dialogs.test.ts > the drawer closes only on a press that starts and ends on its own backdrop; a sheet closes only itself
+AssertionError: closing the sheet closed the drawer: [{"kind":"open-sheet"},{"kind":"close-sheet"}]: expected false to be true // Object.is equality
+      Tests  2 failed | 3 passed (5)
+exit: 1
+
+# typed by hand: planted defect = onPointerDown não limpa o press velho
+$ npx vp test run resources/js/lib/dialogs.test.ts
+   × the drawer closes only on a press that starts and ends on its own backdrop; a sheet closes only itself 6ms
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯
+ FAIL  resources/js/lib/dialogs.test.ts > the drawer closes only on a press that starts and ends on its own backdrop; a sheet closes only itself
+AssertionError: drawer after [{"kind":"down","at":"outside"},{"kind":"down","at":"drawer"},{"kind":"click","at":"outside"}]: expected false to be true // Object.is equality
+      Tests  1 failed | 4 passed (5)
