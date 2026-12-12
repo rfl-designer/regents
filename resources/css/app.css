@@ -146,6 +146,12 @@
         }
     }
 
+    /* The shell is fixed to the viewport: the page itself must not bounce when an inner list hits its end. */
+    html,
+    body {
+        overscroll-behavior: none;
+    }
+
     body {
         background-color: var(--color-canvas);
         color: var(--color-ink);
