@@ -23,6 +23,9 @@ export const closeOnBackdrop = {
     onPointerDown(event: PointerEvent<HTMLDialogElement>) {
         if (onBackdrop(event)) {
             pressed = event.currentTarget;
+        } else if (pressed === event.currentTarget) {
+            // A press with no click (pointercancel, a scroll) must not let a later drag-out close.
+            pressed = null;
         }
     },
     onClick(event: MouseEvent<HTMLDialogElement>) {

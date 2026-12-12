@@ -17,7 +17,7 @@ import { type Board, type BoardTask, type OpenTask, waitsForAPerson } from '@/ty
 import type { Shell } from '@/types/shell';
 
 const quiet =
-    'flex min-h-11 shrink-0 items-center rounded-lg px-3 text-sm whitespace-nowrap text-muted transition-[color,scale] duration-150 ease-ui pointer-fine:hover:text-ink enabled:active:scale-[0.97]';
+    'flex min-h-11 shrink-0 items-center rounded-lg px-3 text-sm whitespace-nowrap text-muted transition-[color,background-color,scale] duration-150 ease-ui pointer-fine:hover:bg-ink/5 pointer-fine:hover:text-ink enabled:active:scale-[0.97]';
 const primary =
     'min-h-11 min-w-0 flex-1 truncate rounded-lg bg-accent px-4 text-sm font-semibold text-on-accent transition-[scale,opacity] duration-150 ease-ui enabled:active:scale-[0.98] disabled:opacity-50';
 const menuItem =
@@ -108,7 +108,7 @@ export default function TaskDrawer({ task, open, board, url, agents, members, on
                 <h2
                     id="task-title"
                     title={task.title}
-                    className="min-w-0 flex-1 truncate font-display text-base leading-11 font-semibold"
+                    className="min-w-0 flex-1 truncate font-display text-base leading-11 font-semibold [@media(max-height:500px)]:order-first [@media(max-height:500px)]:max-w-[40%] [@media(max-height:500px)]:flex-none"
                 >
                     {task.title}
                 </h2>
@@ -117,7 +117,7 @@ export default function TaskDrawer({ task, open, board, url, agents, members, on
                 <button type="button" onClick={onClose} className={quiet}>
                     {t('common.close')}
                 </button>
-                <div className="order-last flex min-w-0 basis-full items-center gap-2">
+                <div className="order-last flex min-w-0 basis-full items-center gap-2 [@media(max-height:500px)]:order-first [@media(max-height:500px)]:basis-0 [@media(max-height:500px)]:flex-1">
                     <span role="status" className="shrink-0 empty:hidden">
                         <StateChip state={task.state} />
                     </span>
@@ -476,6 +476,19 @@ function ReviewActions({
     // After a rejection of an `Agent`, sending it back is the likely act, and approving is the exception.
     const rejected = task.state === 'rejected';
     const [rejecting, setRejecting] = useState(false);
+    const reopen = useRef<HTMLButtonElement>(null);
+    const closing = useRef(false);
+    // The text stays in the form: a later "Devolver…" shows it again.
+    const stopRejecting = () => {
+        closing.current = true;
+        setRejecting(false);
+    };
+    useEffect(() => {
+        if (!rejecting && closing.current) {
+            closing.current = false;
+            reopen.current?.focus();
+        }
+    }, [rejecting]);
     // A second click must not approve the next review `Column` without the person seeing it.
     const approval = useForm({ decision: 'approve' });
     const form = useForm({
@@ -494,7 +507,17 @@ function ReviewActions({
 
     if (rejecting) {
         return (
-            <form onSubmit={submit} className="contents">
+            <form
+                onSubmit={submit}
+                onKeyDown={(event) => {
+                    // Esc closes only this row; without this the drawer closes and the reason is lost.
+                    if (event.key === 'Escape') {
+                        event.preventDefault();
+                        stopRejecting();
+                    }
+                }}
+                className="contents"
+            >
                 <div className={warnLine}>
                     <label className="flex min-w-0 flex-1 items-center gap-2 text-sm whitespace-nowrap text-(--warn-fg)">
                         {t('task.send_back_to')}
@@ -511,7 +534,7 @@ function ReviewActions({
                             ))}
                         </select>
                     </label>
-                    <button type="button" aria-expanded="true" onClick={() => setRejecting(false)} className={quiet}>
+                    <button type="button" aria-expanded="true" onClick={stopRejecting} className={quiet}>
                         {t('common.cancel')}
                     </button>
                 </div>
@@ -541,7 +564,7 @@ function ReviewActions({
                             {form.errors.instruction ?? form.errors.column_id}
                         </p>
                     ) : (
-                        <p className="pt-1.5 text-xs text-(--warn-fg)">{t('task.send_back_hint')}</p>
+                        <p className="pt-1.5 text-xs text-muted">{t('task.send_back_hint')}</p>
                     )}
                 </div>
             </form>
@@ -550,6 +573,7 @@ function ReviewActions({
 
     const openBack = back.length > 0 && (
         <button
+            ref={reopen}
             type="button"
             aria-expanded="false"
             onClick={() => setRejecting(true)}

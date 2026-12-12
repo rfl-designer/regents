@@ -170,7 +170,7 @@ export function useDrawerMessages({
 }
 
 export const drawerDialogClass =
-    'drawer m-0 h-dvh max-h-dvh outline-none w-full max-w-full flex-col overflow-hidden border border-line bg-panel p-0 text-ink shadow-lg backdrop:bg-black/40 open:flex min-[431px]:ml-auto min-[431px]:w-[min(32rem,100vw)] min-[431px]:border-y-0 min-[431px]:border-r-0';
+    'drawer m-0 h-dvh max-h-dvh outline-none w-full max-w-full flex-col overflow-hidden border border-line bg-panel p-0 text-ink shadow-lg backdrop:bg-black/40 open:flex min-[431px]:ml-auto min-[431px]:w-[min(32rem,100vw)] min-[431px]:border-y-0 min-[431px]:border-r-0 min-[431px]:[@media(max-height:500px)]:w-full';
 
 /** The drawer of a `Thread`: full screen up to 430 px, on the right above. Keyed by the parent `Message`. */
 export default function ThreadDrawer({

@@ -273,7 +273,13 @@
 /* The path of steps: one line that scrolls, faded at both ends, without a scrollbar. */
 .step-rail {
     scrollbar-width: none;
-    mask-image: linear-gradient(90deg, transparent, #000 28px, #000 calc(100% - 28px), transparent);
+    mask-image: linear-gradient(90deg, transparent, #000 40px, #000 calc(100% - 40px), transparent);
+}
+
+/* The mask would cut the focus ring. */
+.step-rail:focus-visible {
+    mask-image: none;
+    outline-offset: -2px;
 }
 
 .step-rail::-webkit-scrollbar {
