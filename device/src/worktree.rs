@@ -185,8 +185,8 @@ impl Worktrees {
         let common = entry.common_dir.as_path();
         if entry.path.is_dir() {
             let path = entry.path.to_string_lossy();
-            // O `--force` vem do plano da Spec #165; sem ele o git já recusa um worktree sujo e apaga só ignorados.
-            if git(common, &["worktree", "remove", "--force", &path]).await.is_err() {
+            // Sem `--force`: o git recusa um worktree que ficou sujo depois da checagem e apaga só os ignorados.
+            if git(common, &["worktree", "remove", &path]).await.is_err() {
                 return false;
             }
         }
@@ -809,6 +809,20 @@ mod tests {
                 .success(),
             "o fetch do daemon não apaga a ref origin/*"
         );
+    }
+
+    #[tokio::test]
+    async fn work_written_after_the_check_is_never_deleted() {
+        let fixture = Fixture::new();
+        let worktrees = Worktrees::load(&fixture.paths);
+        let (path, _) = fixture.ensure(&worktrees, 1).await;
+        let entry = worktrees.state().entries[0].clone();
+        std::fs::write(path.join("depois.txt"), "novo").unwrap();
+
+        assert!(!worktrees.delete(&entry).await);
+
+        assert!(path.join("depois.txt").is_file());
+        assert_eq!(listed(&worktrees, 1), 1);
     }
 
     #[tokio::test]
