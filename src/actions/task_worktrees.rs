@@ -108,7 +108,7 @@ pub async fn send_pending(device_id: i64) -> laravel::Result<()> {
 }
 
 /// The `Device` says what it kept. The `Thread` hears each worktree that stayed for work or for doubt; the request ends
-/// only when this answer is for its current generation and nothing is busy or unchecked.
+/// only when this answer is for its current generation and nothing is busy, unchecked or of a reason this server does not know.
 pub async fn answered(device: &Device, task_id: i64, generation: i32, kept: Vec<KeptWorktree>) -> laravel::Result<()> {
     db::transaction(async |_| {
         let Some(task) = Task::find(task_id).await? else {
@@ -156,9 +156,12 @@ pub async fn answered(device: &Device, task_id: i64, generation: i32, kept: Vec<
             messages::notice(&mut thread, &notice).await?;
         }
 
-        let unfinished = kept
-            .iter()
-            .any(|item| matches!(item.reason, KeptReason::Busy | KeptReason::Unchecked));
+        let unfinished = kept.iter().any(|item| {
+            matches!(
+                item.reason,
+                KeptReason::Busy | KeptReason::Unchecked | KeptReason::Unknown
+            )
+        });
         if !unfinished {
             let device_id = device.id;
             db::query!(

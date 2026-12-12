@@ -795,6 +795,41 @@ async fn a_busy_item_posts_nothing_and_keeps_the_request_but_its_dirty_siblings_
 }
 
 #[laravel::test]
+async fn a_reason_the_server_does_not_know_keeps_the_request(app: Application) -> laravel::Result<()> {
+    let yard = yard(&app).await?;
+    let a = yard.world.agent("a", "/r").await?;
+    let column = yard.column_of(&app, &a).await?;
+    let mut daemon = yard.daemon("2.6").await;
+    let task = yard.task(&app, column, "A").await?;
+    started(&mut daemon).await;
+    yard.move_to(&app, &task, yard.done).await;
+    assert_eq!(pending_becomes(&task, &yard.world.device, Some(1)).await?, Some(1));
+    let messages = notices_of(&task).await?.len();
+
+    answer(
+        &mut daemon,
+        &task,
+        1,
+        vec![kept("app", KeptReason::Unknown), kept("lib", KeptReason::Dirty)],
+    )
+    .await;
+    for _ in 0..100 {
+        if notices_of(&task).await?.len() > messages {
+            break;
+        }
+        laravel::task::sleep(std::time::Duration::from_millis(20)).await;
+    }
+
+    assert_eq!(
+        notices_of(&task).await?.split_off(messages),
+        vec![kept_text(&yard.world.device, &["lib: há mudanças fora de commit."])]
+    );
+    assert_eq!(pending(&task, &yard.world.device).await?, Some(1));
+
+    Ok(())
+}
+
+#[laravel::test]
 async fn a_late_answer_of_an_old_generation_keeps_the_request(app: Application) -> laravel::Result<()> {
     let yard = yard(&app).await?;
     let a = yard.world.agent("a", "/r").await?;
