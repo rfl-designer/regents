@@ -404,9 +404,24 @@ function StepList({
     onPick: (columnId: number) => void;
 }) {
     const { t } = useI18n();
+    const list = useRef<HTMLOListElement>(null);
+    // The sheet opens with `showModal()` after this effect: measure a frame later, as the rail does.
+    useEffect(() => {
+        const frame = requestAnimationFrame(() => {
+            const current = list.current?.querySelector('[aria-current="step"]');
+            if (!list.current || !current) {
+                return;
+            }
+            const box = list.current.getBoundingClientRect();
+            const step = current.getBoundingClientRect();
+            list.current.scrollTop += step.top + step.height / 2 - (box.top + box.height / 2);
+        });
+        return () => cancelAnimationFrame(frame);
+    }, []);
 
     return (
         <ol
+            ref={list}
             aria-label={t('task.path')}
             className="max-h-[min(55dvh,420px)] overflow-y-auto rounded-xl border border-line bg-canvas p-1"
         >
