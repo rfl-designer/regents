@@ -89,7 +89,7 @@ export default function TaskDrawer({ task, open, board, url, agents, members, on
                         <li
                             key={item.id}
                             aria-current={item.id === task.column_id ? 'step' : undefined}
-                            className={`flex shrink-0 items-center gap-1 rounded-full border py-0.5 pr-2 pl-1 text-xs ${item.id === task.column_id ? 'border-accent bg-accent/10 font-semibold' : task.path.includes(item.id) ? 'border-line text-ink' : 'border-line text-muted'}`}
+                            className={`flex shrink-0 items-center gap-1 rounded-full border py-0.5 pr-2 pl-1 text-xs transition-colors duration-200 ease-ui ${item.id === task.column_id ? 'border-accent bg-accent/10 font-semibold' : task.path.includes(item.id) ? 'border-line text-ink' : 'border-line text-muted'}`}
                         >
                             <Responsible column={item} agents={agents} size={18} />
                             {item.name}
