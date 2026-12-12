@@ -302,7 +302,7 @@ impl Runner {
             return self.abort(
                 start.run_id,
                 RejectReason::WorktreeFailed,
-                Some(redaction.text("a pasta da raiz não existe no worktree da Task")),
+                Some(redaction.text("a pasta da raiz não existe na base do worktree da Task: faça commit e push dela ou mude a raiz do Agent")),
             );
         }
         let gateway = match self.open_gateway(&start, redaction.clone()) {

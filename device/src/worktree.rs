@@ -305,7 +305,9 @@ async fn default_branch(top: &Path) -> Result<String, String> {
         Ok(Ok(_)) => known().await,
         _ => Err(String::new()),
     };
-    default.map_err(|_| "não achei a branch padrão do origin".to_owned())
+    default.map_err(|_| {
+        "não achei a branch padrão do origin: rode `git remote set-head origin -a` no repositório".to_owned()
+    })
 }
 
 /// `None`: limpo. Um erro de git nunca conta como saída vazia: na dúvida, `Unchecked`.
@@ -739,7 +741,10 @@ mod tests {
 
         let (path, made) = fixture.ensure(&worktrees, 4).await;
 
-        assert_eq!(made, Err("não achei a branch padrão do origin".to_owned()));
+        assert_eq!(
+            made,
+            Err("não achei a branch padrão do origin: rode `git remote set-head origin -a` no repositório".to_owned())
+        );
         assert!(!path.exists());
     }
 

@@ -2865,7 +2865,10 @@ fn a_root_subfolder_missing_in_the_worktree_rejects_with_worktree_failed() {
         instance.send(for_task(run_start(run_id, &local), 7));
         let rejection = instance.rejection(run_id);
         assert_eq!(rejection["reason"], "worktree_failed");
-        assert_eq!(rejection["detail"], "a pasta da raiz não existe no worktree da Task");
+        assert_eq!(
+            rejection["detail"],
+            "a pasta da raiz não existe na base do worktree da Task: faça commit e push dela ou mude a raiz do Agent"
+        );
         assert!(instance.events(run_id).is_empty());
     }
     assert!(setup.invocations().is_empty());
