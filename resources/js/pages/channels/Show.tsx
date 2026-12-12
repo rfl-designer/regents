@@ -298,7 +298,8 @@ export default function Show({ conversation, board = null, task = null, can_crea
             )}
             {board && task && openedTask && (
                 <TaskDrawer
-                    key={task.id}
+                    // Not the bare id: the `BoardLens` beside it has the id of the `Channel` as its key.
+                    key={`task:${task.id}`}
                     task={openedTask}
                     open={task}
                     board={board}
