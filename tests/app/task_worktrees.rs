@@ -540,9 +540,9 @@ async fn finish_run(daemon: &mut FakeDaemon, run_id: i64, sequence: i64) {
 
 fn kept_text(device: &Device, lines: &[&str]) -> String {
     format!(
-        "O worktree desta Task ficou no Device {}:\n{}",
+        "O worktree desta Task ficou no Device {}:\n\n{}",
         device.name,
-        lines.join("\n")
+        lines.join("\n\n")
     )
 }
 

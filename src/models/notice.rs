@@ -160,7 +160,7 @@ impl Notice {
                     false => format!("This Task's worktree stayed on Device {device}:"),
                 };
                 kept.iter()
-                    .fold(head, |text, item| format!("{text}\n{}", item.line(pt)))
+                    .fold(head, |text, item| format!("{text}\n\n{}", item.line(pt)))
             }
             Self::TaskWorktreeStaleBase { device } => match pt {
                 true => format!(
@@ -380,11 +380,11 @@ mod tests {
 
         assert_eq!(
             notice.text(Locale::PtBr),
-            "O worktree desta Task ficou no Device mac:\napp: há mudanças fora de commit.\nlib: há commits que não estão no origin.\napi: não consegui checar o worktree."
+            "O worktree desta Task ficou no Device mac:\n\napp: há mudanças fora de commit.\n\nlib: há commits que não estão no origin.\n\napi: não consegui checar o worktree."
         );
         assert_eq!(
             notice.text(Locale::En),
-            "This Task's worktree stayed on Device mac:\napp: there are uncommitted changes.\nlib: there are commits that are not on origin.\napi: the worktree couldn't be checked."
+            "This Task's worktree stayed on Device mac:\n\napp: there are uncommitted changes.\n\nlib: there are commits that are not on origin.\n\napi: the worktree couldn't be checked."
         );
     }
 
