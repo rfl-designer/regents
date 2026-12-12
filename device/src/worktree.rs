@@ -1,6 +1,7 @@
 //! Todo comando git do daemon: o `TaskWorktree` de uma `Task` por repositório (Spec #165).
 
 use crate::config::Paths;
+use regents_protocol::channel::{KeptReason, KeptWorktree};
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
@@ -127,7 +128,7 @@ impl Worktrees {
     /// Cria o `TaskWorktree` da chave se ele não existe. O `bool` é o `stale_base`.
     pub async fn ensure(&self, task_id: i64, repo: &Repository, path: &Path) -> Result<bool, String> {
         let key = (task_id, repo.common_dir.clone());
-        let lock = self.state().locks.entry(key).or_default().clone();
+        let lock = self.lock(key);
         let _creating = lock.lock().await;
         if git(path, &["rev-parse", "--is-inside-work-tree"]).await.is_ok() {
             return Ok(false);
@@ -136,6 +137,67 @@ impl Worktrees {
         let stale_base = create(repo, path, &branch).await?;
         self.record(task_id, repo, path);
         Ok(stale_base)
+    }
+
+    /// Apaga os `TaskWorktrees` limpos da `Task`; devolve os que ficaram. A checagem e a remoção
+    /// rodam sob a trava da chave, então um `run.start` da mesma chave espera e recria o `TaskWorktree`.
+    pub async fn remove(&self, task_id: i64, in_use: impl Fn(&Path) -> bool) -> Vec<KeptWorktree> {
+        let entries: Vec<Entry> = self
+            .state()
+            .entries
+            .iter()
+            .filter(|e| e.task_id == task_id)
+            .cloned()
+            .collect();
+        let mut kept = Vec::new();
+        for entry in entries {
+            let reason = match in_use(&entry.path) {
+                true => Some(KeptReason::Busy),
+                false => self.remove_if_clean(&entry).await,
+            };
+            if let Some(reason) = reason {
+                kept.push(KeptWorktree {
+                    repository: entry.repository,
+                    reason,
+                });
+            }
+        }
+        kept
+    }
+
+    async fn remove_if_clean(&self, entry: &Entry) -> Option<KeptReason> {
+        let lock = self.lock(entry.key());
+        let _checking = lock.lock().await;
+        let reason = match entry.path.is_dir() {
+            true => check(&entry.path, &format!("regents/task-{}", entry.task_id)).await,
+            false => None,
+        };
+        if reason.is_none() && !self.delete(entry).await {
+            return Some(KeptReason::Unchecked);
+        }
+        reason
+    }
+
+    /// Tira o `TaskWorktree` do disco e da lista; `false` se o git recusou e nada saiu.
+    async fn delete(&self, entry: &Entry) -> bool {
+        let common = entry.common_dir.as_path();
+        if entry.path.is_dir() {
+            let path = entry.path.to_string_lossy();
+            // O `--force` vem do plano da Spec #165; sem ele o git já recusa um worktree sujo e apaga só ignorados.
+            if git(common, &["worktree", "remove", "--force", &path]).await.is_err() {
+                return false;
+            }
+        }
+        let _ = git(common, &["worktree", "prune"]).await;
+        let mut state = self.state();
+        let key = entry.key();
+        state.entries.retain(|other| other.key() != key);
+        self.save(&state);
+        true
+    }
+
+    fn lock(&self, key: Key) -> Arc<tokio::sync::Mutex<()>> {
+        self.state().locks.entry(key).or_default().clone()
     }
 
     fn record(&self, task_id: i64, repo: &Repository, path: &Path) {
@@ -151,6 +213,10 @@ impl Worktrees {
             path: path.to_owned(),
             repository: repo.name.clone(),
         });
+        self.save(&state);
+    }
+
+    fn save(&self, state: &State) {
         let saved = serde_json::to_vec_pretty(&state.entries)
             .map_err(std::io::Error::from)
             .and_then(|bytes| {
@@ -216,6 +282,31 @@ async fn default_branch(top: &Path) -> Result<String, String> {
         _ => Err(String::new()),
     };
     default.map_err(|_| "não achei a branch padrão do origin".to_owned())
+}
+
+/// `None`: limpo. Um erro de git nunca conta como saída vazia: na dúvida, `Unchecked`.
+async fn check(path: &Path, branch: &str) -> Option<KeptReason> {
+    let _ = fetch(path).await;
+    match git(path, &["status", "--porcelain"]).await {
+        Err(_) => return Some(KeptReason::Unchecked),
+        Ok(changes) if !changes.is_empty() => return Some(KeptReason::Dirty),
+        Ok(_) => {}
+    }
+    let has_branch = git(
+        path,
+        &["show-ref", "--verify", "--quiet", &format!("refs/heads/{branch}")],
+    )
+    .await
+    .is_ok();
+    let tips = if has_branch { vec!["HEAD", branch] } else { vec!["HEAD"] };
+    let mut args = vec!["rev-list"];
+    args.extend(tips);
+    args.extend(["--not", "--remotes=origin"]);
+    match git(path, &args).await {
+        Err(_) => Some(KeptReason::Unchecked),
+        Ok(ahead) if !ahead.is_empty() => Some(KeptReason::Unpushed),
+        Ok(_) => None,
+    }
 }
 
 /// Sem `--prune`: uma branch apagada no origin continua como `origin/*` local, que a remoção usa como prova de envio.
@@ -594,5 +685,242 @@ mod tests {
 
         assert_eq!(made, Err("não achei a branch padrão do origin".to_owned()));
         assert!(!path.exists());
+    }
+
+    fn kept(repository: &str, reason: KeptReason) -> KeptWorktree {
+        KeptWorktree {
+            repository: repository.to_owned(),
+            reason,
+        }
+    }
+
+    fn never(_: &Path) -> bool {
+        false
+    }
+
+    fn branches(root: &Path) -> String {
+        git(root, &["branch", "--list", "regents/task-*"])
+    }
+
+    fn listed(worktrees: &Worktrees, task_id: i64) -> usize {
+        worktrees
+            .state()
+            .entries
+            .iter()
+            .filter(|e| e.task_id == task_id)
+            .count()
+    }
+
+    #[tokio::test]
+    async fn a_clean_pushed_worktree_is_removed_and_the_branch_stays() {
+        let fixture = Fixture::new();
+        let worktrees = Worktrees::load(&fixture.paths);
+        let (path, _) = fixture.ensure(&worktrees, 1).await;
+
+        let left = worktrees.remove(1, never).await;
+
+        assert_eq!(left, []);
+        assert!(!path.exists());
+        assert!(branches(&fixture.root()).contains("regents/task-1"));
+        assert!(!git(&fixture.root(), &["worktree", "list", "--porcelain"]).contains("worktrees/1/repo"));
+        assert_eq!(listed(&worktrees, 1), 0);
+        assert_eq!(
+            Worktrees::load(&fixture.paths).state().entries.len(),
+            0,
+            "a lista gravada também"
+        );
+    }
+
+    #[tokio::test]
+    async fn a_changed_or_new_file_keeps_the_worktree_as_dirty() {
+        let fixture = Fixture::new();
+        let worktrees = Worktrees::load(&fixture.paths);
+        let (changed, _) = fixture.ensure(&worktrees, 1).await;
+        std::fs::write(changed.join("device/a.txt"), "mudou").unwrap();
+        let (fresh, _) = fixture.ensure(&worktrees, 2).await;
+        std::fs::write(fresh.join("novo.txt"), "n").unwrap();
+
+        assert_eq!(worktrees.remove(1, never).await, [kept("repo", KeptReason::Dirty)]);
+        assert_eq!(worktrees.remove(2, never).await, [kept("repo", KeptReason::Dirty)]);
+
+        assert!(changed.join("device/a.txt").is_file() && fresh.join("novo.txt").is_file());
+        assert_eq!(listed(&worktrees, 1) + listed(&worktrees, 2), 2);
+    }
+
+    #[tokio::test]
+    async fn a_commit_missing_from_the_origin_keeps_the_worktree_as_unpushed() {
+        let fixture = Fixture::new();
+        let worktrees = Worktrees::load(&fixture.paths);
+        let (path, _) = fixture.ensure(&worktrees, 1).await;
+        std::fs::write(path.join("w.txt"), "w").unwrap();
+        git(&path, &["add", "-A"]);
+        git(&path, &["commit", "-qm", "w1"]);
+
+        let left = worktrees.remove(1, never).await;
+
+        assert_eq!(left, [kept("repo", KeptReason::Unpushed)]);
+        assert!(path.join("w.txt").is_file());
+        assert_eq!(listed(&worktrees, 1), 1);
+    }
+
+    #[tokio::test]
+    async fn a_pushed_branch_deleted_on_the_origin_is_still_proof_of_delivery() {
+        let fixture = Fixture::new();
+        let worktrees = Worktrees::load(&fixture.paths);
+        let (path, _) = fixture.ensure(&worktrees, 1).await;
+        std::fs::write(path.join("w.txt"), "w").unwrap();
+        git(&path, &["add", "-A"]);
+        git(&path, &["commit", "-qm", "w1"]);
+        git(&path, &["push", "-q", "origin", "regents/task-1"]);
+        git(&fixture.base().join("origin.git"), &["branch", "-D", "regents/task-1"]);
+        git(&fixture.root(), &["fetch", "-q", "origin"]);
+        git(&fixture.root(), &["config", "fetch.prune", "true"]);
+
+        let left = worktrees.remove(1, never).await;
+
+        assert_eq!(left, []);
+        assert!(!path.exists());
+        assert!(
+            Command::new("git")
+                .arg("-C")
+                .arg(fixture.root())
+                .args(["rev-parse", "-q", "--verify", "origin/regents/task-1"])
+                .output()
+                .unwrap()
+                .status
+                .success(),
+            "o fetch do daemon não apaga a ref origin/*"
+        );
+    }
+
+    #[tokio::test]
+    async fn only_ignored_files_do_not_keep_the_worktree() {
+        let fixture = Fixture::new();
+        std::fs::write(fixture.seed().join(".gitignore"), "node_modules\n.env\n").unwrap();
+        fixture.push_file("x.txt");
+        let worktrees = Worktrees::load(&fixture.paths);
+        let (path, _) = fixture.ensure(&worktrees, 1).await;
+        std::fs::create_dir_all(path.join("node_modules/x")).unwrap();
+        std::fs::write(path.join("node_modules/x/i.js"), "i").unwrap();
+        std::fs::write(path.join(".env"), "S=1").unwrap();
+
+        let left = worktrees.remove(1, never).await;
+
+        assert_eq!(left, []);
+        assert!(!path.exists());
+    }
+
+    #[tokio::test]
+    async fn two_repositories_of_one_task_each_report_their_own_reason() {
+        let fixture = Fixture::new();
+        git(&fixture.base(), &["clone", "-q", "origin.git", "outro/second"]);
+        let other = repository_of(&fixture.base().join("outro/second")).unwrap();
+        let worktrees = Worktrees::load(&fixture.paths);
+        let (first, _) = fixture.ensure(&worktrees, 1).await;
+        std::fs::write(first.join("novo.txt"), "n").unwrap();
+        let second = worktrees.place(1, &other);
+        worktrees.ensure(1, &other, &second).await.unwrap();
+        std::fs::write(second.join("w.txt"), "w").unwrap();
+        git(&second, &["add", "-A"]);
+        git(&second, &["commit", "-qm", "w"]);
+
+        let left = worktrees.remove(1, never).await;
+
+        assert_eq!(
+            left,
+            [kept("repo", KeptReason::Dirty), kept("second", KeptReason::Unpushed)]
+        );
+    }
+
+    #[tokio::test]
+    async fn a_worktree_in_use_is_busy_and_untouched_while_the_others_go() {
+        let fixture = Fixture::new();
+        let worktrees = Worktrees::load(&fixture.paths);
+        let (busy, _) = fixture.ensure(&worktrees, 1).await;
+        let repo = fixture.repo();
+        let other_root = fixture.base().join("outro/second");
+        git(&fixture.base(), &["clone", "-q", "origin.git", "outro/second"]);
+        let other = repository_of(&other_root).unwrap();
+        let free = worktrees.place(1, &other);
+        worktrees.ensure(1, &other, &free).await.unwrap();
+        assert_eq!(repo.name, "repo");
+
+        let inside = busy.join("device");
+        let left = worktrees.remove(1, |path| inside.starts_with(path)).await;
+
+        assert_eq!(left, [kept("repo", KeptReason::Busy)]);
+        assert!(busy.is_dir());
+        assert!(!free.exists());
+    }
+
+    #[tokio::test]
+    async fn a_deleted_folder_leaves_the_list_without_an_item() {
+        let fixture = Fixture::new();
+        let worktrees = Worktrees::load(&fixture.paths);
+        let (path, _) = fixture.ensure(&worktrees, 1).await;
+        std::fs::remove_dir_all(&path).unwrap();
+
+        let left = worktrees.remove(1, never).await;
+
+        assert_eq!(left, []);
+        assert_eq!(listed(&worktrees, 1), 0);
+        assert!(!git(&fixture.root(), &["worktree", "list", "--porcelain"]).contains("worktrees/1/repo"));
+        assert!(branches(&fixture.root()).contains("regents/task-1"));
+    }
+
+    #[tokio::test]
+    async fn a_git_error_during_the_check_keeps_the_worktree_as_unchecked() {
+        let fixture = Fixture::new();
+        let worktrees = Worktrees::load(&fixture.paths);
+        let (path, _) = fixture.ensure(&worktrees, 1).await;
+        std::fs::write(path.join(".git"), "lixo").unwrap();
+
+        let left = worktrees.remove(1, never).await;
+
+        assert_eq!(left, [kept("repo", KeptReason::Unchecked)]);
+        assert!(path.join("device/a.txt").is_file());
+        assert_eq!(listed(&worktrees, 1), 1);
+    }
+
+    #[tokio::test]
+    async fn an_unreachable_origin_checks_against_the_last_known_state() {
+        let fixture = Fixture::new();
+        let worktrees = Worktrees::load(&fixture.paths);
+        let (path, _) = fixture.ensure(&worktrees, 1).await;
+        fixture.break_origin();
+
+        let left = worktrees.remove(1, never).await;
+
+        assert_eq!(left, []);
+        assert!(!path.exists());
+    }
+
+    #[tokio::test]
+    async fn an_unknown_task_has_nothing_to_remove_and_a_second_request_leaves_the_same_state() {
+        let fixture = Fixture::new();
+        let worktrees = Worktrees::load(&fixture.paths);
+        let (path, _) = fixture.ensure(&worktrees, 1).await;
+        std::fs::write(path.join("novo.txt"), "n").unwrap();
+
+        assert_eq!(worktrees.remove(99, never).await, []);
+        let first = worktrees.remove(1, never).await;
+        let second = worktrees.remove(1, never).await;
+
+        assert_eq!(first, [kept("repo", KeptReason::Dirty)]);
+        assert_eq!(first, second);
+        assert!(path.join("novo.txt").is_file());
+    }
+
+    #[tokio::test]
+    async fn a_new_run_of_the_same_key_after_the_removal_comes_back_on_the_same_branch() {
+        let fixture = Fixture::new();
+        let worktrees = Worktrees::load(&fixture.paths);
+        let (path, _) = fixture.ensure(&worktrees, 1).await;
+        worktrees.remove(1, never).await;
+
+        let (again, made) = fixture.ensure(&worktrees, 1).await;
+
+        assert_eq!((again.clone(), made), (path, Ok(false)));
+        assert_eq!(git(&again, &["branch", "--show-current"]), "regents/task-1");
     }
 }

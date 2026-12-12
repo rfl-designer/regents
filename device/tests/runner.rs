@@ -3118,3 +3118,193 @@ fn a_task_id_below_one_rejects_with_worktree_failed() {
     }
     assert!(setup.invocations().is_empty());
 }
+
+fn git_in(dir: &Path, args: &[&str]) -> String {
+    let output = Command::new("git")
+        .arg("-C")
+        .arg(dir)
+        .args(args)
+        .env("GIT_CONFIG_GLOBAL", "/dev/null")
+        .env("GIT_CONFIG_NOSYSTEM", "1")
+        .env("GIT_AUTHOR_NAME", "t")
+        .env("GIT_AUTHOR_EMAIL", "t@t")
+        .env("GIT_COMMITTER_NAME", "t")
+        .env("GIT_COMMITTER_EMAIL", "t@t")
+        .output()
+        .unwrap();
+    assert!(output.status.success(), "git {args:?}");
+    String::from_utf8(output.stdout).unwrap().trim().to_owned()
+}
+
+/// Roda a `Task` até o fim e devolve o `TaskWorktree` que ficou no disco.
+fn run_task(instance: &Instance, setup: &Setup, run_id: i64, repo: &Path, task_id: i64) -> PathBuf {
+    instance.send(for_task(run_start(run_id, repo), task_id));
+    instance.run_events(run_id);
+    worktree_of(setup, task_id, repo.file_name().unwrap().to_str().unwrap())
+}
+
+fn removals(inbox: &[Value]) -> Vec<Value> {
+    inbox
+        .iter()
+        .filter(|m| m["type"] == "worktree.removal")
+        .cloned()
+        .collect()
+}
+
+fn request_removal(instance: &Instance, task_id: i64, generation: i64) -> Value {
+    let before = removals(&instance.shared.inbox.lock().unwrap()).len();
+    instance.send(json!({ "type": "worktree.remove", "task_id": task_id, "generation": generation }));
+    let inbox = instance.wait_until("o worktree.removal", |inbox| removals(inbox).len() > before);
+    removals(&inbox)[before].clone()
+}
+
+#[test]
+fn worktree_remove_answers_with_the_kept_worktrees_and_the_generation() {
+    let instance = Instance::start();
+    let setup = Setup::new(&instance);
+    setup.play_lines(&[init("s-1"), success([0, 0, 0, 0])]);
+    let repo = git_repo(&setup, "repo");
+    let _daemon = setup.spawn();
+    instance.wait_for_hello();
+    let worktree = run_task(&instance, &setup, 1, &repo, 7);
+
+    let answer = request_removal(&instance, 7, 42);
+
+    assert_eq!(answer["task_id"], 7);
+    assert_eq!(answer["generation"], 42);
+    assert_eq!(answer["kept"], json!([]));
+    assert!(!worktree.exists());
+    assert!(git_in(&repo, &["branch", "--list", "regents/task-7"]).contains("regents/task-7"));
+    let list = std::fs::read_to_string(setup.home.path().join("worktrees.json")).unwrap();
+    assert_eq!(serde_json::from_str::<Value>(&list).unwrap(), json!([]));
+}
+
+#[test]
+fn two_repositories_of_one_task_report_one_dirty_and_one_unpushed() {
+    let instance = Instance::start();
+    let setup = Setup::new(&instance);
+    setup.play_lines(&[init("s-1"), success([0, 0, 0, 0])]);
+    let first = git_repo(&setup, "um");
+    let second = git_repo(&setup, "dois");
+    let _daemon = setup.spawn();
+    instance.wait_for_hello();
+    let dirty = run_task(&instance, &setup, 1, &first, 5);
+    let unpushed = run_task(&instance, &setup, 2, &second, 5);
+    std::fs::write(dirty.join("novo.txt"), "n").unwrap();
+    std::fs::write(unpushed.join("w.txt"), "w").unwrap();
+    git_in(&unpushed, &["add", "-A"]);
+    git_in(&unpushed, &["commit", "-qm", "w"]);
+
+    let answer = request_removal(&instance, 5, 1);
+
+    assert_eq!(
+        answer["kept"],
+        json!([
+            { "repository": "um", "reason": "dirty" },
+            { "repository": "dois", "reason": "unpushed" },
+        ])
+    );
+    assert!(dirty.join("novo.txt").is_file() && unpushed.join("w.txt").is_file());
+}
+
+#[test]
+fn ignored_files_and_a_branch_deleted_on_the_origin_do_not_keep_the_worktree() {
+    let instance = Instance::start();
+    let setup = Setup::new(&instance);
+    setup.play_lines(&[init("s-1"), success([0, 0, 0, 0])]);
+    let repo = git_repo(&setup, "repo");
+    std::fs::write(repo.join(".git/info/exclude"), "node_modules\n").unwrap();
+    git_in(&repo, &["config", "fetch.prune", "true"]);
+    let _daemon = setup.spawn();
+    instance.wait_for_hello();
+    let worktree = run_task(&instance, &setup, 1, &repo, 3);
+    std::fs::create_dir_all(worktree.join("node_modules/x")).unwrap();
+    std::fs::write(worktree.join("node_modules/x/i.js"), "i").unwrap();
+    std::fs::write(worktree.join("w.txt"), "w").unwrap();
+    git_in(&worktree, &["add", "-A"]);
+    git_in(&worktree, &["commit", "-qm", "w"]);
+    git_in(&worktree, &["push", "-q", "origin", "regents/task-3"]);
+    let origin = setup.logs.path().join("repo-origin.git");
+    git_in(&origin, &["branch", "-D", "regents/task-3"]);
+
+    let answer = request_removal(&instance, 3, 1);
+
+    assert_eq!(answer["kept"], json!([]));
+    assert!(!worktree.exists());
+}
+
+#[test]
+fn a_worktree_in_use_by_a_live_run_is_busy_and_nothing_is_deleted() {
+    let instance = Instance::start();
+    let setup = Setup::new(&instance);
+    slow(&setup);
+    let repo = git_repo(&setup, "repo");
+    let _daemon = setup.spawn();
+    instance.wait_for_hello();
+    instance.send(for_task(run_start(1, &repo.join("a")), 2));
+    instance.wait_until("o started", |inbox| started(inbox, 1));
+
+    let answer = request_removal(&instance, 2, 1);
+
+    assert_eq!(answer["kept"], json!([{ "repository": "repo", "reason": "busy" }]));
+    assert!(worktree_of(&setup, 2, "repo").join("a/a.txt").is_file());
+}
+
+#[test]
+fn an_unknown_task_has_an_empty_answer_and_two_requests_leave_the_same_state() {
+    let instance = Instance::start();
+    let setup = Setup::new(&instance);
+    setup.play_lines(&[init("s-1"), success([0, 0, 0, 0])]);
+    let repo = git_repo(&setup, "repo");
+    let _daemon = setup.spawn();
+    instance.wait_for_hello();
+    let worktree = run_task(&instance, &setup, 1, &repo, 4);
+    std::fs::write(worktree.join("novo.txt"), "n").unwrap();
+
+    let unknown = request_removal(&instance, 99, 1);
+    let first = request_removal(&instance, 4, 2);
+    let second = request_removal(&instance, 4, 3);
+
+    assert_eq!(unknown["kept"], json!([]));
+    assert_eq!(first["kept"], json!([{ "repository": "repo", "reason": "dirty" }]));
+    assert_eq!(second["kept"], first["kept"]);
+    assert!(worktree.join("novo.txt").is_file());
+}
+
+#[test]
+fn a_task_run_during_the_removal_waits_and_recreates_on_the_same_branch() {
+    let instance = Instance::start();
+    let setup = Setup::new(&instance);
+    setup.play_lines(&[init("s-1"), success([0, 0, 0, 0])]);
+    let repo = git_repo(&setup, "repo");
+    let _daemon = setup.spawn();
+    instance.wait_for_hello();
+    let worktree = run_task(&instance, &setup, 1, &repo, 6);
+    let marker = setup.logs.path().join("fetching");
+    let wrapper = setup.tools.path().join("git");
+    std::fs::write(
+        &wrapper,
+        format!(
+            "#!/bin/sh\ncase \"$*\" in *fetch*) touch {}; sleep 1.5;; esac\nexec /usr/bin/git \"$@\"\n",
+            marker.display()
+        ),
+    )
+    .unwrap();
+    std::fs::set_permissions(&wrapper, std::fs::Permissions::from_mode(0o755)).unwrap();
+
+    instance.send(json!({ "type": "worktree.remove", "task_id": 6, "generation": 9 }));
+    let deadline = Instant::now() + Duration::from_secs(20);
+    while !marker.exists() {
+        assert!(Instant::now() < deadline, "o fetch da remoção não começou");
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    instance.send(for_task(run_start(2, &repo), 6));
+    let inbox = instance.wait_until("o started do run 2", |inbox| started(inbox, 2));
+
+    let position = |found: &dyn Fn(&Value) -> bool| inbox.iter().position(found).unwrap();
+    let removed = position(&|m| m["type"] == "worktree.removal");
+    let restarted = position(&|m| m["run_id"] == 2 && m["event"]["kind"] == "started");
+    assert!(removed < restarted, "o run esperou a remoção");
+    assert_eq!(inbox[removed]["kept"], json!([]));
+    assert_eq!(git_in(&worktree, &["branch", "--show-current"]), "regents/task-6");
+}

@@ -179,6 +179,19 @@ impl Runner {
         }
     }
 
+    pub fn remove_worktrees(&self, task_id: i64, generation: i32) {
+        let runner = self.clone();
+        tokio::spawn(async move {
+            let in_use = |path: &Path| runner.live().runs.values().any(|run| run.root.starts_with(path));
+            let kept = runner.worktrees.remove(task_id, in_use).await;
+            let _ = runner.out.send(DaemonMessage::WorktreeRemoval {
+                task_id,
+                generation,
+                kept,
+            });
+        });
+    }
+
     fn admit(&self, start: &StartRun) -> Result<Admitted, Refusal> {
         if start.task_id.is_some_and(|task_id| task_id < 1) {
             return Err(Refusal(
