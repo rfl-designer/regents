@@ -13,3 +13,18 @@
 - **The path of steps of a Board is one line that scrolls horizontally, centered on the current step. Only the current step shows its name and "n/total"; the other steps show only their avatar, with the name in `title` and `aria-label`. Never wrap the steps onto more lines.**
   Why: with many steps (12 to 20), wrapped pills took four lines on a phone and the Task drawer became unusable.
   <!-- 2026-12-12, Task 4: "ainda está muito ruim em um board com muitas etapas"; picked "Trilho", then "compacto" -->
+
+## Interaction
+
+- **In a row with one primary action and one secondary action (for example "Aprovar → <etapa>" and "Devolver…"), the primary action shrinks and cuts its label with "…" (`min-width: 0`, `text-overflow: ellipsis`, full label in `title`). The secondary action never shrinks and never cuts its label (`flex: none`, `white-space: nowrap`).**
+  Why: a secondary action with a cut label looks broken, and the user cannot see the option (inferred, confirmed by the owner).
+  <!-- 2026-12-12, Task 4: "ajuste o tamanho do botão aprovar para aparecer devolver completo"; rule approved with "grave as 3" -->
+- **Every modal and every drawer closes on a click outside it (on the backdrop). A layer inside it (image viewer, sheet, menu) closes only itself: a click outside that layer, its close button or `Esc` never close the modal under it. On a `<dialog>`, `onClose` ignores a `close` event that comes from a nested dialog (`event.target === event.currentTarget`).**
+  Why: the owner did not give a reason. The owner asked for this on the Task drawer and approved it for all modals.
+  <!-- 2026-12-12, Task 4: "clicar fora do modal tbm fecha o modal. fechar uma imagem em visualização não fecha o modal."; scope "todos os modais" approved with "grave as 3" -->
+
+## Form controls
+
+- **A `<select>` with a custom chevron puts the chevron 14px from the right edge and keeps 40px of right padding for the text (`appearance: none`, `padding-right: 40px`, background chevron at `right 14px center`). The chevron never touches the border.**
+  Why: the owner saw the chevron of the "Devolver para" select too close to the border.
+  <!-- 2026-12-12, Task 4: "ajuste apenas no select de devolver, o chevron está muito colado na borda"; made a rule for all selects with "grave as 3" -->
