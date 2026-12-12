@@ -1,9 +1,13 @@
 use crate::support;
 
+use app::actions::agent_memory;
 use app::actions::device_channel::Presence;
+use app::actions::wiki::{self, Draft, Writer};
 use app::models::{
-    Agent, ApprovalRequest, BoardColumn, Device, Message, Run, RunStatus, Task, TaskWorktreeRemoval, WaitReason,
+    Agent, AgentSession, ApprovalRequest, BoardColumn, Device, Message, Run, RunStatus, Task, TaskWorktreeRemoval,
+    WaitReason,
 };
+use laravel::model::update;
 use laravel::testing::prelude::*;
 use regents_protocol::channel::{DaemonMessage, KeptReason, KeptWorktree, RejectReason, ServerMessage};
 use regents_protocol::run::{ApprovalAction, ApprovalAsk, FinishResult, RunEvent, Tokens};
@@ -905,6 +909,258 @@ async fn reordering_columns_asks_nothing(app: Application) -> laravel::Result<()
     assert_eq!(Task::find_or_fail(task.id).await?.column_id, column);
     assert_eq!(TaskWorktreeRemoval::query().count().await?, 0);
     assert_eq!(removal_request(&mut daemon).await, None);
+
+    Ok(())
+}
+
+struct Chat {
+    run_id: i64,
+    native_session_id: Option<String>,
+    session_root: Option<String>,
+    input: String,
+}
+
+async fn chat_start(daemon: &mut FakeDaemon) -> Chat {
+    match daemon.recv().await {
+        Some(ServerMessage::RunStart {
+            run_id,
+            native_session_id,
+            session_root,
+            input,
+            ..
+        }) => Chat {
+            run_id,
+            native_session_id,
+            session_root,
+            input,
+        },
+        other => panic!("expected run.start, got {other:?}"),
+    }
+}
+
+async fn session_of(agent: &Agent, yard: &Yard) -> laravel::Result<AgentSession> {
+    AgentSession::query()
+        .filter(AgentSession::agent_id.eq(agent.id) & AgentSession::channel_id.eq(yard.world.general.id))
+        .first_or_fail()
+        .await
+}
+
+fn session_started(id: &str) -> RunEvent {
+    RunEvent::Started {
+        native_session_id: id.to_owned(),
+    }
+}
+
+fn completed() -> RunEvent {
+    RunEvent::Finished {
+        result: FinishResult::Completed,
+        exit_code: Some(0),
+        error: None,
+        tokens: Tokens {
+            input: 1,
+            cache_write: 0,
+            cache_read: 0,
+            output: 1,
+        },
+        stderr: None,
+    }
+}
+
+/// Sends the `events` from `sequence` on and waits for the `ack` of the last one: the server saves a batch of events
+/// together, so it may hold the `ack` of an earlier one.
+async fn send_all(daemon: &mut FakeDaemon, run_id: i64, sequence: i64, events: Vec<RunEvent>) {
+    let last = sequence + events.len() as i64 - 1;
+    for (sequence, event) in (sequence..).zip(events) {
+        daemon
+            .send(DaemonMessage::Event {
+                run_id,
+                sequence,
+                event,
+            })
+            .await;
+    }
+    while daemon.recv().await != Some(ServerMessage::Ack { run_id, sequence: last }) {}
+}
+
+/// One chat `Run` that starts the native session `id` in `folder` (or in the root of the `Agent`) and ends.
+async fn chat_run(app: &Application, yard: &Yard, daemon: &mut FakeDaemon, id: &str, folder: Option<&str>) -> Chat {
+    yard.world
+        .say(app, &yard.world.general, "@a oi")
+        .await
+        .assert_status(201);
+    let start = chat_start(daemon).await;
+    let mut events: Vec<RunEvent> = folder.map(|folder| workdir(folder, false)).into_iter().collect();
+    events.extend([session_started(id), completed()]);
+    send_all(daemon, start.run_id, 1, events).await;
+
+    start
+}
+
+#[laravel::test]
+async fn the_started_event_records_the_native_root(app: Application) -> laravel::Result<()> {
+    let yard = yard(&app).await?;
+    let a = yard.world.agent("a", "/r").await?;
+    let mut daemon = yard.daemon("2.6").await;
+
+    chat_run(&app, &yard, &mut daemon, "s1", Some("/w/1/repo")).await;
+    assert_eq!(session_of(&a, &yard).await?.native_root.as_deref(), Some("/w/1/repo"));
+
+    yard.world
+        .say(&app, &yard.world.general, "@a de novo")
+        .await
+        .assert_status(201);
+    let again = chat_start(&mut daemon).await;
+    let mut session = session_of(&a, &yard).await?;
+    update!(session {
+        version: session.version + 1
+    })
+    .await?;
+    send_all(
+        &mut daemon,
+        again.run_id,
+        1,
+        vec![workdir("/w/2/repo", false), session_started("s2"), completed()],
+    )
+    .await;
+
+    let after = session_of(&a, &yard).await?;
+    assert_eq!(
+        (after.native_session_id.as_deref(), after.native_root.as_deref()),
+        (Some("s1"), Some("/w/1/repo")),
+        "a started of an old version of the Session changes nothing"
+    );
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn the_run_that_resumes_carries_the_session_root_of_a_2_6_device(app: Application) -> laravel::Result<()> {
+    let yard = yard(&app).await?;
+    let a = yard.world.agent("a", "/r").await?;
+    let mut daemon = yard.daemon("2.6").await;
+    let first = chat_run(&app, &yard, &mut daemon, "s1", Some("/w/1/repo")).await;
+    assert_eq!((first.native_session_id, first.session_root), (None, None));
+
+    yard.world
+        .say(&app, &yard.world.general, "@a dois")
+        .await
+        .assert_status(201);
+    let second = chat_start(&mut daemon).await;
+    assert_eq!(
+        (second.native_session_id.as_deref(), second.session_root.as_deref()),
+        (Some("s1"), Some("/w/1/repo"))
+    );
+    send_all(&mut daemon, second.run_id, 1, vec![completed()]).await;
+
+    let mut session = session_of(&a, &yard).await?;
+    update!(session {
+        native_root: None::<String>
+    })
+    .await?;
+    yard.world
+        .say(&app, &yard.world.general, "@a tres")
+        .await
+        .assert_status(201);
+    let third = chat_start(&mut daemon).await;
+    assert_eq!(
+        (third.native_session_id.as_deref(), third.session_root.as_deref()),
+        (Some("s1"), Some("/r")),
+        "a Session from before the delivery has no native root: the root of the Agent stands in"
+    );
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn a_2_5_device_gets_no_session_root(app: Application) -> laravel::Result<()> {
+    let yard = yard(&app).await?;
+    yard.world.agent("a", "/r").await?;
+    let mut daemon = yard.daemon("2.5").await;
+    chat_run(&app, &yard, &mut daemon, "s1", None).await;
+
+    yard.world
+        .say(&app, &yard.world.general, "@a dois")
+        .await
+        .assert_status(201);
+    let second = chat_start(&mut daemon).await;
+
+    assert_eq!(
+        (second.native_session_id.as_deref(), second.session_root),
+        (Some("s1"), None)
+    );
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn a_session_lost_by_folder_reseeds_and_the_run_goes_on(app: Application) -> laravel::Result<()> {
+    let yard = yard(&app).await?;
+    let a = yard.world.agent("a", "/r").await?;
+    let page = Draft {
+        title: "Reembolso",
+        summary: "Prazo de 14 dias",
+        content: "texto",
+    };
+    wiki::write(
+        yard.world.workspace.id,
+        None,
+        &page,
+        None,
+        Writer::Member(yard.world.member.id),
+    )
+    .await?
+    .unwrap();
+    agent_memory::write(a.id, "Prefiro respostas curtas.", 0, Writer::Agent(a.id))
+        .await?
+        .unwrap();
+    let mut daemon = yard.daemon("2.6").await;
+    let first = chat_run(&app, &yard, &mut daemon, "s1", Some("/w/1/repo")).await;
+    assert!(
+        first.input.contains("Prefiro respostas curtas."),
+        "input: {}",
+        first.input
+    );
+
+    yard.world
+        .say(&app, &yard.world.general, "@a dois")
+        .await
+        .assert_status(201);
+    let second = chat_start(&mut daemon).await;
+    assert!(
+        !second.input.contains("Prefiro respostas curtas."),
+        "input: {}",
+        second.input
+    );
+    daemon
+        .send(DaemonMessage::RunRejected {
+            run_id: second.run_id,
+            reason: RejectReason::SessionLost,
+            detail: None,
+        })
+        .await;
+
+    let retry = chat_start(&mut daemon).await;
+    assert_eq!(retry.run_id, second.run_id);
+    assert_eq!((retry.native_session_id, retry.session_root), (None, None));
+    assert!(
+        retry.input.contains("Prefiro respostas curtas."),
+        "input: {}",
+        retry.input
+    );
+    assert!(retry.input.contains("Reembolso"), "input: {}", retry.input);
+    send_all(
+        &mut daemon,
+        retry.run_id,
+        1,
+        vec![workdir("/w/2/repo", false), session_started("s2"), completed()],
+    )
+    .await;
+
+    let session = session_of(&a, &yard).await?;
+    assert_eq!(
+        (session.native_session_id.as_deref(), session.native_root.as_deref()),
+        (Some("s2"), Some("/w/2/repo"))
+    );
 
     Ok(())
 }

@@ -779,6 +779,7 @@ async fn record_session(run_id: i64, native_session_id: &str) -> laravel::Result
         if run.session_version == Some(session.version) {
             update!(session {
                 native_session_id: native_session_id.to_owned(),
+                native_root: run.workdir.clone().or_else(|| run.root.clone()),
                 last_sequence: sequence,
                 reseed: false,
                 has_started: true,
@@ -1099,6 +1100,10 @@ async fn start_runs(device_id: i64, release: bool) -> laravel::Result<Vec<Server
                     .await?;
                 let input = run_input::build(&run, &session).await?;
                 let resume = session.native_session_id.clone().filter(|_| !session.reseed);
+                let session_root = resume
+                    .as_ref()
+                    .filter(|_| device.knows_task_worktrees())
+                    .map(|_| session.native_root.clone().unwrap_or_else(|| agent.root.clone()));
                 let session_start = match (session.reseed, &resume) {
                     (true, _) => SessionStart::Reseeded,
                     (false, None) => SessionStart::Fresh,
@@ -1122,7 +1127,7 @@ async fn start_runs(device_id: i64, release: bool) -> laravel::Result<Vec<Server
                     root: agent.root.clone(),
                     native_session_id: resume,
                     task_id,
-                    session_root: None,
+                    session_root,
                     input: input.text,
                     autonomy: autonomy.into(),
                     device_mcp: agent.device_mcp.0.clone(),
