@@ -4,7 +4,7 @@ import { Form, Link, router, usePage } from '@inertiajs/react';
 import { createContext, type ReactNode, useContext, useEffect, useRef, useState } from 'react';
 
 import AgentAvatar, { type AvatarRing } from '@/components/AgentAvatar';
-import { BellIcon, MoonIcon } from '@/components/Icons';
+import { BellIcon, BookIcon, ChannelsIcon, MoonIcon, RoutineIcon } from '@/components/Icons';
 import { URGENT_MINUTES, expiresIn, shortRoot } from '@/lib/approvals';
 import { flashApproval, summary, title, useSecondsLeft } from '@/components/ApprovalCard';
 import ApprovalDrawer from '@/components/ApprovalDrawer';
@@ -134,7 +134,7 @@ export default function ShellLayout({ children }: { children: ReactNode }) {
                 <ShowChannelList.Provider value={() => setListOpenAt(page.url)}>
                     <GuideProvider showMain={() => setListOpenAt(null)}>
                         <div className="flex h-dvh overflow-hidden pt-[env(safe-area-inset-top)] pr-[env(safe-area-inset-right)] pb-[env(safe-area-inset-bottom)] pl-[env(safe-area-inset-left)]">
-                            <Rail shell={shell} className={mobile(listVisible)} />
+                            <Rail shell={shell} className={mobile(listVisible)} onOpen={() => setListOpenAt(null)} />
                             <Sidebar
                                 shell={shell}
                                 url={page.url}
@@ -155,41 +155,45 @@ export default function ShellLayout({ children }: { children: ReactNode }) {
     );
 }
 
-function Rail({ shell, className }: { shell: Shell; className: string }) {
+function Rail({ shell, className, onOpen }: { shell: Shell; className: string; onOpen: () => void }) {
     const live = useLiveAttention();
     const { t } = useI18n();
 
     return (
         <nav
             aria-label="Workspaces"
-            className={`${className} w-14 shrink-0 flex-col items-center gap-1.5 border-r border-line bg-panel py-2.5`}
+            className={`${className} w-14 shrink-0 flex-col items-center gap-1.5 border-r border-line bg-panel pt-1.5 pb-2.5`}
         >
-            {shell.workspaces.map((workspace) => (
+            {/* With many Workspaces only this list scrolls; the tools and the User menu stay on screen. pt-1 keeps the badge inside the scroll box. */}
+            <div className="flex min-h-0 w-full flex-1 flex-col items-center gap-1.5 overflow-y-auto overscroll-contain pt-1">
+                {shell.workspaces.map((workspace) => (
+                    <Link
+                        key={workspace.id}
+                        href={`/workspaces/${workspace.id}`}
+                        aria-label={workspace.name}
+                        aria-current={workspace.id === shell.workspace.id ? 'page' : undefined}
+                        className="relative flex size-11 shrink-0 items-center justify-center rounded-xl border border-line font-display text-lg font-semibold aria-[current=page]:border-accent aria-[current=page]:text-accent"
+                    >
+                        {workspace.name.trim().charAt(0).toUpperCase()}
+                        {live.countOf(workspace.id) > 0 && (
+                            <span className="absolute -top-1 -right-1 flex h-5 min-w-5 items-center justify-center rounded-full bg-(--warn-fg) px-1 font-sans text-xs font-semibold text-canvas">
+                                {dotCount(live.countOf(workspace.id))}
+                                <span className="sr-only">{t('shell.in_attention')}</span>
+                            </span>
+                        )}
+                    </Link>
+                ))}
                 <Link
-                    key={workspace.id}
-                    href={`/workspaces/${workspace.id}`}
-                    aria-label={workspace.name}
-                    aria-current={workspace.id === shell.workspace.id ? 'page' : undefined}
-                    className="relative flex size-11 items-center justify-center rounded-xl border border-line font-display text-lg font-semibold aria-[current=page]:border-accent aria-[current=page]:text-accent"
+                    href="/workspaces/create"
+                    aria-label={t('shell.create_workspace')}
+                    title={t('shell.create_workspace')}
+                    className="flex size-11 shrink-0 items-center justify-center rounded-xl border border-dashed border-line text-xl text-muted hover:text-ink"
                 >
-                    {workspace.name.trim().charAt(0).toUpperCase()}
-                    {live.countOf(workspace.id) > 0 && (
-                        <span className="absolute -top-1 -right-1 flex h-5 min-w-5 items-center justify-center rounded-full bg-(--warn-fg) px-1 font-sans text-xs font-semibold text-canvas">
-                            {dotCount(live.countOf(workspace.id))}
-                            <span className="sr-only">{t('shell.in_attention')}</span>
-                        </span>
-                    )}
+                    +
                 </Link>
-            ))}
-            <Link
-                href="/workspaces/create"
-                aria-label={t('shell.create_workspace')}
-                title={t('shell.create_workspace')}
-                className="flex size-11 items-center justify-center rounded-xl border border-dashed border-line text-xl text-muted hover:text-ink"
-            >
-                +
-            </Link>
-            <div className="mt-auto flex flex-col items-center gap-1.5">
+            </div>
+            <div className="flex flex-col items-center gap-1.5">
+                <WorkspaceTools shell={shell} onOpen={onOpen} />
                 {shell.do_not_disturb && (
                     <Link
                         href={`/workspaces/${shell.workspace.id}/notifications`}
@@ -203,6 +207,47 @@ function Rail({ shell, className }: { shell: Shell; className: string }) {
                 <UserMenu shell={shell} />
             </div>
         </nav>
+    );
+}
+
+/** Places of the Workspace that are not a conversation. They sit in the Rail so the Sidebar keeps only the conversations. */
+function WorkspaceTools({ shell, onOpen }: { shell: Shell; onOpen: () => void }) {
+    const { t } = useI18n();
+    const url = usePage().url.split('?')[0];
+    const root = `/workspaces/${shell.workspace.id}`;
+    const routines = shell.routine_count > 0 ? `Routines (${shell.routine_count})` : 'Routines';
+    const tools = [
+        { href: `${root}/wiki`, label: 'Wiki', icon: <BookIcon />, current: url.startsWith(`${root}/wiki`) },
+        {
+            href: `${root}/routines`,
+            label: routines,
+            icon: <RoutineIcon />,
+            current: url.startsWith(`${root}/routines`),
+        },
+        {
+            href: `${root}/channels`,
+            label: t('shell.browse_channels'),
+            icon: <ChannelsIcon />,
+            current: url === `${root}/channels`,
+        },
+    ];
+
+    return (
+        <div className="flex flex-col items-center gap-1.5 border-b border-line pb-1.5">
+            {tools.map((tool) => (
+                <Link
+                    key={tool.href}
+                    href={tool.href}
+                    onClick={onOpen}
+                    aria-label={tool.label}
+                    title={tool.label}
+                    aria-current={tool.current ? 'page' : undefined}
+                    className="flex size-11 items-center justify-center rounded-xl text-muted transition-colors duration-200 ease-ui hover:bg-canvas hover:text-ink aria-[current=page]:bg-canvas aria-[current=page]:text-accent"
+                >
+                    {tool.icon}
+                </Link>
+            ))}
+        </div>
     );
 }
 
@@ -317,8 +362,6 @@ function Sidebar({ shell, url, className, onOpen }: SidebarProps) {
     const base = `/workspaces/${shell.workspace.id}/channels`;
     const devices = `/workspaces/${shell.workspace.id}/devices`;
     const catalog = `/workspaces/${shell.workspace.id}/mcp-servers`;
-    const wiki = `/workspaces/${shell.workspace.id}/wiki`;
-    const routines = `/workspaces/${shell.workspace.id}/routines`;
     const { unread, mentions } = useUnreadCounts(shell);
     const agents = useAgents(shell);
     const directMessages = useDirectMessages(shell);
@@ -544,33 +587,6 @@ function Sidebar({ shell, url, className, onOpen }: SidebarProps) {
                 </section>
             </div>
             <div className="flex flex-col gap-0.5 border-t border-line p-2">
-                <Link
-                    href={wiki}
-                    onClick={onOpen}
-                    aria-current={url.split('?')[0].startsWith(wiki) ? 'page' : undefined}
-                    className="flex min-h-11 items-center rounded-lg px-3 text-sm text-muted hover:bg-canvas hover:text-ink aria-[current=page]:bg-canvas aria-[current=page]:font-medium aria-[current=page]:text-ink"
-                >
-                    Wiki
-                </Link>
-                <Link
-                    href={routines}
-                    onClick={onOpen}
-                    aria-current={url.split('?')[0].startsWith(routines) ? 'page' : undefined}
-                    className="flex min-h-11 items-center rounded-lg px-3 text-sm text-muted hover:bg-canvas hover:text-ink aria-[current=page]:bg-canvas aria-[current=page]:font-medium aria-[current=page]:text-ink"
-                >
-                    Routines
-                    {shell.routine_count > 0 && (
-                        <span className="ml-auto text-xs text-muted">{shell.routine_count}</span>
-                    )}
-                </Link>
-                <Link
-                    href={base}
-                    onClick={onOpen}
-                    aria-current={url === base ? 'page' : undefined}
-                    className="flex min-h-11 items-center rounded-lg px-3 text-sm text-muted hover:bg-canvas hover:text-ink aria-[current=page]:bg-canvas aria-[current=page]:font-medium aria-[current=page]:text-ink"
-                >
-                    {t('shell.browse_channels')}
-                </Link>
                 <CreateChannel action={base} />
             </div>
         </aside>
