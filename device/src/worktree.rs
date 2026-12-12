@@ -231,6 +231,10 @@ impl Worktrees {
             }
         }
         let _ = git(common, &["worktree", "prune"]).await;
+        // A pasta da Task sai quando fica vazia; `remove_dir` recusa a que ainda guarda outro repositório.
+        if let Some(task_folder) = entry.path.parent().filter(|parent| *parent != self.folder) {
+            let _ = std::fs::remove_dir(task_folder);
+        }
         let mut state = self.state();
         let key = entry.key();
         state.entries.retain(|other| other.key() != key);
@@ -874,6 +878,7 @@ mod tests {
 
         assert_eq!(left, []);
         assert!(!path.exists());
+        assert!(!path.parent().unwrap().exists());
         assert!(branches(&fixture.root()).contains("regents/task-1"));
         assert!(!git(&fixture.root(), &["worktree", "list", "--porcelain"]).contains("worktrees/1/repo"));
         assert_eq!(listed(&worktrees, 1), 0);
