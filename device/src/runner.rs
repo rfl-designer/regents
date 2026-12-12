@@ -245,10 +245,12 @@ impl Runner {
         if overlaps {
             return Err(RejectReason::RootBusy.into());
         }
+        // A pasta de um worktree removido ainda não existe aqui: o caminho igual ao da chave é a mesma pasta, e a
+        // sessão da CLI, que vive pelo caminho, volta com ela.
         let moved = start
             .session_root
             .as_ref()
-            .is_some_and(|session| std::fs::canonicalize(session).ok().as_deref() != Some(workdir.as_path()));
+            .is_some_and(|session| std::fs::canonicalize(session).unwrap_or_else(|_| session.into()) != workdir);
         if moved {
             return Err(RejectReason::SessionLost.into());
         }

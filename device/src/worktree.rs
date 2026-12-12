@@ -76,8 +76,10 @@ pub fn repository_of(root: &Path) -> Result<Option<Repository>, String> {
         Err(detail) if detail.contains("not a git repository") => return Ok(None),
         Err(detail) => return Err(detail),
     };
-    if git_now(root, &["remote", "get-url", "origin"]).is_err() {
-        return Ok(None);
+    match git_now(root, &["remote", "get-url", "origin"]) {
+        Err(detail) if detail.contains("No such remote") => return Ok(None),
+        Err(detail) => return Err(detail),
+        Ok(_) => {}
     }
     let mut lines = paths.lines();
     let top = lines.next().and_then(|line| std::fs::canonicalize(line).ok());
@@ -160,8 +162,11 @@ impl Worktrees {
             self.record(task_id, repo, path);
             return Ok(false);
         }
-        // Uma pasta apagada à mão deixa o registro no git; sem o prune o `add` recusa a mesma pasta e branch.
-        let _ = git(&repo.top, &["worktree", "prune"]).await;
+        // Uma pasta apagada à mão deixa o registro no git e o `add` recusaria a mesma pasta. Só o registro desta pasta
+        // sai: um `worktree prune` limparia também os worktrees da pessoa que estão num volume fora do ar.
+        if !path.exists() {
+            let _ = git(&repo.top, &["worktree", "remove", &path.to_string_lossy()]).await;
+        }
         let branch = branch_of(task_id);
         let stale_base = create(repo, path, &branch).await?;
         self.record(task_id, repo, path);
@@ -228,18 +233,22 @@ impl Worktrees {
     /// Tira o `TaskWorktree` do disco e da lista; o motivo, se o git recusou e nada saiu.
     async fn delete(&self, entry: &Entry) -> Option<KeptReason> {
         let common = entry.common_dir.as_path();
+        // Sem pasta, o `remove` só limpa o registro dela: não há trabalho a perder.
+        if !entry.path.is_dir() {
+            let _ = git(common, &["worktree", "remove", &entry.path.to_string_lossy()]).await;
+        }
         if entry.path.is_dir() {
             let path = entry.path.to_string_lossy();
             // Sem `--force`: o git recusa um worktree que ficou sujo depois da checagem e um que tem submódulo, que
             // levaria junto o repositório do submódulo.
             if let Err(refusal) = git(common, &["worktree", "remove", &path]).await {
-                return Some(match refusal.contains("submodule") {
-                    true => KeptReason::Nested,
-                    false => KeptReason::Unchecked,
+                return Some(match refusal {
+                    refusal if refusal.contains("submodule") => KeptReason::Nested,
+                    refusal if refusal.contains("modified or untracked") => KeptReason::Dirty,
+                    _ => KeptReason::Unchecked,
                 });
             }
         }
-        let _ = git(common, &["worktree", "prune"]).await;
         // A pasta da Task sai quando fica vazia; `remove_dir` recusa a que ainda guarda outro repositório.
         if let Some(task_folder) = entry.path.parent().filter(|parent| *parent != self.folder) {
             let _ = std::fs::remove_dir(task_folder);
@@ -379,15 +388,27 @@ async fn check(path: &Path, branch: &str) -> Option<KeptReason> {
     )
     .await
     .is_ok();
-    // O reflog do `HEAD` morre com o worktree: um commit feito com `HEAD` solto e largado ali ficaria sem referência.
+    // O reflog do `HEAD` morre com o worktree: um commit feito com `HEAD` solto e largado ali ficaria sem referência. Os
+    // que um reflog de branch guarda (rebase, amend) sobrevivem na pasta comum, então só os soltos entram.
     let Ok(reflog) = git(path, &["reflog", "show", "--format=%H", "HEAD"]).await else {
         return Some(KeptReason::Unchecked);
     };
+    let Ok(branches) = git(path, &["for-each-ref", "--format=%(refname)", "refs/heads"]).await else {
+        return Some(KeptReason::Unchecked);
+    };
+    let mut kept_by_branches = BTreeSet::new();
+    for branch_ref in branches.lines() {
+        let Ok(log) = git(path, &["reflog", "show", "--format=%H", branch_ref]).await else {
+            return Some(KeptReason::Unchecked);
+        };
+        kept_by_branches.extend(log.lines().map(str::to_owned));
+    }
+    let loose: BTreeSet<&str> = reflog.lines().filter(|sha| !kept_by_branches.contains(*sha)).collect();
     let mut args = vec!["rev-list", "HEAD"];
     if has_branch {
         args.push(branch);
     }
-    args.extend(reflog.lines().collect::<BTreeSet<_>>());
+    args.extend(loose);
     args.extend(["--not", "--remotes=origin"]);
     match git(path, &args).await {
         Err(_) => Some(KeptReason::Unchecked),
@@ -1030,6 +1051,42 @@ mod tests {
             "{ quebrado"
         );
         assert_eq!(listed(&worktrees, 1), 0);
+    }
+
+    #[tokio::test]
+    async fn a_worktree_of_the_person_with_a_missing_folder_survives_ensure_and_remove() {
+        let fixture = Fixture::new();
+        let stranger = fixture.base().join("volume/mywt");
+        std::fs::create_dir_all(stranger.parent().unwrap()).unwrap();
+        git(
+            &fixture.root(),
+            &["worktree", "add", "-q", "-b", "minha", stranger.to_str().unwrap()],
+        );
+        std::fs::rename(&stranger, fixture.base().join("volume/fora-do-ar")).unwrap();
+        let worktrees = Worktrees::load(&fixture.paths);
+
+        let (path, _) = fixture.ensure(&worktrees, 1).await;
+        assert_eq!(worktrees.remove(1, never).await, []);
+
+        assert!(!path.exists());
+        assert!(git(&fixture.root(), &["worktree", "list"]).contains("mywt"));
+    }
+
+    #[tokio::test]
+    async fn a_rebase_or_an_amend_after_the_push_does_not_make_the_worktree_unpushed() {
+        let fixture = Fixture::new();
+        let worktrees = Worktrees::load(&fixture.paths);
+        let (path, _) = fixture.ensure(&worktrees, 1).await;
+        std::fs::write(path.join("w.txt"), "w").unwrap();
+        git(&path, &["add", "-A"]);
+        git(&path, &["commit", "-qm", "w1"]);
+        git(&path, &["commit", "-q", "--amend", "-m", "w1 melhor"]);
+        git(&path, &["push", "-q", "-f", "origin", "regents/task-1"]);
+
+        let left = worktrees.remove(1, never).await;
+
+        assert_eq!(left, []);
+        assert!(!path.exists());
     }
 
     #[tokio::test]

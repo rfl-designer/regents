@@ -3100,6 +3100,28 @@ fn a_session_root_other_than_the_workdir_is_session_lost_before_any_worktree_exi
 }
 
 #[test]
+fn a_session_root_of_a_removed_worktree_resumes_when_the_run_makes_it_again() {
+    let instance = Instance::start();
+    let setup = Setup::new(&instance);
+    setup.play_lines(&[init("s-1"), success([0, 0, 0, 0])]);
+    let repo = git_repo(&setup, "repo");
+    let _daemon = setup.spawn();
+    instance.wait_for_hello();
+    instance.send(for_task(run_start(1, &repo), 1));
+    instance.run_events(1);
+    let worktree = worktree_of(&setup, 1, "repo");
+    std::fs::remove_dir_all(&worktree).unwrap();
+
+    let start = for_task(with(run_start(2, &repo), "native_session_id", json!("sessao-1")), 1);
+    instance.send(with(start, "session_root", json!(worktree.to_str().unwrap())));
+    instance.run_events(2);
+
+    assert_eq!(setup.invocations().len(), 2);
+    assert_eq!(setup.invocations()[1]["cwd"], json!(worktree));
+    assert!(worktree.is_dir());
+}
+
+#[test]
 fn a_session_root_with_a_symlink_or_a_trailing_slash_resumes_a_run_without_task_id() {
     let instance = Instance::start();
     let setup = Setup::new(&instance);

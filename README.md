@@ -73,7 +73,8 @@ Quando o Agent de uma Task tem a raiz num repositório git com `origin`, o Run d
 - Duas Tasks do mesmo repositório rodam ao mesmo tempo, cada uma na sua pasta.
 - Quando a Task chega à última Column, o daemon remove o worktree se ele está limpo e tudo está no `origin`. A branch `regents/task-<id>` fica no repositório.
 - Se há mudança fora de commit ou commit fora do `origin`, o daemon não apaga nada e a Thread da Task avisa. Faça o commit e o push, ou descarte a mudança, e mova a Task para a última Column de novo.
-- Um worktree com submódulo, ou com um repositório dentro de uma pasta ignorada, o daemon não apaga: confira e rode `git worktree remove --force <pasta>` à mão.
+- Um worktree com submódulo, ou com um repositório dentro de uma pasta ignorada, o daemon não apaga. Confira com `git -C <pasta>/<submódulo> log --branches --not --remotes` (e o mesmo no repositório aninhado), faça o push do que aparecer e só então rode `git worktree remove --force <pasta>`: o `--force` apaga junto o repositório do submódulo.
+- Se a branch da Task foi mesclada com squash e apagada no `origin`, e o seu próprio `fetch` poda as branches (`fetch.prune`), o daemon não consegue provar o envio e guarda o worktree: remova com `git worktree remove <pasta>` depois de conferir.
 - O cartão de aprovação mostra a pasta real do Run.
 
 ## Quando um Run falha
