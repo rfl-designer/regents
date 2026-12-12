@@ -171,31 +171,33 @@ export default function TaskDrawer({ task, open, board, url, agents, members, on
                     {!reviewing && (refusal || reason || rerun) && (
                         <div
                             key={task.state}
-                            className={waitsForAPerson(task.state) ? warnLine : `${actionLine} border-line`}
+                            className={`flex-wrap ${waitsForAPerson(task.state) ? warnLine : `${actionLine} border-line`}`}
                         >
                             {refusal ? (
-                                <p role="alert" className="min-w-0 flex-1 py-1 text-sm text-danger">
+                                <p role="alert" className="min-w-0 flex-1 basis-48 py-1 text-sm text-danger">
                                     {refusal}
                                 </p>
                             ) : (
-                                reason && <p className="min-w-0 flex-1 py-1 text-sm text-muted">{t(reason)}</p>
+                                reason && <p className="min-w-0 flex-1 basis-48 py-1 text-sm text-muted">{t(reason)}</p>
                             )}
-                            {MOVE_REASONS.includes(task.state) && (
-                                <button type="button" onClick={() => setSheet('move')} className={`ml-auto ${quiet}`}>
-                                    {t('task.move_open')}
-                                </button>
-                            )}
-                            {rerun && (
-                                <button
-                                    type="button"
-                                    onClick={() =>
-                                        router.delete(`${url}/tasks/${task.id}/pause`, { preserveScroll: true })
-                                    }
-                                    className={`ml-auto border border-line bg-panel ${quiet} font-semibold text-ink`}
-                                >
-                                    {t('task.rerun')}
-                                </button>
-                            )}
+                            <div className="ml-auto flex items-center gap-2">
+                                {MOVE_REASONS.includes(task.state) && (
+                                    <button type="button" onClick={() => setSheet('move')} className={quiet}>
+                                        {t('task.move_open')}
+                                    </button>
+                                )}
+                                {rerun && (
+                                    <button
+                                        type="button"
+                                        onClick={() =>
+                                            router.delete(`${url}/tasks/${task.id}/pause`, { preserveScroll: true })
+                                        }
+                                        className={`border border-line bg-panel ${quiet} font-semibold text-ink`}
+                                    >
+                                        {t('task.rerun')}
+                                    </button>
+                                )}
+                            </div>
                         </div>
                     )}
                     {reviewing ? (
@@ -381,7 +383,9 @@ function TaskMenu({
                 style={{ positionAnchor: `--${id}`, positionArea: 'bottom span-left' }}
                 className="inset-auto m-0 w-60 rounded-xl border border-line bg-panel p-1 text-ink shadow-lg"
             >
-                <p className="px-3 pt-2 pb-1 font-mono text-xs text-muted">
+                {/* The header cuts the title; touch has no `title` tooltip, so the full title lives here. */}
+                <p className="px-3 pt-2 text-sm font-medium break-words">{task.title}</p>
+                <p className="px-3 pt-0.5 pb-1 font-mono text-xs text-muted">
                     Task {task.id}
                     {task.handoffs > 0 &&
                         ` · ${t('task.handoffs', { count: task.handoffs, limit: board.handoff_limit })}`}
