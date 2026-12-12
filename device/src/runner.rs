@@ -220,7 +220,10 @@ impl Runner {
         }
         let worktree = match start.task_id {
             Some(task_id) => worktree::repository_of(&root)
-                .map_err(|detail| Refusal(RejectReason::WorktreeFailed, Some(detail)))?
+                .map_err(|detail| {
+                    let detail = redaction_of(&secrets_of(start)).text(&detail);
+                    Refusal(RejectReason::WorktreeFailed, Some(worktree::clip(&detail)))
+                })?
                 .map(|repo| {
                     let path = self.worktrees.place(task_id, &repo);
                     Requested { task_id, repo, path }
@@ -280,14 +283,8 @@ impl Runner {
             mut decisions,
         } = admitted;
         let mut env = login_env().await;
-        let secrets: Vec<(String, String)> = start
-            .env
-            .0
-            .iter()
-            .filter(|(name, _)| is_secret_name(name))
-            .map(|(name, value)| (name.clone(), value.clone()))
-            .collect();
-        let redaction = Redaction::new(secrets.iter().map(|(name, value)| (name.as_str(), value.as_str())));
+        let secrets = secrets_of(&start);
+        let redaction = redaction_of(&secrets);
         env.extend(secrets);
         let mut stale_base = false;
         if let Some(Requested { task_id, repo, path }) = worktree {
@@ -1165,4 +1162,18 @@ async fn read_tail(stderr: ChildStderr, redaction: Redaction) -> String {
     let cut = tail.ceil_char_boundary(tail.len().saturating_sub(STDERR_KEPT));
     tail.drain(..cut);
     tail
+}
+
+fn secrets_of(start: &StartRun) -> Vec<(String, String)> {
+    start
+        .env
+        .0
+        .iter()
+        .filter(|(name, _)| is_secret_name(name))
+        .map(|(name, value)| (name.clone(), value.clone()))
+        .collect()
+}
+
+fn redaction_of(secrets: &[(String, String)]) -> Redaction {
+    Redaction::new(secrets.iter().map(|(name, value)| (name.as_str(), value.as_str())))
 }

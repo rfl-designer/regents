@@ -3,7 +3,7 @@
 use crate::config::Paths;
 use regents_protocol::channel::{KeptReason, KeptWorktree};
 use serde::{Deserialize, Serialize};
-use std::collections::HashMap;
+use std::collections::{BTreeSet, HashMap};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
@@ -51,6 +51,10 @@ pub struct Worktrees {
 
 /// `Ok(None)`: a raiz não é um repositório com `origin` e roda como está. `Err`: o git não soube responder.
 pub fn repository_of(root: &Path) -> Result<Option<Repository>, String> {
+    // Sem `.git` acima da raiz o git nem é chamado: uma máquina sem git segue rodando as raízes que não são repositório.
+    if !root.ancestors().any(|dir| dir.join(".git").exists()) {
+        return Ok(None);
+    }
     let paths = git_now(
         root,
         &[
@@ -93,7 +97,10 @@ impl Worktrees {
         let list = paths.home().join("worktrees.json");
         let entries = match std::fs::read(&list) {
             Ok(bytes) => serde_json::from_slice(&bytes).unwrap_or_else(|error| {
-                tracing::warn!("não li o worktrees.json: {error}");
+                // O arquivo ruim sai do caminho: o próximo `save` não pode apagar a única lista dos worktrees.
+                let aside = list.with_extension("json.bad");
+                tracing::error!("não li o worktrees.json, guardei em {}: {error}", aside.display());
+                let _ = std::fs::rename(&list, aside);
                 Vec::new()
             }),
             Err(_) => Vec::new(),
@@ -354,11 +361,39 @@ async fn check(path: &Path, branch: &str) -> Option<KeptReason> {
     )
     .await
     .is_ok();
-    let tips = if has_branch { vec!["HEAD", branch] } else { vec!["HEAD"] };
-    let mut args = vec!["rev-list"];
-    args.extend(tips);
+    // O reflog do `HEAD` morre com o worktree: um commit feito com `HEAD` solto e largado ali ficaria sem referência.
+    let Ok(reflog) = git(path, &["reflog", "show", "--format=%H", "HEAD"]).await else {
+        return Some(KeptReason::Unchecked);
+    };
+    let mut args = vec!["rev-list", "HEAD"];
+    if has_branch {
+        args.push(branch);
+    }
+    args.extend(reflog.lines().collect::<BTreeSet<_>>());
     args.extend(["--not", "--remotes=origin"]);
     match git(path, &args).await {
+        Err(_) => return Some(KeptReason::Unchecked),
+        Ok(ahead) if !ahead.is_empty() => return Some(KeptReason::Unpushed),
+        Ok(_) => {}
+    }
+    submodules_held(path).await
+}
+
+/// O git apaga o repositório de um submódulo junto com o worktree: o que não está no origin dele se perde.
+async fn submodules_held(path: &Path) -> Option<KeptReason> {
+    let each = |script: &str| {
+        let args = ["submodule", "foreach", "--quiet", "--recursive", script].map(str::to_owned);
+        async move {
+            let args: Vec<&str> = args.iter().map(String::as_str).collect();
+            git(path, &args).await
+        }
+    };
+    match each("git status --porcelain --untracked-files=all --ignore-submodules=none").await {
+        Err(_) => return Some(KeptReason::Unchecked),
+        Ok(changes) if !changes.is_empty() => return Some(KeptReason::Dirty),
+        Ok(_) => {}
+    }
+    match each("git rev-list HEAD --not --remotes").await {
         Err(_) => Some(KeptReason::Unchecked),
         Ok(ahead) if !ahead.is_empty() => Some(KeptReason::Unpushed),
         Ok(_) => None,
@@ -895,6 +930,74 @@ mod tests {
 
         assert_eq!(left, [kept("repo", KeptReason::Unpushed)]);
         assert_eq!(listed(&worktrees, 1), 1);
+    }
+
+    #[tokio::test]
+    async fn a_commit_made_on_a_detached_head_and_left_there_keeps_the_worktree() {
+        let fixture = Fixture::new();
+        let worktrees = Worktrees::load(&fixture.paths);
+        let (path, _) = fixture.ensure(&worktrees, 1).await;
+        git(&path, &["checkout", "-q", "--detach"]);
+        std::fs::write(path.join("w.txt"), "w").unwrap();
+        git(&path, &["add", "-A"]);
+        git(&path, &["commit", "-qm", "solto"]);
+        git(&path, &["checkout", "-q", "regents/task-1"]);
+
+        let left = worktrees.remove(1, never).await;
+
+        assert_eq!(left, [kept("repo", KeptReason::Unpushed)]);
+        assert!(path.exists());
+    }
+
+    #[tokio::test]
+    async fn a_commit_inside_a_submodule_that_the_origin_never_got_keeps_the_worktree() {
+        let fixture = Fixture::new();
+        let library = fixture.base().join("library");
+        git(&fixture.base(), &["init", "-q", "-b", "main", "library"]);
+        std::fs::write(library.join("l.txt"), "l").unwrap();
+        git(&library, &["add", "-A"]);
+        git(&library, &["commit", "-qm", "l"]);
+        let url = library.to_str().unwrap();
+        git(
+            &fixture.seed(),
+            &["-c", "protocol.file.allow=always", "submodule", "add", "-q", url, "lib"],
+        );
+        git(&fixture.seed(), &["commit", "-qm", "submodule"]);
+        git(&fixture.seed(), &["push", "-q", "origin", "main"]);
+        let worktrees = Worktrees::load(&fixture.paths);
+        let (path, _) = fixture.ensure(&worktrees, 1).await;
+        git(
+            &path,
+            &["-c", "protocol.file.allow=always", "submodule", "update", "--init"],
+        );
+        std::fs::write(path.join("lib/novo.txt"), "n").unwrap();
+        git(&path.join("lib"), &["add", "-A"]);
+        git(&path.join("lib"), &["commit", "-qm", "so no submodulo"]);
+        git(&path, &["add", "-A"]);
+        git(&path, &["commit", "-qm", "sobe o submodulo"]);
+        git(&path, &["push", "-q", "origin", "regents/task-1"]);
+
+        let left = worktrees.remove(1, never).await;
+
+        assert_eq!(left, [kept("repo", KeptReason::Unpushed)]);
+        assert!(path.join("lib/novo.txt").is_file());
+    }
+
+    #[test]
+    fn a_worktrees_json_that_cannot_be_read_is_kept_aside() {
+        let fixture = Fixture::new();
+        let list = fixture.paths.home().join("worktrees.json");
+        std::fs::create_dir_all(fixture.paths.home()).unwrap();
+        std::fs::write(&list, "{ quebrado").unwrap();
+
+        let worktrees = Worktrees::load(&fixture.paths);
+
+        assert!(!list.exists());
+        assert_eq!(
+            std::fs::read_to_string(list.with_extension("json.bad")).unwrap(),
+            "{ quebrado"
+        );
+        assert_eq!(listed(&worktrees, 1), 0);
     }
 
     #[tokio::test]

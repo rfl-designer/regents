@@ -2920,6 +2920,22 @@ fn a_git_that_cannot_answer_rejects_the_task_run_with_worktree_failed() {
 }
 
 #[test]
+fn the_detail_of_a_git_that_cannot_answer_is_cut_at_200_characters() {
+    let instance = Instance::start();
+    let setup = Setup::new(&instance);
+    setup.play_lines(&[init("s-1"), success([0, 0, 0, 0])]);
+    let repo = git_repo(&setup, "repo");
+    setup.script("git", &format!("echo \"fatal: {}\" >&2\nexit 128", "x".repeat(400)));
+    let _daemon = setup.spawn();
+    instance.wait_for_hello();
+
+    instance.send(for_task(run_start(1, &repo), 7));
+    let rejection = instance.rejection(1);
+
+    assert_eq!(rejection["detail"].as_str().unwrap().chars().count(), 200);
+}
+
+#[test]
 fn a_run_without_task_id_runs_in_the_root_even_inside_a_git_repository() {
     let instance = Instance::start();
     let setup = Setup::new(&instance);
