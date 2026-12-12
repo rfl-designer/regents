@@ -33,13 +33,18 @@ pub(crate) async fn after_run(run: &Run) -> laravel::Result<()> {
     Ok(())
 }
 
+/// A `Board` with one `Column` has no end of the work: every `Run` would drop the worktree and the next would start over.
 async fn is_last(column: &BoardColumn) -> laravel::Result<bool> {
     let after = BoardColumn::query()
         .filter(BoardColumn::board_id.eq(column.board_id) & BoardColumn::position.gt(column.position))
         .exists()
         .await?;
+    let before = BoardColumn::query()
+        .filter(BoardColumn::board_id.eq(column.board_id) & BoardColumn::position.lt(column.position))
+        .exists()
+        .await?;
 
-    Ok(!after)
+    Ok(!after && before)
 }
 
 /// One pending request for each `Device` of the `Runs` of `task`. A request that exists gets one more generation. The
@@ -91,6 +96,13 @@ pub async fn send_pending(device_id: i64) -> laravel::Result<()> {
         .get()
         .await?;
     for removal in removals {
+        // A `Task` that left the last `Column` since the request is active again: its worktree stays.
+        let Some(task) = Task::find(removal.task_id).await? else {
+            continue;
+        };
+        if !is_last(&BoardColumn::find_or_fail(task.column_id).await?).await? {
+            continue;
+        }
         hub.send(
             device_id,
             ServerMessage::WorktreeRemove {
@@ -104,7 +116,8 @@ pub async fn send_pending(device_id: i64) -> laravel::Result<()> {
 }
 
 /// The `Device` says what it kept. The `Thread` hears each worktree that stayed for work or for doubt; the request ends
-/// only when this answer is for its current generation and nothing is busy, unchecked or of a reason this server does not know.
+/// only when this answer is for its current generation and nothing is busy or of a reason this server does not know. An
+/// `unchecked` item is told once and ends the request: asking again would only repeat the same notice.
 pub async fn answered(device: &Device, task_id: i64, generation: i32, kept: Vec<KeptWorktree>) -> laravel::Result<()> {
     db::transaction(async |_| {
         let Some(task) = Task::find(task_id).await? else {
@@ -152,12 +165,9 @@ pub async fn answered(device: &Device, task_id: i64, generation: i32, kept: Vec<
             messages::notice(&mut thread, &notice).await?;
         }
 
-        let unfinished = kept.iter().any(|item| {
-            matches!(
-                item.reason,
-                KeptReason::Busy | KeptReason::Unchecked | KeptReason::Unknown
-            )
-        });
+        let unfinished = kept
+            .iter()
+            .any(|item| matches!(item.reason, KeptReason::Busy | KeptReason::Unknown));
         if !unfinished {
             let device_id = device.id;
             db::query!(

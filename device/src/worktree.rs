@@ -149,6 +149,8 @@ impl Worktrees {
         let lock = self.lock(key);
         let _creating = lock.lock().await;
         if Self::is_worktree_of(repo, path).await {
+            // Uma lista perdida ou um `save` que falhou deixou o worktree fora dela: sem o registro o `remove` não o vê.
+            self.record(task_id, repo, path);
             return Ok(false);
         }
         // Uma pasta apagada à mão deixa o registro no git; sem o prune o `add` recusa a mesma pasta e branch.
@@ -221,13 +223,10 @@ impl Worktrees {
         let common = entry.common_dir.as_path();
         if entry.path.is_dir() {
             let path = entry.path.to_string_lossy();
-            // Sem `--force`: o git recusa um worktree que ficou sujo depois da checagem e apaga só os ignorados.
+            // Sem `--force`: o git recusa um worktree que ficou sujo depois da checagem e um que tem submódulo, que
+            // levaria junto o repositório do submódulo; os dois ficam como `Unchecked`.
             if git(common, &["worktree", "remove", &path]).await.is_err() {
-                // O `--force` só vale depois de uma segunda checagem limpa, porque o git o exige com submódulo.
-                let clean = check(&entry.path, &branch_of(entry.task_id)).await.is_none();
-                if !clean || git(common, &["worktree", "remove", "--force", &path]).await.is_err() {
-                    return false;
-                }
+                return false;
             }
         }
         let _ = git(common, &["worktree", "prune"]).await;
@@ -359,6 +358,10 @@ async fn check(path: &Path, branch: &str) -> Option<KeptReason> {
         Ok(files) if files.lines().any(hidden_from_status) => return Some(KeptReason::Dirty),
         Ok(_) => {}
     }
+    match holds_ignored_repository(path).await {
+        Err(_) | Ok(true) => return Some(KeptReason::Unchecked),
+        Ok(false) => {}
+    }
     let has_branch = git(
         path,
         &["show-ref", "--verify", "--quiet", &format!("refs/heads/{branch}")],
@@ -376,32 +379,44 @@ async fn check(path: &Path, branch: &str) -> Option<KeptReason> {
     args.extend(reflog.lines().collect::<BTreeSet<_>>());
     args.extend(["--not", "--remotes=origin"]);
     match git(path, &args).await {
-        Err(_) => return Some(KeptReason::Unchecked),
-        Ok(ahead) if !ahead.is_empty() => return Some(KeptReason::Unpushed),
-        Ok(_) => {}
-    }
-    submodules_held(path).await
-}
-
-/// O git apaga o repositório de um submódulo junto com o worktree: o que não está no origin dele se perde.
-async fn submodules_held(path: &Path) -> Option<KeptReason> {
-    let each = |script: &str| {
-        let args = ["submodule", "foreach", "--quiet", "--recursive", script].map(str::to_owned);
-        async move {
-            let args: Vec<&str> = args.iter().map(String::as_str).collect();
-            git(path, &args).await
-        }
-    };
-    match each("git status --porcelain --untracked-files=all --ignore-submodules=none").await {
-        Err(_) => return Some(KeptReason::Unchecked),
-        Ok(changes) if !changes.is_empty() => return Some(KeptReason::Dirty),
-        Ok(_) => {}
-    }
-    match each("git rev-list HEAD --not --remotes").await {
         Err(_) => Some(KeptReason::Unchecked),
         Ok(ahead) if !ahead.is_empty() => Some(KeptReason::Unpushed),
         Ok(_) => None,
     }
+}
+
+/// Um repositório dentro de uma pasta ignorada leva os commits dele junto com o worktree, e o `status` não o vê.
+async fn holds_ignored_repository(path: &Path) -> Result<bool, String> {
+    let ignored = git(
+        path,
+        &["ls-files", "--others", "--ignored", "--exclude-standard", "--directory"],
+    )
+    .await?;
+    let top = path.to_owned();
+    let found = tokio::task::spawn_blocking(move || {
+        ignored
+            .lines()
+            .map(|line| top.join(line.trim_end_matches('/')))
+            .any(|folder| has_git_inside(&folder, NESTED_DEPTH))
+    })
+    .await;
+
+    Ok(found.unwrap_or(true))
+}
+
+const NESTED_DEPTH: usize = 4;
+
+fn has_git_inside(folder: &Path, depth: usize) -> bool {
+    let Ok(entries) = std::fs::read_dir(folder) else {
+        return false;
+    };
+    entries.flatten().any(|entry| {
+        let Ok(kind) = entry.file_type() else { return false };
+        if entry.file_name() == ".git" {
+            return true;
+        }
+        kind.is_dir() && depth > 0 && has_git_inside(&entry.path(), depth - 1)
+    })
 }
 
 /// `--assume-unchanged` (letra minúscula) e `--skip-worktree` (`S`) escondem a mudança do `status`.
@@ -419,6 +434,7 @@ async fn fetch(top: &Path) -> Result<(), String> {
         "-c",
         "fetch.pruneTags=false",
         "fetch",
+        "--no-prune",
         "origin",
     ];
     match tokio::time::timeout(FETCH_LIMIT, git(top, &args)).await {
@@ -955,7 +971,7 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn a_commit_inside_a_submodule_that_the_origin_never_got_keeps_the_worktree() {
+    async fn a_commit_inside_a_submodule_on_a_side_branch_is_never_lost_with_the_worktree() {
         let fixture = Fixture::new();
         let library = fixture.base().join("library");
         git(&fixture.base(), &["init", "-q", "-b", "main", "library"]);
@@ -975,17 +991,17 @@ mod tests {
             &path,
             &["-c", "protocol.file.allow=always", "submodule", "update", "--init"],
         );
-        std::fs::write(path.join("lib/novo.txt"), "n").unwrap();
-        git(&path.join("lib"), &["add", "-A"]);
-        git(&path.join("lib"), &["commit", "-qm", "so no submodulo"]);
-        git(&path, &["add", "-A"]);
-        git(&path, &["commit", "-qm", "sobe o submodulo"]);
-        git(&path, &["push", "-q", "origin", "regents/task-1"]);
+        let lib = path.join("lib");
+        git(&lib, &["checkout", "-q", "-b", "lado"]);
+        std::fs::write(lib.join("novo.txt"), "n").unwrap();
+        git(&lib, &["add", "-A"]);
+        git(&lib, &["commit", "-qm", "so no submodulo"]);
+        git(&lib, &["checkout", "-q", "--detach", "HEAD~1"]);
 
         let left = worktrees.remove(1, never).await;
 
-        assert_eq!(left, [kept("repo", KeptReason::Unpushed)]);
-        assert!(path.join("lib/novo.txt").is_file());
+        assert_eq!(left, [kept("repo", KeptReason::Unchecked)]);
+        assert!(!git(&lib, &["branch", "--list", "lado"]).is_empty());
     }
 
     #[test]
@@ -1003,6 +1019,63 @@ mod tests {
             "{ quebrado"
         );
         assert_eq!(listed(&worktrees, 1), 0);
+    }
+
+    #[tokio::test]
+    async fn a_remote_configured_to_prune_does_not_turn_a_merged_branch_into_unpushed() {
+        let fixture = Fixture::new();
+        git(&fixture.root(), &["config", "remote.origin.prune", "true"]);
+        let worktrees = Worktrees::load(&fixture.paths);
+        let (path, _) = fixture.ensure(&worktrees, 1).await;
+        std::fs::write(path.join("w.txt"), "w").unwrap();
+        git(&path, &["add", "-A"]);
+        git(&path, &["commit", "-qm", "w1"]);
+        git(&path, &["push", "-q", "origin", "regents/task-1"]);
+        git(&fixture.base().join("origin.git"), &["branch", "-D", "regents/task-1"]);
+
+        let left = worktrees.remove(1, never).await;
+
+        assert_eq!(left, []);
+        assert!(!path.exists());
+    }
+
+    #[tokio::test]
+    async fn an_ignored_folder_with_its_own_repository_keeps_the_worktree() {
+        let fixture = Fixture::new();
+        let worktrees = Worktrees::load(&fixture.paths);
+        let (path, _) = fixture.ensure(&worktrees, 1).await;
+        std::fs::write(path.join(".git/info/exclude"), "").ok();
+        let info = git(&path, &["rev-parse", "--git-path", "info/exclude"]);
+        let exclude = if Path::new(&info).is_absolute() {
+            PathBuf::from(&info)
+        } else {
+            path.join(&info)
+        };
+        std::fs::create_dir_all(exclude.parent().unwrap()).unwrap();
+        std::fs::write(&exclude, "vendor/\n").unwrap();
+        std::fs::create_dir_all(path.join("vendor")).unwrap();
+        git(&path.join("vendor"), &["init", "-q", "-b", "main", "x"]);
+        std::fs::write(path.join("vendor/x/p.txt"), "p").unwrap();
+        git(&path.join("vendor/x"), &["add", "-A"]);
+        git(&path.join("vendor/x"), &["commit", "-qm", "patch"]);
+
+        let left = worktrees.remove(1, never).await;
+
+        assert_eq!(left, [kept("repo", KeptReason::Unchecked)]);
+        assert!(path.join("vendor/x/p.txt").is_file());
+    }
+
+    #[tokio::test]
+    async fn a_worktree_missing_from_the_list_is_listed_again_by_the_next_ensure() {
+        let fixture = Fixture::new();
+        let worktrees = Worktrees::load(&fixture.paths);
+        let (path, _) = fixture.ensure(&worktrees, 1).await;
+        worktrees.state().entries.clear();
+
+        let again = fixture.ensure(&worktrees, 1).await;
+
+        assert_eq!(again.0, path);
+        assert_eq!(listed(&worktrees, 1), 1);
     }
 
     #[tokio::test]
@@ -1050,7 +1123,7 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn a_worktree_with_an_initialized_submodule_is_removed_when_the_check_is_clean() {
+    async fn a_worktree_with_an_initialized_submodule_stays_because_git_refuses_and_nothing_is_forced() {
         let fixture = Fixture::new();
         let library = fixture.base().join("library");
         git(&fixture.base(), &["init", "-q", "-b", "main", "library"]);
@@ -1072,10 +1145,10 @@ mod tests {
         );
         assert!(path.join("lib/l.txt").is_file());
 
-        assert_eq!(worktrees.remove(1, never).await, []);
+        assert_eq!(worktrees.remove(1, never).await, [kept("repo", KeptReason::Unchecked)]);
 
-        assert!(!path.exists());
-        assert_eq!(listed(&worktrees, 1), 0);
+        assert!(path.join("lib/l.txt").is_file());
+        assert_eq!(listed(&worktrees, 1), 1);
     }
 
     #[tokio::test]

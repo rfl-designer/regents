@@ -589,6 +589,63 @@ async fn entering_the_last_column_asks_each_device_of_the_runs_and_the_offline_o
 }
 
 #[laravel::test]
+async fn a_request_of_a_task_that_left_the_last_column_is_not_sent_when_the_device_connects(
+    app: Application,
+) -> laravel::Result<()> {
+    let yard = yard(&app).await?;
+    let a = yard.world.agent("a", "/r").await?;
+    let column = yard.column_of(&app, &a).await?;
+    let mut daemon = yard.daemon("2.6").await;
+    let task = yard.task(&app, column, "A").await?;
+    started(&mut daemon).await;
+    let offline = yard.other_device("notebook").await?;
+    yard.run_on(&a, &task, &offline).await?;
+    yard.move_to(&app, &task, yard.done).await;
+    yard.move_to(&app, &task, column).await;
+    assert_eq!(pending(&task, &offline).await?, Some(1));
+
+    let mut late = FakeDaemon::connect(&offline, Presence::default());
+    late.send(FakeDaemon::hello_with_protocol("2.6")).await;
+    late.recv().await.expect("the server welcomes the daemon");
+
+    assert_eq!(removal_request(&mut late).await, None);
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn a_board_with_one_column_never_asks_for_the_removal(app: Application) -> laravel::Result<()> {
+    let yard = yard(&app).await?;
+    yard.world.agent("a", "/r").await?;
+    let mut daemon = yard.daemon("2.6").await;
+    let board = BoardColumn::find_or_fail(yard.done).await?.board_id;
+    for column in BoardColumn::query()
+        .filter(BoardColumn::board_id.eq(board) & BoardColumn::id.ne(yard.done))
+        .get()
+        .await?
+    {
+        app.delete(format!(
+            "{}/columns/{}",
+            yard.world.channel_url(&yard.world.general),
+            column.id
+        ))
+        .acting_as(&yard.world.owner)
+        .await
+        .assert_redirect();
+    }
+    let task = yard.task_in_done(&app, "A").await?;
+
+    yard.mention(&app, &task, "@a entre").await;
+    let run = started(&mut daemon).await;
+    finish_run(&mut daemon, run.run_id, 1).await;
+
+    assert_eq!(removal_request(&mut daemon).await, None);
+    assert_eq!(TaskWorktreeRemoval::query().count().await?, 0);
+
+    Ok(())
+}
+
+#[laravel::test]
 async fn a_2_5_device_gets_no_request_and_keeps_the_pending_row(app: Application) -> laravel::Result<()> {
     let yard = yard(&app).await?;
     let a = yard.world.agent("a", "/r").await?;
@@ -861,7 +918,7 @@ async fn a_late_answer_of_an_old_generation_keeps_the_request(app: Application) 
 }
 
 #[laravel::test]
-async fn an_unchecked_item_tells_the_thread_and_keeps_the_request(app: Application) -> laravel::Result<()> {
+async fn an_unchecked_item_tells_the_thread_once_and_ends_the_request(app: Application) -> laravel::Result<()> {
     let yard = yard(&app).await?;
     let a = yard.world.agent("a", "/r").await?;
     let column = yard.column_of(&app, &a).await?;
@@ -884,7 +941,7 @@ async fn an_unchecked_item_tells_the_thread_and_keeps_the_request(app: Applicati
         notices_of(&task).await?.split_off(messages),
         vec![kept_text(&yard.world.device, &["app: não consegui checar o worktree."])]
     );
-    assert_eq!(pending(&task, &yard.world.device).await?, Some(1));
+    assert_eq!(pending(&task, &yard.world.device).await?, None);
 
     Ok(())
 }
