@@ -300,6 +300,15 @@ impl Runner {
                 }
             }
         }
+        if start.task_id.is_some() && !workdir.exists() {
+            self.release(start.run_id);
+            self.live().journals.remove(&start.run_id);
+            return self.reject(
+                start.run_id,
+                RejectReason::WorktreeFailed,
+                Some(redaction.text("a pasta da raiz não existe no worktree da Task")),
+            );
+        }
         let gateway = match self.open_gateway(&start, redaction.clone()) {
             Ok(gateway) => gateway,
             Err(error) => {

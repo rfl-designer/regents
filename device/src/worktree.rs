@@ -133,6 +133,8 @@ impl Worktrees {
         if git(path, &["rev-parse", "--is-inside-work-tree"]).await.is_ok() {
             return Ok(false);
         }
+        // Uma pasta apagada à mão deixa o registro no git; sem o prune o `add` recusa a mesma pasta e branch.
+        let _ = git(&repo.top, &["worktree", "prune"]).await;
         let branch = format!("regents/task-{task_id}");
         let stale_base = create(repo, path, &branch).await?;
         self.record(task_id, repo, path);
@@ -469,6 +471,22 @@ mod tests {
             .output()
             .unwrap();
         assert!(upstream.stdout.is_empty(), "a branch da Task não segue a main");
+    }
+
+    #[tokio::test]
+    async fn a_worktree_folder_deleted_by_hand_is_recreated_on_the_same_branch_and_path() {
+        let fixture = Fixture::new();
+        let worktrees = Worktrees::load(&fixture.paths);
+        let (path, made) = fixture.ensure(&worktrees, 1).await;
+        assert_eq!(made, Ok(false));
+        std::fs::remove_dir_all(&path).unwrap();
+
+        let (again, made) = fixture.ensure(&worktrees, 1).await;
+
+        assert_eq!(made, Ok(false));
+        assert_eq!(again, path);
+        assert_eq!(git(&path, &["branch", "--show-current"]), "regents/task-1");
+        assert!(path.join("device/a.txt").is_file());
     }
 
     #[tokio::test]

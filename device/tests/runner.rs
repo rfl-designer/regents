@@ -2851,6 +2851,28 @@ fn a_run_in_a_subfolder_of_the_repository_starts_in_the_same_subfolder_of_the_wo
 }
 
 #[test]
+fn a_root_subfolder_missing_in_the_worktree_rejects_with_worktree_failed() {
+    let instance = Instance::start();
+    let setup = Setup::new(&instance);
+    setup.play_lines(&[init("s-1"), success([0, 0, 0, 0])]);
+    let repo = git_repo(&setup, "repo");
+    let local = repo.join("so-local");
+    std::fs::create_dir(&local).unwrap();
+    let _daemon = setup.spawn();
+    instance.wait_for_hello();
+
+    for run_id in [1, 2] {
+        instance.send(for_task(run_start(run_id, &local), 7));
+        let rejection = instance.rejection(run_id);
+        assert_eq!(rejection["reason"], "worktree_failed");
+        assert_eq!(rejection["detail"], "a pasta da raiz não existe no worktree da Task");
+        assert!(instance.events(run_id).is_empty());
+    }
+    assert!(setup.invocations().is_empty());
+    assert!(!worktree_of(&setup, 7, "repo").join("so-local").exists());
+}
+
+#[test]
 fn a_task_run_on_a_root_without_git_runs_in_the_root() {
     let instance = Instance::start();
     let setup = Setup::new(&instance);
