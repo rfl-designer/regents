@@ -109,7 +109,7 @@ export default function TaskDrawer({ task, open, board, url, agents, members, on
                 <h2
                     id="task-title"
                     title={task.title}
-                    className="min-w-0 flex-1 truncate font-display text-base leading-11 font-semibold [@media(max-height:500px)]:order-first [@media(max-height:500px)]:max-w-[40%] [@media(max-height:500px)]:flex-none"
+                    className="min-w-0 flex-1 truncate font-display text-base leading-11 font-semibold min-[800px]:[@media(max-height:500px)]:order-first min-[800px]:[@media(max-height:500px)]:max-w-[30%] min-[800px]:[@media(max-height:500px)]:flex-none"
                 >
                     {task.title}
                 </h2>
@@ -118,7 +118,7 @@ export default function TaskDrawer({ task, open, board, url, agents, members, on
                 <button type="button" onClick={onClose} className={quiet}>
                     {t('common.close')}
                 </button>
-                <div className="order-last flex min-w-0 basis-full items-center gap-2 [@media(max-height:500px)]:order-first [@media(max-height:500px)]:basis-0 [@media(max-height:500px)]:flex-1">
+                <div className="order-last flex min-w-0 basis-full items-center gap-2 min-[800px]:[@media(max-height:500px)]:order-first min-[800px]:[@media(max-height:500px)]:basis-0 min-[800px]:[@media(max-height:500px)]:flex-1">
                     <span role="status" className="shrink-0 empty:hidden">
                         <StateChip state={task.state} />
                     </span>
@@ -161,6 +161,56 @@ export default function TaskDrawer({ task, open, board, url, agents, members, on
                 </div>
             )}
             <div className={runTab ? 'contents max-[430px]:hidden' : 'contents'}>
+                {/* First in the DOM so Tab reaches the decision before every message; shown below the conversation. */}
+                <div className="order-last flex shrink-0 flex-col">
+                    {refusal && reviewing && (
+                        <p role="alert" className={`${actionLine} border-line text-sm text-danger`}>
+                            {refusal}
+                        </p>
+                    )}
+                    {!reviewing && (refusal || reason || rerun) && (
+                        <div
+                            key={task.state}
+                            className={waitsForAPerson(task.state) ? warnLine : `${actionLine} border-line`}
+                        >
+                            {refusal ? (
+                                <p role="alert" className="min-w-0 flex-1 py-1 text-sm text-danger">
+                                    {refusal}
+                                </p>
+                            ) : (
+                                reason && <p className="min-w-0 flex-1 py-1 text-sm text-muted">{t(reason)}</p>
+                            )}
+                            {MOVE_REASONS.includes(task.state) && (
+                                <button type="button" onClick={() => setSheet('move')} className={`ml-auto ${quiet}`}>
+                                    {t('task.move_open')}
+                                </button>
+                            )}
+                            {rerun && (
+                                <button
+                                    type="button"
+                                    onClick={() =>
+                                        router.delete(`${url}/tasks/${task.id}/pause`, { preserveScroll: true })
+                                    }
+                                    className={`ml-auto border border-line bg-panel ${quiet} font-semibold text-ink`}
+                                >
+                                    {t('task.rerun')}
+                                </button>
+                            )}
+                        </div>
+                    )}
+                    {reviewing ? (
+                        <ReviewActions
+                            key={task.column_id}
+                            task={task}
+                            board={board}
+                            url={url}
+                            composer={composer}
+                            onMove={() => setSheet('move')}
+                        />
+                    ) : (
+                        composer
+                    )}
+                </div>
                 <MessageList
                     key={open.messages.at(-1)?.id ?? 0}
                     url={`${threadUrl}/messages`}
@@ -176,39 +226,6 @@ export default function TaskDrawer({ task, open, board, url, agents, members, on
                     runsUrl={`${threadUrl}/runs`}
                     onRun={updateRun}
                 />
-                {refusal && reviewing && (
-                    <p role="alert" className={`${actionLine} border-line text-sm text-danger`}>
-                        {refusal}
-                    </p>
-                )}
-                {!reviewing && (refusal || reason || rerun) && (
-                    <div
-                        key={task.state}
-                        className={waitsForAPerson(task.state) ? warnLine : `${actionLine} border-line`}
-                    >
-                        {refusal ? (
-                            <p role="alert" className="min-w-0 flex-1 py-1 text-sm text-danger">
-                                {refusal}
-                            </p>
-                        ) : (
-                            reason && <p className="min-w-0 flex-1 py-1 text-sm text-muted">{t(reason)}</p>
-                        )}
-                        {rerun && (
-                            <button
-                                type="button"
-                                onClick={() => router.delete(`${url}/tasks/${task.id}/pause`, { preserveScroll: true })}
-                                className={`ml-auto border border-line bg-panel ${quiet} font-semibold text-ink`}
-                            >
-                                {t('task.rerun')}
-                            </button>
-                        )}
-                    </div>
-                )}
-                {reviewing ? (
-                    <ReviewActions key={task.column_id} task={task} board={board} url={url} composer={composer} />
-                ) : (
-                    composer
-                )}
             </div>
             {sheet && (
                 <TaskSheet
@@ -248,6 +265,9 @@ export default function TaskDrawer({ task, open, board, url, agents, members, on
         </dialog>
     );
 }
+
+/** The reasons that ask a person to move the `Task`. */
+const MOVE_REASONS: BoardTask['state'][] = ['no_signal', 'no_destination', 'held', 'limit'];
 
 const REASONS: Partial<Record<BoardTask['state'], Key>> = {
     no_signal: 'task.reason_no_signal',
@@ -358,7 +378,6 @@ function TaskMenu({
             <div
                 id={id}
                 popover="auto"
-                aria-label={t('task.more')}
                 style={{ positionAnchor: `--${id}`, positionArea: 'bottom span-left' }}
                 className="inset-auto m-0 w-60 rounded-xl border border-line bg-panel p-1 text-ink shadow-lg"
             >
@@ -398,6 +417,7 @@ function TaskMenu({
 
 /** A sheet over the bottom of the drawer: a nested `<dialog>`, so `Esc` and a click outside close only the sheet. */
 function TaskSheet({ title, onClose, children }: { title: string; onClose: () => void; children: ReactNode }) {
+    const { t } = useI18n();
     const dialog = useRef<HTMLDialogElement>(null);
     useEffect(() => dialog.current?.showModal(), []);
 
@@ -409,7 +429,12 @@ function TaskSheet({ title, onClose, children }: { title: string; onClose: () =>
             {...closeOnBackdrop}
             className="sheet m-0 mt-auto w-full max-w-full rounded-t-2xl border-t border-line bg-panel px-3 pt-2 pb-[calc(12px+env(safe-area-inset-bottom))] text-ink shadow-lg backdrop:bg-black/45 min-[431px]:ml-auto min-[431px]:w-[min(32rem,100vw)]"
         >
-            <h3 className="mx-1 mt-1 mb-2 font-display text-[15px] font-semibold">{title}</h3>
+            <div className="mb-1 flex items-center">
+                <h3 className="mx-1 min-w-0 flex-1 font-display text-[15px] font-semibold">{title}</h3>
+                <button type="button" onClick={() => dialog.current?.close()} className={quiet}>
+                    {t('common.close')}
+                </button>
+            </div>
             {children}
         </dialog>
     );
@@ -429,6 +454,7 @@ function StepList({
 }) {
     const { t } = useI18n();
     const list = useRef<HTMLOListElement>(null);
+    const [picked, setPicked] = useState<number | null>(null);
     // The sheet opens with `showModal()` after this effect: measure a frame later, as the rail does.
     useEffect(() => {
         const frame = requestAnimationFrame(() => {
@@ -444,33 +470,39 @@ function StepList({
     }, []);
 
     return (
-        <ol
-            ref={list}
-            aria-label={t('task.path')}
-            className="max-h-[min(55dvh,420px)] overflow-y-auto rounded-xl border border-line bg-canvas p-1"
-        >
-            <li className="px-2 pt-2 pb-1 text-xs text-muted">{t('task.move_hint')}</li>
-            {board.columns.map((item) => {
-                const current = item.id === task.column_id;
-                const came = task.path.includes(item.id);
-                return (
-                    <li key={item.id} aria-current={current ? 'step' : undefined}>
-                        <button
-                            type="button"
-                            disabled={current}
-                            onClick={() => onPick(item.id)}
-                            className={`flex min-h-11 w-full items-center gap-2.5 rounded-lg px-2 text-left text-sm transition-colors duration-200 ease-ui pointer-fine:enabled:hover:bg-panel ${current ? 'font-semibold text-accent' : came ? 'text-ink' : 'text-muted'}`}
-                        >
-                            <Responsible column={item} agents={agents} size={20} />
-                            <span className="min-w-0 flex-1 truncate">{item.name}</span>
-                            <span className="shrink-0 font-mono text-xs text-muted">
-                                {current ? t('task.here') : came ? '✓' : ''}
-                            </span>
-                        </button>
-                    </li>
-                );
-            })}
-        </ol>
+        <>
+            <p className="mx-1 mb-1.5 text-xs text-muted">{t('task.move_hint')}</p>
+            <ol
+                ref={list}
+                aria-label={t('task.path')}
+                className="max-h-[min(55dvh,420px)] overflow-y-auto rounded-xl border border-line bg-canvas p-1"
+            >
+                {board.columns.map((item) => {
+                    const current = item.id === task.column_id;
+                    const came = task.path.includes(item.id);
+                    return (
+                        <li key={item.id} aria-current={current ? 'step' : undefined}>
+                            <button
+                                type="button"
+                                disabled={current || picked !== null}
+                                aria-busy={picked === item.id}
+                                onClick={() => {
+                                    setPicked(item.id);
+                                    onPick(item.id);
+                                }}
+                                className={`flex min-h-11 w-full items-center gap-2.5 rounded-lg px-2 text-left text-sm transition-[color,background-color,opacity] duration-200 ease-ui pointer-fine:enabled:hover:bg-panel aria-busy:bg-panel aria-busy:opacity-60 ${current ? 'font-semibold text-accent' : came ? 'text-ink' : 'text-muted'}`}
+                            >
+                                <Responsible column={item} agents={agents} size={20} />
+                                <span className="min-w-0 flex-1 truncate">{item.name}</span>
+                                <span className="shrink-0 font-mono text-xs text-muted">
+                                    {current ? t('task.here') : came ? '✓' : ''}
+                                </span>
+                            </button>
+                        </li>
+                    );
+                })}
+            </ol>
+        </>
     );
 }
 
@@ -483,18 +515,20 @@ function ReviewActions({
     board,
     url,
     composer,
+    onMove,
 }: {
     task: BoardTask;
     board: Board;
     url: string;
     composer: ReactNode;
+    onMove: () => void;
 }) {
     const { t } = useI18n();
     // After a rejection of an `Agent`, sending it back is the likely act, and approving is the exception.
     const rejected = task.state === 'rejected';
     const draftKey = `regents:draft:task:${task.id}:reason`;
-    // Any close of the drawer (backdrop, Esc, Fechar) keeps the reason; the next open shows it again.
-    const [rejecting, setRejecting] = useState(() => readDraft(draftKey) !== '');
+    // A close of the drawer (backdrop, Esc, Fechar) keeps the reason for the next "Devolver…"; Cancelar drops it.
+    const [rejecting, setRejecting] = useState(false);
     const reopen = useRef<HTMLButtonElement>(null);
     const closing = useRef(false);
     // The text stays in the form: a later "Devolver…" shows it again.
@@ -542,7 +576,8 @@ function ReviewActions({
             >
                 <div className={warnLine}>
                     <label className="flex min-w-0 flex-1 items-center gap-2 text-sm whitespace-nowrap text-(--warn-fg)">
-                        <span className="max-[359px]:sr-only">{t('task.send_back_to')}</span>
+                        <span className="max-[359px]:hidden">{t('task.send_back_to')}</span>
+                        <span className="min-[360px]:hidden">{t('task.send_back_to_short')}</span>
                         <select
                             value={form.data.column_id ?? ''}
                             onChange={(event) => form.setData('column_id', Number(event.target.value))}
@@ -556,7 +591,15 @@ function ReviewActions({
                             ))}
                         </select>
                     </label>
-                    <button type="button" onClick={stopRejecting} className={quiet}>
+                    <button
+                        type="button"
+                        onClick={() => {
+                            form.setData('instruction', '');
+                            writeDraft(draftKey, '');
+                            stopRejecting();
+                        }}
+                        className={quiet}
+                    >
                         {t('common.cancel')}
                     </button>
                 </div>
@@ -615,6 +658,9 @@ function ReviewActions({
                 {!next ? (
                     <>
                         <p className="min-w-0 flex-1 py-1 text-sm text-muted">{t('task.no_destination')}</p>
+                        <button type="button" onClick={onMove} className={quiet}>
+                            {t('task.move_open')}
+                        </button>
                         {openBack}
                     </>
                 ) : rejected ? (

@@ -1,5 +1,5 @@
 import { router, usePage } from '@inertiajs/react';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 
 import { translate, useI18n } from '@/lib/i18n';
 
@@ -8,6 +8,20 @@ export default function Notice() {
     const { locale, t } = useI18n();
     const { flash } = usePage();
     const [shown, setShown] = useState<{ text: string; alert: boolean } | null>(null);
+    const region = useRef<HTMLDivElement>(null);
+    // A popover is in the top layer: shown again after an open modal `<dialog>`, it sits above it, not under its backdrop.
+    useEffect(() => {
+        const element = region.current;
+        if (!element || !('showPopover' in element)) {
+            return;
+        }
+        if (element.matches(':popover-open')) {
+            element.hidePopover();
+        }
+        if (shown) {
+            element.showPopover();
+        }
+    }, [shown]);
     useEffect(() => {
         if (typeof flash.notice === 'string') {
             setShown({ text: flash.notice, alert: false });
@@ -31,7 +45,12 @@ export default function Notice() {
     }, [shown]);
 
     return (
-        <div aria-live="polite" className="pointer-events-none fixed inset-x-0 bottom-20 z-50 flex justify-center px-4">
+        <div
+            ref={region}
+            popover="manual"
+            aria-live="polite"
+            className="pointer-events-none fixed inset-x-0 top-auto bottom-20 z-50 m-0 hidden w-auto max-w-none justify-center overflow-visible border-0 bg-transparent p-0 px-4 open:flex"
+        >
             {shown && (
                 <p
                     role={shown.alert ? 'alert' : 'status'}
