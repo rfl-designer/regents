@@ -17,9 +17,9 @@ import { type Board, type BoardTask, type OpenTask, waitsForAPerson } from '@/ty
 import type { Shell } from '@/types/shell';
 
 const quiet =
-    'flex min-h-11 shrink-0 items-center rounded-lg px-3 text-sm whitespace-nowrap text-muted transition-colors duration-200 ease-ui pointer-fine:hover:text-ink';
+    'flex min-h-11 shrink-0 items-center rounded-lg px-3 text-sm whitespace-nowrap text-muted transition-[color,scale] duration-150 ease-ui pointer-fine:hover:text-ink enabled:active:scale-[0.97]';
 const primary =
-    'min-h-11 min-w-0 flex-1 truncate rounded-lg bg-accent px-4 text-sm font-semibold text-on-accent disabled:opacity-50';
+    'min-h-11 min-w-0 flex-1 truncate rounded-lg bg-accent px-4 text-sm font-semibold text-on-accent transition-[scale,opacity] duration-150 ease-ui enabled:active:scale-[0.98] disabled:opacity-50';
 const menuItem =
     'flex min-h-11 w-full items-center rounded-lg px-3 text-left text-sm transition-colors duration-200 ease-ui pointer-fine:hover:bg-canvas';
 /** The line above the `Composer`: what a person can do now. */
@@ -101,6 +101,7 @@ export default function TaskDrawer({ task, open, board, url, agents, members, on
             aria-labelledby="task-title"
             onClose={ownClose(onClose)}
             {...closeOnBackdrop}
+            tabIndex={-1}
             className={drawerDialogClass}
         >
             <header className="flex shrink-0 flex-wrap items-center gap-y-0.5 border-b border-line py-1.5 pr-2 pl-4">
@@ -249,6 +250,7 @@ function StepRail({ task, board, agents }: { task: BoardTask; board: Board; agen
     const { t } = useI18n();
     const rail = useRef<HTMLOListElement>(null);
     const index = board.columns.findIndex((item) => item.id === task.column_id);
+    const opened = useRef(false);
 
     // The rail has no box until the drawer's `showModal()`, which runs after this effect: measure a frame later.
     useEffect(() => {
@@ -260,10 +262,14 @@ function StepRail({ task, board, agents }: { task: BoardTask; board: Board; agen
             const box = rail.current.getBoundingClientRect();
             const step = current.getBoundingClientRect();
             // A current step as wide as the rail starts at its left edge, so the name reads from its start.
-            rail.current.scrollLeft +=
+            const shift =
                 step.width >= box.width - 32
                     ? step.left - box.left - 8
                     : step.left + step.width / 2 - (box.left + box.width / 2);
+            // Opening lands on the step; a move (an approval) glides to it, so the eye follows the Task.
+            const glide = opened.current && !window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+            rail.current.scrollTo({ left: rail.current.scrollLeft + shift, behavior: glide ? 'smooth' : 'instant' });
+            opened.current = true;
         });
         return () => cancelAnimationFrame(frame);
     }, [task.column_id]);
