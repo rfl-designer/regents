@@ -1,0 +1,32 @@
+[
+    {
+        "file": "device/src/worktree.rs",
+        "find": "            return entry.path.clone();\n        }\n        if let Some(path) = state.reserved.get(&key) {",
+        "replace": "            return entry.path.join(\"x\");\n        }\n        if let Some(path) = state.reserved.get(&key) {",
+        "why": "a chave listada acha outro caminho"
+    },
+    {
+        "file": "device/src/worktree.rs",
+        "find": ".find(|path| !taken(path))",
+        "replace": ".find(|_| true)",
+        "why": "duas chaves podem dividir o caminho"
+    },
+    {
+        "file": "device/src/worktree.rs",
+        "find": "Some(top) == std::fs::canonicalize(path).ok() && common == repo.common_dir",
+        "replace": "common == repo.common_dir",
+        "why": "uma pasta solta dentro do repositório vale como o worktree"
+    },
+    {
+        "file": "device/src/worktree.rs",
+        "find": "let _creating = lock.lock().await;",
+        "replace": "let _creating = ();",
+        "why": "duas criações da mesma chave correm juntas"
+    },
+    {
+        "file": "device/src/worktree.rs",
+        "find": "if Self::is_worktree_of(repo, path).await {\n            return Ok(false);\n        }",
+        "replace": "if false {\n            return Ok(false);\n        }",
+        "why": "a segunda admissão recria em vez de abrir"
+    }
+]

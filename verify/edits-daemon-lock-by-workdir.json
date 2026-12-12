@@ -1,0 +1,14 @@
+[
+    {
+        "file": "device/src/runner.rs",
+        "find": ".any(|run| run.root.starts_with(&workdir) || workdir.starts_with(&run.root));",
+        "replace": ".any(|run| run.root == workdir);",
+        "why": "pastas contidas uma na outra deixam de colidir"
+    },
+    {
+        "file": "device/src/runner.rs",
+        "find": "if overlaps {",
+        "replace": "if false {",
+        "why": "dois Runs na mesma pasta de trabalho"
+    }
+]

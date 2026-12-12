@@ -882,6 +882,22 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn a_commit_on_the_task_branch_stays_unpushed_when_head_moved_away() {
+        let fixture = Fixture::new();
+        let worktrees = Worktrees::load(&fixture.paths);
+        let (path, _) = fixture.ensure(&worktrees, 1).await;
+        std::fs::write(path.join("w.txt"), "w").unwrap();
+        git(&path, &["add", "-A"]);
+        git(&path, &["commit", "-qm", "w1"]);
+        git(&path, &["checkout", "-q", "--detach", "origin/main"]);
+
+        let left = worktrees.remove(1, never).await;
+
+        assert_eq!(left, [kept("repo", KeptReason::Unpushed)]);
+        assert_eq!(listed(&worktrees, 1), 1);
+    }
+
+    #[tokio::test]
     async fn a_pushed_branch_deleted_on_the_origin_is_still_proof_of_delivery() {
         let fixture = Fixture::new();
         let worktrees = Worktrees::load(&fixture.paths);

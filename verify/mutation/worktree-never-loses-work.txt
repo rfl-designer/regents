@@ -1,0 +1,24 @@
+$ CARGO_INCREMENTAL=0 cargo test -q -p regents-device --bin regents-device -- a_changed_or_new_file a_commit_missing a_commit_on_the_task_branch a_pushed_branch_deleted only_ignored two_repositories_of_one a_worktree_in_use a_deleted_folder a_git_error_during an_unreachable_origin_checks work_written_after a_new_file_keeps a_file_hidden a_worktree_with_an_initialized a_run_that_starts_while a_clean_pushed
+mutate worktree-never-loses-work
+files device/src/worktree.rs
+planted 9 edits from the list you wrote.
+killed    9. The check failed on a planted defect.
+survived  0. The check passed with the defect in place.
+invalid   0. The edit left code that does not parse, so it was not run.
+score     9 of 9 caught of the defects that ran, 100%.
+
+What this cannot show. A survivor is a defect the check did not notice, or an edit that changes nothing a person could see (an equivalent defect). Only a reader can tell which.
+A count is about the defects planted and says nothing about the ones that were not.
+Edits are single and come from a fixed list, so a defect that needs two is not measured.
+The automatic edits read JavaScript and TypeScript. --edits takes a list of edits for any other language.
+
+every defect
+  killed    device/src/worktree.rs:343  edit: mudança fora de commit deixa de contar. exit 101
+  killed    device/src/worktree.rs:336  edit: arquivo novo deixa de aparecer. exit 101
+  killed    device/src/worktree.rs:348  edit: mudança escondida por assume-unchanged deixa de contar. exit 101
+  killed    device/src/worktree.rs:363  edit: commit fora do origin deixa de contar. exit 101
+  killed    device/src/worktree.rs:360  edit: qualquer ref conta como enviada. exit 101
+  killed    device/src/worktree.rs:357  edit: a branch da Task deixa de ser checada. exit 101
+  killed    device/src/worktree.rs:199  edit: Run vivo não segura a remoção. exit 101
+  killed    device/src/worktree.rs:221  edit: o --force dispensa a segunda checagem. exit 101
+  killed    device/src/worktree.rs:218  edit: volta o --force direto, sem a segunda guarda do git. exit 101

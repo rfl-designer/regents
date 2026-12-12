@@ -1,0 +1,26 @@
+[
+    {
+        "file": "src/actions/runs.rs",
+        "find": ".any(|(class, root)| *class == task_id && overlaps(&agent.root, root))",
+        "replace": ".any(|(_, root)| overlaps(&agent.root, root))",
+        "why": "Tasks diferentes voltam a colidir"
+    },
+    {
+        "file": "src/actions/runs.rs",
+        "find": ".any(|(class, root)| *class == task_id && overlaps(&agent.root, root))",
+        "replace": ".any(|(class, root)| *class == task_id && overlaps(&agent.root, root) && false)",
+        "why": "nenhuma raiz colide"
+    },
+    {
+        "file": "src/actions/runs.rs",
+        "find": "roots_blocked.push((task_id, agent.root.clone()));",
+        "replace": "",
+        "why": "a ordem da fila deixa de segurar o Run seguinte"
+    },
+    {
+        "file": "src/actions/runs.rs",
+        "find": ".filter(|_| device.knows_task_worktrees())\n                    .map(|_| session.native_root",
+        "replace": ".filter(|_| true)\n                    .map(|_| session.native_root",
+        "why": "o session_root vai a um daemon 2.5"
+    }
+]

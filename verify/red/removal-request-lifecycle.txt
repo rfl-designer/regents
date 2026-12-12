@@ -1,0 +1,52 @@
+# made by 100x verify mutate
+# command: DATABASE_URL=postgres://postgres@127.0.0.1/regents_taskwt_test CARGO_INCREMENTAL=0 cargo test -q --test app -- task_worktrees::
+# defect: src/actions/task_worktrees.rs:65 edit: a geração não soma
+# exit: 101
+# digest: 78e10f3eb805fa60
+FAIL  removal-request-lifecycle. a planted defect made the check fail at src/actions/task_worktrees.rs:65: edit: a geração não soma (exit 101)
+warning: linker stderr: ld: __eh_frame section too large (max 16MB) to encode dwarf unwind offsets in compact unwind table, performance of exception handling might be affected
+  |
+  = note: `#[warn(linker_messages)]` on by default
+
+
+running 26 tests
+..... 5/26
+task_worktrees::a_run_that_ends_with_the_task_in_the_last_column_asks_again_with_the_generation_added --- FAILED
+........ 14/26
+task_worktrees::entering_the_last_column_twice_leaves_one_request_with_the_generation_added --- FAILED
+....... 22/26
+task_worktrees::a_late_answer_of_an_old_generation_keeps_the_request --- FAILED
+...
+failures:
+
+---- task_worktrees::a_run_that_ends_with_the_task_in_the_last_column_asks_again_with_the_generation_added stdout ----
+
+thread 'task_worktrees::a_run_that_ends_with_the_task_in_the_last_column_asks_again_with_the_generation_added' (11880542) panicked at tests/app/task_worktrees.rs:656:5:
+assertion `left == right` failed
+  left: Some((1, 1))
+ right: Some((1, 2))
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+---- task_worktrees::entering_the_last_column_twice_leaves_one_request_with_the_generation_added stdout ----
+
+thread 'task_worktrees::entering_the_last_column_twice_leaves_one_request_with_the_generation_added' (11880620) panicked at tests/app/task_worktrees.rs:624:5:
+assertion `left == right` failed
+  left: Some((5, 1))
+ right: Some((5, 2))
+
+---- task_worktrees::a_late_answer_of_an_old_generation_keeps_the_request stdout ----
+
+thread 'task_worktrees::a_late_answer_of_an_old_generation_keeps_the_request' (11880539) panicked at tests/app/task_worktrees.rs:843:5:
+assertion `left == right` failed
+  left: Some(1)
+ right: Some(2)
+
+
+failures:
+    task_worktrees::a_late_answer_of_an_old_generation_keeps_the_request
+    task_worktrees::a_run_that_ends_with_the_task_in_the_last_column_asks_again_with_the_generation_added
+    task_worktrees::entering_the_last_column_twice_leaves_one_request_with_the_generation_added
+
+test result: FAILED. 23 passed; 3 failed; 0 ignored; 0 measured; 926 filtered out; finished in 3.79s
+
+error: test failed, to rerun pass `--test app`

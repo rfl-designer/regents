@@ -1,0 +1,56 @@
+[
+    {
+        "file": "device/src/worktree.rs",
+        "find": "Ok(changes) if !changes.is_empty() => return Some(KeptReason::Dirty),",
+        "replace": "Ok(changes) if !changes.is_empty() && false => return Some(KeptReason::Dirty),",
+        "why": "mudança fora de commit deixa de contar"
+    },
+    {
+        "file": "device/src/worktree.rs",
+        "find": "\"--untracked-files=all\",",
+        "replace": "\"--untracked-files=no\",",
+        "why": "arquivo novo deixa de aparecer"
+    },
+    {
+        "file": "device/src/worktree.rs",
+        "find": "Ok(files) if files.lines().any(hidden_from_status) => return Some(KeptReason::Dirty),",
+        "replace": "Ok(files) if files.lines().any(|_| false) => return Some(KeptReason::Dirty),",
+        "why": "mudança escondida por assume-unchanged deixa de contar"
+    },
+    {
+        "file": "device/src/worktree.rs",
+        "find": "Ok(ahead) if !ahead.is_empty() => Some(KeptReason::Unpushed),",
+        "replace": "Ok(ahead) if !ahead.is_empty() && false => Some(KeptReason::Unpushed),",
+        "why": "commit fora do origin deixa de contar"
+    },
+    {
+        "file": "device/src/worktree.rs",
+        "find": "args.extend([\"--not\", \"--remotes=origin\"]);",
+        "replace": "args.extend([\"--not\", \"--all\"]);",
+        "why": "qualquer ref conta como enviada"
+    },
+    {
+        "file": "device/src/worktree.rs",
+        "find": "let tips = if has_branch { vec![\"HEAD\", branch] } else { vec![\"HEAD\"] };",
+        "replace": "let tips = vec![\"HEAD\"];",
+        "why": "a branch da Task deixa de ser checada"
+    },
+    {
+        "file": "device/src/worktree.rs",
+        "find": "if in_use(&entry.path) {",
+        "replace": "if false && in_use(&entry.path) {",
+        "why": "Run vivo não segura a remoção"
+    },
+    {
+        "file": "device/src/worktree.rs",
+        "find": "if !clean || git(common, &[\"worktree\", \"remove\", \"--force\", &path]).await.is_err() {",
+        "replace": "if git(common, &[\"worktree\", \"remove\", \"--force\", &path]).await.is_err() {",
+        "why": "o --force dispensa a segunda checagem"
+    },
+    {
+        "file": "device/src/worktree.rs",
+        "find": "if git(common, &[\"worktree\", \"remove\", &path]).await.is_err() {",
+        "replace": "if git(common, &[\"worktree\", \"remove\", \"--force\", &path]).await.is_err() {",
+        "why": "volta o --force direto, sem a segunda guarda do git"
+    }
+]

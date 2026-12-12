@@ -1,0 +1,32 @@
+[
+    {
+        "file": "device/src/runner.rs",
+        "find": "start.task_id.is_some_and(|task_id| task_id < 1)",
+        "replace": "start.task_id.is_some_and(|task_id| task_id < 0)",
+        "why": "task_id 0 passa"
+    },
+    {
+        "file": "device/src/runner.rs",
+        "find": "if !allowed || root.starts_with(self.worktrees.folder()) {",
+        "replace": "if !allowed {",
+        "why": "raiz dentro da pasta gerenciada passa"
+    },
+    {
+        "file": "device/src/runner.rs",
+        "find": ".any(|allowed| root.starts_with(allowed));",
+        "replace": ".any(|_| true);",
+        "why": "raiz fora das DeviceRoots passa"
+    },
+    {
+        "file": "device/src/runner.rs",
+        "find": "if moved {",
+        "replace": "if false {",
+        "why": "sessão de outra pasta retoma no worktree"
+    },
+    {
+        "file": "device/src/runner.rs",
+        "find": "Some(task_id) => worktree::repository_of(&root)\n                .map_err(|detail| Refusal(RejectReason::WorktreeFailed, Some(detail)))?",
+        "replace": "Some(task_id) => worktree::repository_of(&root)\n                .unwrap_or(None)",
+        "why": "o git que falha manda o Run para a raiz"
+    }
+]

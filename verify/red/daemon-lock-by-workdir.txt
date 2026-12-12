@@ -1,0 +1,45 @@
+# made by 100x verify mutate
+# command: CARGO_INCREMENTAL=0 cargo build -q -p regents-device --examples && CARGO_INCREMENTAL=0 cargo test -q -p regents-device --test runner -- runs_of_different_tasks_on_the_same_root a_second_run_of_the_same_task runs_of_the_same_task_on_sibling a_chat_run_and_a_task_run a_chat_root_that_contains
+# defect: device/src/runner.rs:241 edit: pastas contidas uma na outra deixam de colidir
+# exit: 101
+# digest: 014c7c73e9dbd0c0
+FAIL  daemon-lock-by-workdir. a planted defect made the check fail at device/src/runner.rs:241: edit: pastas contidas uma na outra deixam de colidir (exit 101)
+running 5 tests
+warning: You appear to have cloned an empty repository.
+warning: You appear to have cloned an empty repository.
+warning: You appear to have cloned an empty repository.
+warning: You appear to have cloned an empty repository.
+warning: You appear to have cloned an empty repository.
+Error reading the log directory/files: No such file or directory (os error 2)
+Error reading the log directory/files: No such file or directory (os error 2)
+Error reading the log directory/files: No such file or directory (os error 2)
+Error reading the log directory/files: No such file or directory (os error 2)
+2026-12-12T13:32:41.243748Z  INFO regents_device::connection: conectando a http://127.0.0.1:61101
+2026-12-12T13:32:41.243733Z  INFO regents_device::connection: conectando a http://127.0.0.1:61102
+2026-12-12T13:32:41.243760Z  INFO regents_device::connection: conectando a http://127.0.0.1:61098
+2026-12-12T13:32:41.244843Z  INFO regents_device::connection: conectando a http://127.0.0.1:61100
+Error reading the log directory/files: No such file or directory (os error 2)
+2026-12-12T13:32:41.254565Z  INFO regents_device::connection: conectando a http://127.0.0.1:61099
+2026-12-12T13:32:41.511727Z  INFO regents_device::connection: conectado como `Mac` (#7)
+2026-12-12T13:32:41.511763Z  INFO regents_device::connection: conectado como `Mac` (#7)
+2026-12-12T13:32:41.511866Z  INFO regents_device::connection: conectado como `Mac` (#7)
+2026-12-12T13:32:41.512361Z  INFO regents_device::connection: conectado como `Mac` (#7)
+2026-12-12T13:32:41.512423Z  INFO regents_device::connection: conectado como `Mac` (#7)
+.... 4/5
+a_chat_root_that_contains_the_managed_folder_blocks_a_task_run --- FAILED
+
+failures:
+
+---- a_chat_root_that_contains_the_managed_folder_blocks_a_task_run stdout ----
+
+thread 'a_chat_root_that_contains_the_managed_folder_blocks_a_task_run' (11867020) panicked at device/tests/runner.rs:162:18:
+o run foi aceito
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+
+failures:
+    a_chat_root_that_contains_the_managed_folder_blocks_a_task_run
+
+test result: FAILED. 4 passed; 1 failed; 0 ignored; 0 measured; 78 filtered out; finished in 3.06s
+
+error: test failed, to rerun pass `-p regents-device --test runner`

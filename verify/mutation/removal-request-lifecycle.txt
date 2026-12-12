@@ -1,0 +1,22 @@
+$ DATABASE_URL=postgres://postgres@127.0.0.1/regents_taskwt_test CARGO_INCREMENTAL=0 cargo test -q --test app -- task_worktrees::
+mutate removal-request-lifecycle
+files src/actions/task_worktrees.rs
+planted 7 edits from the list you wrote.
+killed    7. The check failed on a planted defect.
+survived  0. The check passed with the defect in place.
+invalid   0. The edit left code that does not parse, so it was not run.
+score     7 of 7 caught of the defects that ran, 100%.
+
+What this cannot show. A survivor is a defect the check did not notice, or an edit that changes nothing a person could see (an equivalent defect). Only a reader can tell which.
+A count is about the defects planted and says nothing about the ones that were not.
+Edits are single and come from a fixed list, so a defect that needs two is not measured.
+The automatic edits read JavaScript and TypeScript. --edits takes a list of edits for any other language.
+
+every defect
+  killed    src/actions/task_worktrees.rs:65  edit: a geração não soma. exit 101
+  killed    src/actions/task_worktrees.rs:165  edit: uma resposta atrasada apaga o pedido novo. exit 101
+  killed    src/actions/task_worktrees.rs:158  edit: um item busy apaga o pedido. exit 101
+  killed    src/actions/task_worktrees.rs:123  edit: um aviso que ninguém pediu vale. exit 101
+  killed    src/actions/task_worktrees.rs:13  edit: toda entrada numa Column pede a remoção. exit 101
+  killed    src/actions/task_worktrees.rs:42  edit: a última Column vira a primeira. exit 101
+  killed    src/actions/task_worktrees.rs:73  edit: o worktree.remove vai a um daemon 2.5. exit 101
