@@ -20,6 +20,7 @@ import { approvalStore } from '@/hooks/useApprovals';
 import { runStore } from '@/hooks/useRunParts';
 import { useStreamEvent } from '@/hooks/useWorkspaceStream';
 import ShellLayout, { BackToList, LockIcon, ringOf } from '@/layouts/ShellLayout';
+import { closeOnBackdrop } from '@/lib/dialogs';
 import { type Translate, useI18n } from '@/lib/i18n';
 import type { AddableAgent, AgentUpdate, ChannelAgent } from '@/types/agents';
 import type { ApprovalPayload } from '@/types/approvals';
@@ -28,7 +29,6 @@ import type { MessagePayload, OutgoingMessage, PendingMessage, ThreadSummary } f
 import type { RunPayload } from '@/types/runs';
 import type { ChannelVisibility, ConversationKind, DirectInfo, EffectiveLevel, Shell } from '@/types/shell';
 import { queryParam } from '@/lib/query';
-import { closeOnBackdrop } from '@/lib/dialogs';
 
 type SessionReset = { agent_id: number; conversation_id: number; member_name: string; at: string };
 

@@ -1,10 +1,10 @@
 import { router, useForm } from '@inertiajs/react';
 import { type FormEvent, type ReactNode, useEffect, useRef } from 'react';
 
+import { closeOnBackdrop } from '@/lib/dialogs';
 import { useI18n } from '@/lib/i18n';
 import type { ChannelAgent } from '@/types/agents';
 import type { Board, BoardColumn, ColumnKind } from '@/types/board';
-import { closeOnBackdrop } from '@/lib/dialogs';
 
 const field =
     'min-h-11 w-full rounded-lg border border-line bg-canvas px-3 text-base text-ink outline-none focus:border-accent focus:ring-2 focus:ring-accent/30';

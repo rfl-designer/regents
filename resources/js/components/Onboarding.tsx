@@ -7,6 +7,7 @@ import { NewAgentForm } from '@/components/NewAgentDrawer';
 import { NewGrant } from '@/components/NewGrant';
 import PairingNotice from '@/components/PairingNotice';
 import { useStreamEvent } from '@/hooks/useWorkspaceStream';
+import { closeOnBackdrop } from '@/lib/dialogs';
 import { type Key, useI18n } from '@/lib/i18n';
 import {
     blockers,
@@ -19,7 +20,6 @@ import {
     type StepId,
 } from '@/lib/onboarding';
 import type { Shell } from '@/types/shell';
-import { closeOnBackdrop } from '@/lib/dialogs';
 
 /** The name in the list, the title of the drawer and the sentence under it. */
 const TEXTS: Record<StepId, { name: Key; title: Key; lead: Key }> = {

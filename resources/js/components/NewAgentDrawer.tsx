@@ -15,12 +15,12 @@ import {
 } from '@/components/AgentFormParts';
 import InstructionsField from '@/components/InstructionsField';
 import { type Cli, CLIS, cliProblem, MODEL_EXAMPLE } from '@/lib/clis';
+import { closeOnBackdrop } from '@/lib/dialogs';
 import { useI18n } from '@/lib/i18n';
 import { instructionsBytes } from '@/lib/instructions';
 import { sameKit } from '@/lib/kit';
 import type { AutonomyLevel, Kit } from '@/types/agents';
 import type { DeviceState, Inventory } from '@/types/devices';
-import { closeOnBackdrop } from '@/lib/dialogs';
 
 type FormGrant = {
     id: number;

@@ -3,8 +3,8 @@ import { type ReactNode, useEffect, useRef, useState } from 'react';
 
 import { MoreIcon } from '@/components/Icons';
 import { useAgentCli } from '@/lib/clis';
-import { useI18n } from '@/lib/i18n';
 import { closeOnBackdrop } from '@/lib/dialogs';
+import { useI18n } from '@/lib/i18n';
 
 export type SessionAgent = { id: number; name: string };
 

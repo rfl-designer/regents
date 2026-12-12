@@ -30,11 +30,15 @@ test('the close of a nested viewer does not close the drawer', () => {
     expect(closed).toBe(0);
 });
 
-// A model of the Task drawer with a sheet over it, driven through the real handlers. Every sequence of up to
-// four pointer and close events is run against a spec written apart from the code.
+// A model of the Task drawer with its "⋯" menu (a popover) and a sheet over it, driven through the real handlers.
+// Every sequence of up to four pointer, menu and close events is run against a spec written apart from the code.
 type Layer = 'drawer' | 'sheet';
 type Point = 'outside' | 'drawer' | 'sheet';
-type Step = { kind: 'down' | 'click'; at: Point } | { kind: 'open-sheet' } | { kind: 'close-sheet' };
+type Step =
+    | { kind: 'down' | 'click'; at: Point }
+    | { kind: 'open-sheet' }
+    | { kind: 'close-sheet' }
+    | { kind: 'open-menu' };
 
 const BOXES: Record<Layer, Box> = {
     drawer: { left: 100, right: 500, top: 0, bottom: 800 },
@@ -44,13 +48,15 @@ const POINTS: Record<Point, [number, number]> = { outside: [40, 300], drawer: [3
 type Box = { left: number; right: number; top: number; bottom: number };
 
 function world() {
-    const open = { drawer: true, sheet: false };
+    const open = { drawer: true, sheet: false, menu: false };
     const drawerClosed: string[] = [];
     const content = {};
     const element = (layer: Layer) => ({
         layer,
         getBoundingClientRect: () => BOXES[layer],
         requestClose: () => close(layer),
+        querySelector: (selector: string) =>
+            layer === 'drawer' && selector === ':popover-open' && open.menu ? {} : null,
     });
     const drawer = element('drawer');
     const sheet = element('sheet');
@@ -58,6 +64,7 @@ function world() {
     // The `close` of the sheet bubbles through React to the drawer's handler, as a nested `<dialog>` does.
     function close(layer: Layer) {
         open[layer] = false;
+        open.menu = false;
         const target = layer === 'drawer' ? drawer : sheet;
         if (layer === 'drawer') {
             drawerClosed.push('drawer');
@@ -70,6 +77,10 @@ function world() {
         const inside = !isOutside(BOXES[top], clientX, clientY);
         const target = inside ? content : top === 'sheet' ? sheet : drawer;
         const path = top === 'sheet' ? [sheet, drawer] : [drawer];
+        // Light dismiss: the menu closes when the press outside it ends, before the click reaches the dialog.
+        if (kind === 'click') {
+            open.menu = false;
+        }
         for (const currentTarget of path) {
             const event = { target, currentTarget, clientX, clientY } as never;
             if (kind === 'down') {
@@ -90,6 +101,7 @@ function* sequences(length: number): Generator<Step[]> {
         ),
         { kind: 'open-sheet' },
         { kind: 'close-sheet' },
+        { kind: 'open-menu' },
     ];
     if (length === 0) {
         yield [];
@@ -102,11 +114,11 @@ function* sequences(length: number): Generator<Step[]> {
     }
 }
 
-test('the drawer closes only on a press that starts and ends on its own backdrop; a sheet closes only itself', () => {
+test('the drawer closes only on a press that starts and ends on its own backdrop with no menu open; a sheet closes only itself', () => {
     let runs = 0;
     for (const sequence of [0, 1, 2, 3, 4].flatMap((length) => [...sequences(length)])) {
         const { open, dispatch, close } = world();
-        // Spec: the layer whose backdrop took the last press, forgotten by any click or any press elsewhere.
+        // Spec: the layer whose backdrop took the last press with no menu open, forgotten by any click or any press elsewhere.
         let pressedOn: Layer | null = null;
         for (const step of sequence) {
             if (!open.drawer) {
@@ -114,6 +126,11 @@ test('the drawer closes only on a press that starts and ends on its own backdrop
             }
             if (step.kind === 'open-sheet') {
                 open.sheet = true;
+                open.menu = false;
+                continue;
+            }
+            if (step.kind === 'open-menu') {
+                open.menu = !open.sheet;
                 continue;
             }
             if (step.kind === 'close-sheet') {
@@ -126,7 +143,7 @@ test('the drawer closes only on a press that starts and ends on its own backdrop
             const before = { ...open };
             const { top, inside } = dispatch(step.kind, step.at);
             if (step.kind === 'down') {
-                pressedOn = inside ? null : top;
+                pressedOn = inside || (top === 'drawer' && open.menu) ? null : top;
                 continue;
             }
             const expected = !inside && pressedOn === top;
@@ -141,5 +158,5 @@ test('the drawer closes only on a press that starts and ends on its own backdrop
         closeOnBackdrop.onClick({ target: {}, currentTarget: {} } as never);
         runs++;
     }
-    expect(runs).toBe(4681);
+    expect(runs).toBe(7381);
 });

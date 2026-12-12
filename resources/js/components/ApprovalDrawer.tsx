@@ -2,9 +2,9 @@ import { useEffect, useRef } from 'react';
 
 import { drawerClass } from '@/components/AgentFormParts';
 import ApprovalCard from '@/components/ApprovalCard';
+import { closeOnBackdrop } from '@/lib/dialogs';
 import { useI18n } from '@/lib/i18n';
 import type { ApprovalPayload } from '@/types/approvals';
-import { closeOnBackdrop } from '@/lib/dialogs';
 
 type Props = {
     approval: ApprovalPayload | null;

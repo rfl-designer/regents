@@ -18,3 +18,11 @@ $ npx vp test run resources/js/lib/dialogs.test.ts
  FAIL  resources/js/lib/dialogs.test.ts > the drawer closes only on a press that starts and ends on its own backdrop; a sheet closes only itself
 AssertionError: drawer after [{"kind":"down","at":"outside"},{"kind":"down","at":"drawer"},{"kind":"click","at":"outside"}]: expected false to be true // Object.is equality
       Tests  1 failed | 4 passed (5)
+
+# typed by hand: planted defect = onPointerDown ignora o menu (popover) aberto (achado F1 da rodada 1)
+$ npx vp test run resources/js/lib/dialogs.test.ts
+   × the drawer closes only on a press that starts and ends on its own backdrop with no menu open; a sheet closes only itself 10ms
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯
+ FAIL  resources/js/lib/dialogs.test.ts > the drawer closes only on a press that starts and ends on its own backdrop with no menu open; a sheet closes only itself
+AssertionError: drawer after [{"kind":"open-menu"},{"kind":"down","at":"outside"},{"kind":"click","at":"outside"}]: expected false to be true // Object.is equality
+      Tests  1 failed | 4 passed (5)

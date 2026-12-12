@@ -1,4 +1,5 @@
 import CliChip from '@/components/CliChip';
+import { closeOnBackdrop } from '@/lib/dialogs';
 import { TASK_STATES } from '@/types/board';
 import { Form, Link, router, usePage } from '@inertiajs/react';
 import { createContext, type ReactNode, useContext, useEffect, useRef, useState } from 'react';
@@ -34,7 +35,6 @@ import { logoutHere, registerWorker, syncSubscription } from '@/lib/push';
 import type { AttentionItem as Item, DirectItem, NotificationLevel, Shell } from '@/types/shell';
 import { AttentionEntry, EnableNotifications } from '@/components/AttentionEntries';
 import type { RunPayload } from '@/types/runs';
-import { closeOnBackdrop } from '@/lib/dialogs';
 
 const ShowChannelList = createContext<() => void>(() => {});
 

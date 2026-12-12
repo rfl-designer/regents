@@ -14,11 +14,11 @@ import {
     showFirstProblem,
 } from '@/components/AgentFormParts';
 import { type Cli, MODEL_EXAMPLE } from '@/lib/clis';
+import { closeOnBackdrop } from '@/lib/dialogs';
 import { useI18n } from '@/lib/i18n';
 import { sameKit } from '@/lib/kit';
 import type { AutonomyLevel, Kit } from '@/types/agents';
 import type { Inventory } from '@/types/devices';
-import { closeOnBackdrop } from '@/lib/dialogs';
 
 type EditableAgent = {
     id: number;

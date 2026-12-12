@@ -2,7 +2,7 @@ import { router, useForm, usePage } from '@inertiajs/react';
 import { type FormEvent, type ReactNode, useEffect, useRef, useState } from 'react';
 
 import { Responsible, StateChip } from '@/components/Board';
-import Composer from '@/components/Composer';
+import Composer, { readDraft, writeDraft } from '@/components/Composer';
 import { MoreIcon } from '@/components/Icons';
 import MessageList from '@/components/MessageList';
 import type { MemberMention } from '@/components/MentionAutocomplete';
@@ -65,6 +65,7 @@ export default function TaskDrawer({ task, open, board, url, agents, members, on
     const [tab, setTab] = useState<'run' | 'conversation'>(live && task.state !== 'blocked' ? 'run' : 'conversation');
     const [seen, setSeen] = useState(messages.length);
     const [sheet, setSheet] = useState<'move' | 'description' | null>(null);
+    const moving = useRef(false);
     // The tabs exist only on a phone, where the drawer fills the screen; a wider drawer keeps the conversation.
     const runTab = tab === 'run' && latest?.run && latest.author.type === 'agent';
     const show = (next: 'run' | 'conversation') => {
@@ -175,17 +176,23 @@ export default function TaskDrawer({ task, open, board, url, agents, members, on
                     runsUrl={`${threadUrl}/runs`}
                     onRun={updateRun}
                 />
-                {refusal && (
+                {refusal && reviewing && (
                     <p role="alert" className={`${actionLine} border-line text-sm text-danger`}>
                         {refusal}
                     </p>
                 )}
-                {!reviewing && (reason || rerun) && (
+                {!reviewing && (refusal || reason || rerun) && (
                     <div
                         key={task.state}
                         className={waitsForAPerson(task.state) ? warnLine : `${actionLine} border-line`}
                     >
-                        {reason && <p className="min-w-0 flex-1 py-1 text-sm text-muted">{t(reason)}</p>}
+                        {refusal ? (
+                            <p role="alert" className="min-w-0 flex-1 py-1 text-sm text-danger">
+                                {refusal}
+                            </p>
+                        ) : (
+                            reason && <p className="min-w-0 flex-1 py-1 text-sm text-muted">{t(reason)}</p>
+                        )}
                         {rerun && (
                             <button
                                 type="button"
@@ -213,13 +220,23 @@ export default function TaskDrawer({ task, open, board, url, agents, members, on
                             task={task}
                             board={board}
                             agents={agents}
-                            onPick={(id) =>
+                            onPick={(id) => {
+                                if (moving.current) {
+                                    return;
+                                }
+                                moving.current = true;
                                 router.post(
                                     `${url}/tasks/${task.id}/moves`,
                                     { column_id: id },
-                                    { preserveScroll: true, onFinish: () => setSheet(null) },
-                                )
-                            }
+                                    {
+                                        preserveScroll: true,
+                                        onFinish: () => {
+                                            moving.current = false;
+                                            setSheet(null);
+                                        },
+                                    },
+                                );
+                            }}
                         />
                     ) : (
                         <p className="mx-1 mb-2 text-sm leading-relaxed whitespace-pre-wrap break-words">
@@ -475,7 +492,9 @@ function ReviewActions({
     const { t } = useI18n();
     // After a rejection of an `Agent`, sending it back is the likely act, and approving is the exception.
     const rejected = task.state === 'rejected';
-    const [rejecting, setRejecting] = useState(false);
+    const draftKey = `regents:draft:task:${task.id}:reason`;
+    // Any close of the drawer (backdrop, Esc, Fechar) keeps the reason; the next open shows it again.
+    const [rejecting, setRejecting] = useState(() => readDraft(draftKey) !== '');
     const reopen = useRef<HTMLButtonElement>(null);
     const closing = useRef(false);
     // The text stays in the form: a later "Devolver…" shows it again.
@@ -494,14 +513,17 @@ function ReviewActions({
     const form = useForm({
         decision: 'reject',
         column_id: task.path[0] ?? null,
-        instruction: '',
+        instruction: readDraft(draftKey),
     });
     const column = board.columns.find((item) => item.id === task.column_id);
     const next = board.columns.find((item) => item.id === column?.next_column_id);
     const back = task.path.flatMap((id) => board.columns.filter((item) => item.id === id));
     const submit = (event: FormEvent) => {
         event.preventDefault();
-        form.post(`${url}/tasks/${task.id}/reviews`, { preserveScroll: true });
+        form.post(`${url}/tasks/${task.id}/reviews`, {
+            preserveScroll: true,
+            onSuccess: () => writeDraft(draftKey, ''),
+        });
     };
     const approve = () => approval.post(`${url}/tasks/${task.id}/reviews`, { preserveScroll: true });
 
@@ -520,7 +542,7 @@ function ReviewActions({
             >
                 <div className={warnLine}>
                     <label className="flex min-w-0 flex-1 items-center gap-2 text-sm whitespace-nowrap text-(--warn-fg)">
-                        {t('task.send_back_to')}
+                        <span className="max-[359px]:sr-only">{t('task.send_back_to')}</span>
                         <select
                             value={form.data.column_id ?? ''}
                             onChange={(event) => form.setData('column_id', Number(event.target.value))}
@@ -534,7 +556,7 @@ function ReviewActions({
                             ))}
                         </select>
                     </label>
-                    <button type="button" aria-expanded="true" onClick={stopRejecting} className={quiet}>
+                    <button type="button" onClick={stopRejecting} className={quiet}>
                         {t('common.cancel')}
                     </button>
                 </div>
@@ -548,7 +570,10 @@ function ReviewActions({
                             aria-label={t('task.needs')}
                             placeholder={t('task.needs')}
                             value={form.data.instruction}
-                            onChange={(event) => form.setData('instruction', event.target.value)}
+                            onChange={(event) => {
+                                form.setData('instruction', event.target.value);
+                                writeDraft(draftKey, event.target.value);
+                            }}
                             className="field-sizing-content max-h-[30dvh] min-h-11 min-w-0 flex-1 resize-none rounded-lg [@media(min-height:560px)]:min-h-19 border border-(--warn-border) bg-canvas px-3 py-2 text-base text-ink"
                         />
                         <button
@@ -559,9 +584,9 @@ function ReviewActions({
                             {t('task.send_back')}
                         </button>
                     </div>
-                    {form.errors.instruction || form.errors.column_id ? (
+                    {form.errors.instruction ? (
                         <p role="alert" className="pt-1.5 text-xs text-danger">
-                            {form.errors.instruction ?? form.errors.column_id}
+                            {form.errors.instruction}
                         </p>
                     ) : (
                         <p className="pt-1.5 text-xs text-muted">{t('task.send_back_hint')}</p>

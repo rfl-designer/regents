@@ -21,7 +21,8 @@ let pressed: HTMLDialogElement | null = null;
  */
 export const closeOnBackdrop = {
     onPointerDown(event: PointerEvent<HTMLDialogElement>) {
-        if (onBackdrop(event)) {
+        // The first press outside an open menu only closes the menu (light dismiss), never the dialog under it.
+        if (onBackdrop(event) && !event.currentTarget.querySelector(':popover-open')) {
             pressed = event.currentTarget;
         } else if (pressed === event.currentTarget) {
             // A press with no click (pointercancel, a scroll) must not let a later drag-out close.

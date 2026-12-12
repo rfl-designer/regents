@@ -336,7 +336,7 @@ function UploadRow({ upload, onRemove }: { upload: Upload; onRemove: () => void 
     );
 }
 
-function readDraft(key: string): string {
+export function readDraft(key: string): string {
     try {
         return localStorage.getItem(key) ?? '';
     } catch {
@@ -344,7 +344,7 @@ function readDraft(key: string): string {
     }
 }
 
-function writeDraft(key: string, value: string) {
+export function writeDraft(key: string, value: string) {
     try {
         if (value === '') {
             localStorage.removeItem(key);

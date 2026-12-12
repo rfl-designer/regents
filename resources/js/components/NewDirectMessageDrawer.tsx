@@ -5,9 +5,9 @@ import AgentAvatar from '@/components/AgentAvatar';
 
 import { drawerClass, fieldClass } from '@/components/AgentFormParts';
 import MemberAvatar from '@/components/MemberAvatar';
+import { closeOnBackdrop } from '@/lib/dialogs';
 import { useI18n } from '@/lib/i18n';
 import type { Kit } from '@/types/agents';
-import { closeOnBackdrop } from '@/lib/dialogs';
 
 type AgentChoice = {
     id: number;
