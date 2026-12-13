@@ -86,6 +86,13 @@ export function clockOf(
 
 /** The name of the `Agent` that a "não rodou: Budget … esgotado" notice is about, in either language; `null` for any
  * other notice. The notice is only text, so its first word names the `Agent`. */
+/** The notice of a Mention of the `Maestro` while it has no `Device`, in pt or in en (`Notice::MaestroUnbound`). */
+export function isMaestroUnboundNotice(body: string): boolean {
+    return /^(?:Um Owner ou Admin precisa ligar o maestro a um|An Owner or Admin needs to bind the maestro to a) Device\.$/.test(
+        body,
+    );
+}
+
 export function budgetNoticeAgent(body: string): string | null {
     return /^@(\S+) (?:não rodou|did not run): .*Budget/.exec(body)?.[1] ?? null;
 }

@@ -871,9 +871,10 @@ const ptBR = {
     'maestro.unbound_notice': 'Uma Mention a ele não inicia um Run. Um Owner ou Admin o liga a um Device.',
     'maestro.unbound_notice_admin': 'Uma Mention a ele não inicia um Run. Ligue-o a um Device para ele responder.',
     'maestro.unbound_no_grants':
-        'Uma Mention a ele não inicia um Run. Para ligá-lo: 1. dê um DeviceGrant a este Workspace; 2. volte aqui e clique em "Ligar a um Device".',
+        'Uma Mention a ele não inicia um Run. Para ligá-lo: 1. em Meus Devices, pareie um Device (se ainda não há) e dê a ele um DeviceGrant deste Workspace; 2. volte aqui e clique em "Ligar a um Device".',
     'maestro.no_grants': 'Nenhum DeviceGrant ativo neste Workspace. Dê um DeviceGrant em Meus Devices e volte aqui.',
     'maestro.open_devices': 'Abrir Meus Devices',
+    'maestro.open_page': 'Abrir a página do maestro',
     'maestro.about': 'Lê e age em nome do Member que pediu. Todo Workspace tem um.',
     'maestro.about_short': 'Lê e age em nome de quem pediu.',
     'maestro.instructions_default': 'Voltar ao padrão',
@@ -2208,9 +2209,10 @@ const en: Record<Key, string> = {
     'maestro.unbound_notice': 'A Mention to it starts no Run. An Owner or Admin binds it to a Device.',
     'maestro.unbound_notice_admin': 'A Mention to it starts no Run. Bind it to a Device so it answers.',
     'maestro.unbound_no_grants':
-        'A Mention to it starts no Run. To bind it: 1. give this Workspace a DeviceGrant; 2. come back here and click "Bind to a Device".',
+        'A Mention to it starts no Run. To bind it: 1. in My Devices, pair a Device (if there is none yet) and give it a DeviceGrant of this Workspace; 2. come back here and click "Bind to a Device".',
     'maestro.no_grants': 'No active DeviceGrant in this Workspace. Give a DeviceGrant in My Devices and come back.',
     'maestro.open_devices': 'Open My Devices',
+    'maestro.open_page': 'Open the maestro page',
     'maestro.about': 'Reads and acts for the Member who asked. Every Workspace has one.',
     'maestro.about_short': 'Reads and acts for whoever asked.',
     'maestro.instructions_default': 'Restore default',
