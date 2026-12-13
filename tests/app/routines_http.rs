@@ -783,6 +783,7 @@ async fn the_list_has_the_words_the_next_hour_the_last_status_and_who_can_edit(
 #[laravel::test]
 async fn the_list_offers_the_agents_and_destinations_the_viewer_may_use(app: Application) -> laravel::Result<()> {
     let world = world().await?;
+    let maestro = world.maestro().await?;
     let agent = world.agent("nora", "/r").await?;
     let outside = world.agent_outside("bia", "/r").await?;
     let secret = private_channel(&world, &[&world.member]).await?;
@@ -793,12 +794,13 @@ async fn the_list_offers_the_agents_and_destinations_the_viewer_may_use(app: App
         .acting_as(&other)
         .await
         .assert_inertia()
-        .has_count("agents", 1)
-        .equals("agents.0.name", "nora")
-        .equals("agents.0.autonomy", "edits_allowed")
+        .has_count("agents", 2)
+        .equals("agents.0.name", "maestro")
+        .equals("agents.1.name", "nora")
+        .equals("agents.1.autonomy", "edits_allowed")
         .has_count("destinations", 1)
         .equals("destinations.0.id", world.general.id)
-        .equals("destinations.0.agent_ids", json!([agent.id]));
+        .equals("destinations.0.agent_ids", json!([maestro.id, agent.id]));
     app.get(base(&world))
         .acting_as(&world.owner)
         .await

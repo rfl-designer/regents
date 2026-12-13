@@ -299,3 +299,35 @@ async fn workspace_routes_are_hidden_with_the_workspace_flag_off(app: Applicatio
     app.get("/workspaces/1").await.assert_not_found();
     app.get("/workspaces/1/channels/1").await.assert_not_found();
 }
+
+#[laravel::test]
+async fn a_new_workspace_has_a_maestro_without_a_device_in_general(_app: Application) -> laravel::Result<()> {
+    let user = User::factory().create().await?;
+
+    let workspace = workspace_for(&user, "Orquestra").await?;
+
+    let maestro = app::actions::maestro::of_workspace(workspace.id).await?;
+    assert_eq!((maestro.name.as_str(), maestro.is_bound()), ("maestro", false));
+    let inside: Vec<i64> = app::models::AgentChannelParticipant::query()
+        .filter(app::models::AgentChannelParticipant::agent_id.eq(maestro.id))
+        .get()
+        .await?
+        .into_iter()
+        .map(|row| row.channel_id)
+        .collect();
+    assert_eq!(inside, [general_id(&workspace)]);
+    let events = app::models::AuditEvent::query()
+        .filter(
+            app::models::AuditEvent::subject_type.eq(app::models::AuditSubject::Agent)
+                & app::models::AuditEvent::subject_id.eq(maestro.id),
+        )
+        .get()
+        .await?;
+    assert_eq!(events.len(), 1);
+    assert_eq!(
+        (events[0].action, events[0].user_id, events[0].user_name.as_str()),
+        (app::models::AuditAction::Created, Some(user.id), user.name.as_str())
+    );
+
+    Ok(())
+}

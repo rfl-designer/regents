@@ -890,7 +890,12 @@ fn changed(revision: i32, text: &str) -> String {
 const OTHERS: &str = "## Other agents here";
 
 /// The whole section of the colleagues, one line for each.
+/// The `Maestro` takes part in every channel, so it is always a colleague. The list is in the order of the names.
+const MAESTRO: &str = "- @maestro: Chief of Staff do Workspace: organiza Channels, Boards, Routines e Agents.";
+
 fn colleagues(lines: &[&str]) -> String {
+    let mut lines = [&[MAESTRO], lines].concat();
+    lines.sort_unstable();
     format!(
         "{OTHERS}\n\nThe other agents of this channel and what each one does. An @name in what you post asks that agent \
          to work. For the current list, call the tool list_agents of the MCP server regents.\n\n{}\n\n",
@@ -947,8 +952,9 @@ async fn a_new_session_gets_the_instructions_once_before_the_wiki_and_the_memory
     let input = ask(&app, &world, &mut daemon, "sessao-1").await.input;
 
     let expected = format!(
-        "{IDENTITY}{}## Wiki\n\n",
-        delivered(1, "Responda em francês.\n\n- curto")
+        "{IDENTITY}{}{}## Wiki\n\n",
+        delivered(1, "Responda em francês.\n\n- curto"),
+        colleagues(&[])
     );
     assert!(input.starts_with(&expected), "input: {input}");
     assert!(input.contains("## Your memory (revision 1)"), "input: {input}");
@@ -966,7 +972,10 @@ async fn a_resumed_session_gets_the_whole_text_once_per_change_and_the_reminder_
     instruct(&world, &agent, "Responda em francês.").await?;
     let mut daemon = daemon_of(&world).await;
     let first = ask(&app, &world, &mut daemon, "sessao-1").await;
-    assert_eq!(section(&first.input), delivered(1, "Responda em francês."));
+    assert_eq!(
+        section(&first.input),
+        format!("{}{}", delivered(1, "Responda em francês."), colleagues(&[]))
+    );
 
     let unchanged = ask(&app, &world, &mut daemon, "sessao-1").await;
     assert_eq!(unchanged.native_session_id.as_deref(), Some("sessao-1"));
@@ -999,7 +1008,7 @@ async fn a_session_that_never_got_instructions_hears_nothing_until_someone_write
     let agent = world.agent("revisor", "/r").await?;
     let mut daemon = daemon_of(&world).await;
     let new = ask(&app, &world, &mut daemon, "sessao-1").await;
-    assert_eq!(section(&new.input), "");
+    assert_eq!(section(&new.input), colleagues(&[]));
     let resumed = ask(&app, &world, &mut daemon, "sessao-1").await;
     assert_eq!(section(&resumed.input), "");
 
@@ -1054,7 +1063,10 @@ async fn a_queued_run_takes_the_new_text_and_a_running_one_leaves_the_change_to_
     instruct(&world, &agent, "Responda em alemão.").await?;
     let mut daemon = daemon_of(&world).await;
     let queued = start(&mut daemon).await;
-    assert_eq!(section(&queued.input), delivered(2, "Responda em alemão."));
+    assert_eq!(
+        section(&queued.input),
+        format!("{}{}", delivered(2, "Responda em alemão."), colleagues(&[]))
+    );
 
     // Edited before `started`: the session holds what the input carried, not what the `Agent` has now.
     instruct(&world, &agent, "Responda em italiano.").await?;
@@ -1311,7 +1323,7 @@ async fn a_resumed_session_never_gets_the_colleagues(app: Application) -> larave
     let agent = world.agent("revisor", "/r").await?;
     let mut daemon = daemon_of(&world).await;
     let alone = ask(&app, &world, &mut daemon, "sessao-1").await;
-    assert_eq!(section(&alone.input), "");
+    assert_eq!(section(&alone.input), colleagues(&[]));
     let session = session_of(&agent, &world).await?;
     assert!(session.native_session_id.is_some() && session.memory_revision.is_some() && !session.resume_lost);
 

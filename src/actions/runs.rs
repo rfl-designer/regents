@@ -59,6 +59,10 @@ pub async fn enqueue(
     {
         return Ok(None);
     }
+    if agent.is_maestro && !agent.is_bound() {
+        notice(channel, &Notice::MaestroUnbound).await?;
+        return Ok(None);
+    }
     if budgets::blocks(tx, &agent, channel).await?.is_some() {
         return Ok(None);
     }

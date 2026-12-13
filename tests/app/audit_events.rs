@@ -193,6 +193,7 @@ async fn creating_an_agent_writes_its_state_in_the_same_request(app: Application
 
     let created = AuditEvent::query()
         .filter(AuditEvent::subject_type.eq(AuditSubject::Agent))
+        .filter(AuditEvent::subject_name.ne("maestro"))
         .first_or_fail()
         .await?;
     assert_eq!(created.action, AuditAction::Created);
@@ -217,7 +218,7 @@ async fn saving_an_agent_without_a_change_writes_no_event(app: Application) -> l
         .json(body.clone())
         .await;
     assert_eq!(
-        all_of(AuditSubject::Agent).await?.len(),
+        of(AuditSubject::Agent, agent.id).await?.len(),
         1,
         "the control edit must write its event"
     );
@@ -227,7 +228,7 @@ async fn saving_an_agent_without_a_change_writes_no_event(app: Application) -> l
         .json(body)
         .await;
     assert_eq!(
-        all_of(AuditSubject::Agent).await?.len(),
+        of(AuditSubject::Agent, agent.id).await?.len(),
         1,
         "the save without a change adds nothing"
     );
@@ -245,7 +246,7 @@ async fn a_refused_agent_edit_writes_no_event(app: Application) -> laravel::Resu
         .json(json!({ "name": "ana-web", "root": "/r", "model": "", "kit": agent.kit(), "autonomy": agent.autonomy }))
         .await;
     assert_eq!(
-        all_of(AuditSubject::Agent).await?.len(),
+        of(AuditSubject::Agent, agent.id).await?.len(),
         1,
         "the control edit must write its event"
     );
@@ -257,7 +258,7 @@ async fn a_refused_agent_edit_writes_no_event(app: Application) -> laravel::Resu
 
     assert_eq!(Agent::find_or_fail(agent.id).await?.name, "ana-web");
     assert_eq!(
-        all_of(AuditSubject::Agent).await?.len(),
+        of(AuditSubject::Agent, agent.id).await?.len(),
         1,
         "the refused edit adds nothing"
     );

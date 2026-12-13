@@ -67,6 +67,23 @@ impl World {
             .await
     }
 
+    /// The `Maestro` of the `Workspace`, as `create_workspace` made it: without a `Device`.
+    pub async fn maestro(&self) -> laravel::Result<Agent> {
+        app::actions::maestro::of_workspace(self.workspace.id).await
+    }
+
+    /// The `Maestro` bound to `grant` with the root `/work`, written straight to the database.
+    pub async fn bind_maestro(&self) -> laravel::Result<Agent> {
+        let mut maestro = self.maestro().await?;
+        laravel::model::update!(maestro {
+            device_grant_id: Some(self.grant.id),
+            root: "/work",
+        })
+        .await?;
+
+        Ok(maestro)
+    }
+
     pub async fn enroll(&self, channel: &Channel, agent: &Agent) -> laravel::Result<()> {
         create!(AgentChannelParticipant {
             channel_id: channel.id,

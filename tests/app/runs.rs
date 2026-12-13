@@ -40,10 +40,15 @@ async fn reload(run: &Run) -> laravel::Result<Run> {
     Run::find_or_fail(run.id).await
 }
 
+/// A new session: the `Maestro` of every channel is its only colleague.
 fn preamble(agent: &str, channel: &str) -> String {
     format!(
         "You are @{agent} in the Regents channel #{channel}. Members and other agents talk there.\n\
          Answer the messages that mention you. Your final text is posted in the channel as your reply.\n\n\
+         ## Other agents here\n\n\
+         The other agents of this channel and what each one does. An @name in what you post asks that agent \
+         to work. For the current list, call the tool list_agents of the MCP server regents.\n\n\
+         - @maestro: Chief of Staff do Workspace: organiza Channels, Boards, Routines e Agents.\n\n\
          ## Messages that mention you\n\n"
     )
 }
@@ -498,9 +503,10 @@ async fn the_conversation_and_the_shell_show_the_run_and_the_activity(app: Appli
         .equals("conversation.messages.1.run.id", run.id)
         .equals("conversation.messages.1.run.status", "queued")
         .equals("conversation.messages.1.run.wait_reason", "device_offline")
-        .equals("conversation.agents.0.activity", "queued")
-        .equals("conversation.agents.0.has_active_run", true)
-        .equals("shell.agents.0.activity", "queued");
+        // The `Maestro` comes first by its name.
+        .equals("conversation.agents.1.activity", "queued")
+        .equals("conversation.agents.1.has_active_run", true)
+        .equals("shell.agents.1.activity", "queued");
 
     Ok(())
 }

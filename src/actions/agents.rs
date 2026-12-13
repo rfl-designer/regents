@@ -5,11 +5,13 @@ use serde_json::{Value, json};
 use crate::actions::agent_instructions::{self, INSTRUCTIONS_LIMIT};
 use crate::actions::audit_events::{self, Subject};
 use crate::actions::device_grants::{lock_device, lock_workspace};
+use crate::actions::maestro;
 use crate::actions::runs::{activity, dispatch};
 use crate::events::AgentUpdated;
 use crate::models::{
-    Agent, AgentActivity, AgentChannelParticipant, AgentCli, AgentSecret, AuditAction, AuditSubject, AutonomyLevel,
-    Channel, Device, DeviceGrant, DeviceState, Kit, Member, User, is_valid_model, is_valid_name, normalize_name,
+    Agent, AgentActivity, AgentChannelParticipant, AgentCli, AgentSecret, AgentShape, AuditAction, AuditSubject,
+    AutonomyLevel, Channel, Device, DeviceGrant, DeviceState, Kit, Member, User, is_valid_model, is_valid_name,
+    normalize_name,
 };
 use crate::support::paths::{contains, normalize_absolute};
 
@@ -111,10 +113,10 @@ pub async fn create_agent(actor: &User, member: &Member, input: NewAgent) -> Res
             .filter(Agent::workspace_id.eq(member.workspace_id))
             .get()
             .await?;
-        if taken.iter().any(|agent| agent.name == name) {
+        if maestro::is_reserved(&name) || taken.iter().any(|agent| agent.name == name) {
             return Ok(Err(AgentError::NameTaken));
         }
-        if taken.iter().any(|agent| agent.kit() == input.kit) {
+        if input.kit.shape == AgentShape::Maestro || taken.iter().any(|agent| agent.kit() == input.kit) {
             return Ok(Err(AgentError::KitTaken));
         }
 
@@ -248,10 +250,11 @@ pub async fn update_agent(actor: &User, agent: &Agent, input: AgentChanges) -> R
             .filter(Agent::workspace_id.eq(current.workspace_id) & Agent::id.ne(current.id))
             .get()
             .await?;
-        if others.iter().any(|other| other.name == name) {
+        let reserved = !current.is_maestro;
+        if (reserved && maestro::is_reserved(&name)) || others.iter().any(|other| other.name == name) {
             return Ok(Err(AgentError::NameTaken));
         }
-        if others.iter().any(|other| other.kit() == input.kit) {
+        if (reserved && input.kit.shape == AgentShape::Maestro) || others.iter().any(|other| other.kit() == input.kit) {
             return Ok(Err(AgentError::KitTaken));
         }
 
@@ -449,7 +452,7 @@ pub async fn remove_secret(actor: &User, agent: &Agent, secret_id: i64) -> larav
 /// The fields of an `Agent` that an `AuditEvent` records. Its name, root and model are copies, so the row reads the same
 /// after the `Agent` changes again.
 pub(crate) fn audited_fields(agent: &Agent) -> Value {
-    json!({
+    let mut fields = json!({
         "name": agent.name,
         "description": agent.description,
         "instructions": agent.instructions,
@@ -486,7 +489,15 @@ pub(crate) async fn pause_agents(tx: &mut AnyTransaction<'_>, grant_ids: &[i64])
     let ids: Vec<i64> = agents.iter().map(|agent| agent.id).collect();
     update!(Agent::query().filter(Agent::id.is_in(&ids)) {
         paused_at: laravel::now(),
-    })
+    });
+    // The `Maestro` has no kit to show: its reserved one is only how the row is stored.
+    if agent.is_maestro
+        && let Some(fields) = fields.as_object_mut()
+    {
+        fields.remove("kit");
+    }
+
+    fields
     .await?;
 
     for agent in agents {

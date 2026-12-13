@@ -90,18 +90,19 @@ async fn a_member_gets_403_and_an_admin_or_the_owner_reads_the_audit(app: Applic
     )
     .await?;
 
+    // Row 0 is the `created` event of the `Maestro`, written with the workspace, so it is the newest.
     app.get(audit_url(&world)).acting_as(&member).await.assert_status(403);
     app.get(audit_url(&world))
         .acting_as(&admin)
         .await
         .assert_inertia()
-        .has_count("audit.rows", 1)
-        .equals("audit.rows.0.subject_name", "nora");
+        .has_count("audit.rows", 2)
+        .equals("audit.rows.1.subject_name", "nora");
     app.get(audit_url(&world))
         .acting_as(&world.owner)
         .await
         .assert_inertia()
-        .has_count("audit.rows", 1);
+        .has_count("audit.rows", 2);
 
     Ok(())
 }
@@ -123,18 +124,19 @@ async fn the_page_lists_the_newest_first_fifty_a_page(app: Application) -> larav
         .id;
     }
 
+    // Row 0 is the `created` event of the `Maestro`, written with the workspace, so it is the newest.
     app.get(audit_url(&world))
         .acting_as(&world.owner)
         .await
         .assert_inertia()
         .has_count("audit.rows", 50)
         .equals("audit.has_more", true)
-        .equals("audit.rows.0.id", newest);
+        .equals("audit.rows.1.id", newest);
     app.get(format!("{}?page=2", audit_url(&world)))
         .acting_as(&world.owner)
         .await
         .assert_inertia()
-        .has_count("audit.rows", 1)
+        .has_count("audit.rows", 2)
         .equals("audit.has_more", false);
 
     Ok(())
@@ -218,7 +220,8 @@ async fn the_period_reads_the_days_of_the_workspace_timezone(app: Application) -
         .acting_as(&world.owner)
         .await
         .assert_inertia()
-        .has_count("audit.rows", 0);
+        .has_count("audit.rows", 1)
+        .equals("audit.rows.0.subject_name", "maestro");
 
     Ok(())
 }
@@ -249,7 +252,8 @@ async fn the_page_lists_the_events_of_its_workspace_only(app: Application) -> la
         .acting_as(&world.owner)
         .await
         .assert_inertia()
-        .has_count("audit.rows", 0);
+        .has_count("audit.rows", 1)
+        .equals("audit.rows.0.subject_name", "maestro");
 
     Ok(())
 }
@@ -393,12 +397,13 @@ async fn the_agent_and_its_budget_link_to_the_agent_page(app: Application) -> la
     .await?;
     let page = format!("/workspaces/{workspace}/agents/{}", agent.id);
 
+    // Row 0 is the `created` event of the `Maestro`, written with the workspace, so it is the newest.
     app.get(audit_url(&world))
         .acting_as(&world.owner)
         .await
         .assert_inertia()
-        .equals("audit.rows.0.href", page.as_str())
-        .equals("audit.rows.1.href", page.as_str());
+        .equals("audit.rows.1.href", page.as_str())
+        .equals("audit.rows.2.href", page.as_str());
 
     Ok(())
 }
@@ -468,14 +473,15 @@ async fn a_device_links_to_its_page_only_for_its_owner_and_its_grant_to_the_devi
     )
     .await?;
 
+    // Row 0 is the `created` event of the `Maestro`, written with the workspace, so it is the newest.
     app.get(audit_url(&world))
         .acting_as(&world.owner)
         .await
         .assert_inertia()
-        .equals("audit.rows.0.href", page.as_str())
         .equals("audit.rows.1.href", page.as_str())
-        .equals("audit.rows.2.href", Value::Null)
-        .equals("audit.rows.3.href", page.as_str());
+        .equals("audit.rows.2.href", page.as_str())
+        .equals("audit.rows.3.href", Value::Null)
+        .equals("audit.rows.4.href", page.as_str());
     app.get(device_audit_url(&world, &world.device))
         .acting_as(&world.owner)
         .await
@@ -521,13 +527,14 @@ async fn a_member_and_an_invitation_link_to_their_pages_and_a_gone_subject_has_n
     )
     .await?;
 
+    // Row 0 is the `created` event of the `Maestro`, written with the workspace, so it is the newest.
     app.get(audit_url(&world))
         .acting_as(&world.owner)
         .await
         .assert_inertia()
-        .equals("audit.rows.0.href", format!("/workspaces/{workspace}/members"))
-        .equals("audit.rows.1.href", Value::Null)
-        .equals("audit.rows.2.href", format!("/workspaces/{workspace}/invitations"));
+        .equals("audit.rows.1.href", format!("/workspaces/{workspace}/members"))
+        .equals("audit.rows.2.href", Value::Null)
+        .equals("audit.rows.3.href", format!("/workspaces/{workspace}/invitations"));
 
     Ok(())
 }
@@ -575,12 +582,13 @@ async fn a_message_links_to_its_conversation_only_for_a_reader_of_it(app: Applic
         open.id
     );
 
+    // Row 0 is the `created` event of the `Maestro`, written with the workspace, so it is the newest.
     app.get(audit_url(&world))
         .acting_as(&world.owner)
         .await
         .assert_inertia()
-        .equals("audit.rows.0.href", Value::Null)
-        .equals("audit.rows.1.href", open_page.as_str());
+        .equals("audit.rows.1.href", Value::Null)
+        .equals("audit.rows.2.href", open_page.as_str());
 
     Ok(())
 }

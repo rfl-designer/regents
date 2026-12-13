@@ -586,3 +586,24 @@ async fn the_instructions_of_the_agent_come_before_the_routine_run_and_its_instr
 
     Ok(())
 }
+
+#[laravel::test]
+async fn a_firing_of_the_maestro_without_a_device_is_dropped_with_a_notice(_app: Application) -> laravel::Result<()> {
+    let world = world().await?;
+    let maestro = world.maestro().await?;
+    let routine = world.routine(&maestro, "Resuma.").await?;
+
+    fire_due().await?;
+
+    let firings = firings_of(&routine).await?;
+    assert_eq!(firings[0].outcome, Some(FiringOutcome::Dropped));
+    assert_eq!(runs_of(&maestro).await?.len(), 0);
+    let bodies: Vec<String> = notices(world.general.id)
+        .await?
+        .into_iter()
+        .map(|message| message.body)
+        .collect();
+    assert_eq!(bodies, ["Um Owner ou Admin precisa ligar o maestro a um Device."]);
+
+    Ok(())
+}

@@ -1037,14 +1037,14 @@ async fn the_shell_carries_the_direct_message_of_each_agent_even_without_a_messa
         .acting_as(&world.owner)
         .await
         .assert_inertia()
-        .equals("shell.agents.0.direct_message_id", Value::Null);
+        .equals("shell.agents.1.direct_message_id", Value::Null);
     let direct = open_direct_message(&world.member, DirectTarget::Agent(agent)).await?;
 
     app.get(&home)
         .acting_as(&world.owner)
         .await
         .assert_inertia()
-        .equals("shell.agents.0.direct_message_id", direct.id)
+        .equals("shell.agents.1.direct_message_id", direct.id)
         .has_count("shell.direct_messages", 0);
 
     Ok(())

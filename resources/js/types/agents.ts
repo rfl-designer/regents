@@ -1,7 +1,8 @@
 import type { Cli } from '@/lib/clis';
 import type { DeviceState } from '@/types/devices';
 
-export type AgentShape = 'square' | 'wide' | 'tall' | 'hexagon' | 'screen' | 'shield' | 'diamond';
+/** `maestro` is the reserved shape of the `Maestro`: it draws the mark of Regents, and no kit picker offers it. */
+export type AgentShape = 'square' | 'wide' | 'tall' | 'hexagon' | 'screen' | 'shield' | 'diamond' | 'maestro';
 export type AgentColor = 'pink' | 'lilac' | 'indigo' | 'mint' | 'lime' | 'orchid';
 export type AgentEyes = 'grain' | 'bean' | 'pill' | 'moon' | 'pixel' | 'cyclops';
 

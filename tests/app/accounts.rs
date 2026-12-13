@@ -324,7 +324,8 @@ async fn disabling_a_user_takes_every_way_in_and_revokes_the_devices(app: Applic
     }
 
     disable_user(&user).await?;
-    app.assert_database_count("audit_events", 3).await;
+    // The 3 above and the `created` event of the `Maestro` of the workspace.
+    app.assert_database_count("audit_events", 4).await;
 
     Ok(())
 }

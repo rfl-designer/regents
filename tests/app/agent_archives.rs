@@ -236,11 +236,12 @@ async fn an_archived_agent_leaves_the_agent_lists_and_cannot_join_a_channel(app:
         .acting_as(&world.owner)
         .await
         .assert_inertia()
-        .has_count("conversation.agents", 1)
+        .has_count("conversation.agents", 2)
         .equals("conversation.agents.0.id", bia.id)
+        .equals("conversation.agents.1.name", "maestro")
         .has_count("conversation.addable_agents", 1)
         .equals("conversation.addable_agents.0.id", lia.id)
-        .has_count("shell.agents", 2);
+        .has_count("shell.agents", 3);
 
     let other = world.channel().await?;
     app.post(format!("{}/agents", world.channel_url(&other)))
@@ -258,13 +259,14 @@ async fn an_archived_agent_leaves_the_agent_lists_and_cannot_join_a_channel(app:
     app.get(format!("/workspaces/{}/direct-messages/create", world.workspace.id))
         .acting_as(&world.owner)
         .await
-        .assert_json_count_at("agents", 2);
+        .assert_json_count_at("agents", 3);
     app.get(format!("/workspaces/{}/routines", world.workspace.id))
         .acting_as(&world.owner)
         .await
         .assert_inertia()
-        .has_count("agents", 1)
-        .equals("agents.0.id", bia.id);
+        .has_count("agents", 2)
+        .equals("agents.0.id", bia.id)
+        .equals("agents.1.name", "maestro");
     app.get(format!("/workspaces/{}/devices", world.workspace.id))
         .acting_as(&world.owner)
         .await

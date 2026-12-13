@@ -352,8 +352,9 @@ async fn channel_agents(
         })
         .collect();
     let addable = others
+    // The `Maestro` is in every `Channel` already: nobody adds it.
         .iter()
-        .filter(|agent| !agent.is_paused())
+        .filter(|agent| !agent.is_paused() && !agent.is_maestro)
         .map(|agent| {
             let device = agent.device_grant.as_ref().map(|grant| &grant.device);
             json!({

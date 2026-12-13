@@ -553,6 +553,20 @@ async fn fire(
 
         return Ok(None);
     }
+    if agent.is_maestro && !agent.is_bound() {
+        notice(&mut root, &Notice::MaestroUnbound).await?;
+        record(
+            routine,
+            scheduled_at,
+            manual,
+            FiringOutcome::Dropped,
+            "O maestro não está ligado a um Device.",
+            None,
+        )
+        .await?;
+
+        return Ok(None);
+    }
     let grant = match agent.device_grant_id {
         Some(grant_id) => Some(DeviceGrant::find_or_fail(grant_id).await?),
         None => None,

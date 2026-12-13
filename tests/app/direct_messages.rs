@@ -443,7 +443,7 @@ async fn the_store_endpoint_opens_with_an_agent_and_hides_an_agent_of_another_wo
     app.get(format!("{}/create", direct_messages_url(&world)))
         .acting_as(&world.owner)
         .await
-        .assert_json_path("agents.0.direct_message_id", json!(direct.id));
+        .assert_json_path("agents.1.direct_message_id", json!(direct.id));
 
     Ok(())
 }

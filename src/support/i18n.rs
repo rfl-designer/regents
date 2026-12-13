@@ -509,6 +509,7 @@ pub static TEXTS: &[(&str, &str)] = &[
     ("O Agent está arquivado.", "The Agent is archived."),
     ("A cada {} min", "Every {} min"),
     ("A cada hora", "Every hour"),
+    ("O maestro não está ligado a um Device.", "The maestro is not bound to a Device."),
     ("Todo dia às {}", "Every day at {}"),
     ("Dias úteis às {}", "Weekdays at {}"),
     ("Toda segunda às {}", "Every Monday at {}"),

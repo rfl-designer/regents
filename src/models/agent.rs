@@ -78,6 +78,8 @@ pub enum AgentShape {
     Screen,
     Shield,
     Diamond,
+    /// Only the `Maestro`: the screen draws the mark of Regents, and no kit picker or seed offers it.
+    Maestro,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize, laravel::Enum)]

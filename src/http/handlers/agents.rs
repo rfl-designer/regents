@@ -37,7 +37,13 @@ pub struct StoreAgent {
 
 pub async fn create(current: CurrentMember) -> laravel::Result<Response> {
     laravel::abort_unless(current.member.can_manage_agents(), 403)?;
-    let used: Vec<Kit> = agents_of(&current.workspace).await?.iter().map(Agent::kit).collect();
+    // The reserved kit of the `Maestro` is no kit a `Member` could pick, so it is not among the used ones.
+    let used: Vec<Kit> = agents_of(&current.workspace)
+        .await?
+        .iter()
+        .filter(|agent| !agent.is_maestro)
+        .map(Agent::kit)
+        .collect();
     let form_id = laravel::str::random(16);
     let suggested_kit = Kit::seeded(&form_id, &used.iter().copied().collect::<HashSet<_>>());
     let default_channel = match current.workspace.default_channel_id {

@@ -53,6 +53,8 @@ pub enum Notice {
     TaskWorktreeStaleBase {
         device: String,
     },
+    /// A trigger of the `Maestro` while it has no `Device`: no `Run` started.
+    MaestroUnbound,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -180,6 +182,10 @@ impl Notice {
                 false => format!(
                     "Device {device} could not update origin. This Task's branch started from the last known version of the default branch."
                 ),
+            },
+            Self::MaestroUnbound => match pt {
+                true => "Um Owner ou Admin precisa ligar o maestro a um Device.".to_owned(),
+                false => "An Owner or Admin needs to bind the maestro to a Device.".to_owned(),
             },
         }
     }

@@ -1069,9 +1069,11 @@ async fn list_agents_gives_the_current_colleagues_of_a_conversation_the_agent_is
     app: Application,
 ) -> laravel::Result<()> {
     const NOBODY: &str = "There are no other agents in that conversation.";
+    const MAESTRO: &str = "- @maestro: Chief of Staff do Workspace: organiza Channels, Boards, Routines e Agents.";
     let _http = remote();
     let mut live = live(&app).await?;
-    assert_eq!(text(&live.call("list_agents", json!({})).await), NOBODY);
+    // The `Maestro` takes part in every channel.
+    assert_eq!(text(&live.call("list_agents", json!({})).await), MAESTRO);
 
     // Joined during the `Run`.
     let mut neighbour = live.world.agent("vizinho", "/v").await?;
@@ -1084,7 +1086,7 @@ async fn list_agents_gives_the_current_colleagues_of_a_conversation_the_agent_is
         .expect("the write is valid");
     assert_eq!(
         text(&live.call("list_agents", json!({})).await),
-        "- @vizinho: Escreve os testes"
+        format!("{MAESTRO}\n- @vizinho: Escreve os testes")
     );
 
     let other = live.world.channel().await?;

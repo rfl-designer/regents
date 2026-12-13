@@ -219,10 +219,11 @@ async fn pending_request(host: &str) -> laravel::Result<Option<VpsRequest>> {
     }))
 }
 
-/// The `Agent` to mention in the first `Run`: one that is already in the general `Channel`, when there is one.
+/// The `Agent` to mention in the first `Run`: one that is already in the general `Channel`, when there is one. The
+/// `Maestro` does not count: the guide asks the `Owner` for an `Agent` of their own.
 async fn first_agent(current: &CurrentMember) -> laravel::Result<Option<FirstAgent>> {
     let agents = Agent::query()
-        .filter(Agent::workspace_id.eq(current.workspace.id) & Agent::active())
+        .filter(Agent::workspace_id.eq(current.workspace.id) & Agent::active() & Agent::is_maestro.eq(false))
         .order_by(Agent::id)
         .get()
         .await?;

@@ -30,6 +30,7 @@ mod dnd_summary;
 mod features;
 mod i18n;
 mod invitations;
+mod maestro;
 mod mcp_attachments;
 mod mcp_catalog;
 mod mcp_gateway;

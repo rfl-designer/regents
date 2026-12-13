@@ -140,9 +140,10 @@ async fn refusal(member: &Member, input: NewAgent) -> String {
         .to_string()
 }
 
+/// The `Agent`s of the `Workspace` that a `Member` created: all but the `Maestro`.
 async fn agents_of(workspace: &Workspace) -> laravel::Result<Vec<Agent>> {
     Agent::query()
-        .filter(Agent::workspace_id.eq(workspace.id))
+        .filter(Agent::workspace_id.eq(workspace.id) & Agent::is_maestro.eq(false))
         .order_by(Agent::id)
         .get()
         .await
@@ -539,7 +540,10 @@ async fn inviting_to_the_default_channel_creates_the_participation_and_not_invit
         .await
         .map_err(|error| laravel::Error::msg(error.to_string()))?;
 
-    let participations = AgentChannelParticipant::query().get().await?;
+    let participations = AgentChannelParticipant::query()
+        .filter(AgentChannelParticipant::agent_id.is_in([invited.id, alone.id]))
+        .get()
+        .await?;
     assert_eq!(
         participations
             .iter()
@@ -675,21 +679,24 @@ async fn the_shell_lists_paused_agents_after_the_active_ones(app: Application) -
         .acting_as(&owner)
         .await;
 
+    // The `Maestro` comes first by its name and has no `Device` yet.
     page.assert_inertia()
-        .has_count("shell.agents", 2)
-        .equals("shell.agents.0.id", zeta.id)
-        .equals("shell.agents.0.paused", false)
-        .equals("shell.agents.0.activity", "idle")
-        .equals("shell.agents.0.cli", "claude")
-        .equals("shell.agents.0.root_name", "api")
+        .has_count("shell.agents", 3)
+        .equals("shell.agents.0.name", "maestro")
+        .equals("shell.agents.0.device", serde_json::Value::Null)
+        .equals("shell.agents.1.id", zeta.id)
+        .equals("shell.agents.1.paused", false)
+        .equals("shell.agents.1.activity", "idle")
+        .equals("shell.agents.1.cli", "claude")
+        .equals("shell.agents.1.root_name", "api")
         .equals(
-            "shell.agents.0.device",
+            "shell.agents.1.device",
             json!({ "id": device.id, "name": device.name, "state": "online" }),
         )
-        .equals("shell.agents.1.id", alpha.id)
-        .equals("shell.agents.1.paused", true)
-        .equals("shell.agents.1.root_name", "pacote")
-        .equals("shell.agents.1.kit", json!(alpha.kit()));
+        .equals("shell.agents.2.id", alpha.id)
+        .equals("shell.agents.2.paused", true)
+        .equals("shell.agents.2.root_name", "pacote")
+        .equals("shell.agents.2.kit", json!(alpha.kit()));
 
     Ok(())
 }
