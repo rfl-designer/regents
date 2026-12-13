@@ -1,6 +1,7 @@
 import { Head, Link, router, useForm, useHttp, usePage } from '@inertiajs/react';
 import { type ReactNode, useCallback, useEffect, useEffectEvent, useRef, useState } from 'react';
 
+import ChannelRoots, { type ChannelRootRow } from '@/components/ChannelRoots';
 import CliChip from '@/components/CliChip';
 import AgentAvatar from '@/components/AgentAvatar';
 import { BoardLens, BoardStrip } from '@/components/Board';
@@ -62,9 +63,16 @@ type ShowProps = {
     board?: Board | null;
     task?: OpenTask | null;
     can_create_board?: boolean;
+    channel_roots?: ChannelRootRow[] | null;
 };
 
-export default function Show({ conversation, board = null, task = null, can_create_board = false }: ShowProps) {
+export default function Show({
+    conversation,
+    board = null,
+    task = null,
+    can_create_board = false,
+    channel_roots = null,
+}: ShowProps) {
     const { t } = useI18n();
     const { shell } = usePage<{ shell: Shell }>().props;
     const page = usePage();
@@ -212,6 +220,14 @@ export default function Show({ conversation, board = null, task = null, can_crea
                             <AddPeople url={`${url}/participants`} members={conversation.addable_members} />
                         )}
                         <ChannelAgents url={`${url}/agents`} agents={agents} />
+                        {channel_roots && (
+                            <>
+                                <button type="button" popoverTarget="channel-roots" className={wide}>
+                                    {t('channel.roots')}
+                                </button>
+                                <ChannelRoots url={`${url}/roots`} rows={channel_roots} />
+                            </>
+                        )}
                         <AddAgent url={`${url}/agents`} agents={conversation.addable_agents} openSignal={addAgent} />
                         <Link href={`${url}/participation`} method="delete" as="button" className={wide}>
                             {t('channel.leave')}
@@ -261,6 +277,11 @@ export default function Show({ conversation, board = null, task = null, can_crea
                             {agents.length > 0 && (
                                 <button type="button" popoverTarget="channel-agents" className={entry}>
                                     {t('channel.agents_count', { count: agents.length })}
+                                </button>
+                            )}
+                            {channel_roots && (
+                                <button type="button" popoverTarget="channel-roots" className={entry}>
+                                    {t('channel.roots')}
                                 </button>
                             )}
                             <button

@@ -1,3 +1,5 @@
+use std::collections::{BTreeMap, HashSet};
+
 use laravel::db;
 use laravel::model::{create, update};
 use serde_json::{Value, json};
@@ -5,7 +7,9 @@ use serde_json::{Value, json};
 use crate::actions::audit_events::{self, Subject};
 use crate::actions::device_grants::lock_device;
 use crate::actions::runs;
-use crate::models::{AuditAction, AuditSubject, Channel, ChannelRoot, Device, DeviceGrant, User};
+use crate::models::{
+    Agent, AgentChannelParticipant, AuditAction, AuditSubject, Channel, ChannelRoot, Device, DeviceGrant, User,
+};
 use crate::support::paths::{contains, normalize_absolute};
 
 #[derive(Debug, thiserror::Error)]
@@ -117,4 +121,73 @@ async fn restart_sessions(channel_id: i64, device_id: i64) -> laravel::Result<()
     .await?;
 
     Ok(())
+}
+
+/// One row per `Device` with a `DeviceGrant` of the `Workspace` that is not revoked, by `Device` name: the folders of
+/// its grants, the `root` of `channel` and the `Agents` of `channel` whose own grant does not hold that `root`.
+pub async fn rows(channel: &Channel) -> laravel::Result<Vec<serde_json::Value>> {
+    let grants = DeviceGrant::query()
+        .with(DeviceGrant::device)
+        .filter(DeviceGrant::workspace_id.eq(channel.workspace_id) & DeviceGrant::revoked_at.is_null())
+        .get()
+        .await?;
+    let roots: BTreeMap<i64, String> = ChannelRoot::query()
+        .filter(ChannelRoot::channel_id.eq(channel.id))
+        .get()
+        .await?
+        .into_iter()
+        .map(|root| (root.device_id, root.folder))
+        .collect();
+    let participants: Vec<i64> = AgentChannelParticipant::query()
+        .filter(AgentChannelParticipant::channel_id.eq(channel.id))
+        .get()
+        .await?
+        .into_iter()
+        .map(|participant| participant.agent_id)
+        .collect();
+    let mut agents = Agent::query().filter(Agent::id.is_in(&participants)).get().await?;
+    agents.sort_by(|a, b| a.name.cmp(&b.name));
+
+    let mut devices: BTreeMap<(String, i64), Vec<&DeviceGrant>> = BTreeMap::new();
+    for grant in &grants {
+        devices
+            .entry((grant.device.name.clone(), grant.device_id))
+            .or_default()
+            .push(grant);
+    }
+
+    Ok(devices
+        .into_iter()
+        .map(|((device_name, device_id), grants)| {
+            let mut seen = HashSet::new();
+            let folders: Vec<&String> = grants
+                .iter()
+                .flat_map(|grant| &grant.folders.0)
+                .filter(|folder| seen.insert(*folder))
+                .collect();
+            let root = roots.get(&device_id);
+            let outside = root.is_some_and(|root| !folders.iter().any(|folder| contains(folder, root)));
+            let agents_outside: Vec<&str> = root
+                .map(|root| {
+                    agents
+                        .iter()
+                        .filter_map(|agent| {
+                            let grant = grants.iter().find(|grant| grant.id == agent.device_grant_id)?;
+                            let holds = grant.folders.0.iter().any(|folder| contains(folder, root));
+                            (!holds).then_some(agent.name.as_str())
+                        })
+                        .collect()
+                })
+                .unwrap_or_default();
+
+            json!({
+                "device_id": device_id,
+                "device_name": device_name,
+                "folders": folders,
+                "root": root,
+                "outside": outside,
+                "agents_outside": agents_outside,
+            })
+        })
+        .collect())
 }

@@ -125,6 +125,17 @@ export function joinRoot(folder: string, subfolder: string): string {
     return sub === '' ? folder : `${folder.replace(/\/+$/, '')}/${sub}`;
 }
 
+/** The folder of the `DeviceGrant` that holds `root` (the deepest one) and what is left of the path below it. */
+export function splitRoot(root: string, folders: string[]): { folder: string; subfolder: string } {
+    const holders = folders.filter((folder) => root === folder || root.startsWith(`${folder.replace(/\/+$/, '')}/`));
+    const folder = holders.sort((a, b) => b.length - a.length)[0] ?? folders[0] ?? '';
+
+    return {
+        folder,
+        subfolder: root.slice(folder.replace(/\/+$/, '').length).replace(/^\/+/, ''),
+    };
+}
+
 export function RootPicker({
     folders,
     folder,
