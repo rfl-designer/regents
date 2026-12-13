@@ -32,7 +32,7 @@ type PageProps = {
     shell: Shell;
     conversation?: { channel: { is_participant: boolean } };
     /** Only for an Owner or Admin who participates: the "Pastas" popover is on the page. */
-    channel_roots?: unknown[] | null;
+    channel_roots?: FolderRow[] | null;
 };
 
 type Props = {
@@ -84,9 +84,19 @@ function sessionSeal(run: RunPayload, t: Translate): string | null {
     return run.session_start === 'fresh' && !run.first_in_session ? t('run.seal_fresh') : null;
 }
 
-/** A Run that waits for its folder points the Owner or Admin to the "Pastas" popover, the way out of the wait. */
-export function offersFolder(run: RunPayload, channelRoots: unknown[] | null | undefined): boolean {
-    return run.status === 'queued' && run.wait_reason === 'root_busy' && !!channelRoots;
+type FolderRow = { root: string | null; outside: boolean };
+
+/**
+ * A Run that waits for its folder points the Owner or Admin to the "Pastas" popover, the way out of the wait.
+ * A Channel whose folders are all in force has nothing to give: its Agents wait for each other there (Spec 180).
+ */
+export function offersFolder(run: RunPayload, channelRoots: FolderRow[] | null | undefined): boolean {
+    // shortcut: the payload has no Device, so any Device without a folder in force counts; exact with one Device.
+    return (
+        run.status === 'queued' &&
+        run.wait_reason === 'root_busy' &&
+        !!channelRoots?.some((row) => row.root === null || row.outside)
+    );
 }
 
 export function statusLine(run: RunPayload, t: Translate): string | null {

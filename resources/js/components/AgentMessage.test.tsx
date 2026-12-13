@@ -23,9 +23,15 @@ test('a queued Run held by the grant cap reads "aguardando vaga no Device"', () 
 });
 
 test('only a Run that waits for its folder offers the Pastas popover, and only to who sees it', () => {
-    expect(offersFolder(queued('root_busy'), [])).toBe(true);
+    const none = [{ root: null, outside: false }];
+    expect(offersFolder(queued('root_busy'), none)).toBe(true);
+    expect(offersFolder(queued('root_busy'), [{ root: '/r/x', outside: true }])).toBe(true);
     expect(offersFolder(queued('root_busy'), null)).toBe(false);
     expect(offersFolder(queued('root_busy'), undefined)).toBe(false);
-    expect(offersFolder(queued('session_busy'), [])).toBe(false);
-    expect(offersFolder({ status: 'running', wait_reason: 'root_busy' } as RunPayload, [])).toBe(false);
+    expect(offersFolder(queued('session_busy'), none)).toBe(false);
+    expect(offersFolder({ status: 'running', wait_reason: 'root_busy' } as RunPayload, none)).toBe(false);
+});
+
+test('a Channel whose folder is in force offers nothing: its Agents wait for each other there', () => {
+    expect(offersFolder(queued('root_busy'), [{ root: '/r/x', outside: false }])).toBe(false);
 });

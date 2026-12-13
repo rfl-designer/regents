@@ -124,8 +124,14 @@ function RootRow({
                 folders={row.folders}
                 folder={folder}
                 subfolder={subfolder}
-                onFolder={setFolder}
-                onSubfolder={setSubfolder}
+                onFolder={(value) => {
+                    setFolder(value);
+                    setError(undefined);
+                }}
+                onSubfolder={(value) => {
+                    setSubfolder(value);
+                    setError(undefined);
+                }}
                 error={error}
             />
             <div className="sticky bottom-0 -mx-4 flex items-center justify-end gap-2 bg-panel px-4 py-2 shadow-[0_-10px_10px_-10px_rgb(0_0_0/0.18)]">

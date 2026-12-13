@@ -1235,7 +1235,7 @@ const ptBR = {
     'channel_roots.default': 'usa a raiz de cada Agent',
     'channel_roots.empty': 'Nenhum Device tem DeviceGrant neste Workspace. O dono do Device concede as pastas em',
     'channel_roots.intro':
-        'As Runs dos Agents deste canal começam nesta pasta. Canais com pastas diferentes rodam ao mesmo tempo.',
+        'As Runs dos Agents deste canal começam nesta pasta. Dois canais rodam ao mesmo tempo só quando nenhuma das pastas fica dentro da outra: dê uma pasta a cada canal.',
     'channel_roots.new_folder': 'Nova pasta',
     'channel_roots.saved_unused': 'Pasta gravada (sem uso)',
     'channel_roots.give_folder': 'Dar uma pasta a este canal',
@@ -2549,7 +2549,7 @@ const en: Record<Key, string> = {
     'channel_roots.default': "uses each Agent's root",
     'channel_roots.empty': 'No Device has a DeviceGrant in this Workspace. The Device owner grants the folders in',
     'channel_roots.intro':
-        "The Runs of this channel's Agents start in this folder. Channels with different folders run at the same time.",
+        "The Runs of this channel's Agents start in this folder. Two channels run at the same time only when neither folder is inside the other: give each channel a folder.",
     'channel_roots.new_folder': 'New folder',
     'channel_roots.saved_unused': 'Saved folder (not in use)',
     'channel_roots.give_folder': 'Give this channel a folder',

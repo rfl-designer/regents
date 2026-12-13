@@ -577,6 +577,31 @@ async fn setting_the_root_dispatches_the_queued_run_with_the_new_root(app: Appli
     Ok(())
 }
 
+#[laravel::test]
+async fn a_folder_inside_the_root_another_channel_runs_in_still_waits(app: Application) -> laravel::Result<()> {
+    let world = world().await?;
+    // The New Agent form gives the grant folder as the root, and it holds every folder Pastas can offer.
+    let agent = world.agent("revisor", "/r").await?;
+    let other = world.channel().await?;
+    world.enroll(&other, &agent).await?;
+    let mut daemon = daemon_of(&world).await;
+    world.say(&app, &world.general, "@revisor oi").await.assert_status(201);
+    run_start(&mut daemon).await;
+    world.say(&app, &other, "@revisor oi").await.assert_status(201);
+    let run = runs_of(&agent)
+        .await?
+        .into_iter()
+        .find(|run| run.channel_id == other.id)
+        .unwrap();
+
+    set_root(&app, &world, &other, "/r/x").await;
+
+    let (status, reason, _) = status_of(&run).await?;
+    assert_eq!((status, reason), (RunStatus::Queued, Some(WaitReason::RootBusy)));
+
+    Ok(())
+}
+
 async fn second_grant(world: &World, folder: &str) -> laravel::Result<DeviceGrant> {
     DeviceGrant::factory()
         .for_(DeviceGrant::device, &world.device)

@@ -966,7 +966,15 @@ function openFromMenu(id: string) {
     if (!popover) return;
     popover.showPopover();
     // Without an invoker the popover is outside the Tab order: move focus in, and give it back on close.
-    popover.querySelector<HTMLElement>('select, input, textarea, button, a[href]')?.focus();
+    // Never onto a button: in the Agents list the first one removes an Agent at one key press.
+    const field = popover.querySelector<HTMLElement>('select, input, textarea');
+    if (field) {
+        field.focus();
+        field.scrollIntoView({ block: 'center' });
+    } else {
+        popover.tabIndex = -1;
+        popover.focus();
+    }
     const back = (event: Event) => {
         if ((event as ToggleEvent).newState !== 'closed') return;
         popover.removeEventListener('toggle', back);
