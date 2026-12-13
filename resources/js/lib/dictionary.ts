@@ -871,10 +871,11 @@ const ptBR = {
     'maestro.unbound_notice': 'Uma Mention a ele não inicia um Run. Um Owner ou Admin o liga a um Device.',
     'maestro.unbound_notice_admin': 'Uma Mention a ele não inicia um Run. Ligue-o a um Device para ele responder.',
     'maestro.unbound_no_grants':
-        'Uma Mention a ele não inicia um Run. Para ligá-lo, primeiro dê a este Workspace um DeviceGrant em Meus Devices.',
+        'Uma Mention a ele não inicia um Run. Para ligá-lo: 1. dê um DeviceGrant a este Workspace; 2. volte aqui e clique em "Ligar a um Device".',
     'maestro.no_grants': 'Nenhum DeviceGrant ativo neste Workspace. Dê um DeviceGrant em Meus Devices e volte aqui.',
     'maestro.open_devices': 'Abrir Meus Devices',
     'maestro.about': 'Lê e age em nome do Member que pediu. Todo Workspace tem um.',
+    'maestro.about_short': 'Lê e age em nome de quem pediu.',
     'maestro.instructions_default': 'Voltar ao padrão',
     'maestro.instructions_default_confirm': 'As instruções atuais serão trocadas pelo texto padrão.',
     'agent.archived_notice':
@@ -2207,10 +2208,11 @@ const en: Record<Key, string> = {
     'maestro.unbound_notice': 'A Mention to it starts no Run. An Owner or Admin binds it to a Device.',
     'maestro.unbound_notice_admin': 'A Mention to it starts no Run. Bind it to a Device so it answers.',
     'maestro.unbound_no_grants':
-        'A Mention to it starts no Run. To bind it, first give this Workspace a DeviceGrant in My Devices.',
+        'A Mention to it starts no Run. To bind it: 1. give this Workspace a DeviceGrant; 2. come back here and click "Bind to a Device".',
     'maestro.no_grants': 'No active DeviceGrant in this Workspace. Give a DeviceGrant in My Devices and come back.',
     'maestro.open_devices': 'Open My Devices',
     'maestro.about': 'Reads and acts for the Member who asked. Every Workspace has one.',
+    'maestro.about_short': 'Reads and acts for whoever asked.',
     'maestro.instructions_default': 'Restore default',
     'maestro.instructions_default_confirm': 'The current instructions will be replaced by the default text.',
     'agent.archived_notice':

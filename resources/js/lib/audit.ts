@@ -144,9 +144,9 @@ export function auditSentence(t: Translate, row: AuditRow, name = nameOf(t, row)
     return withVia && via ? `${sentence} ${via}` : sentence;
 }
 
-/** "por meio de @maestro · @bela" when the `Maestro` acted for the author, otherwise null. */
+/** "por meio de maestro · bela" when the `Maestro` acted for the author, otherwise null. */
 export function auditVia(t: Translate, row: AuditRow): string | null {
-    return row.via.length > 0 ? t('audit.via', { via: row.via.map((name) => `@${name}`).join(' · ') }) : null;
+    return row.via.length > 0 ? t('audit.via', { via: row.via.join(' · ') }) : null;
 }
 
 /** The sentence around its name: the text before the name and the text after it, so the name can be a link. */

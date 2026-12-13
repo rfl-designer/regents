@@ -94,8 +94,12 @@ export default function MentionAutocomplete({ matches, active, onPick }: Props) 
                                     <span className="truncate font-medium">{option.agent.name}</span>
                                     <CliChip cli={option.agent.cli} />
                                 </span>
-                                {option.agent.description && (
-                                    <span className="truncate text-xs text-muted">{option.agent.description}</span>
+                                {option.agent.is_maestro ? (
+                                    <span className="truncate text-xs text-muted">{t('maestro.about_short')}</span>
+                                ) : (
+                                    option.agent.description && (
+                                        <span className="truncate text-xs text-muted">{option.agent.description}</span>
+                                    )
                                 )}
                             </span>
                             <span className="ml-auto shrink-0 text-xs text-muted">
