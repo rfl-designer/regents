@@ -112,7 +112,8 @@ fn normalizing_trims_the_ends_and_refuses_anything_but_a_clean_absolute_path() {
     assert_eq!(normalize_absolute("/a/b.c/.d"), Some("/a/b.c/.d".to_owned()));
 
     for refused in [
-        "", "   ", "a/b", "./a", "/a/./b", "/a/../b", "/..", "/a//b", "//a", "/a/b/", "/a/.", "//",
+        "", "   ", "a/b", "./a", "/a/./b", "/a/../b", "/..", "/a//b", "//a", "/a/b/", "/a/.", "//", "/a\nb", "/a\0b",
+        "/a\tb",
     ] {
         assert_eq!(normalize_absolute(refused), None, "{refused:?} should be refused");
     }
@@ -831,6 +832,33 @@ async fn another_user_cannot_set_the_run_cap(app: Application) -> laravel::Resul
         .assert_status(404);
 
     assert_eq!(DeviceGrant::find_or_fail(grant.id).await?.run_cap, None);
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn an_update_without_the_cap_keeps_it(app: Application) -> laravel::Result<()> {
+    let Setup { owner, workspace, .. } = setup().await?;
+    let device = device_of(&owner, &["/a"]).await?;
+    let grant = grant_in(&device, &workspace, &["/a"]).await?;
+    let url = grant_url(&workspace, &device, &grant);
+    app.put(&url)
+        .acting_as(&owner)
+        .json(json!({ "autonomy_cap": "supervised", "approvals_locked": true, "run_cap": 5 }))
+        .await
+        .assert_redirect_to(devices_url(&workspace));
+
+    app.put(&url)
+        .acting_as(&owner)
+        .json(json!({ "autonomy_cap": "edits_allowed", "approvals_locked": false }))
+        .await
+        .assert_redirect_to(devices_url(&workspace));
+
+    let grant = DeviceGrant::find_or_fail(grant.id).await?;
+    assert_eq!(
+        (grant.autonomy_cap, grant.run_cap),
+        (AutonomyLevel::EditsAllowed, Some(5))
+    );
 
     Ok(())
 }

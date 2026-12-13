@@ -354,13 +354,19 @@ async fn a_folder_outside_the_grant_or_with_dots_is_refused(app: Application) ->
     let world = world().await?;
     let url = root_url(&world, &world.general, &world.device);
 
-    for folder in ["/outside", "/r/../etc", "relativa", "/rx", "//r"] {
+    for folder in ["/outside", "/r/../etc", "relativa", "/rx", "//r", "/r/a\nb", "/r/a\0b"] {
         app.put(&url)
             .acting_as(&world.owner)
             .json(json!({ "folder": folder }))
             .await
             .assert_invalid_messages(&[("folder", "A pasta precisa ficar dentro de uma pasta do DeviceGrant.")]);
     }
+
+    app.put(&url)
+        .acting_as(&world.owner)
+        .json(json!({ "folder": format!("/r/{}", "a".repeat(4096)) }))
+        .await
+        .assert_invalid(&["folder"]);
 
     assert!(roots_of(&world.general).await?.is_empty());
     assert!(events().await?.is_empty());

@@ -9,6 +9,7 @@ use crate::models::{ConversationKind, Device, DeviceGrant};
 #[laravel::input]
 #[validate(authenticated)]
 pub struct UpdateChannelRoot {
+    #[validate(max_length(4096))]
     pub folder: String,
 }
 
@@ -47,7 +48,7 @@ async fn save(
     laravel::abort_if(grants.is_empty(), 404)?;
     let device = Device::find_or_fail(device_id).await?;
 
-    match channel_roots::set(&current.user, &channel, &device, &grants, folder).await? {
+    match channel_roots::set(&current.user, &channel, &device, folder).await? {
         Ok(_) => Ok(channels::redirect(current.workspace.id, channel.id)),
         Err(refusal) => Err(InvalidInput::new().with("folder", refusal.to_string()).into()),
     }

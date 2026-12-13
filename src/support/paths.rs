@@ -2,10 +2,11 @@
 pub fn normalize_absolute(raw: &str) -> Option<String> {
     let path = raw.trim();
     let components = path.strip_prefix('/')?;
-    let clean = components.is_empty()
-        || components
-            .split('/')
-            .all(|component| !matches!(component, "" | "." | ".."));
+    let clean = !path.chars().any(char::is_control)
+        && (components.is_empty()
+            || components
+                .split('/')
+                .all(|component| !matches!(component, "" | "." | "..")));
 
     clean.then(|| path.to_owned())
 }

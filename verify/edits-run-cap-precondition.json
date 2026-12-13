@@ -10,5 +10,11 @@
   "find": "            run_cap: run_cap,\n        })\n        .await?;\n        audit_events::created(",
   "replace": "        })\n        .await?;\n        audit_events::created(",
   "why": "a criação ignora o teto"
+ },
+ {
+  "file": "src/http/handlers/device_grants.rs",
+  "find": "Sometimes::Missing => grant.run_cap,",
+  "replace": "Sometimes::Missing => None,",
+  "why": "um update sem o campo apaga o teto"
  }
 ]

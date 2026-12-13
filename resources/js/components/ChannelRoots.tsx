@@ -71,7 +71,10 @@ function RootRow({
     const [busy, setBusy] = useState(false);
     const visit = {
         preserveScroll: true,
-        onStart: () => setBusy(true),
+        onStart: () => {
+            setBusy(true);
+            setError(undefined);
+        },
         onFinish: () => setBusy(false),
         onSuccess: onSaved,
         onError: (errors: Record<string, string>) => setError(errors.folder),

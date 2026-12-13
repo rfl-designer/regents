@@ -18,18 +18,26 @@ pub enum ChannelRootError {
     FolderOutside,
 }
 
-/// Sets the folder where the `Runs` of `channel` start on `device`, or clears it with `None`. `grants` are the
-/// `DeviceGrants` of the `Device` in the `Workspace` that are not revoked. The `Device` lock serializes two writes of the
-/// same pair, also the first one, when there is no row yet. A change restarts the native sessions it affects.
+/// Sets the folder where the `Runs` of `channel` start on `device`, or clears it with `None`. The folder must be inside a
+/// folder of a `DeviceGrant` of the `Device` in the `Workspace` that is not revoked, read under the `Device` lock so that a
+/// revoke cannot pass between the check and the write. The lock also serializes two writes of the same pair, also the
+/// first one, when there is no row yet. A change restarts the native sessions it affects.
 pub async fn set(
     actor: &User,
     channel: &Channel,
     device: &Device,
-    grants: &[DeviceGrant],
     folder: Option<String>,
 ) -> laravel::Result<Result<Option<ChannelRoot>, ChannelRootError>> {
     let outcome = db::transaction(async |_| {
         lock_device(device.id).await?;
+        let grants = DeviceGrant::query()
+            .filter(
+                DeviceGrant::device_id.eq(device.id)
+                    & DeviceGrant::workspace_id.eq(channel.workspace_id)
+                    & DeviceGrant::revoked_at.is_null(),
+            )
+            .get()
+            .await?;
         let current = ChannelRoot::query()
             .filter(ChannelRoot::channel_id.eq(channel.id) & ChannelRoot::device_id.eq(device.id))
             .first()

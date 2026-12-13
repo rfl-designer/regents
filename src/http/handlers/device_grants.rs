@@ -1,6 +1,6 @@
 use laravel::db;
 use laravel::prelude::*;
-use laravel::validation::InvalidInput;
+use laravel::validation::{InvalidInput, Sometimes};
 
 use crate::actions::budgets;
 use crate::actions::device_grants::{GrantError, create_grant, revoke_grant, update_grant};
@@ -65,7 +65,7 @@ pub struct UpdateGrant {
     pub autonomy_cap: AutonomyLevel,
     pub approvals_locked: bool,
     #[validate(between(1, 2_147_483_647).message("O teto é um número inteiro a partir de 1."), invalid = "O teto é um número inteiro a partir de 1.")]
-    pub run_cap: Option<i32>,
+    pub run_cap: Sometimes<Option<i32>>,
 }
 
 pub async fn update(
@@ -79,7 +79,10 @@ pub async fn update(
         &grant,
         form.autonomy_cap,
         form.approvals_locked,
-        form.run_cap,
+        match form.run_cap {
+            Sometimes::Present(run_cap) => run_cap,
+            Sometimes::Missing => grant.run_cap,
+        },
     )
     .await?;
 
