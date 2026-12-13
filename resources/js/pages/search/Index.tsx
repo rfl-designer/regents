@@ -126,7 +126,7 @@ export default function Index(props: Props) {
                         />
                         <button
                             type="submit"
-                            className="flex min-h-11 shrink-0 items-center gap-2 rounded-lg bg-accent px-4 font-medium text-on-accent"
+                            className="flex min-h-11 shrink-0 items-center gap-2 rounded-lg bg-accent px-4 font-medium text-on-accent press"
                         >
                             <SearchIcon />
                             {t('search.submit')}

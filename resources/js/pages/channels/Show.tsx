@@ -342,7 +342,7 @@ export default function Show({
                         href={`${url}/participation`}
                         method="post"
                         as="button"
-                        className="flex min-h-11 items-center rounded-lg bg-accent px-6 font-medium text-on-accent"
+                        className="flex min-h-11 items-center rounded-lg bg-accent px-6 font-medium text-on-accent press"
                     >
                         {t('channel.join')}
                     </Link>
@@ -688,7 +688,7 @@ function AddAgent({ url, agents, openSignal }: { url: string; agents: AddableAge
                     type="button"
                     disabled={!chosen || form.processing}
                     onClick={() => form.post(url, { onSuccess: () => dialog.current?.close() })}
-                    className="mt-4 min-h-11 w-full rounded-lg bg-accent px-4 text-sm font-semibold text-on-accent disabled:opacity-50"
+                    className="mt-4 min-h-11 w-full rounded-lg bg-accent px-4 text-sm font-semibold text-on-accent press disabled:opacity-50"
                 >
                     {t('channel.add')}
                 </button>

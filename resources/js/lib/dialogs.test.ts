@@ -30,6 +30,21 @@ test('the close of a nested viewer does not close the drawer', () => {
     expect(closed).toBe(0);
 });
 
+test('the drawer reports its close only when its exit ends, so its parent does not cut it', async () => {
+    let finish = () => {};
+    const exit = { effect: { target: null as unknown }, finished: new Promise<void>((resolve) => (finish = resolve)) };
+    const spin = { effect: { target: {} }, finished: new Promise<void>(() => {}) };
+    const drawer = { getAnimations: () => [exit, spin] };
+    exit.effect.target = drawer;
+    let closed = 0;
+    ownClose(() => closed++)(event(drawer, drawer));
+    await Promise.resolve();
+    expect(closed).toBe(0);
+    finish();
+    await new Promise((resolve) => setTimeout(resolve));
+    expect(closed).toBe(1);
+});
+
 // A model of the Task drawer with its "⋯" menu (a popover) and a sheet over it, driven through the real handlers.
 // Every sequence of up to four pointer, menu and close events is run against a spec written apart from the code.
 type Layer = 'drawer' | 'sheet';

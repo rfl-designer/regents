@@ -297,7 +297,7 @@ export default function Edit({ page, scopes, channel, title, backlinks, missing 
                     <button
                         type="submit"
                         disabled={form.processing || contentBytes > CONTENT_LIMIT}
-                        className="flex min-h-11 items-center rounded-lg bg-accent px-4 text-sm font-medium text-on-accent disabled:opacity-60"
+                        className="flex min-h-11 items-center rounded-lg bg-accent px-4 text-sm font-medium text-on-accent press disabled:opacity-60"
                     >
                         {gone ? t('wiki.create_again') : page ? t('wiki.save') : t('wiki.create_page')}
                     </button>

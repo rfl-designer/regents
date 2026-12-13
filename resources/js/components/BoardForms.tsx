@@ -9,7 +9,7 @@ import type { Board, BoardColumn, ColumnKind } from '@/types/board';
 const field =
     'min-h-11 w-full rounded-lg border border-line bg-canvas px-3 text-base text-ink outline-none focus:border-accent focus:ring-2 focus:ring-accent/30';
 const label = 'flex flex-col gap-1.5 text-sm font-medium';
-const primary = 'min-h-11 rounded-lg bg-accent px-4 text-sm font-semibold text-on-accent disabled:opacity-50';
+const primary = 'min-h-11 rounded-lg bg-accent px-4 text-sm font-semibold text-on-accent press disabled:opacity-50';
 const quiet = 'min-h-11 rounded-lg px-3 text-sm text-muted hover:text-ink';
 
 function Dialog({ title, onClose, children }: { title: string; onClose: () => void; children: ReactNode }) {

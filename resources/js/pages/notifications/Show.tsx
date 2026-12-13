@@ -123,7 +123,7 @@ export default function Show({ settings, subscriptions, tailscale }: Props) {
                                 type="submit"
                                 disabled={form.processing || !form.isDirty}
                                 aria-busy={form.processing}
-                                className="flex min-h-11 items-center rounded-lg bg-accent px-4 text-sm font-medium text-on-accent transition-colors duration-200 ease-ui hover:bg-accent/85 disabled:cursor-not-allowed disabled:opacity-60 aria-busy:animate-pulse"
+                                className="flex min-h-11 items-center rounded-lg bg-accent px-4 text-sm font-medium text-on-accent press hover:bg-accent/85 disabled:cursor-not-allowed disabled:opacity-60 aria-busy:animate-pulse"
                             >
                                 {t('common.save')}
                             </button>
