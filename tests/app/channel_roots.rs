@@ -1,11 +1,14 @@
 use crate::support;
 
+use app::actions::channel_agents::remove_agent;
 use app::actions::channels::join_channel;
 use app::actions::device_channel::Presence;
+use app::actions::device_grants::revoke_grant;
 use app::actions::direct_messages::{DirectTarget, open_direct_message};
+use app::actions::runs;
 use app::models::{
-    Agent, AgentSession, AuditAction, AuditEvent, AuditSubject, BoardColumn, Channel, ChannelRoot, ConversationKind,
-    Device, DeviceGrant, Member, MemberRole, Run, RunStatus, User, WaitReason,
+    Agent, AgentSession, AuditAction, AuditEvent, AuditSubject, BoardColumn, Channel, ChannelRoot, ChannelVisibility,
+    ConversationKind, Device, DeviceGrant, Member, MemberRole, Run, RunStatus, Task, User, WaitReason,
 };
 use laravel::db;
 use laravel::model::create;
@@ -563,6 +566,205 @@ async fn setting_the_root_dispatches_the_queued_run_with_the_new_root(app: Appli
     let (started, root) = run_start(&mut daemon).await;
     assert_eq!((started, root.as_str()), (run.id, "/r/x"));
     assert_eq!(status_of(&run).await?, (RunStatus::Running, None, "/r/x".to_owned()));
+
+    Ok(())
+}
+
+async fn second_grant(world: &World, folder: &str) -> laravel::Result<DeviceGrant> {
+    DeviceGrant::factory()
+        .for_(DeviceGrant::device, &world.device)
+        .for_(DeviceGrant::workspace, &world.workspace)
+        .with_folders(&[folder])
+        .create()
+        .await
+}
+
+async fn agent_of(
+    world: &World,
+    grant: &DeviceGrant,
+    name: &'static str,
+    root: &'static str,
+) -> laravel::Result<Agent> {
+    let agent = Agent::factory()
+        .for_(Agent::workspace, &world.workspace)
+        .for_(Agent::device_grant, grant)
+        .state(move |agent, _| agent.name(name).root(root))
+        .create()
+        .await?;
+    world.enroll(&world.general, &agent).await?;
+
+    Ok(agent)
+}
+
+#[laravel::test]
+async fn a_column_agent_outside_the_channel_runs_the_task_in_the_channel_root(app: Application) -> laravel::Result<()> {
+    let world = world().await?;
+    let agent = world.agent("revisor", "/r/home").await?;
+    set_root(&app, &world, &world.general, "/r/x").await;
+    let mut daemon = daemon_of(&world).await;
+    let board = format!("{}/board", world.channel_url(&world.general));
+    app.post(board)
+        .acting_as(&world.owner)
+        .json(json!({}))
+        .await
+        .assert_redirect();
+    let done = BoardColumn::query()
+        .filter(BoardColumn::name.eq("Done"))
+        .first_or_fail()
+        .await?
+        .id;
+    app.post(format!("{}/columns", world.channel_url(&world.general)))
+        .acting_as(&world.owner)
+        .json(json!({
+            "name": "Etapa", "kind": "agent", "agent_id": agent.id, "instruction": "Faça.",
+            "next_column_id": done, "position": 1,
+        }))
+        .await
+        .assert_redirect();
+    let column = BoardColumn::query()
+        .filter(BoardColumn::name.eq("Etapa"))
+        .first_or_fail()
+        .await?
+        .id;
+    app.post(format!("{}/tasks", world.channel_url(&world.general)))
+        .acting_as(&world.owner)
+        .json(json!({ "column_id": column, "title": "A", "description": "Escreva ola.txt" }))
+        .await
+        .assert_redirect();
+    root_of_next_run(&mut daemon).await;
+    let task = Task::query().first_or_fail().await?;
+    let outside = world.agent_outside("fora", "/r/home").await?;
+
+    // The task flow requires the participation, so the `Run` comes from the factory.
+    let thread = Channel::find_or_fail(task.channel_id).await?;
+    let run = Run::factory()
+        .for_(Run::agent, &outside)
+        .for_(Run::channel, &thread)
+        .create()
+        .await?;
+    create!(AgentSession {
+        agent_id: outside.id,
+        channel_id: thread.id
+    })
+    .await?;
+    runs::dispatch(world.device.id).await?;
+
+    assert_eq!(run_start(&mut daemon).await, (run.id, "/r/x".to_owned()));
+    assert_eq!(Run::find_or_fail(run.id).await?.root.as_deref(), Some("/r/x"));
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn with_two_grants_only_the_agent_whose_grant_holds_the_root_uses_it(app: Application) -> laravel::Result<()> {
+    let world = world().await?;
+    let inside = world.agent("dentro", "/r/home").await?;
+    let other = second_grant(&world, "/s").await?;
+    agent_of(&world, &other, "fora", "/s/home").await?;
+    set_root(&app, &world, &world.general, "/r/x").await;
+    let mut daemon = daemon_of(&world).await;
+
+    world.say(&app, &world.general, "@dentro oi").await.assert_status(201);
+    world.say(&app, &world.general, "@fora oi").await.assert_status(201);
+
+    assert_eq!(run_start(&mut daemon).await.1, "/r/x");
+    assert_eq!(run_start(&mut daemon).await.1, "/s/home");
+    assert_eq!(runs_of(&inside).await?[0].root.as_deref(), Some("/r/x"));
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn a_root_outside_the_new_grant_falls_back_and_comes_back_when_a_grant_holds_it(
+    app: Application,
+) -> laravel::Result<()> {
+    let world = world().await?;
+    let old = second_grant(&world, "/s").await?;
+    let stale = agent_of(&world, &old, "velho", "/s/home").await?;
+    set_root(&app, &world, &world.general, "/s/x").await;
+    let mut daemon = daemon_of(&world).await;
+    revoke_grant(&world.owner, &old).await?;
+    world.agent("novo", "/r/home").await?;
+
+    world.say(&app, &world.general, "@novo oi").await.assert_status(201);
+    let fallback = root_of_next_run(&mut daemon).await;
+
+    let fresh = second_grant(&world, "/s").await?;
+    agent_of(&world, &fresh, "volta", "/s/home").await?;
+    world.say(&app, &world.general, "@volta oi").await.assert_status(201);
+    let back = root_of_next_run(&mut daemon).await;
+
+    assert_eq!((fallback.as_str(), back.as_str()), ("/r/home", "/s/x"));
+    assert_eq!(roots_of(&world.general).await?[0].folder, "/s/x");
+    assert!(runs_of(&stale).await?.is_empty());
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn removing_the_last_agent_of_the_device_keeps_the_root(app: Application) -> laravel::Result<()> {
+    let world = world().await?;
+    let agent = world.agent("revisor", "/r/home").await?;
+    set_root(&app, &world, &world.general, "/r/x").await;
+
+    remove_agent(&world.general, &agent).await?;
+
+    assert_eq!(roots_of(&world.general).await?[0].folder, "/r/x");
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn an_admin_outside_a_private_channel_sees_the_event_hidden(app: Application) -> laravel::Result<()> {
+    let world = world().await?;
+    let admin = member_of(&world, MemberRole::Admin).await?;
+    let private = Channel::factory()
+        .for_(Channel::workspace, &world.workspace)
+        .state(|channel, _| channel.name("secreto").visibility(ChannelVisibility::Private))
+        .create()
+        .await?;
+    db::transaction(async |tx| join_channel(tx, &world.member, &private).await).await?;
+    set_root(&app, &world, &private, "/r/x").await;
+    set_root(&app, &world, &private, "/r/y").await;
+    app.delete(root_url(&world, &private, &world.device))
+        .acting_as(&world.owner)
+        .await
+        .assert_redirect_to(world.channel_url(&private));
+    let audit = format!("/workspaces/{}/audit-events", world.workspace.id);
+
+    let page = app.get(&audit).acting_as(&admin).await.assert_inertia();
+    for row in 0..3 {
+        page.equals(&format!("audit.rows.{row}.subject_name"), "regents:hidden")
+            .missing(&format!("audit.rows.{row}.before.channel_id"))
+            .missing(&format!("audit.rows.{row}.after.channel_id"));
+    }
+    app.get(&audit)
+        .acting_as(&world.owner)
+        .await
+        .assert_inertia()
+        .equals("audit.rows.0.subject_name", "secreto · mac-da-ana");
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn the_device_audit_tab_does_not_show_channel_roots(app: Application) -> laravel::Result<()> {
+    let world = world().await?;
+    let url = format!(
+        "/workspaces/{}/devices/{}/audit-events",
+        world.workspace.id, world.device.id
+    );
+    let before = app.get(&url).acting_as(&world.owner).await.assert_ok().json()["rows"]
+        .as_array()
+        .map(Vec::len);
+
+    set_root(&app, &world, &world.general, "/r/x").await;
+
+    let after = app.get(&url).acting_as(&world.owner).await.assert_ok().json()["rows"]
+        .as_array()
+        .map(Vec::len);
+    assert_eq!(events().await?.len(), 1);
+    assert_eq!(before, after);
 
     Ok(())
 }
