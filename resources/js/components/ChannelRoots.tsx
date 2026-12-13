@@ -27,6 +27,8 @@ export default function ChannelRoots({ url, rows }: { url: string; rows: Channel
             aria-label={t('channel.roots')}
             className="inset-auto top-14 right-2 m-0 max-h-[60dvh] w-[min(22rem,calc(100vw-1rem))] overflow-y-auto rounded-xl border border-line bg-panel p-2 text-ink shadow-lg"
         >
+            <h2 className="px-2 pt-1 text-sm font-medium">{t('channel.roots')}</h2>
+            {rows.length === 0 && <p className="px-2 py-2 text-sm text-muted">{t('channel_roots.empty')}</p>}
             {rows.map((row) => (
                 <RootRow key={`${row.device_id}:${row.root}`} url={`${url}/roots/${row.device_id}`} row={row} />
             ))}

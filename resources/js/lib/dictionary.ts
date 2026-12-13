@@ -1232,6 +1232,8 @@ const ptBR = {
     'channel.agents_of': 'Agents do canal',
     'channel.roots': 'Pastas',
     'channel_roots.default': 'usa a raiz de cada Agent',
+    'channel_roots.empty':
+        'Nenhuma Device tem DeviceGrant neste Workspace. O dono da Device concede as pastas na tela de Devices.',
     'channel_roots.clear': 'Limpar',
     'channel_roots.outside': 'fora das pastas do DeviceGrant: os Agents usam a própria raiz',
     'channel_roots.agent_outside': '{name} usa a própria raiz',
@@ -2538,6 +2540,8 @@ const en: Record<Key, string> = {
     'channel.agents_of': 'Agents of the channel',
     'channel.roots': 'Folders',
     'channel_roots.default': "uses each Agent's root",
+    'channel_roots.empty':
+        'No Device has a DeviceGrant in this Workspace. The Device owner grants the folders on the Devices screen.',
     'channel_roots.clear': 'Clear',
     'channel_roots.outside': 'outside the DeviceGrant folders: the Agents use their own root',
     'channel_roots.agent_outside': '{name} uses its own root',

@@ -52,3 +52,10 @@ test('the git note shows once, whatever the number of rows', () => {
 
     expect(count(html, 'As Tasks só ganham worktree quando a pasta é um repositório git com origin.')).toBe(1);
 });
+
+test('without a Device the section says where the folders come from', () => {
+    const html = render([]);
+
+    expect(html).toContain('Nenhuma Device tem DeviceGrant neste Workspace.');
+    expect(count(render([row({})]), 'Nenhuma Device tem DeviceGrant')).toBe(0);
+});
