@@ -302,7 +302,7 @@ function GrantRow({ grant, base }: { grant: GrantCard; base: string }) {
                         {grant.approvals_locked && ` · ${t('devices.only_me')}`}
                     </p>
                     {grant.run_cap !== null && (
-                        <p className="text-muted">{t('devices.run_cap_line', { n: grant.run_cap })}</p>
+                        <p className="text-muted">{t('devices.run_cap_line', { count: grant.run_cap })}</p>
                     )}
                     {grant.budget ? (
                         <BudgetBar budget={grant.budget} label={t('devices.grant_budget')} />

@@ -225,7 +225,7 @@ export default function Show({
                                 <button type="button" popoverTarget="channel-roots" className={wide}>
                                     {t('channel.roots')}
                                 </button>
-                                <ChannelRoots url={`${url}/roots`} rows={channel_roots} />
+                                <ChannelRoots url={url} rows={channel_roots} />
                             </>
                         )}
                         <AddAgent url={`${url}/agents`} agents={conversation.addable_agents} openSignal={addAgent} />
