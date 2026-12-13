@@ -2,7 +2,7 @@ use crate::support;
 
 use app::actions::device_channel::Presence;
 use app::actions::members::remove_member;
-use app::actions::routines::fire_now;
+use app::actions::routines::{Draft, fire_now, update_routine};
 use app::actions::run_origin::origin_member;
 use app::models::{Agent, AgentSession, BoardColumn, Member, Run, RunStatus, Task, User, WaitReason};
 use laravel::model::{create, update};
@@ -153,6 +153,35 @@ async fn a_firing_takes_the_creator_and_a_removed_creator_is_none(_app: Applicat
 
     remove_member(&world.owner, &bia).await.expect("Bia leaves");
     assert!(origin_member(&run).await?.is_none(), "a removed Member is no origin");
+
+    Ok(())
+}
+
+/// An `Owner` who edits Bia's `Routine` is the origin of its `Firing`s: nobody fires with the reach of another `Member`.
+#[laravel::test]
+async fn a_firing_of_an_edited_routine_takes_the_editor(_app: Application) -> laravel::Result<()> {
+    let world = world().await?;
+    let maestro = world.bind_maestro().await?;
+    let (_, bia) = second_member(&world).await?;
+    let mut routine = world.routine(&maestro, "Resuma a semana.").await?;
+    update!(routine {
+        creator_member_id: bia.id
+    })
+    .await?;
+    let draft = Draft {
+        name: &routine.name,
+        instruction: "Resuma o #rh.",
+        agent_id: routine.agent_id,
+        channel_id: routine.channel_id,
+        cron: &routine.cron,
+    };
+    let edited = update_routine(&world.owner, &world.member, &routine, &draft)
+        .await
+        .expect("the Owner edits the Routine");
+
+    fire_now(&edited).await.expect("the Routine fires");
+    let run = runs_of(&maestro).await?.remove(0);
+    assert_eq!(run.origin_member_id, Some(world.member.id));
 
     Ok(())
 }

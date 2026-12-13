@@ -548,8 +548,18 @@ enum Resolved {
 /// not exist, or that the origin `Member` does not see, gives the same error.
 async fn resolve(kind: Kind, raw: &str, reach: &MaestroReach) -> Result<Resolved, Failure> {
     let id = raw.trim_start_matches(['#', '@']).parse::<i64>().ok();
+    // A CLI writes the handle of a `Member` with `@` too: an `@name` that is no `Agent` is looked up as a `Member`.
+    if matches!(kind, Kind::Who) && raw.starts_with('@') {
+        let agent = Box::pin(resolve(Kind::Agent, raw, reach)).await;
+        if agent.is_ok() {
+            return agent;
+        }
+        return match Box::pin(resolve(Kind::Member, raw, reach)).await {
+            Err(Failure::Tool(text)) if text.starts_with("There is no member named") => agent,
+            member => member,
+        };
+    }
     let kind = match kind {
-        Kind::Who if raw.starts_with('@') => Kind::Agent,
         Kind::Who => Kind::Member,
         kind => kind,
     };

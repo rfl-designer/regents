@@ -182,7 +182,12 @@ pub async fn create_routine(
 
 /// Writes the form over the `Routine`. A new cron moves the next hour to its first one after now. Then a `Routine` that no
 /// longer fits its creator, `Agent` or destination pauses.
-pub async fn update_routine(actor: &User, routine: &Routine, draft: &Draft<'_>) -> Result<Routine, RoutineError> {
+pub async fn update_routine(
+    actor: &User,
+    editor: &Member,
+    routine: &Routine,
+    draft: &Draft<'_>,
+) -> Result<Routine, RoutineError> {
     db::transaction(async |tx| {
         let mut routine = lock_routine(routine.id).await?;
         let next_at = if routine.cron == draft.cron {
@@ -202,6 +207,7 @@ pub async fn update_routine(actor: &User, routine: &Routine, draft: &Draft<'_>) 
             channel_id: draft.channel_id,
             cron: draft.cron.to_owned(),
             next_at: next_at,
+            editor_member_id: Some(editor.id),
         })
         .await?;
         audit_events::changed(

@@ -200,7 +200,8 @@ pub async fn update(
     }
     refuse_long_instruction(&form)?;
 
-    let routine = refused_on_cron(routines::update_routine(&current.user, &routine, &draft(&form)).await)?;
+    let routine =
+        refused_on_cron(routines::update_routine(&current.user, &current.member, &routine, &draft(&form)).await)?;
     inertia::flash("notice", "Routine salva.")?;
 
     Ok(redirect_to(&routine))

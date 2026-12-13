@@ -328,6 +328,20 @@ async fn revoking_the_grant_unbinds_the_maestro_without_a_pause(app: Application
         session.version + 1
     );
     assert_eq!(Run::find_or_fail(queued.id).await?.status, RunStatus::Stopped);
+    let event = AuditEvent::query()
+        .filter(
+            AuditEvent::subject_type.eq(AuditSubject::Agent)
+                & AuditEvent::subject_id.eq(maestro.id)
+                & AuditEvent::action.eq(AuditAction::Updated),
+        )
+        .order_by(AuditEvent::id.desc())
+        .first_or_fail()
+        .await?;
+    assert_eq!(
+        event.user_id,
+        Some(world.owner.id),
+        "the revocation leaves a row on the Maestro"
+    );
 
     world
         .say(&app, &world.general, "@maestro de novo")

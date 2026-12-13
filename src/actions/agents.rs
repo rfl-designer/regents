@@ -466,7 +466,11 @@ async fn new_session_versions(agent_ids: &[i64]) -> laravel::Result<()> {
 
 /// The `Maestro`s bound to these grants become unbound, and their `Session`s move to a new version. The caller holds the
 /// lock of the `Device` of each grant. Returns their ids: the caller stops their `Run`s.
-pub(crate) async fn unbind_maestros(tx: &mut AnyTransaction<'_>, grant_ids: &[i64]) -> laravel::Result<Vec<i64>> {
+pub(crate) async fn unbind_maestros(
+    tx: &mut AnyTransaction<'_>,
+    actor: Actor<'_>,
+    grant_ids: &[i64],
+) -> laravel::Result<Vec<i64>> {
     let maestros = Agent::query()
         .filter(Agent::device_grant_id.is_in(grant_ids) & Agent::is_maestro.eq(true))
         .order_by(Agent::id)
@@ -485,6 +489,17 @@ pub(crate) async fn unbind_maestros(tx: &mut AnyTransaction<'_>, grant_ids: &[i6
     new_session_versions(&ids).await?;
 
     for agent in maestros {
+        let mut unbound = agent.clone();
+        unbound.device_grant_id = None;
+        unbound.root = String::new();
+        audit_events::changed(
+            actor,
+            Subject::new(Some(agent.workspace_id), AuditSubject::Agent, agent.id, &agent.name),
+            AuditAction::Updated,
+            audited_fields(&agent),
+            audited_fields(&unbound),
+        )
+        .await?;
         let updated = AgentUpdated {
             workspace_id: agent.workspace_id,
             agent_id: agent.id,

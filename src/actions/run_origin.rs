@@ -17,7 +17,7 @@ pub(crate) async fn origin_at_queue(
         (None, Some(run)) => run.origin_member_id,
         (None, None) => trigger
             .member_id
-            .or(routine.map(|routine| routine.creator_member_id))
+            .or(routine.map(|routine| routine.editor_member_id.unwrap_or(routine.creator_member_id)))
             .or(task.and_then(|task| task.moved_by_member_id)),
     };
 

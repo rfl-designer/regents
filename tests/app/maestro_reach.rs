@@ -446,6 +446,14 @@ async fn firing_input_in_rh(asker: Asker) -> laravel::Result<String> {
     .await?;
     // The `Firing` waits for the `Device` in the queue; Bia leaves #rh before it starts.
     fire_now(&routine).await.expect("the Routine fires");
+    let firing = runs_of(&maestro).await?.remove(0);
+    create!(Message {
+        channel_id: firing.channel_id,
+        member_id: Some(world.member.id),
+        sequence: 50,
+        body: "novidade do rh",
+    })
+    .await?;
     if asker == Asker::Bia {
         app::actions::channels::leave_channel(&creator, &rh).await?;
     }
@@ -467,9 +475,11 @@ async fn firing_input_in_rh(asker: Asker) -> laravel::Result<String> {
 async fn the_wiki_index_of_a_new_session_follows_the_member(_app: Application) -> laravel::Result<()> {
     let ana = firing_input_in_rh(Asker::Ana).await?;
     assert!(ana.contains("[[Folha]]"), "{ana}");
+    assert!(ana.contains("novidade do rh"), "{ana}");
 
     let bia = firing_input_in_rh(Asker::Bia).await?;
     assert!(!bia.contains("[[Folha]]"), "{bia}");
+    assert!(!bia.contains("novidade do rh"), "{bia}");
 
     Ok(())
 }

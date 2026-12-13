@@ -23,6 +23,8 @@ pub struct Routine {
     /// Five fields, read in the timezone of the `Workspace`.
     pub cron: String,
     pub creator_member_id: i64,
+    /// The `Member` who last saved the `Routine`, when it was edited. The origin of its `Firing`s in place of the creator.
+    pub editor_member_id: Option<i64>,
     pub paused_at: Option<Timestamp>,
     pub pause_reason: Option<String>,
     /// The next hour a tick turns into a `Firing`. A paused `Routine` keeps a stale one until it resumes.

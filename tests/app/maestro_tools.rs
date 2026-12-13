@@ -132,6 +132,8 @@ async fn invite_to_channel_does_what_the_member_could_do(app: Application) -> la
     );
     assert!(member_in(&rh, &bia).await?);
     said(&live.call("invite_to_channel", invite).await, "Already in #rh.");
+    let with_at = json!({ "channel": "rh", "who": format!("@{bia_handle}") });
+    said(&live.call("invite_to_channel", with_at).await, "Already in #rh.");
 
     refused(
         &live

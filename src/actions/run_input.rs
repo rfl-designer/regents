@@ -81,6 +81,15 @@ pub async fn build(run: &Run, session: &AgentSession) -> laravel::Result<RunInpu
                 & (Message::agent_id.is_null() | Message::agent_id.ne(run.agent_id)),
         )
     };
+    // The `Maestro` reads for its origin `Member`: one who left the conversation of the `Run` gets only the triggers.
+    let blind = match maestro_reach::reach_of(run, &Agent::find_or_fail(run.agent_id).await?).await? {
+        Some(reach) => !reach.reads(run.channel_id).await?,
+        None => false,
+    };
+    let unread = match blind {
+        true => unread.filter(Message::id.eq(0)),
+        false => unread,
+    };
     let total = unread.clone().count().await?;
     let mut delta = unread
         .with((
