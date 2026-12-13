@@ -25,14 +25,14 @@ export default function ChannelRoots({ url, rows }: { url: string; rows: Channel
             id="channel-roots"
             popover="auto"
             aria-label={t('channel.roots')}
-            className="inset-auto top-14 right-2 m-0 max-h-[60dvh] w-[min(22rem,calc(100vw-1rem))] overflow-y-auto rounded-xl border border-line bg-panel p-2 text-ink shadow-lg"
+            className="inset-auto top-14 right-2 m-0 max-h-[70dvh] w-[min(24rem,calc(100vw-1rem))] overflow-y-auto rounded-xl border border-line bg-panel p-2 text-ink shadow-lg"
         >
-            <h2 className="px-2 pt-1 text-sm font-medium">{t('channel.roots')}</h2>
+            <h2 className="px-2 pt-1 pb-2 text-base font-semibold">{t('channel.roots')}</h2>
             {rows.length === 0 && <p className="px-2 py-2 text-sm text-muted">{t('channel_roots.empty')}</p>}
             {rows.map((row) => (
                 <RootRow key={`${row.device_id}:${row.root}`} url={`${url}/roots/${row.device_id}`} row={row} />
             ))}
-            <p className="px-2 pt-2 text-xs text-muted">{t('channel_roots.worktree_note')}</p>
+            <p className="mt-1 border-t border-line px-2 pt-2 text-xs text-muted">{t('channel_roots.worktree_note')}</p>
         </div>
     );
 }
@@ -46,9 +46,14 @@ function RootRow({ url, row }: { url: string; row: ChannelRootRow }) {
     const visit = { preserveScroll: true, onError: (errors: Record<string, string>) => setError(errors.folder) };
 
     return (
-        <div className="flex flex-col gap-2 rounded-lg px-2 py-2">
-            <span className="text-sm font-medium">{row.device_name}</span>
-            <span className="font-mono text-xs break-all text-muted">{row.root ?? t('channel_roots.default')}</span>
+        <section className="flex flex-col gap-3 border-t border-line px-2 py-3">
+            <h3 className="text-sm font-medium">{row.device_name}</h3>
+            <div className="flex flex-col gap-0.5">
+                <span className="text-xs text-muted">{t('channel_roots.current')}</span>
+                <span className={`text-xs break-all ${row.root === null ? 'text-muted' : 'font-mono'}`}>
+                    {row.root ?? t('channel_roots.default')}
+                </span>
+            </div>
             {row.outside && <p className="text-xs text-danger">{t('channel_roots.outside')}</p>}
             {row.agents_outside.map((name) => (
                 <p key={name} className="text-xs text-muted">
@@ -82,6 +87,6 @@ function RootRow({ url, row }: { url: string; row: ChannelRootRow }) {
                     {t('common.save')}
                 </button>
             </div>
-        </div>
+        </section>
     );
 }

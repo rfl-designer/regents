@@ -270,17 +270,17 @@ export default function Show({
                                 </Link>
                             )}
                             {channel.visibility === 'private' && (
-                                <button type="button" popoverTarget="add-people" className={entry}>
+                                <button type="button" onClick={() => openFromMenu('add-people')} className={entry}>
                                     {t('channel.add_people')}
                                 </button>
                             )}
                             {agents.length > 0 && (
-                                <button type="button" popoverTarget="channel-agents" className={entry}>
+                                <button type="button" onClick={() => openFromMenu('channel-agents')} className={entry}>
                                     {t('channel.agents_count', { count: agents.length })}
                                 </button>
                             )}
                             {channel_roots && (
-                                <button type="button" popoverTarget="channel-roots" className={entry}>
+                                <button type="button" onClick={() => openFromMenu('channel-roots')} className={entry}>
                                     {t('channel.roots')}
                                 </button>
                             )}
@@ -953,3 +953,9 @@ function Messages({ conversation, agents }: { conversation: Conversation; agents
 }
 
 Show.layout = (page: ReactNode) => <ShellLayout>{page}</ShellLayout>;
+
+/** The popovers of the "..." menu open alone: as a child of the menu, the menu would stay open behind them. */
+function openFromMenu(id: string) {
+    document.getElementById('session-menu')?.hidePopover();
+    document.getElementById(id)?.showPopover();
+}

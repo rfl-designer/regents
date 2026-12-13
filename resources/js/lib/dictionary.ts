@@ -1235,6 +1235,7 @@ const ptBR = {
     'channel_roots.empty':
         'Nenhuma Device tem DeviceGrant neste Workspace. O dono da Device concede as pastas na tela de Devices.',
     'channel_roots.clear': 'Limpar',
+    'channel_roots.current': 'Pasta atual',
     'channel_roots.outside': 'fora das pastas do DeviceGrant: os Agents usam a própria raiz',
     'channel_roots.agent_outside': '{name} usa a própria raiz',
     'channel_roots.worktree_note': 'As Tasks só ganham worktree quando a pasta é um repositório git com origin.',
@@ -2543,6 +2544,7 @@ const en: Record<Key, string> = {
     'channel_roots.empty':
         'No Device has a DeviceGrant in this Workspace. The Device owner grants the folders on the Devices screen.',
     'channel_roots.clear': 'Clear',
+    'channel_roots.current': 'Current folder',
     'channel_roots.outside': 'outside the DeviceGrant folders: the Agents use their own root',
     'channel_roots.agent_outside': '{name} uses its own root',
     'channel_roots.worktree_note': 'Tasks only get a worktree when the folder is a git repository with origin.',
