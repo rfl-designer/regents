@@ -1321,7 +1321,7 @@ const ptBR = {
     'guide.agent': 'Criar ou ligar um Agent',
     'guide.agent_title': 'Crie ou ligue um Agent',
     'guide.agent_lead':
-        'O Agent pertence ao Workspace, trabalha numa raiz fixa do DeviceGrant e usa uma CLI do inventário do Device.',
+        'O Agent pertence ao Workspace, trabalha numa raiz fixa do DeviceGrant e usa uma CLI do inventário do Device. Para usar o maestro, abra a página dele e clique em "Ligar a um Device".',
     'guide.invitation': 'Convidar um Member',
     'guide.invitation_title': 'Convide o primeiro Member',
     'guide.invitation_lead':
@@ -2659,7 +2659,7 @@ const en: Record<Key, string> = {
     'guide.agent': 'Create or bind an Agent',
     'guide.agent_title': 'Create or bind an Agent',
     'guide.agent_lead':
-        'The Agent belongs to the Workspace, works in a fixed root of the DeviceGrant and uses a CLI from the inventory of the Device.',
+        'The Agent belongs to the Workspace, works in a fixed root of the DeviceGrant and uses a CLI from the inventory of the Device. To use the maestro, open its page and click "Bind to a Device".',
     'guide.invitation': 'Invite a Member',
     'guide.invitation_title': 'Invite the first Member',
     'guide.invitation_lead':
