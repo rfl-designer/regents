@@ -72,6 +72,8 @@ async fn the_root_page_links_the_manifest_the_icon_and_the_theme_colors(app: App
     let page = app.get("/login").await;
 
     page.assert_ok()
+        .assert_see(r#"<link rel="icon" href="/favicon.ico" sizes="48x48">"#)
+        .assert_see(r#"<link rel="icon" href="/favicon.svg" type="image/svg+xml">"#)
         .assert_see(r#"<link rel="manifest" href="/manifest.webmanifest">"#)
         .assert_see(r#"<link rel="apple-touch-icon" href="/icons/apple-touch-icon.png">"#)
         .assert_see(r##"<meta name="theme-color" content="#f4f7fa" media="(prefers-color-scheme: light)">"##)
@@ -82,4 +84,18 @@ async fn the_root_page_links_the_manifest_the_icon_and_the_theme_colors(app: App
         .assert_see(r#"<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">"#);
 
     Ok(())
+}
+
+#[test]
+fn the_favicon_is_the_robot_of_the_app_icon() {
+    let svg = fs::read_to_string("public/favicon.svg").expect("favicon.svg is missing");
+    let robot = fs::read_to_string("public/icons/icon.svg").unwrap();
+    for part in [r##"fill="#e7edf4""##, r##"stroke="#22d3ee""##, r##"fill="#070b11""##] {
+        assert!(svg.contains(part) && robot.contains(part), "{part} differs from icon.svg");
+    }
+
+    let ico = fs::read("public/favicon.ico").unwrap();
+    assert_eq!(&ico[..4], b"\0\0\x01\0", "favicon.ico is not an ICO");
+    let sizes: Vec<u8> = (0..usize::from(ico[4])).map(|entry| ico[6 + entry * 16]).collect();
+    assert_eq!(sizes, [16, 32, 48]);
 }
