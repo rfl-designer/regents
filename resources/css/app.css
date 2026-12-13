@@ -159,22 +159,6 @@
     }
 }
 
-@media (prefers-reduced-motion: reduce) {
-    *,
-    *::before,
-    *::after {
-        animation: none !important;
-        transition: none !important;
-        scroll-behavior: auto !important;
-    }
-
-    ::view-transition-group(*),
-    ::view-transition-old(*),
-    ::view-transition-new(*) {
-        animation: none !important;
-    }
-}
-
 /* The card an "Atenção imediata" link opens: one ring that rises and fades. */
 .approval-flash {
     animation: approval-flash 1200ms var(--ease-ui);
@@ -224,19 +208,17 @@
 }
 
 /* Drawers rise on a phone and come in from the right on a wide screen; the backdrop fades in. */
-@media (prefers-reduced-motion: no-preference) {
+.drawer[open] {
+    animation: drawer-rise 200ms var(--ease-ui);
+}
+
+.drawer[open]::backdrop {
+    animation: backdrop-in 200ms var(--ease-ui);
+}
+
+@media (width >= 431px) {
     .drawer[open] {
-        animation: drawer-rise 200ms var(--ease-ui);
-    }
-
-    .drawer[open]::backdrop {
-        animation: backdrop-in 200ms var(--ease-ui);
-    }
-
-    @media (width >= 431px) {
-        .drawer[open] {
-            animation-name: drawer-slide;
-        }
+        animation-name: drawer-slide;
     }
 }
 
@@ -261,19 +243,17 @@
 }
 
 /* A sheet inside a drawer (the steps of "Mover para", the description) rises from the bottom edge. */
-@media (prefers-reduced-motion: no-preference) {
-    .sheet[open] {
-        animation: sheet-in 240ms var(--ease-ui);
-    }
+.sheet[open] {
+    animation: sheet-in 240ms var(--ease-ui);
+}
 
-    .sheet[open]::backdrop {
-        animation: backdrop-in 240ms var(--ease-ui);
-    }
+.sheet[open]::backdrop {
+    animation: backdrop-in 240ms var(--ease-ui);
+}
 
-    /* The line of actions above the Composer, when it comes in: "Devolver…" opened, a new review step. */
-    .rise-in {
-        animation: rise-in 180ms var(--ease-ui);
-    }
+/* The line of actions above the Composer, when it comes in: "Devolver…" opened, a new review step. */
+.rise-in {
+    animation: rise-in 180ms var(--ease-ui);
 }
 
 @keyframes sheet-in {
@@ -323,7 +303,7 @@
 
 ::view-transition-group(*) {
     animation-duration: 300ms;
-    animation-timing-function: cubic-bezier(0.22, 1, 0.36, 1);
+    animation-timing-function: var(--ease-ui);
 }
 
 .avatar-blink {
@@ -352,5 +332,61 @@
 @keyframes avatar-spin {
     to {
         transform: rotate(360deg);
+    }
+}
+
+/* Reduced motion: nothing moves or loops, but a fade or a change of color still tells what happened. */
+@media (prefers-reduced-motion: reduce) {
+    *,
+    *::before,
+    *::after {
+        scroll-behavior: auto !important;
+    }
+
+    [popover],
+    .flyout {
+        transform: none !important;
+    }
+
+    .avatar-blink,
+    .avatar-spin,
+    .animate-pulse {
+        animation: none !important;
+    }
+
+    ::view-transition-group(*),
+    ::view-transition-old(*),
+    ::view-transition-new(*) {
+        animation: none !important;
+    }
+
+    @keyframes drawer-rise {
+        from {
+            opacity: 0;
+        }
+    }
+
+    @keyframes drawer-slide {
+        from {
+            opacity: 0;
+        }
+    }
+
+    @keyframes sheet-in {
+        from {
+            opacity: 0;
+        }
+    }
+
+    @keyframes rise-in {
+        from {
+            opacity: 0;
+        }
+    }
+
+    @keyframes reveal {
+        from {
+            opacity: 0;
+        }
     }
 }
