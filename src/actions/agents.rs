@@ -3,7 +3,7 @@ use laravel::model::{create, update};
 use serde_json::{Value, json};
 
 use crate::actions::agent_instructions::{self, INSTRUCTIONS_LIMIT};
-use crate::actions::audit_events::{self, Subject};
+use crate::actions::audit_events::{self, Actor, Subject};
 use crate::actions::device_grants::{lock_device, lock_workspace};
 use crate::actions::maestro;
 use crate::actions::runs::{activity, dispatch};
@@ -72,7 +72,8 @@ impl From<laravel::Error> for AgentError {
 /// Locks the `Workspace`, the default `Channel` (shared) and then the `Device`: the inserts take key shares on them,
 /// and `remove_member` and `revoke_device` hold them in this order. The `Workspace` lock also makes the name and kit
 /// checks safe against a concurrent creation.
-pub async fn create_agent(actor: &User, member: &Member, input: NewAgent) -> Result<Agent, AgentError> {
+pub async fn create_agent(actor: impl Into<Actor<'_>>, member: &Member, input: NewAgent) -> Result<Agent, AgentError> {
+    let actor = actor.into();
     let name = checked_name_and_model(&input.name, input.model.as_deref())?;
     let description = checked_description(input.description.as_deref())?;
     let instructions = agent_instructions::checked(input.instructions.as_deref().unwrap_or_default())

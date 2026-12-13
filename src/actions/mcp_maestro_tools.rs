@@ -1,29 +1,44 @@
 //! The management tools of the `Maestro` (Spec 4.4): each one does what its origin `Member` could do on the screen,
 //! with the action the screen uses and the `Member` in place of the one of the screen.
 
+use laravel::model::Relation as _;
 use serde_json::{Value, json};
 
+use std::collections::HashSet;
+
+use crate::actions::agents::{self, AgentError, NewAgent};
+use crate::actions::audit_events::Actor;
 use crate::actions::boards::{self, BoardError, ColumnInput, columns_of};
 use crate::actions::channel_agents::{self, ChannelAgentError};
 use crate::actions::channels::{self, ChannelError};
+use crate::actions::direct_messages::{DirectTarget, open_direct_message};
+use crate::actions::maestro::MAESTRO_NAME;
 use crate::actions::maestro_reach::{self, MaestroReach};
 use crate::actions::mcp_gateway::Failure;
 use crate::actions::mentions::handle_of;
+use crate::actions::routines::{self, Draft, RoutineError};
 use crate::actions::run_origin;
 use crate::actions::tasks::{self, TaskError};
 use crate::models::{
-    Agent, AgentChannelParticipant, Board, Channel, ChannelParticipant, ChannelVisibility, ColumnKind,
-    ConversationKind, Member, Run, Task, User, can_configure, normalize_name,
+    Agent, AgentChannelParticipant, AgentCli, AutonomyLevel, Board, Channel, ChannelParticipant, ChannelVisibility,
+    ColumnKind, ConversationKind, Device, DeviceGrant, Kit, Locale, Member, Message, RoutinePolicy, Run, RunTrigger,
+    Task, User, can_configure, normalize_name,
 };
+use crate::support::i18n::tr;
 
-const TOOLS: [&str; 6] = [
+const TOOLS: [&str; 8] = [
     "create_channel",
     "invite_to_channel",
     "remove_from_channel",
     "create_board",
     "create_column",
     "move_task",
+    "create_routine",
+    "create_agent",
 ];
+
+/// The limit of the instruction of a `Routine`, as the form has it.
+const ROUTINE_INSTRUCTION_LIMIT: usize = 8 * 1024;
 
 /// `true` for the names of the management tools: the gateway sends them here, never to the other routes.
 pub(crate) fn handles(name: &str) -> bool {
@@ -86,6 +101,31 @@ pub(crate) fn definitions(agent: &Agent) -> Vec<Value> {
                 "channel": channel,
                 "task": { "type": "integer", "description": "The number list_tasks shows." },
                 "column": { "type": "string", "description": "The name of the column." },
+            } },
+        }),
+        json!({
+            "name": "create_routine",
+            "description": "Create a routine for the person who asked: an agent gets the instruction at each hour of the cron, in the timezone of the workspace. A routine with the same name is a second routine: check the routines first.",
+            "inputSchema": { "type": "object", "required": ["name", "instruction", "agent", "destination", "cron"], "properties": {
+                "name": { "type": "string", "description": "Up to 80 characters." },
+                "instruction": { "type": "string", "description": "Up to 8 KB." },
+                "agent": { "type": "string", "description": "@agent, in the destination." },
+                "destination": { "type": "string", "description": "A #channel the person who asked sees, or dm for their direct message with the agent." },
+                "cron": { "type": "string", "description": "5 fields (minute hour day month weekday), at least 15 minutes between two hours." },
+            } },
+        }),
+        json!({
+            "name": "create_agent",
+            "description": "Create an agent on a device, for an owner or an admin. It is in no channel: invite it with invite_to_channel.",
+            "inputSchema": { "type": "object", "required": ["name", "description", "instructions", "device", "root", "cli"], "properties": {
+                "name": { "type": "string", "description": "Letters, numbers and hyphens." },
+                "description": { "type": "string", "description": "What it does, up to 256 characters." },
+                "instructions": { "type": "string", "description": "Who it is and how it works, up to 8 KB." },
+                "device": { "type": "string", "description": "The name of the device of an active grant of the workspace, or the id an ambiguous name shows." },
+                "root": { "type": "string", "description": "An absolute folder inside a folder of the grant." },
+                "cli": { "type": "string", "enum": ["claude", "codex", "agy"] },
+                "model": { "type": "string" },
+                "autonomy": { "type": "string", "enum": ["supervised", "edits_allowed", "autonomous"] },
             } },
         }),
     ]
@@ -250,6 +290,98 @@ pub(crate) async fn run(run: &Run, agent: &Agent, name: &str, arguments: &Value)
                 Err(error) => return Err(task_refusal(error)),
             }
         }
+        "create_routine" => {
+            let (name, cron) = (text("name"), text("cron"));
+            let instruction = arguments["instruction"].as_str().unwrap_or_default().to_owned();
+            if name.is_empty() || name.chars().count() > 80 {
+                return Err(refused("name needs 1 to 80 characters."));
+            }
+            if instruction.trim().is_empty() || instruction.len() > ROUTINE_INSTRUCTION_LIMIT {
+                return Err(refused("instruction needs 1 character to 8 KB."));
+            }
+            if cron.is_empty() || cron.chars().count() > 100 {
+                return Err(refused("cron needs 1 to 100 characters."));
+            }
+            let Resolved::Agent(target) = resolve(Kind::Agent, &text("agent"), &reach).await? else {
+                unreachable!("agent names an agent");
+            };
+            let raw = text("destination");
+            let destination = match raw.as_str() {
+                "dm" => open_direct_message(&origin, DirectTarget::Agent(target.clone())).await?,
+                raw => match resolve(Kind::Channel, raw, &reach).await {
+                    Ok(Resolved::Channel(channel)) => channel,
+                    _ => return Err(refused(format!("There is no destination named {raw}."))),
+                },
+            };
+            if !RoutinePolicy::create(&origin, &destination, &target).await?.allowed() {
+                return Err(refused("This Agent is not in the chosen destination."));
+            }
+            let (user, via) = (User::find_or_fail(origin.user_id).await?, via(run).await?);
+            let draft = Draft {
+                name: &name,
+                instruction: &instruction,
+                agent_id: target.id,
+                channel_id: destination.id,
+                cron: &cron,
+            };
+            let place = match destination.kind {
+                ConversationKind::Direct => format!("the direct message with @{}", target.name),
+                _ => format!("#{}", destination.name),
+            };
+            match routines::create_routine(Actor::OnBehalf { user: &user, via: &via }, &origin, &draft).await {
+                Ok(routine) => format!(
+                    "Created the routine {} (id {}) for @{} in {place}.",
+                    routine.name, routine.id, target.name
+                ),
+                Err(RoutineError::Database(error)) => return Err(error.into()),
+                Err(refusal) => return Err(refused(tr(Locale::En, &refusal.to_string()).into_owned())),
+            }
+        }
+        "create_agent" => {
+            if !origin.can_manage_agents() {
+                return Err(refused("Only an Owner or an Admin can create an Agent."));
+            }
+            let grant = grant_named(&text("device"), reach.workspace_id).await?;
+            let cli: AgentCli =
+                serde_json::from_value(json!(text("cli"))).map_err(|_| refused("cli is claude, codex or agy."))?;
+            let autonomy = match text("autonomy").as_str() {
+                "" => None,
+                level => Some(
+                    serde_json::from_value::<AutonomyLevel>(json!(level))
+                        .map_err(|_| refused("autonomy is supervised, edits_allowed or autonomous."))?,
+                ),
+            };
+            let optional = |key: &str| Some(text(key)).filter(|value| !value.is_empty());
+            // The kit the screen suggests: a random seed and the kits the `Workspace` uses, without the `Maestro`'s.
+            let used: HashSet<Kit> = Agent::query()
+                .filter(Agent::workspace_id.eq(reach.workspace_id) & Agent::is_maestro.eq(false))
+                .get()
+                .await?
+                .iter()
+                .map(Agent::kit)
+                .collect();
+            let input = NewAgent {
+                name: text("name"),
+                description: optional("description"),
+                instructions: optional("instructions"),
+                device_grant_id: grant.id,
+                root: text("root"),
+                cli,
+                model: optional("model"),
+                kit: Kit::seeded(&laravel::str::random(16), &used),
+                invite_default: false,
+                autonomy,
+            };
+            let (user, via) = (User::find_or_fail(origin.user_id).await?, via(run).await?);
+            match agents::create_agent(Actor::OnBehalf { user: &user, via: &via }, &origin, input).await {
+                Ok(agent) => format!(
+                    "Created @{}. It is in no channel: invite it with invite_to_channel.",
+                    agent.name
+                ),
+                Err(AgentError::Database(error)) => return Err(error.into()),
+                Err(refusal) => return Err(refused(tr(Locale::En, &refusal.to_string()).into_owned())),
+            }
+        }
         _ => return Err(refused(format!("There is no tool named {name}."))),
     };
 
@@ -277,6 +409,57 @@ fn agent_refusal(error: ChannelAgentError) -> Failure {
         ChannelAgentError::Paused => refused("This Agent is paused."),
         ChannelAgentError::Maestro => refused("The maestro does not leave the channels."),
         ChannelAgentError::Database(error) => error.into(),
+    }
+}
+
+/// The `Agent`s the change comes through: the `Maestro`, and the `Agent` that wrote the `Message` that started this
+/// `Run`, in a chain.
+async fn via(run: &Run) -> laravel::Result<Vec<String>> {
+    let mut via = vec![MAESTRO_NAME.to_owned()];
+    // The first trigger: a `Run` that took more `Mention`s still started with it.
+    let trigger = RunTrigger::query()
+        .filter(RunTrigger::run_id.eq(run.id))
+        .order_by(RunTrigger::id)
+        .first()
+        .await?;
+    let author = match trigger {
+        Some(trigger) => Message::find(trigger.message_id)
+            .await?
+            .and_then(|message| message.agent_id),
+        None => None,
+    };
+    if let Some(agent_id) = author {
+        via.push(Agent::find_or_fail(agent_id).await?.name);
+    }
+
+    Ok(via)
+}
+
+/// The active `DeviceGrant` of the `Workspace` whose `Device` has the name, or the id an ambiguous name shows.
+async fn grant_named(raw: &str, workspace_id: i64) -> Result<DeviceGrant, Failure> {
+    let id = raw.parse::<i64>().ok();
+    let mut found: Vec<DeviceGrant> = DeviceGrant::query()
+        .with(DeviceGrant::device.with(Device::user))
+        .filter(DeviceGrant::workspace_id.eq(workspace_id) & DeviceGrant::revoked_at.is_null())
+        .order_by(DeviceGrant::id)
+        .get()
+        .await?
+        .into_iter()
+        .filter(|grant| grant.device.name == raw || Some(grant.id) == id)
+        .collect();
+    match found.len() {
+        0 => Err(refused(format!("There is no device named {raw}."))),
+        1 => Ok(found.remove(0)),
+        _ => {
+            let list: Vec<String> = found
+                .iter()
+                .map(|grant| format!("{} ({}, id {})", grant.device.name, grant.device.user.email, grant.id))
+                .collect();
+            Err(refused(format!(
+                "Ambiguous name {raw}: {}. Use the id.",
+                list.join(", ")
+            )))
+        }
     }
 }
 

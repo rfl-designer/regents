@@ -23,6 +23,7 @@ function render(instructions: string) {
                     after: { instructions },
                     created_at: '2026-12-10T12:00:00Z',
                     href: null,
+                    via: [],
                 },
             ]}
         />,

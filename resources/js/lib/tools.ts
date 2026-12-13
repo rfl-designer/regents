@@ -35,6 +35,8 @@ const KINDS: Record<string, Key> = {
     mcp__regents__create_board: 'tool.create_board',
     mcp__regents__create_column: 'tool.create_column',
     mcp__regents__move_task: 'tool.move_task',
+    mcp__regents__create_routine: 'tool.create_routine',
+    mcp__regents__create_agent: 'tool.create_agent',
 };
 
 /** The one word of a tool every CLI has (command, edit, read, search), `undefined` for the others. */

@@ -14,6 +14,11 @@ use crate::models::{AuditAction, AuditEvent, AuditSubject, User};
 pub enum Actor<'a> {
     User(&'a User),
     HostCli,
+    /// The `User` of the origin `Member` of a `Run` of the `Maestro`, through the `Agent`s of `via` (Spec 4.4).
+    OnBehalf {
+        user: &'a User,
+        via: &'a [String],
+    },
 }
 
 /// The name that the host CLI signs its `AuditEvent`s with.
@@ -98,9 +103,10 @@ pub async fn record(
     before: Option<Value>,
     after: Option<Value>,
 ) -> laravel::Result<()> {
-    let (user_id, user_name) = match actor.into() {
-        Actor::User(user) => (Some(user.id), user.name.as_str()),
-        Actor::HostCli => (None, HOST_CLI),
+    let (user_id, user_name, via) = match actor.into() {
+        Actor::User(user) => (Some(user.id), user.name.as_str(), None),
+        Actor::HostCli => (None, HOST_CLI, None),
+        Actor::OnBehalf { user, via } => (Some(user.id), user.name.as_str(), Some(Json(via.to_vec()))),
     };
     create!(AuditEvent {
         workspace_id: subject.workspace_id,
@@ -112,6 +118,7 @@ pub async fn record(
         action: action,
         before: before.map(Json),
         after: after.map(Json),
+        via: via,
         created_at: laravel::now(),
     })
     .await?;

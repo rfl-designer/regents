@@ -33,6 +33,8 @@ export type AuditRow = {
     action: AuditAction;
     before: Record<string, unknown> | null;
     after: Record<string, unknown> | null;
+    /** "Por meio de": the agents the change came through, empty for a change of the screen. */
+    via: string[];
     created_at: string;
     /** The page of the subject, when it still exists and the reader opens it; `null` otherwise. */
     href: string | null;

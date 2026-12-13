@@ -127,12 +127,14 @@ export function auditSentence(t: Translate, row: AuditRow, name = nameOf(t, row)
         return t('audit.sentence_message_removed', { author: row.author, name });
     }
 
-    return t('audit.sentence', {
+    const sentence = t('audit.sentence', {
         author: row.author,
         action: t(ACTIONS[row.action]),
         subject: t(SUBJECTS[row.subject_type]),
         name,
     });
+
+    return row.via.length > 0 ? `${sentence} ${t('audit.via', { via: row.via.join(' · ') })}` : sentence;
 }
 
 /** The sentence around its name: the text before the name and the text after it, so the name can be a link. */

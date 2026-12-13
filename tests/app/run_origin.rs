@@ -22,7 +22,7 @@ async fn online_daemon(world: &World) -> FakeDaemon {
 }
 
 /// The `run.start` the daemon receives next: the id of the `Run` and the native session it resumes.
-async fn next_start(daemon: &mut FakeDaemon) -> (i64, Option<String>) {
+pub(crate) async fn next_start(daemon: &mut FakeDaemon) -> (i64, Option<String>) {
     loop {
         match daemon.recv().await {
             Some(ServerMessage::RunStart {
@@ -37,7 +37,7 @@ async fn next_start(daemon: &mut FakeDaemon) -> (i64, Option<String>) {
 }
 
 /// The daemon reports the native `session` of the `Run`, its final `text` and its end.
-async fn finish(daemon: &mut FakeDaemon, run_id: i64, session: &str, text: &str) {
+pub(crate) async fn finish(daemon: &mut FakeDaemon, run_id: i64, session: &str, text: &str) {
     let events = [
         RunEvent::Started {
             native_session_id: session.to_owned(),

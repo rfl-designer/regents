@@ -556,6 +556,8 @@ const ptBR = {
     'tool.create_board': 'Criação de Board',
     'tool.create_column': 'Criação de coluna',
     'tool.move_task': 'Movimento de Task',
+    'tool.create_routine': 'Criação de Routine',
+    'tool.create_agent': 'Criação de Agent',
 
     'cli.note_claude':
         'claude pede aprovação para edições, comandos e ferramentas sensíveis, com “Aprovar até o fim do Run”.',
@@ -918,6 +920,7 @@ const ptBR = {
     'audit.tokens': '{count} tokens',
     'audit.sentence': '{author} {action} {subject} {name}',
     'audit.sentence_message_removed': '{author} apagou uma Message de {name}',
+    'audit.via': 'por meio de {via}',
     'audit.change_one': '{field}: {value}',
     'audit.change_both': '{field}: {before} → {after}',
     'audit.change_before': '{field}, antes: {value}',
@@ -1854,6 +1857,8 @@ const en: Record<Key, string> = {
     'tool.create_board': 'Board creation',
     'tool.create_column': 'Column creation',
     'tool.move_task': 'Task move',
+    'tool.create_routine': 'Routine creation',
+    'tool.create_agent': 'Agent creation',
 
     'cli.note_claude':
         'claude asks for approval for edits, commands and sensitive tools, with “Approve until the end of the Run”.',
@@ -2220,6 +2225,7 @@ const en: Record<Key, string> = {
     'audit.tokens': '{count} tokens',
     'audit.sentence': '{author} {action} {subject} {name}',
     'audit.sentence_message_removed': '{author} deleted a Message of {name}',
+    'audit.via': 'via {via}',
     'audit.change_one': '{field}: {value}',
     'audit.change_both': '{field}: {before} → {after}',
     'audit.change_before': '{field}, before: {value}',

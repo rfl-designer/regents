@@ -20,6 +20,10 @@ pub struct AuditEvent {
     pub action: AuditAction,
     pub before: Option<Json<Value>>,
     pub after: Option<Json<Value>>,
+    /// The `Agent`s the change came through: the `Maestro`, and in a chain the `Agent` that mentioned it. `None` for a
+    /// change of the screen.
+    #[default]
+    pub via: Option<Json<Vec<String>>>,
     pub created_at: Timestamp,
 }
 

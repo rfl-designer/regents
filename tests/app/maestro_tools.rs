@@ -1,8 +1,8 @@
 use app::actions::members::remove_member;
 use app::actions::mentions::handle_of;
 use app::models::{
-    Agent, AgentChannelParticipant, Board, BoardColumn, Channel, ChannelParticipant, ChannelVisibility, Member, Task,
-    User,
+    Agent, AgentChannelParticipant, AuditEvent, AuditSubject, Board, BoardColumn, Channel, ChannelParticipant,
+    ChannelVisibility, Member, Routine, Task, User,
 };
 use laravel::model::update;
 use laravel::testing::prelude::*;
@@ -61,6 +61,8 @@ async fn create_channel_makes_the_member_its_creator(app: Application) -> larave
         "create_board",
         "create_column",
         "move_task",
+        "create_routine",
+        "create_agent",
     ] {
         assert!(names.iter().any(|name| name == tool), "{names:?}");
     }
@@ -306,6 +308,14 @@ async fn with_no_origin_member_the_tools_refuse(app: Application) -> laravel::Re
             json!({ "channel": "#geral", "name": "Nova", "kind": "passive" }),
         ),
         ("move_task", json!({ "channel": "#geral", "task": 1, "column": "Done" })),
+        (
+            "create_routine",
+            json!({ "name": "R", "instruction": "x", "agent": "@maestro", "destination": "#geral", "cron": "0 9 * * *" }),
+        ),
+        (
+            "create_agent",
+            json!({ "name": "orfa", "description": "x", "instructions": "x", "device": "mac-da-ana", "root": "/r/orfa", "cli": "claude" }),
+        ),
     ] {
         refused(&live.call(tool, arguments).await, "This request has no origin Member.");
     }
@@ -450,6 +460,142 @@ async fn a_column_of_an_agent_and_a_move_start_its_run(app: Application) -> lara
             )
             .await,
         "You are not in that conversation.",
+    );
+
+    Ok(())
+}
+
+fn routine(destination: &str, agent: &str) -> serde_json::Value {
+    json!({ "name": "Resumo", "instruction": "Resuma a semana.", "agent": agent, "destination": destination, "cron": "0 9 * * 1" })
+}
+
+async fn last_audit(kind: AuditSubject) -> laravel::Result<AuditEvent> {
+    AuditEvent::query()
+        .filter(AuditEvent::subject_type.eq(kind))
+        .order_by(AuditEvent::id.desc())
+        .first_or_fail()
+        .await
+}
+
+/// Scenarios 18, 21 and 21a: the `Routine` has Ana as its creator and an `AuditEvent` through the `Maestro`; the same
+/// call again creates a 2nd `Routine`; `dm` opens the `DirectMessage` of Ana with the `Agent`.
+#[laravel::test]
+async fn create_routine_is_of_the_member_through_the_maestro(app: Application) -> laravel::Result<()> {
+    let mut live = live_maestro(&app, Asker::Ana).await?;
+
+    let created = live.call("create_routine", routine("#produto", "@maestro")).await;
+    assert!(text(&created).starts_with("Created the routine Resumo"), "{created}");
+    let first = Routine::query().order_by(Routine::id.desc()).first_or_fail().await?;
+    assert_eq!(first.creator_member_id, live.world.member.id);
+    assert_eq!(first.channel_id, live.produto.id);
+    let audit = last_audit(AuditSubject::Routine).await?;
+    assert_eq!(audit.user_id, Some(live.world.owner.id));
+    assert_eq!(audit.user_name, "Ana");
+    assert_eq!(audit.via.map(|via| via.0), Some(vec!["maestro".to_owned()]));
+
+    live.call("create_routine", routine("#produto", "@maestro")).await;
+    assert_eq!(Routine::query().filter(Routine::name.eq("Resumo")).count().await?, 2);
+
+    let revisor = live.world.agent_outside("revisor", "/r").await?;
+    let direct = live.call("create_routine", routine("dm", "@revisor")).await;
+    assert!(
+        text(&direct).ends_with("in the direct message with @revisor."),
+        "{direct}"
+    );
+    let opened = Channel::query()
+        .filter(Channel::direct_key.eq(format!("a:{}:{}", live.world.member.id, revisor.id).as_str()))
+        .first_or_fail()
+        .await?;
+    let last = Routine::query().order_by(Routine::id.desc()).first_or_fail().await?;
+    assert_eq!((last.channel_id, last.agent_id), (opened.id, revisor.id));
+
+    refused(
+        &live.call("create_routine", routine("#produto", "@revisor")).await,
+        "This Agent is not in the chosen destination.",
+    );
+    let often =
+        json!({ "name": "R", "instruction": "x", "agent": "@maestro", "destination": "#produto", "cron": "* * * * *" });
+    let refusal = live.call("create_routine", often).await;
+    assert_eq!(refusal["isError"], true);
+    assert!(text(&refusal).contains("15 minutes"), "{refusal}");
+
+    let mut bia = live_maestro(&app, Asker::Bia).await?;
+    refused(
+        &bia.call("create_routine", routine("#rh", "@maestro")).await,
+        "There is no destination named #rh.",
+    );
+
+    Ok(())
+}
+
+fn new_agent(name: &str) -> serde_json::Value {
+    json!({
+        "name": name, "description": "Revisa textos.", "instructions": "Revise com cuidado.",
+        "device": "mac-da-ana", "root": "/r/textos", "cli": "claude",
+    })
+}
+
+/// Scenarios 19, 21 and 5: Bia may not create an `Agent`; Ana creates it in no `Channel`, through the `Maestro`; the
+/// same name again, and `maestro`, are names in use.
+#[laravel::test]
+async fn create_agent_needs_an_owner_or_an_admin(app: Application) -> laravel::Result<()> {
+    let mut bia = live_maestro(&app, Asker::Bia).await?;
+    refused(
+        &bia.call("create_agent", new_agent("escritor")).await,
+        "Only an Owner or an Admin can create an Agent.",
+    );
+    assert_eq!(Agent::query().filter(Agent::name.eq("escritor")).count().await?, 0);
+
+    let mut live = live_maestro(&app, Asker::Ana).await?;
+    let created = live.call("create_agent", new_agent("escritor")).await;
+    said(
+        &created,
+        "Created @escritor. It is in no channel: invite it with invite_to_channel.",
+    );
+    let agent = Agent::query()
+        .filter(Agent::name.eq("escritor") & Agent::workspace_id.eq(live.world.workspace.id))
+        .first_or_fail()
+        .await?;
+    assert_eq!(
+        AgentChannelParticipant::query()
+            .filter(AgentChannelParticipant::agent_id.eq(agent.id))
+            .count()
+            .await?,
+        0
+    );
+    let audit = last_audit(AuditSubject::Agent).await?;
+    assert_eq!((audit.subject_id, audit.user_id), (agent.id, Some(live.world.owner.id)));
+    assert_eq!(audit.via.map(|via| via.0), Some(vec!["maestro".to_owned()]));
+
+    for name in ["escritor", "maestro"] {
+        let again = live.call("create_agent", new_agent(name)).await;
+        assert_eq!(again["isError"], true);
+        assert_eq!(text(&again), "An Agent with this name already exists.");
+    }
+    refused(
+        &live
+            .call("create_agent", json!({ "name": "x", "description": "x", "instructions": "x", "device": "pc", "root": "/r/x", "cli": "claude" }))
+            .await,
+        "There is no device named pc.",
+    );
+
+    Ok(())
+}
+
+/// Scenario 19, the chain: `bela` mentioned the `Maestro`, so the `AuditEvent` is through `maestro` and `bela`.
+#[laravel::test]
+async fn in_a_chain_the_audit_names_the_agent_that_asked(app: Application) -> laravel::Result<()> {
+    let mut live = live_maestro(&app, Asker::Chain).await?;
+    assert_eq!(live.run.origin_member_id, Some(live.world.member.id));
+
+    said(
+        &live.call("create_agent", new_agent("escritor")).await,
+        "Created @escritor. It is in no channel: invite it with invite_to_channel.",
+    );
+    let audit = last_audit(AuditSubject::Agent).await?;
+    assert_eq!(
+        audit.via.map(|via| via.0),
+        Some(vec!["maestro".to_owned(), "bela".to_owned()])
     );
 
     Ok(())

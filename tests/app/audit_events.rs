@@ -203,6 +203,7 @@ async fn creating_an_agent_writes_its_state_in_the_same_request(app: Application
     assert_eq!(state["name"], "ana-novo");
     assert_eq!(state["description"], "Revisa os PRs.");
     assert_eq!(state["instructions"], "Revise com calma.");
+    assert!(created.via.is_none(), "a change of the screen comes through no Agent");
 
     Ok(())
 }

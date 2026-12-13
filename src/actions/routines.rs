@@ -4,7 +4,7 @@ use laravel::model::{Relation as _, create, update};
 use laravel::time::{Dates, Timestamp, ToSpan};
 use serde_json::{Value, json};
 
-use crate::actions::audit_events::{self, Subject};
+use crate::actions::audit_events::{self, Actor, Subject};
 use crate::actions::budgets;
 use crate::actions::mentions;
 use crate::actions::messages::{lock, notice, recipient_user_ids};
@@ -152,7 +152,12 @@ fn first_hour(cron: &str, timezone: &str, now: Timestamp) -> Result<Timestamp, C
 }
 
 /// A `Routine` of `creator`, active, whose first `Firing` is the first hour of the cron after now.
-pub async fn create_routine(actor: &User, creator: &Member, draft: &Draft<'_>) -> Result<Routine, RoutineError> {
+pub async fn create_routine(
+    actor: impl Into<Actor<'_>>,
+    creator: &Member,
+    draft: &Draft<'_>,
+) -> Result<Routine, RoutineError> {
+    let actor = actor.into();
     let workspace = Workspace::find_or_fail(creator.workspace_id).await?;
     let next_at = first_hour(draft.cron, &workspace.timezone, laravel::now().timestamp())?;
 

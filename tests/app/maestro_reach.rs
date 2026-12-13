@@ -21,6 +21,8 @@ use support::world::{World, runs_of, world};
 pub(crate) enum Asker {
     Ana,
     Bia,
+    /// Ana asks the `Agent` `bela`, whose reply mentions the `Maestro`: a chain with Ana as its origin.
+    Chain,
 }
 
 pub(crate) struct LiveMaestro {
@@ -90,17 +92,18 @@ pub(crate) async fn live_maestro(app: &Application, asker: Asker) -> laravel::Re
     daemon.send(FakeDaemon::default_hello()).await;
     daemon.recv().await.expect("the server welcomes the daemon");
     let user = match asker {
-        Asker::Ana => User::find_or_fail(world.owner.id).await?,
+        Asker::Ana | Asker::Chain => User::find_or_fail(world.owner.id).await?,
         Asker::Bia => bia(&world).await?.0,
     };
+    let body = match asker {
+        Asker::Chain => {
+            world.agent("bela", "/r").await?;
+            "@bela peça ao maestro"
+        }
+        _ => "@maestro resuma o #rh",
+    };
     world
-        .say_as(
-            app,
-            &user,
-            &world.general,
-            "@maestro resuma o #rh",
-            laravel::str::uuid(),
-        )
+        .say_as(app, &user, &world.general, body, laravel::str::uuid())
         .await
         .assert_status(201);
     let run_id = loop {
@@ -109,6 +112,13 @@ pub(crate) async fn live_maestro(app: &Application, asker: Asker) -> laravel::Re
             Some(_) => {}
             None => panic!("expected run.start"),
         }
+    };
+    let run_id = match asker {
+        Asker::Chain => {
+            crate::run_origin::finish(&mut daemon, run_id, "s-bela", "@maestro crie o agent").await;
+            crate::run_origin::next_start(&mut daemon).await.0
+        }
+        _ => run_id,
     };
     let run = Run::find_or_fail(run_id).await?;
 
@@ -348,7 +358,7 @@ async fn firing_input_in_rh(asker: Asker) -> laravel::Result<String> {
     .await?
     .unwrap();
     let creator = match asker {
-        Asker::Ana => world.member.clone(),
+        Asker::Ana | Asker::Chain => world.member.clone(),
         Asker::Bia => bia(&world).await?.1,
     };
     db::transaction(async |tx| app::actions::channels::join_channel(tx, &creator, &rh).await).await?;
