@@ -33,15 +33,19 @@ A directory that a **Device**'s owning **User** allows locally on that **Device*
 _Avoid_: Mount, shared folder, workspace dir
 
 **DeviceGrant**:
-An explicit authorization by a **Device**'s owning **User** exposing that **Device** and an allowlist of root directories inside its **DeviceRoots** to a specific **Workspace**, capping the **AutonomyLevel** of the **Agents** bound through it and optionally restricting **ApprovalRequests** on that **Device** to the owning **User**.
+An explicit authorization by a **Device**'s owning **User** exposing that **Device** and an allowlist of root directories inside its **DeviceRoots** to a specific **Workspace**, capping the **AutonomyLevel** of the **Agents** bound through it, optionally capping how many **Runs** run at the same time through it, and optionally restricting **ApprovalRequests** on that **Device** to the owning **User**.
 _Avoid_: Device share, mount, folder binding, device link
 
 **TaskWorktree**:
-A git worktree that a **Device** creates and manages for one **Task** and one repository, on a branch named after that **Task**, where every **Run** of that **Task** works instead of the **Agent**'s root directory; once the **Task** reaches the last **Column** of its **Board**, it disappears unless it holds work missing from the remote, and its branch always stays.
+A git worktree that a **Device** creates and manages for one **Task** and one repository, on a branch named after that **Task**, where every **Run** of that **Task** works instead of the **ChannelRoot** or the **Agent**'s root directory; once the **Task** reaches the last **Column** of its **Board**, it disappears unless it holds work missing from the remote, and its branch always stays.
 _Avoid_: Sandbox, checkout, task folder, workspace copy
 
+**ChannelRoot**:
+A directory on one **Device**, set by an `Owner` or `Admin` for one **Channel** inside the root directories of that **Device**'s **DeviceGrant**, where every **Run** on that **Device** for that **Channel**, its **Threads** or its **Tasks** works instead of the **Agent**'s root directory, whichever **Agent** runs it.
+_Avoid_: Project folder, channel directory, workspace path
+
 **Agent**:
-A CLI-backed AI collaborator belonging to a **Workspace**, known to **Members** and to other **Agents** by its name and a short description of what it does, bound to a fixed root directory within an authorized **DeviceGrant**, that participates in **Channels**, **DirectMessages**, and **Columns**.
+A CLI-backed AI collaborator belonging to a **Workspace**, known to **Members** and to other **Agents** by its name and a short description of what it does, bound to a default root directory within an authorized **DeviceGrant** (a **ChannelRoot** replaces it where one applies), that participates in **Channels**, **DirectMessages**, and **Columns**.
 _Avoid_: Bot, assistant, worker, participant, actor
 
 **AgentInstructions**:
@@ -119,7 +123,7 @@ _Avoid_: Transition, auto-move, pass-along
 ### Agent Runtime & Governance
 
 **Session**:
-A persistent conversational context maintained by an **Agent** for a single scope (the main timeline of a **Channel**, the main timeline of a **DirectMessage**, a **Thread**, or a **Task**), spanning one or more **Runs**; a **Member** can reset the **Session** of a main timeline to start it fresh, and each **Agent** working on a **Task** keeps its own **Session** for it.
+A persistent conversational context maintained by an **Agent** for a single scope (the main timeline of a **Channel**, the main timeline of a **DirectMessage**, a **Thread**, or a **Task**), spanning one or more **Runs**, at most one of them running at a time; a **Member** can reset the **Session** of a main timeline to start it fresh, and each **Agent** working on a **Task** keeps its own **Session** for it.
 _Avoid_: Conversation state, CLI thread, context window
 
 **Run**:
@@ -131,7 +135,7 @@ A pause of a **Run** before a single tool action of its **Agent** (a CLI-native 
 _Avoid_: Permission prompt, confirmation, gate, question
 
 **AutonomyLevel**:
-The setting of an **Agent** that decides which of its CLI-native actions need an **ApprovalRequest**: `Supervised` (every edit and command, reads outside the root, and other tools the CLI marks as sensitive), `Edits allowed` (commands, edits and reads outside the root, other tools the CLI marks as sensitive, and **DeviceMcpServer** tools), or `Autonomous` (none); it never exceeds the cap of the **Agent**'s **DeviceGrant**.
+The setting of an **Agent** that decides which of its CLI-native actions need an **ApprovalRequest**: `Supervised` (every edit and command, reads outside the root (the **TaskWorktree**, **ChannelRoot** or **Agent**'s root directory where the **Run** works), and other tools the CLI marks as sensitive), `Edits allowed` (commands, edits and reads outside the root, other tools the CLI marks as sensitive, and **DeviceMcpServer** tools), or `Autonomous` (none); it never exceeds the cap of the **Agent**'s **DeviceGrant**.
 _Avoid_: Permission mode, approval policy, sandbox mode, trust level
 
 **Routine**:
@@ -143,11 +147,11 @@ A single scheduled or manual occurrence of a **Routine**, which either starts a 
 _Avoid_: Execution, occurrence, tick, invocation
 
 **Budget**:
-An optional token ceiling for a daily, weekly, or monthly calendar window, set on an **Agent** by an `Owner` or `Admin`, or on a **DeviceGrant** by the **Device**'s owning **User**; reaching it stops the running **Run** at once and blocks new ones until the window resets or the ceiling is raised.
+An optional token ceiling for a daily, weekly, or monthly calendar window, set on an **Agent** by an `Owner` or `Admin`, or on a **DeviceGrant** by the **Device**'s owning **User**; reaching it stops every running **Run** it covers at once and blocks new ones until the window resets or the ceiling is raised.
 _Avoid_: Quota, limit, spending cap, billing plan, cost
 
 **AuditEvent**:
-An immutable record of a configuration change in a **Workspace** (to an **Agent**, **Device**, **DeviceGrant**, **Budget**, **McpServer**, **AgentSecret**, **Routine**, **Member** role, or **Invitation**), naming who made it, when, and the previous and new values; `Owner` and `Admin` **Members** see all of them, and a **Device**'s owning **User** sees those about their **Devices** and **DeviceGrants**.
+An immutable record of a configuration change in a **Workspace** (to an **Agent**, **ChannelRoot**, **Device**, **DeviceGrant**, **Budget**, **McpServer**, **AgentSecret**, **Routine**, **Member** role, or **Invitation**), naming who made it, when, and the previous and new values; `Owner` and `Admin` **Members** see all of them, and a **Device**'s owning **User** sees those about their **Devices** and **DeviceGrants**.
 _Avoid_: Log entry, activity, history, change log
 
 ### Knowledge & Memory

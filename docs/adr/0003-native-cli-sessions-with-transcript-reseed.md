@@ -10,5 +10,5 @@ Native sessions cannot move across CLIs, and they live on one **Device**. When t
 
 ## Consequences
 
-- One CLI process per **Run**, closed when the **Run** ends. Together with one active **Run** per **Agent** (ADR 0002), this means no two processes ever resume the same native session, which would lose messages in `claude`.
+- One CLI process per **Run**, closed when the **Run** ends. Together with one active **Run** per **Session** (ADR 0019), this means no two processes ever resume the same native session, which would lose messages in `claude`.
 - Mid-turn steering is not used in v1. **Message**s that arrive during a **Run** are grouped into the next **Run**'s input, so the three CLIs behave the same way.
