@@ -1,0 +1,20 @@
+FAIL
+defeito plantado: ensure_maestro cria o Agent maestro com is_maestro false (src/actions/maestro.rs)
+comando: cargo test -q --test app maestro::
+exit 101
+maestro::a_refusal_of_the_maestro_reads_in_english_for_an_english_member --- FAILED
+maestro::nobody_creates_another_agent_named_maestro_or_with_its_kit --- FAILED
+maestro::a_new_channel_public_or_private_has_the_maestro_even_without_a_device --- FAILED
+maestro::a_mention_of_the_maestro_without_a_device_starts_no_run_and_says_why --- FAILED
+maestro::an_archived_agent_named_maestro_fails_the_migration_and_nothing_is_written --- FAILED
+maestro::nobody_archives_removes_or_renames_the_maestro --- FAILED
+failures:
+failures:
+    maestro::a_mention_of_the_maestro_without_a_device_starts_no_run_and_says_why
+    maestro::a_new_channel_public_or_private_has_the_maestro_even_without_a_device
+    maestro::a_refusal_of_the_maestro_reads_in_english_for_an_english_member
+    maestro::an_archived_agent_named_maestro_fails_the_migration_and_nothing_is_written
+    maestro::nobody_archives_removes_or_renames_the_maestro
+    maestro::nobody_creates_another_agent_named_maestro_or_with_its_kit
+test result: FAILED. 2 passed; 6 failed; 0 ignored; 0 measured; 1000 filtered out; finished in 3.48s
+error: test failed, to rerun pass `--test app`

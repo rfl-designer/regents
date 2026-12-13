@@ -1,0 +1,12 @@
+FAIL
+defeito plantado: sem Member de origem, a ferramenta usa o primeiro Member (src/actions/mcp_maestro_tools.rs)
+comando: cargo test -q --test app -- maestro_tools:: mcp_gateway::an_ordinary_agent_has_no_management_tools
+exit 101
+maestro_tools::with_no_origin_member_the_tools_refuse --- FAILED
+failures:
+thread 'maestro_tools::with_no_origin_member_the_tools_refuse' (593) panicked at tests/app/maestro_reach.rs:202:5:
+assertion `left == right` failed: {"content":[{"type":"text","text":"Created #orfao (public)."}]}
+failures:
+    maestro_tools::with_no_origin_member_the_tools_refuse
+test result: FAILED. 11 passed; 1 failed; 0 ignored; 0 measured; 996 filtered out; finished in 4.61s
+error: test failed, to rerun pass `--test app`

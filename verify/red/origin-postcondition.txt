@@ -1,0 +1,16 @@
+FAIL
+defeito plantado: o retry e a cadeia perdem a origem e usam o autor do gatilho (src/actions/run_origin.rs)
+comando: cargo test -q --test app run_origin::
+exit 101
+run_origin::a_retry_takes_the_member_who_asked_for_it --- FAILED
+run_origin::a_mention_and_a_chain_take_the_member_who_started --- FAILED
+failures:
+thread 'run_origin::a_retry_takes_the_member_who_asked_for_it' (578) panicked at tests/app/run_origin.rs:187:5:
+assertion `left == right` failed
+thread 'run_origin::a_mention_and_a_chain_take_the_member_who_started' (577) panicked at tests/app/run_origin.rs:126:5:
+assertion `left == right` failed: a chain keeps the origin
+failures:
+    run_origin::a_mention_and_a_chain_take_the_member_who_started
+    run_origin::a_retry_takes_the_member_who_asked_for_it
+test result: FAILED. 6 passed; 2 failed; 0 ignored; 0 measured; 1000 filtered out; finished in 3.60s
+error: test failed, to rerun pass `--test app`

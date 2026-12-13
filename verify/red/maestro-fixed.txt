@@ -1,0 +1,16 @@
+FAIL
+defeito plantado: archive aceita o Maestro (src/actions/agents.rs)
+comando: cargo test -q --test app -- maestro:: channel_agents::
+exit 101
+maestro::a_refusal_of_the_maestro_reads_in_english_for_an_english_member --- FAILED
+maestro::nobody_archives_removes_or_renames_the_maestro --- FAILED
+failures:
+thread 'maestro::a_refusal_of_the_maestro_reads_in_english_for_an_english_member' (588) panicked at tests/app/maestro.rs:385:10:
+assertion `left == right` failed: unexpected Inertia flash data `error`
+thread 'maestro::nobody_archives_removes_or_renames_the_maestro' (594) panicked at tests/app/maestro.rs:315:10:
+assertion `left == right` failed: unexpected Inertia flash data `error`
+failures:
+    maestro::a_refusal_of_the_maestro_reads_in_english_for_an_english_member
+    maestro::nobody_archives_removes_or_renames_the_maestro
+test result: FAILED. 12 passed; 2 failed; 0 ignored; 0 measured; 994 filtered out; finished in 3.38s
+error: test failed, to rerun pass `--test app`

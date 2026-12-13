@@ -1,0 +1,27 @@
+FAIL
+defeito plantado: o Maestro lê Channels privados fora do Member de origem (src/actions/maestro_reach.rs)
+comando: cargo test -q --test app -- maestro_reach:: mcp_gateway::an_ordinary_agent
+exit 101
+maestro_reach::a_member_outside_the_channel_does_not_fetch_its_files --- FAILED
+maestro_reach::a_member_outside_a_private_channel_gets_nothing_of_it --- FAILED
+maestro_reach::a_page_of_a_private_channel_does_not_exist_for_a_member_outside_it --- FAILED
+maestro_reach::the_wiki_index_of_a_new_session_follows_the_member --- FAILED
+maestro_reach::the_board_of_another_channel_follows_the_member --- FAILED
+failures:
+thread 'maestro_reach::a_member_outside_the_channel_does_not_fetch_its_files' (577) panicked at tests/app/maestro_reach.rs:202:5:
+assertion `left == right` failed: {"content":[{"type":"text","text":"File id 1 · folha.pdf · 10 bytes · application/pdf: the Regents daemon did not save it."}],"attachment":{"id":1,"name":"folha.pdf","size":10,"content_type":"application/pdf"}}
+thread 'maestro_reach::a_member_outside_a_private_channel_gets_nothing_of_it' (576) panicked at tests/app/maestro_reach.rs:202:5:
+assertion `left == right` failed: {"content":[{"type":"text","text":"[id 1 · number 1 · 2026-12-13 07:32 -03:00] Ana: segredo do rh: salários\n  attachments: [id 1 · folha.pdf · 10 bytes · application/pdf]"}]}
+thread 'maestro_reach::a_page_of_a_private_channel_does_not_exist_for_a_member_outside_it' (578) panicked at tests/app/maestro_reach.rs:425:9:
+assertion `left == right` failed
+thread 'maestro_reach::the_wiki_index_of_a_new_session_follows_the_member' (591) panicked at tests/app/maestro_reach.rs:396:5:
+thread 'maestro_reach::the_board_of_another_channel_follows_the_member' (588) panicked at tests/app/maestro_reach.rs:203:5:
+assertion `left == right` failed
+failures:
+    maestro_reach::a_member_outside_a_private_channel_gets_nothing_of_it
+    maestro_reach::a_member_outside_the_channel_does_not_fetch_its_files
+    maestro_reach::a_page_of_a_private_channel_does_not_exist_for_a_member_outside_it
+    maestro_reach::the_board_of_another_channel_follows_the_member
+    maestro_reach::the_wiki_index_of_a_new_session_follows_the_member
+test result: FAILED. 7 passed; 5 failed; 0 ignored; 0 measured; 996 filtered out; finished in 4.17s
+error: test failed, to rerun pass `--test app`
