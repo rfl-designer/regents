@@ -8,6 +8,7 @@ use serde_json::{Value, json};
 
 use crate::actions::attachments::{self, MAX_PER_MESSAGE};
 use crate::actions::channel_agents::{colleague_lines, colleagues};
+use crate::actions::maestro_reach;
 use crate::actions::mcp_gateway::Failure;
 use crate::actions::messages::{AgentPostRefused, PublishTarget, publish_from_agent};
 use crate::actions::search::{self, Reader};
@@ -45,15 +46,56 @@ async fn roots(agent: &Agent) -> laravel::Result<Vec<(String, Channel)>> {
     Ok(roots)
 }
 
-/// `true` when `channel_id`, or the conversation that holds it, is one where the `Agent` is.
-pub(crate) async fn reads(agent: &Agent, channel_id: i64) -> laravel::Result<bool> {
+/// The roots of `ids`, named as the tools name them.
+async fn named(ids: &[i64]) -> laravel::Result<Vec<(String, Channel)>> {
+    let mut roots: Vec<(String, Channel)> = Channel::query()
+        .filter(Channel::id.is_in(ids))
+        .get()
+        .await?
+        .into_iter()
+        .map(|channel| match channel.kind {
+            ConversationKind::Direct => (format!("dm:{}", channel.id), channel),
+            _ => (format!("#{}", channel.name), channel),
+        })
+        .collect();
+    roots.sort_by(|a, b| a.0.cmp(&b.0));
+
+    Ok(roots)
+}
+
+/// What a call does in a conversation: reading it, or posting and acting in it.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Use {
+    Read,
+    Act,
+}
+
+/// The roots the `Run` uses that way: for the `Maestro`, the reach of its origin `Member` (Spec 4.3); for every other
+/// `Agent`, the conversations where it is.
+async fn roots_of(run: &Run, agent: &Agent, using: Use) -> laravel::Result<Vec<(String, Channel)>> {
+    match maestro_reach::reach_of(run, agent).await? {
+        Some(reach) if using == Use::Read => named(&reach.read).await,
+        Some(reach) => named(&reach.participate).await,
+        None => roots(agent).await,
+    }
+}
+
+/// `true` when `channel_id`, or the conversation that holds it, is one the `Run` reads.
+pub(crate) async fn reads(run: &Run, agent: &Agent, channel_id: i64) -> laravel::Result<bool> {
+    if let Some(reach) = maestro_reach::reach_of(run, agent).await? {
+        return reach.reads(channel_id).await;
+    }
     let root_id = Channel::find_or_fail(channel_id).await?.root_id();
 
     Ok(roots(agent).await?.iter().any(|(_, root)| root.id == root_id))
 }
 
-pub(crate) async fn definitions(agent: &Agent) -> laravel::Result<Vec<Value>> {
-    let names: Vec<String> = roots(agent).await?.into_iter().map(|(name, _)| name).collect();
+pub(crate) async fn definitions(run: &Run, agent: &Agent) -> laravel::Result<Vec<Value>> {
+    let names: Vec<String> = roots_of(run, agent, Use::Act)
+        .await?
+        .into_iter()
+        .map(|(name, _)| name)
+        .collect();
     let conversation = json!({
         "type": "string",
         "description": format!("One of: {}. Omit it for the conversation of this Run.", names.join(", ")),
@@ -114,11 +156,11 @@ pub(crate) async fn definitions(agent: &Agent) -> laravel::Result<Vec<Value>> {
 }
 
 /// The conversation the call names, or the one of the `Run`, only when the `Agent` is in it.
-async fn root_of(run: &Run, agent: &Agent, arguments: &Value) -> Result<Channel, Failure> {
+async fn root_of(run: &Run, agent: &Agent, arguments: &Value, using: Use) -> Result<Channel, Failure> {
     let current = Channel::find_or_fail(run.channel_id).await?;
     let asked = arguments["conversation"].as_str();
 
-    roots(agent)
+    roots_of(run, agent, using)
         .await?
         .into_iter()
         .find(|(name, channel)| match asked {
@@ -130,8 +172,13 @@ async fn root_of(run: &Run, agent: &Agent, arguments: &Value) -> Result<Channel,
 }
 
 /// The root, and the root `Message` of the `Thread` when the call is about one.
-async fn target(run: &Run, agent: &Agent, arguments: &Value) -> Result<(Channel, Option<Message>), Failure> {
-    let root = root_of(run, agent, arguments).await?;
+async fn target(
+    run: &Run,
+    agent: &Agent,
+    arguments: &Value,
+    using: Use,
+) -> Result<(Channel, Option<Message>), Failure> {
+    let root = root_of(run, agent, arguments, using).await?;
     let current = Channel::find_or_fail(run.channel_id).await?;
     let asked = arguments["conversation"].as_str();
     // The conversation of a `Run` of a `Task` is its `Thread`, which has no root `Message`.
@@ -160,7 +207,7 @@ async fn target(run: &Run, agent: &Agent, arguments: &Value) -> Result<(Channel,
 pub(crate) async fn run(run: &Run, agent: &Agent, name: &str, arguments: &Value) -> Result<Value, Failure> {
     let text = match name {
         "read_messages" => {
-            let (root, parent) = target(run, agent, arguments).await?;
+            let (root, parent) = target(run, agent, arguments, Use::Read).await?;
             read(&root, parent, arguments["before"].as_i64()).await?
         }
         "search_messages" => find(run, agent, arguments).await?,
@@ -170,7 +217,7 @@ pub(crate) async fn run(run: &Run, agent: &Agent, name: &str, arguments: &Value)
                 return Err(Failure::Tool("`text` needs 1 to 40000 characters.".to_owned()));
             }
             let attachment_ids = attachment_ids(arguments)?;
-            let (root, parent) = target(run, agent, arguments).await?;
+            let (root, parent) = target(run, agent, arguments, Use::Act).await?;
             let place = match &parent {
                 Some(parent) => PublishTarget::Reply { root: &root, parent },
                 None => PublishTarget::Conversation(&root),
@@ -186,7 +233,7 @@ pub(crate) async fn run(run: &Run, agent: &Agent, name: &str, arguments: &Value)
                 }
             }
         }
-        "fetch_attachment" => return fetch(agent, arguments).await,
+        "fetch_attachment" => return fetch(run, agent, arguments).await,
         "instructions_read" => {
             let current = Agent::find_or_fail(agent.id).await?;
             match current.instructions {
@@ -198,7 +245,7 @@ pub(crate) async fn run(run: &Run, agent: &Agent, name: &str, arguments: &Value)
             }
         }
         "list_agents" => {
-            let others = colleagues(&root_of(run, agent, arguments).await?, agent.id).await?;
+            let others = colleagues(&root_of(run, agent, arguments, Use::Read).await?, agent.id).await?;
             if others.is_empty() {
                 "There are no other agents in that conversation.".to_owned()
             } else {
@@ -235,9 +282,9 @@ fn attachment_ids(arguments: &Value) -> Result<Vec<i64>, Failure> {
 
 /// The reply that tells the daemon which file to save. The daemon downloads it (the server checks the scope again
 /// there) and answers the CLI with the path.
-async fn fetch(agent: &Agent, arguments: &Value) -> Result<Value, Failure> {
+async fn fetch(run: &Run, agent: &Agent, arguments: &Value) -> Result<Value, Failure> {
     let attachment = match arguments["id"].as_i64() {
-        Some(id) => attachments::in_scope(agent, id).await?,
+        Some(id) => attachments::in_scope(run, agent, id).await?,
         None => None,
     };
     let Some(attachment) = attachment else {
@@ -266,7 +313,12 @@ async fn find(run: &Run, agent: &Agent, arguments: &Value) -> Result<String, Fai
         relevance: arguments["order"].as_str() == Some("relevance"),
         page: arguments["page"].as_i64().unwrap_or(1).clamp(1, search::MAX_PAGE),
     };
-    let found = search::search(Reader::Agent(agent), &query, options).await?;
+    let reach = maestro_reach::reach_of(run, agent).await?;
+    let reader = match &reach {
+        Some(reach) => reach.search_reader(),
+        None => Reader::Agent(agent),
+    };
+    let found = search::search(reader, &query, options).await?;
     let timezone = Workspace::find_or_fail(agent.workspace_id).await?.timezone;
     if found.hits.is_empty() {
         return Ok("No messages.".to_owned());

@@ -1,3 +1,4 @@
+use laravel::inertia;
 use laravel::prelude::*;
 use laravel::validation::InvalidInput;
 
@@ -24,7 +25,7 @@ pub async fn store(
     match add_agent(&channel, &agent).await {
         Ok(()) => Ok(channels::redirect(current.workspace.id, channel.id)),
         Err(ChannelAgentError::Database(error)) => Err(error),
-        Err(refusal @ (ChannelAgentError::Paused | ChannelAgentError::Archived)) => {
+        Err(refusal @ (ChannelAgentError::Paused | ChannelAgentError::Archived | ChannelAgentError::Maestro)) => {
             Err(InvalidInput::new().with("agent_id", refusal.to_string()).into())
         }
     }
@@ -37,7 +38,11 @@ pub async fn destroy(
     let channel = current.participating_channel(channel_id).await?;
     laravel::abort_unless(channel.kind == ConversationKind::Channel, 404)?;
     let agent = current.agent(agent_id).await?;
-    remove_agent(&channel, &agent).await?;
+    match remove_agent(&channel, &agent).await {
+        Ok(()) => {}
+        Err(ChannelAgentError::Database(error)) => return Err(error),
+        Err(refusal) => inertia::flash("error", refusal.to_string())?,
+    }
 
     Ok(channels::redirect(current.workspace.id, channel.id))
 }

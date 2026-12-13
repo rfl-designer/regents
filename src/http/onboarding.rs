@@ -219,13 +219,18 @@ async fn pending_request(host: &str) -> laravel::Result<Option<VpsRequest>> {
     }))
 }
 
-/// The `Agent` to mention in the first `Run`: one that is already in the general `Channel`, when there is one.
+/// The `Agent` to mention in the first `Run`: one that is already in the general `Channel`, when there is one. The
+/// `Maestro` counts only once it has a `Device`, and after the `Agents` of the `Owner`: unbound, it never runs.
 async fn first_agent(current: &CurrentMember) -> laravel::Result<Option<FirstAgent>> {
-    let agents = Agent::query()
+    let mut agents: Vec<Agent> = Agent::query()
         .filter(Agent::workspace_id.eq(current.workspace.id) & Agent::active())
         .order_by(Agent::id)
         .get()
-        .await?;
+        .await?
+        .into_iter()
+        .filter(|agent| !agent.is_maestro || agent.device_grant_id.is_some())
+        .collect();
+    agents.sort_by_key(|agent| agent.is_maestro);
     let in_general: Vec<i64> = match current.workspace.default_channel_id {
         Some(channel_id) => AgentChannelParticipant::query()
             .filter(AgentChannelParticipant::channel_id.eq(channel_id))

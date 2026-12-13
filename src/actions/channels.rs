@@ -66,6 +66,16 @@ pub async fn create_channel(
         })
         .await?;
         join_channel(tx, member, &channel).await?;
+        // The `Maestro` takes part in every `Channel`, also while it has no `Device`.
+        let (channel_id, workspace_id, now) = (channel.id, channel.workspace_id, laravel::now());
+        db::query!(
+            tx,
+            "INSERT INTO agent_channel_participants (channel_id, agent_id, created_at)
+             SELECT {channel_id}, id, {now} FROM agents WHERE workspace_id = {workspace_id} AND is_maestro
+             ON CONFLICT (channel_id, agent_id) DO NOTHING"
+        )
+        .insert()
+        .await?;
         membership_changed(tx, member).await?;
 
         Ok(channel)

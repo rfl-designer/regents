@@ -4,10 +4,11 @@ use laravel::model::{Relation as _, create, update};
 use laravel::time::{Dates, Timestamp, ToSpan};
 use serde_json::{Value, json};
 
-use crate::actions::audit_events::{self, Subject};
+use crate::actions::audit_events::{self, Actor, Subject};
 use crate::actions::budgets;
 use crate::actions::mentions;
 use crate::actions::messages::{lock, notice, recipient_user_ids};
+use crate::actions::run_origin;
 use crate::actions::runs::{Origin, create_run, dispatch, stop};
 use crate::actions::threads::find_or_create;
 use crate::events::MessageCreated;
@@ -151,7 +152,12 @@ fn first_hour(cron: &str, timezone: &str, now: Timestamp) -> Result<Timestamp, C
 }
 
 /// A `Routine` of `creator`, active, whose first `Firing` is the first hour of the cron after now.
-pub async fn create_routine(actor: &User, creator: &Member, draft: &Draft<'_>) -> Result<Routine, RoutineError> {
+pub async fn create_routine(
+    actor: impl Into<Actor<'_>>,
+    creator: &Member,
+    draft: &Draft<'_>,
+) -> Result<Routine, RoutineError> {
+    let actor = actor.into();
     let workspace = Workspace::find_or_fail(creator.workspace_id).await?;
     let next_at = first_hour(draft.cron, &workspace.timezone, laravel::now().timestamp())?;
 
@@ -176,7 +182,12 @@ pub async fn create_routine(actor: &User, creator: &Member, draft: &Draft<'_>) -
 
 /// Writes the form over the `Routine`. A new cron moves the next hour to its first one after now. Then a `Routine` that no
 /// longer fits its creator, `Agent` or destination pauses.
-pub async fn update_routine(actor: &User, routine: &Routine, draft: &Draft<'_>) -> Result<Routine, RoutineError> {
+pub async fn update_routine(
+    actor: &User,
+    editor: &Member,
+    routine: &Routine,
+    draft: &Draft<'_>,
+) -> Result<Routine, RoutineError> {
     db::transaction(async |tx| {
         let mut routine = lock_routine(routine.id).await?;
         let next_at = if routine.cron == draft.cron {
@@ -196,6 +207,7 @@ pub async fn update_routine(actor: &User, routine: &Routine, draft: &Draft<'_>) 
             channel_id: draft.channel_id,
             cron: draft.cron.to_owned(),
             next_at: next_at,
+            editor_member_id: Some(editor.id),
         })
         .await?;
         audit_events::changed(
@@ -553,8 +565,25 @@ async fn fire(
 
         return Ok(None);
     }
-    let grant = DeviceGrant::find_or_fail(agent.device_grant_id).await?;
-    if grant.revoked_at.is_some() {
+    if agent.is_maestro && !agent.is_bound() {
+        notice(&mut root, &Notice::MaestroUnbound).await?;
+        record(
+            routine,
+            scheduled_at,
+            manual,
+            FiringOutcome::Dropped,
+            "O maestro não está ligado a um Device.",
+            None,
+        )
+        .await?;
+
+        return Ok(None);
+    }
+    let grant = match agent.device_grant_id {
+        Some(grant_id) => Some(DeviceGrant::find_or_fail(grant_id).await?),
+        None => None,
+    };
+    if grant.is_none_or(|grant| grant.revoked_at.is_some()) {
         let revoked = Notice::FiringRevoked {
             agent: agent.name.clone(),
             routine: routine.name.clone(),
@@ -629,6 +658,7 @@ async fn fire(
         &mut thread,
         Origin {
             routine_id: Some(routine.id),
+            origin_member_id: run_origin::origin_at_queue(&instruction, None, None, Some(routine), None).await?,
             ..Origin::default()
         },
     )

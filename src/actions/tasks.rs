@@ -83,6 +83,7 @@ pub async fn create_task(
 }
 
 /// The `create_task` of an `Agent`: only in a passive `Column`, so it starts no `Run`. The caller holds the lock of `root`.
+/// `moved_by` is the origin `Member` of a `Run` of the `Maestro`, who asked for the `Task`; `None` for other `Agent`s.
 pub(crate) async fn create_from_agent(
     tx: &mut AnyTransaction<'_>,
     agent: &Agent,
@@ -90,8 +91,15 @@ pub(crate) async fn create_from_agent(
     column: &BoardColumn,
     title: &str,
     description: &str,
+    moved_by: Option<i64>,
 ) -> laravel::Result<Task> {
-    let (task, mut thread) = open(root, column, title, description).await?;
+    let (mut task, mut thread) = open(root, column, title, description).await?;
+    if moved_by.is_some() {
+        update!(task {
+            moved_by_member_id: moved_by
+        })
+        .await?;
+    }
     let (body, notice) = creation_text(column, description);
     post(tx, &mut thread, Writer::Agent(agent), &body, notice).await?;
     publish(root).await?;
@@ -692,7 +700,10 @@ async fn rejected_into(task: &Task) -> laravel::Result<bool> {
 
 async fn unavailable(agent_id: i64) -> laravel::Result<bool> {
     let agent = Agent::find_or_fail(agent_id).await?;
-    let grant = DeviceGrant::find_or_fail(agent.device_grant_id).await?;
+    let Some(grant_id) = agent.device_grant_id else {
+        return Ok(true);
+    };
+    let grant = DeviceGrant::find_or_fail(grant_id).await?;
     let device = Device::find_or_fail(grant.device_id).await?;
 
     Ok(agent.is_paused() || grant.revoked_at.is_some() || device.state != DeviceState::Online)

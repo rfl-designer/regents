@@ -1,7 +1,9 @@
 use laravel::db::{self, AnyTransaction};
 use laravel::model::{create, update};
 
+use crate::actions::audit_events::Actor;
 use crate::actions::channels::join_channel;
+use crate::actions::maestro::{MaestroError, ensure_maestro};
 use crate::actions::routines::next_after;
 use crate::events::MembershipChanged;
 use crate::models::{Channel, ChannelVisibility, Member, MemberRole, Routine, User, Workspace};
@@ -26,6 +28,12 @@ pub async fn create_workspace(tx: &mut AnyTransaction<'_>, user: &User, name: &s
         default_channel_id: general.id
     })
     .await?;
+    ensure_maestro(tx, &workspace, Actor::User(user))
+        .await
+        .map_err(|error| match error {
+            MaestroError::Database(error) => error,
+            refusal => laravel::Error::msg(refusal.to_string()),
+        })?;
     let changed = MembershipChanged {
         workspace_id: workspace.id,
         user_id: user.id,

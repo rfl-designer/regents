@@ -79,7 +79,7 @@ export default function MentionAutocomplete({ matches, active, onPick }: Props) 
                     // The textarea keeps the focus, so the tap does not close the keyboard.
                     onMouseDown={(event) => event.preventDefault()}
                     onClick={() => onPick(option)}
-                    className="flex min-h-11 cursor-pointer items-center gap-2 rounded-lg px-2 text-sm aria-selected:bg-canvas"
+                    className="flex min-h-11 cursor-pointer items-center gap-2 overflow-hidden rounded-lg px-2 text-sm aria-selected:bg-canvas"
                 >
                     {'agent' in option ? (
                         <>
@@ -91,15 +91,23 @@ export default function MentionAutocomplete({ matches, active, onPick }: Props) 
                             />
                             <span className="flex min-w-0 flex-col">
                                 <span className="flex min-w-0 items-center gap-2">
-                                    <span className="truncate font-medium">{option.agent.name}</span>
+                                    <span
+                                        className={`truncate font-medium ${option.agent.device === null ? 'text-muted' : ''}`}
+                                    >
+                                        {option.agent.name}
+                                    </span>
                                     <CliChip cli={option.agent.cli} />
                                 </span>
-                                {option.agent.description && (
-                                    <span className="truncate text-xs text-muted">{option.agent.description}</span>
+                                {option.agent.is_maestro ? (
+                                    <span className="truncate text-xs text-muted">{t('maestro.about_short')}</span>
+                                ) : (
+                                    option.agent.description && (
+                                        <span className="truncate text-xs text-muted">{option.agent.description}</span>
+                                    )
                                 )}
                             </span>
                             <span className="ml-auto shrink-0 text-xs text-muted">
-                                {t(STATUS[ringOf(option.agent)])}
+                                {option.agent.device === null ? t('agent.unbound') : t(STATUS[ringOf(option.agent)])}
                             </span>
                         </>
                     ) : (

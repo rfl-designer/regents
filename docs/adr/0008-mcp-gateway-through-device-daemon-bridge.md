@@ -14,3 +14,5 @@ Every **Run** gets exactly one MCP server, `regents`, a `stdio` bridge (`regents
 - **DeviceMcpServers** go straight to the CLI and bypass the gateway. They stay under the CLI's own permission controls and **ApprovalRequests**, not under the gateway's risk levels.
 - The bridge's authority ends with its **Run**, and it acts as the **Agent** itself, never as the **Member** who triggered it.
 - An **McpServer** that is down when a **Run** starts leaves the **Run** running without its tools, with a visible warning on the **Message**.
+
+Amended by ADR 0016 for the Maestro.

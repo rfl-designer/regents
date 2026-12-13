@@ -123,7 +123,9 @@ pub async fn record_usage(run_id: i64, tokens: &Tokens) -> laravel::Result<()> {
 /// A `Run` counts in the window it started in, so one that runs past midnight is still cut by the `Budget` of the day before.
 async fn cut_if_exhausted(run: Run) -> laravel::Result<()> {
     let started_at = run.started_at.unwrap_or(run.triggered_at);
-    if let Some(exhaustion) = exhaustion(run.agent_id, started_at).await? {
+    let agent = Agent::find_or_fail(run.agent_id).await?;
+    let grant_id = run.grant_id(&agent);
+    if let Some(exhaustion) = exhaustion_on(&agent, grant_id, started_at).await? {
         budget_alerts::announce_exhausted(run.agent_id, &exhaustion).await?;
         runs::stop_for_budget(&run, &exhaustion).await?;
         for agent_id in covered_agents(&run, &exhaustion).await? {
@@ -293,23 +295,30 @@ pub(crate) async fn stop_queued_of_exhausted(device_id: i64) -> laravel::Result<
 /// The `Budget` of the `Agent`, or of its `DeviceGrant`, whose consumption in the window that holds `at` is at the ceiling
 /// or over it. The `Agent` goes first.
 pub async fn exhaustion(agent_id: i64, at: Timestamp) -> laravel::Result<Option<Exhaustion>> {
-    let agent = Agent::query()
-        .with(Agent::device_grant)
-        .filter(Agent::id.eq(agent_id))
-        .first_or_fail()
-        .await?;
-    let workspace = Workspace::find_or_fail(agent.workspace_id).await?;
-    let grant = &agent.device_grant;
+    let agent = Agent::find_or_fail(agent_id).await?;
 
-    for (scope, id, limit, window) in [
-        (BudgetScope::Agent, agent.id, agent.budget_tokens, agent.budget_window),
-        (
+    exhaustion_on(&agent, agent.device_grant_id, at).await
+}
+
+/// [`exhaustion`] with the `Budget` of the `DeviceGrant` `grant_id` in place of the binding of the `Agent`: a `Run` that
+/// started counts on the grant it started on. An unbound `Agent` has only its own `Budget`.
+async fn exhaustion_on(agent: &Agent, grant_id: Option<i64>, at: Timestamp) -> laravel::Result<Option<Exhaustion>> {
+    let workspace = Workspace::find_or_fail(agent.workspace_id).await?;
+    let grant = match grant_id {
+        Some(id) => DeviceGrant::find(id).await?,
+        None => None,
+    };
+
+    let mut scopes = vec![(BudgetScope::Agent, agent.id, agent.budget_tokens, agent.budget_window)];
+    if let Some(grant) = &grant {
+        scopes.push((
             BudgetScope::DeviceGrant,
             grant.id,
             grant.budget_tokens,
             grant.budget_window,
-        ),
-    ] {
+        ));
+    }
+    for (scope, id, limit, window) in scopes {
         let Some(usage) = usage(scope, id, limit, window, &workspace.timezone, at).await? else {
             continue;
         };
@@ -470,7 +479,7 @@ async fn used_by_grant(grant_id: i64, since: Timestamp, until: Timestamp) -> lar
     let used = db::query!(
         "SELECT COALESCE(SUM(r.input_tokens + r.cache_write_tokens + r.output_tokens), 0)::bigint
          FROM runs r JOIN agents a ON a.id = r.agent_id
-         WHERE a.device_grant_id = {grant_id}
+         WHERE CASE WHEN r.started_at IS NULL THEN a.device_grant_id ELSE r.device_grant_id END = {grant_id}
            AND COALESCE(r.started_at, r.triggered_at) >= {since} AND COALESCE(r.started_at, r.triggered_at) < {until}"
     )
     .scalar::<i64>()

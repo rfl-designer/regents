@@ -117,7 +117,7 @@ pub async fn index(current: CurrentMember) -> laravel::Result<Page> {
                     budget: budgets.remove(&grant.id).flatten(),
                     agents: agents
                         .iter()
-                        .filter(|agent| agent.device_grant_id == grant.id)
+                        .filter(|agent| agent.device_grant_id == Some(grant.id))
                         .map(|agent| GrantAgent {
                             id: agent.id,
                             name: agent.name.clone(),

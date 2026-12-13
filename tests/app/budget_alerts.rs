@@ -71,12 +71,17 @@ async fn running(world: &World, agent: &Agent) -> laravel::Result<Run> {
     })
     .await?;
     let started = laravel::now().timestamp();
+    let grant_id = world.grant.id;
 
     Run::factory()
         .for_(Run::agent, agent)
         .for_(Run::channel, channel)
         .for_(Run::message, &reply)
-        .state(move |run, _| run.status(RunStatus::Running).started_at(started))
+        .state(move |run, _| {
+            run.status(RunStatus::Running)
+                .started_at(started)
+                .device_grant_id(Some(grant_id))
+        })
         .create()
         .await
 }

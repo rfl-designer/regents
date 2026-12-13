@@ -4,7 +4,10 @@ import { createPortal } from 'react-dom';
 
 import { translate, useI18n } from '@/lib/i18n';
 
-/** What the last action did (the `notice` the server flashes), or the warning that a request never reached the server. */
+/**
+ * What the last action did (the `notice` the server flashes), what it refused (the `error`), or the warning that a request
+ * never reached the server. A refusal stays until the `Member` closes it, like the offline warning.
+ */
 export default function Notice() {
     const { locale, t } = useI18n();
     const { flash } = usePage();
@@ -46,7 +49,9 @@ export default function Notice() {
         }
     }, [shown, host]);
     useEffect(() => {
-        if (typeof flash.notice === 'string') {
+        if (typeof flash.error === 'string') {
+            setShown({ text: flash.error, alert: true });
+        } else if (typeof flash.notice === 'string') {
             setShown({ text: flash.notice, alert: false });
         }
     }, [flash]);

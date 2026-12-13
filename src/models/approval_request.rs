@@ -96,8 +96,12 @@ impl ApprovalContext {
         user_id == self.owner_user_id || (!self.grant.approvals_locked && participates)
     }
 
-    async fn from_parts(agent: Agent, conversation: Channel, root: Channel) -> laravel::Result<Self> {
-        let grant = DeviceGrant::clone(&agent.device_grant);
+    async fn from_parts(
+        agent: Agent,
+        grant: DeviceGrant,
+        conversation: Channel,
+        root: Channel,
+    ) -> laravel::Result<Self> {
         let owner = &grant.device.user;
         let direct = match root.kind {
             ConversationKind::Direct => Some(DirectInfo::of(&root).await?),
@@ -126,18 +130,44 @@ impl ApprovalContext {
     }
 
     pub async fn of_run(run: &Run) -> laravel::Result<Self> {
-        let agent = Agent::query()
-            .with(Agent::device_grant.with(DeviceGrant::device.with(Device::user)))
-            .filter(Agent::id.eq(run.agent_id))
-            .first_or_fail()
-            .await?;
+        let agent = Agent::find_or_fail(run.agent_id).await?;
+        let grant = Self::grants(&[run], std::slice::from_ref(&agent))
+            .await?
+            .remove(&run.id)
+            .ok_or_else(|| laravel::Error::msg("missing device grant for run"))?;
         let conversation = Channel::find_or_fail(run.channel_id).await?;
         let root = match conversation.root_channel_id {
             Some(root_id) => Channel::find_or_fail(root_id).await?,
             None => conversation.clone(),
         };
 
-        Self::from_parts(agent, conversation, root).await
+        Self::from_parts(agent, grant, conversation, root).await
+    }
+
+    /// The `DeviceGrant` of each `Run`, with its `Device` and owner: the grant the `Run` started on, or the binding of
+    /// its `Agent` while it has not started.
+    async fn grants(runs: &[&Run], agents: &[Agent]) -> laravel::Result<HashMap<i64, DeviceGrant>> {
+        let grant_of: HashMap<i64, i64> = runs
+            .iter()
+            .filter_map(|run| {
+                let agent = agents.iter().find(|agent| agent.id == run.agent_id)?;
+                Some((run.id, run.grant_id(agent)?))
+            })
+            .collect();
+        let ids: Vec<i64> = grant_of.values().copied().collect();
+        let grants: HashMap<i64, DeviceGrant> = DeviceGrant::query()
+            .with(DeviceGrant::device.with(Device::user))
+            .filter(DeviceGrant::id.is_in(&ids))
+            .get()
+            .await?
+            .into_iter()
+            .map(|grant| (grant.id, grant))
+            .collect();
+
+        Ok(grant_of
+            .into_iter()
+            .filter_map(|(run_id, grant_id)| Some((run_id, grants.get(&grant_id)?.clone())))
+            .collect())
     }
 
     pub async fn of_runs(runs: &[&Run]) -> laravel::Result<HashMap<i64, Self>> {
@@ -146,14 +176,9 @@ impl ApprovalContext {
         }
         let agent_ids: Vec<i64> = runs.iter().map(|run| run.agent_id).collect();
         let channel_ids: Vec<i64> = runs.iter().map(|run| run.channel_id).collect();
-        let agents: HashMap<i64, Agent> = Agent::query()
-            .with(Agent::device_grant.with(DeviceGrant::device.with(Device::user)))
-            .filter(Agent::id.is_in(&agent_ids))
-            .get()
-            .await?
-            .into_iter()
-            .map(|agent| (agent.id, agent))
-            .collect();
+        let loaded = Agent::query().filter(Agent::id.is_in(&agent_ids)).get().await?;
+        let mut grants = Self::grants(runs, &loaded).await?;
+        let agents: HashMap<i64, Agent> = loaded.into_iter().map(|agent| (agent.id, agent)).collect();
         let mut channels: HashMap<i64, Channel> = Channel::query()
             .filter(Channel::id.is_in(&channel_ids))
             .get()
@@ -191,7 +216,10 @@ impl ApprovalContext {
                 .get(&conversation.root_id())
                 .cloned()
                 .ok_or_else(|| laravel::Error::msg("missing root channel for run"))?;
-            contexts.insert(run.id, Self::from_parts(agent, conversation, root).await?);
+            let grant = grants
+                .remove(&run.id)
+                .ok_or_else(|| laravel::Error::msg("missing device grant for run"))?;
+            contexts.insert(run.id, Self::from_parts(agent, grant, conversation, root).await?);
         }
 
         Ok(contexts)

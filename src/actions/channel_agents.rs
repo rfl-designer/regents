@@ -10,6 +10,8 @@ pub enum ChannelAgentError {
     Archived,
     #[error("Este Agent está pausado.")]
     Paused,
+    #[error("{}", crate::actions::maestro::STAYS_IN_CHANNELS)]
+    Maestro,
     #[error("{0}")]
     Database(laravel::Error),
 }
@@ -59,7 +61,11 @@ pub async fn add_agent(channel: &Channel, agent: &Agent) -> Result<(), ChannelAg
 
 /// Takes the `Agent` out of the `Channel` and stops its `Run`s there, in its `Thread`s too. The `Channel` lock makes a concurrent
 /// `Message` either queue its `Run` first, and this function stops it, or not mention the `Agent` at all.
-pub async fn remove_agent(channel: &Channel, agent: &Agent) -> laravel::Result<()> {
+/// The `Maestro` never leaves a `Channel`.
+pub async fn remove_agent(channel: &Channel, agent: &Agent) -> Result<(), ChannelAgentError> {
+    if agent.is_maestro {
+        return Err(ChannelAgentError::Maestro);
+    }
     db::transaction(async |tx| {
         // The `Routine`s come before the `Channel` in the order of the locks.
         Routine::query()

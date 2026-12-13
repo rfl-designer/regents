@@ -13,7 +13,8 @@ use crate::models::{BudgetWindow, Channel, DeviceGrant, Workspace};
 pub struct Agent {
     pub id: i64,
     pub workspace_id: i64,
-    pub device_grant_id: i64,
+    /// `None` only for the `Maestro` before an `Owner` or `Admin` binds it; the database refuses it for any other `Agent`.
+    pub device_grant_id: Option<i64>,
     pub name: String,
     pub description: Option<String>,
     pub instructions: Option<String>,
@@ -35,13 +36,15 @@ pub struct Agent {
     /// The `DeviceMcpServer`s the `Agent` enables, by name.
     #[default]
     pub device_mcp: laravel::db::Json<Vec<String>>,
+    #[default]
+    pub is_maestro: bool,
     pub created_at: Timestamp,
     pub updated_at: Timestamp,
 
     #[belongs_to]
     pub workspace: BelongsTo<Workspace>,
     #[belongs_to]
-    pub device_grant: BelongsTo<DeviceGrant>,
+    pub device_grant: BelongsTo<Option<DeviceGrant>>,
 }
 
 #[model]
@@ -75,6 +78,8 @@ pub enum AgentShape {
     Screen,
     Shield,
     Diamond,
+    /// Only the `Maestro`: the screen draws the mark of Regents, and no kit picker or seed offers it.
+    Maestro,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize, laravel::Enum)]
@@ -240,6 +245,11 @@ impl Agent {
 
     pub fn is_archived(&self) -> bool {
         self.archived_at.is_some()
+    }
+
+    /// Whether the `Agent` has a `DeviceGrant`, a root and a CLI to run with. Only the `Maestro` can be unbound.
+    pub fn is_bound(&self) -> bool {
+        self.device_grant_id.is_some()
     }
 
     /// The `Agent`s that are not archived: the only ones that lists show and that take a trigger.

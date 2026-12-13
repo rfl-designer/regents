@@ -1,5 +1,6 @@
 import { type CSSProperties, memo, type ReactNode } from 'react';
 
+import MaestroMark from '@/components/MaestroMark';
 import { colorIndex } from '@/lib/kit';
 import type { AgentEyes, AgentShape, Kit } from '@/types/agents';
 
@@ -9,7 +10,7 @@ type Point = [number, number];
 type Geometry = { points: Point[]; radius: number | number[]; center: Point; scale?: number };
 
 /** The head shapes of the Aro kit, in the 48 × 48 box of the prototype. None is a circle: the circle is the `Member`'s. */
-const GEOMETRY: Record<AgentShape, Geometry> = {
+const GEOMETRY: Record<Exclude<AgentShape, 'maestro'>, Geometry> = {
     square: {
         points: [
             [4, 4],
@@ -112,7 +113,7 @@ function roundedPath(points: Point[], radius: number | number[]): string {
 
 const PATHS = Object.fromEntries(
     Object.entries(GEOMETRY).map(([shape, { points, radius }]) => [shape, roundedPath(points, radius)]),
-) as Record<AgentShape, string>;
+) as Record<keyof typeof GEOMETRY, string>;
 
 /** `[gaze x, gaze y, scale x, scale y]` of the eyes for each mood. */
 const MOODS = {
@@ -190,9 +191,13 @@ type Props = { kit: Kit; size: number; ring: AvatarRing; agentId: number };
  * `Agent`, and take a mood. `prefers-reduced-motion` stops every animation in the CSS.
  */
 function AgentAvatar({ kit, size, ring, agentId }: Props) {
+    if (kit.shape === 'maestro') {
+        return <MaestroAvatar size={size} ring={ring} />;
+    }
+    const shape = kit.shape;
     const small = size <= 24;
     const animated = size >= 32;
-    const geometry = GEOMETRY[kit.shape];
+    const geometry = GEOMETRY[shape];
     const [cx, cy] = geometry.center;
     const k = geometry.scale ?? 1;
     const off = ring === 'off';
@@ -229,12 +234,9 @@ function AgentAvatar({ kit, size, ring, agentId }: Props) {
 
     return (
         <svg viewBox="0 0 48 48" width={size} height={size} aria-hidden="true" className="shrink-0 overflow-visible">
+            <path d={PATHS[shape]} style={{ fill: off ? 'var(--off-head)' : `var(--pa${colorIndex(kit.color)})` }} />
             <path
-                d={PATHS[kit.shape]}
-                style={{ fill: off ? 'var(--off-head)' : `var(--pa${colorIndex(kit.color)})` }}
-            />
-            <path
-                d={PATHS[kit.shape]}
+                d={PATHS[shape]}
                 fill="none"
                 style={{ stroke: 'var(--head-line)' }}
                 strokeWidth="1"
@@ -292,6 +294,35 @@ function AgentAvatar({ kit, size, ring, agentId }: Props) {
                     {off ? closedEyes(kit.eyes, small) : openEyes(kit.eyes, small)}
                 </g>
             </g>
+        </svg>
+    );
+}
+
+const RING_STROKE: Record<AvatarRing, string> = {
+    idle: 'var(--porcelain)',
+    running: 'var(--color-accent)',
+    queued: 'var(--fg-subtle)',
+    approval: 'var(--warn-fg)',
+    off: 'var(--off-ring)',
+};
+
+/** The avatar of the `Maestro`: the mark of Regents on a square head, with the same ring as the other `Agent`s. */
+function MaestroAvatar({ size, ring }: { size: number; ring: AvatarRing }) {
+    const small = size <= 24;
+    const width = small ? 4.2 : 3;
+    const off = ring === 'off';
+
+    return (
+        <svg viewBox="0 0 48 48" width={size} height={size} aria-hidden="true" className="shrink-0 overflow-visible">
+            <path d={PATHS.square} style={{ fill: off ? 'var(--off-head)' : 'var(--color-panel)' }} />
+            <path
+                d={PATHS.square}
+                fill="none"
+                style={{ stroke: ring === 'idle' ? 'var(--head-line)' : RING_STROKE[ring] }}
+                strokeWidth={ring === 'idle' ? 1 : width}
+                vectorEffect={ring === 'idle' ? 'non-scaling-stroke' : undefined}
+            />
+            <MaestroMark x={8} y={8} size={32} opacity={off ? 0.5 : 1} />
         </svg>
     );
 }

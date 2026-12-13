@@ -294,3 +294,62 @@ async fn the_notice_and_the_refusals_read_in_english(app: Application) -> larave
 
     Ok(())
 }
+
+async fn restore_default(app: &Application, world: &World, user: &User, agent: &Agent, base: i32) -> TestResponse {
+    app.post(format!("{}/instructions/default", agent_url(world, agent)))
+        .acting_as(user)
+        .from(&agent_url(world, agent))
+        .json(json!({ "base_revision": base }))
+        .await
+}
+
+/// Scenario 27: "Voltar ao padrão" writes the default text as a new revision, with its `AuditEvent`.
+#[laravel::test]
+async fn restoring_the_default_of_the_maestro_writes_a_new_revision(app: Application) -> laravel::Result<()> {
+    use app::actions::maestro::DEFAULT_INSTRUCTIONS;
+
+    let world = world().await?;
+    let maestro = world.maestro().await?;
+    assert_eq!(stored(&maestro).await?, (Some(DEFAULT_INSTRUCTIONS.to_owned()), 1));
+    save(&app, &world, &world.owner, &maestro, "Responda só em francês.", 1)
+        .await
+        .assert_redirect();
+
+    restore_default(&app, &world, &world.owner, &maestro, 1)
+        .await
+        .assert_invalid_messages(&[(
+            "base_revision",
+            "As instruções mudaram enquanto você editava: agora estão na revisão 2. Nada foi gravado.",
+        )]);
+    assert_eq!(stored(&maestro).await?.1, 2, "a stale base changes nothing");
+
+    restore_default(&app, &world, &world.owner, &maestro, 2)
+        .await
+        .assert_redirect_to(agent_url(&world, &maestro));
+    assert_eq!(stored(&maestro).await?, (Some(DEFAULT_INSTRUCTIONS.to_owned()), 3));
+    assert_eq!(
+        audited(&maestro).await?.last().cloned(),
+        Some(change(Some("Responda só em francês."), Some(DEFAULT_INSTRUCTIONS)))
+    );
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn only_an_owner_or_admin_restores_and_only_the_maestro_has_a_default(app: Application) -> laravel::Result<()> {
+    let world = world().await?;
+    let maestro = world.maestro().await?;
+    let agent = world.agent("revisor", "/r").await?;
+    let (plain, _) = world.other_members().await?;
+
+    restore_default(&app, &world, &plain, &maestro, 1)
+        .await
+        .assert_forbidden();
+    restore_default(&app, &world, &world.owner, &agent, 0)
+        .await
+        .assert_not_found();
+    assert_eq!(stored(&maestro).await?.1, 1);
+    assert_eq!(stored(&agent).await?, (None, 0));
+
+    Ok(())
+}

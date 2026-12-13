@@ -70,6 +70,8 @@ pub struct AuditRow {
     pub action: AuditAction,
     pub before: Option<Value>,
     pub after: Option<Value>,
+    /// "Por meio de": the `Agent`s the change came through; empty for a change of the screen.
+    pub via: Vec<String>,
     pub created_at: Timestamp,
     /// The page of the subject, when it still exists and `reader` opens it; `null` otherwise.
     pub href: Option<String>,
@@ -191,6 +193,7 @@ async fn rows(workspace_id: i64, reader: &Member, mut ids: Vec<i64>) -> laravel:
             href: pages.get(&(event.subject_type.as_str(), event.subject_id)).cloned(),
             id: event.id,
             author: event.user_name,
+            via: event.via.map(|via| via.0).unwrap_or_default(),
             subject_type: event.subject_type,
             action: event.action,
             created_at: event.created_at,

@@ -9,6 +9,7 @@ use serde::Serialize;
 use unicode_normalization::UnicodeNormalization;
 use unicode_normalization::char::is_combining_mark;
 
+use crate::actions::maestro_reach::MaestroReach;
 use crate::actions::mentions::handle_of;
 use crate::actions::wiki;
 use crate::models::{Agent, Attachment, Channel, Member, Message, Routine};
@@ -166,6 +167,8 @@ pub enum Reader<'a> {
     Member(&'a Member),
     /// Only the conversations where the `Agent` is (ADR 0008).
     Agent(&'a Agent),
+    /// The `read` conversations of a `Run` of the `Maestro` (Spec 4.3).
+    Reach(&'a MaestroReach),
 }
 
 #[derive(Clone, Copy, Debug, Default)]
@@ -229,10 +232,17 @@ pub async fn search(reader: Reader<'_>, query: &Query, options: Options) -> lara
         hits: Vec::new(),
         has_more: false,
     };
-    let (workspace_id, member_id, agent_id) = match reader {
-        Reader::Member(member) => (member.workspace_id, member.id, 0),
-        Reader::Agent(agent) => (agent.workspace_id, 0, agent.id),
+    let (workspace_id, member_id, agent_id, me) = match reader {
+        Reader::Member(member) => (member.workspace_id, member.id, 0, 0),
+        Reader::Agent(agent) => (agent.workspace_id, 0, agent.id, agent.id),
+        Reader::Reach(reach) => (reach.workspace_id, 0, 0, reach.agent_id),
     };
+    // Each list has a 0, so it is never empty.
+    let (reach, mut reach_ids) = match reader {
+        Reader::Reach(reach) => (1_i64, reach.read.clone()),
+        _ => (0, Vec::new()),
+    };
+    reach_ids.push(0);
     let text = query.text.replace('\0', "");
     let (words, terms) = match text.trim().is_empty() {
         true => (String::new(), Vec::new()),
@@ -270,7 +280,7 @@ pub async fn search(reader: Reader<'_>, query: &Query, options: Options) -> lara
         },
     };
     let from_any = i64::from(query.from.is_some());
-    let (from_members, from_agents) = authors(workspace_id, member_id, agent_id, query.from.as_ref()).await?;
+    let (from_members, from_agents) = authors(workspace_id, member_id, me, query.from.as_ref()).await?;
     let (after, before) = (
         query.after.clone().unwrap_or_default(),
         query.before.clone().unwrap_or_default(),
@@ -293,7 +303,8 @@ pub async fn search(reader: Reader<'_>, query: &Query, options: Options) -> lara
                                                   WHERE p.channel_id = r.id AND p.member_id = {member_id})))
                 OR ({agent_id} <> 0 AND (r.direct_agent_id = {agent_id}
                                          OR EXISTS (SELECT 1 FROM agent_channel_participants a
-                                                    WHERE a.channel_id = r.id AND a.agent_id = {agent_id}))))
+                                                    WHERE a.channel_id = r.id AND a.agent_id = {agent_id})))
+                OR ({reach} = 1 AND r.id IN ({...reach_ids})))
            AND ({words} = '' OR m.search @@ w.q)
            AND ({in_name} = '' OR (r.kind = 'channel' AND lower(r.name) = {in_name}))
            AND ({in_id} = 0 OR r.id = {in_id})

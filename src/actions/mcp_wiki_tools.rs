@@ -3,7 +3,9 @@
 use serde_json::{Value, json};
 
 use crate::actions::agent_memory::{self, MEMORY_LIMIT, MemoryError};
+use crate::actions::maestro_reach;
 use crate::actions::mcp_gateway::Failure;
+use crate::actions::run_origin;
 use crate::actions::wiki::{self, Draft, Entry, Reach, WriteError, Writer};
 use laravel::db;
 
@@ -64,7 +66,11 @@ pub(crate) async fn run(run: &Run, agent: &Agent, name: &str, arguments: &Value)
     if name.starts_with("memory_") {
         return memory(run, agent, name, arguments).await;
     }
-    let reach = Reach::of_agent(agent.workspace_id, agent.id).await?;
+    let maestro = maestro_reach::reach_of(run, agent).await?;
+    let reach = match &maestro {
+        Some(maestro) => maestro.wiki_reach().await?,
+        None => Reach::of_agent(agent.workspace_id, agent.id).await?,
+    };
     let root = Channel::find_or_fail(Channel::find_or_fail(run.channel_id).await?.root_id()).await?;
     let current = Some(root.id).filter(|id| reach.holds(Some(*id)));
     let private_here = current.is_some() && root.visibility == ChannelVisibility::Private;
@@ -148,6 +154,12 @@ pub(crate) async fn run(run: &Run, agent: &Agent, name: &str, arguments: &Value)
                 },
                 (scope, _) => scope,
             };
+            // The `Maestro` writes only in the `Workspace` or a `Channel` where its origin `Member` is (Spec 4.3).
+            if let (Some(maestro), Some(channel_id)) = (&maestro, scope.flatten())
+                && !maestro.participates(channel_id).await?
+            {
+                return Err(refused("You are not in that channel."));
+            }
             match wiki::write(
                 agent.workspace_id,
                 scope.flatten(),
@@ -229,13 +241,14 @@ async fn memory(run: &Run, agent: &Agent, name: &str, arguments: &Value) -> Resu
                     // The session wrote this text itself: the next `Run` of the session does not send it back.
                     let (run_id, revision) = (run.id, memory.revision);
                     let (agent_id, channel_id, version) = (run.agent_id, run.channel_id, run.session_version);
+                    let key = run_origin::session_key(run, agent).await?;
                     db::query!("UPDATE runs SET memory_revision = {revision} WHERE id = {run_id}")
                         .update()
                         .await?;
                     db::query!(
                         "UPDATE agent_sessions SET memory_revision = {revision}
                          WHERE agent_id = {agent_id} AND channel_id = {channel_id} AND version = {version}
-                           AND has_started"
+                           AND origin_member_id = {key} AND has_started"
                     )
                     .update()
                     .await?;

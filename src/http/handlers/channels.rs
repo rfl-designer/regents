@@ -134,14 +134,17 @@ pub async fn show(
         false => serde_json::Value::Null,
     };
     let session_agent_ids: Vec<i64> = match is_participant {
-        true => AgentSession::query()
-            .filter(AgentSession::channel_id.eq(channel.id))
-            .order_by(AgentSession::id)
-            .get()
-            .await?
-            .into_iter()
-            .map(|session| session.agent_id)
-            .collect(),
+        true => {
+            let ids = AgentSession::query()
+                .filter(AgentSession::channel_id.eq(channel.id))
+                .order_by(AgentSession::id)
+                .get()
+                .await?
+                .into_iter()
+                .map(|session| session.agent_id)
+                .collect();
+            own_maestro_session(ids, channel.id, current.member.id).await?
+        }
         false => Vec::new(),
     };
     let thread = match query.thread.or(replied.map(|(parent, _)| parent)) {
@@ -261,6 +264,10 @@ async fn open_thread(
     };
 
     let agent_ids = thread_agent_ids(conversation, &Message::find_or_fail(parent_id).await?, thread.as_ref()).await?;
+    let agent_ids = match &thread {
+        Some(thread) => own_maestro_session(agent_ids, thread.id, member.id).await?,
+        None => agent_ids,
+    };
     let notification_level = match &thread {
         Some(thread) => json!(effective_level(member, thread).await?),
         None => serde_json::Value::Null,
@@ -343,7 +350,7 @@ async fn channel_agents(
     let listed = agents
         .iter()
         .map(|agent| {
-            let device = &agent.device_grant.device;
+            let device = agent.device_grant.as_ref().map(|grant| &grant.device);
             json!({
                 "id": agent.id,
                 "name": agent.name,
@@ -353,23 +360,25 @@ async fn channel_agents(
                 "paused": agent.is_paused(),
                 "activity": activities.get(&agent.id).copied().unwrap_or(AgentActivity::Idle),
                 "has_active_run": active_runs.contains(&agent.id),
-                "device": { "name": device.name, "state": device.state },
-                "owner_name": device.user.name,
+                "is_maestro": agent.is_maestro,
+                "device": device.map(|device| json!({ "name": device.name, "state": device.state })),
+                "owner_name": device.map(|device| &device.user.name),
             })
         })
         .collect();
+    // The `Maestro` is in every `Channel` already: nobody adds it.
     let addable = others
         .iter()
-        .filter(|agent| !agent.is_paused())
+        .filter(|agent| !agent.is_paused() && !agent.is_maestro)
         .map(|agent| {
-            let device = &agent.device_grant.device;
+            let device = agent.device_grant.as_ref().map(|grant| &grant.device);
             json!({
                 "id": agent.id,
                 "name": agent.name,
                 "kit": agent.kit(),
                 "cli": agent.cli,
-                "device_name": device.name,
-                "owner_name": device.user.name,
+                "device_name": device.map(|device| &device.name),
+                "owner_name": device.map(|device| &device.user.name),
             })
         })
         .collect();
@@ -402,4 +411,36 @@ pub fn board_redirect(workspace_id: i64, channel_id: i64) -> Redirect {
 
 pub fn redirect(workspace_id: i64, channel_id: i64) -> Redirect {
     Redirect::to(format!("/workspaces/{workspace_id}/channels/{channel_id}"))
+}
+
+/// The "Reiniciar" menu lists the `Maestro` only for a `Member` with a `Session` of their own with it in the scope: each
+/// `Member` resets only their own (Spec 4.2).
+async fn own_maestro_session(mut agent_ids: Vec<i64>, channel_id: i64, member_id: i64) -> laravel::Result<Vec<i64>> {
+    let mut seen = HashSet::new();
+    agent_ids.retain(|id| seen.insert(*id));
+    if agent_ids.is_empty() {
+        return Ok(agent_ids);
+    }
+    let maestros: Vec<i64> = Agent::query()
+        .filter(Agent::id.is_in(&agent_ids) & Agent::is_maestro.eq(true))
+        .get()
+        .await?
+        .into_iter()
+        .map(|agent| agent.id)
+        .collect();
+    for maestro_id in maestros {
+        let own = AgentSession::query()
+            .filter(
+                AgentSession::agent_id.eq(maestro_id)
+                    & AgentSession::channel_id.eq(channel_id)
+                    & AgentSession::origin_member_id.eq(member_id),
+            )
+            .exists()
+            .await?;
+        if !own {
+            agent_ids.retain(|id| *id != maestro_id);
+        }
+    }
+
+    Ok(agent_ids)
 }

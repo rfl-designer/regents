@@ -434,13 +434,15 @@ pub async fn attention(
 /// The `DeviceGrant` changed its lock: each `Pending` request of its `Agent`s goes again to the `Workspace`, with the new
 /// `can_decide` of each viewer.
 pub(crate) async fn republish(grant_id: i64) -> laravel::Result<()> {
-    let agent_ids: Vec<i64> = Agent::query()
-        .filter(Agent::device_grant_id.eq(grant_id))
+    let mut agent_ids: Vec<i64> = Run::query()
+        .filter(Run::device_grant_id.eq(grant_id) & Run::status.eq(RunStatus::Running))
         .get()
         .await?
         .into_iter()
-        .map(|agent| agent.id)
+        .map(|run| run.agent_id)
         .collect();
+    agent_ids.sort_unstable();
+    agent_ids.dedup();
     let pending = pending_of(&agent_ids).await?;
     let runs: Vec<&Run> = pending.iter().map(|approval| &*approval.run).collect();
     let contexts = ApprovalContext::of_runs(&runs).await?;

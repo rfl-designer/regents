@@ -546,7 +546,7 @@ pub(crate) async fn trigger_from_agent(
         }
 
         chain += 1;
-        if let Some(device_id) = enqueue(tx, message, &agent, conversation, Some(cascade)).await? {
+        if let Some(device_id) = enqueue(tx, message, &agent, conversation, Some(&*run)).await? {
             spawned += 1;
             if !devices.contains(&device_id) {
                 devices.push(device_id);

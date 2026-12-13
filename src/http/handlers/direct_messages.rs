@@ -42,14 +42,14 @@ pub async fn create(current: CurrentMember) -> laravel::Result<Response> {
     Ok(Json(json!({
         "members": members.into_iter().map(|(id, name)| json!({ "id": id, "name": name })).collect::<Vec<_>>(),
         "agents": agents.iter().map(|agent| {
-            let device = &agent.device_grant.device;
+            let device = agent.device_grant.as_ref().map(|grant| &grant.device);
             json!({
                 "id": agent.id,
                 "name": agent.name,
                 "kit": agent.kit(),
                 "paused": agent.is_paused(),
-                "device_name": device.name,
-                "owner_name": device.user.name,
+                "device_name": device.map(|device| &device.name),
+                "owner_name": device.map(|device| &device.user.name),
                 "direct_message_id": opened.get(&agent.id),
             })
         }).collect::<Vec<_>>(),

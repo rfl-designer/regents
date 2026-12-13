@@ -37,19 +37,20 @@ pub struct StoreAgent {
 
 pub async fn create(current: CurrentMember) -> laravel::Result<Response> {
     laravel::abort_unless(current.member.can_manage_agents(), 403)?;
-    let used: Vec<Kit> = agents_of(&current.workspace).await?.iter().map(Agent::kit).collect();
+    // The reserved kit of the `Maestro` is no kit a `Member` could pick, so it is not among the used ones.
+    let used: Vec<Kit> = agents_of(&current.workspace)
+        .await?
+        .iter()
+        .filter(|agent| !agent.is_maestro)
+        .map(Agent::kit)
+        .collect();
     let form_id = laravel::str::random(16);
     let suggested_kit = Kit::seeded(&form_id, &used.iter().copied().collect::<HashSet<_>>());
     let default_channel = match current.workspace.default_channel_id {
         Some(id) => Channel::find(id).await?,
         None => None,
     };
-    let grants = DeviceGrant::query()
-        .with(DeviceGrant::device.with(Device::user))
-        .filter(DeviceGrant::workspace_id.eq(current.workspace.id) & DeviceGrant::revoked_at.is_null())
-        .order_by(DeviceGrant::id)
-        .get()
-        .await?;
+    let grants = grant_choices(current.workspace.id).await?;
 
     Ok(Json(json!({
         "form_id": form_id,
@@ -57,16 +58,33 @@ pub async fn create(current: CurrentMember) -> laravel::Result<Response> {
         "used_kits": used,
         "instructions_limit": INSTRUCTIONS_LIMIT,
         "default_channel": default_channel.map(|channel| json!({ "id": channel.id, "name": channel.name })),
-        "grants": grants.iter().map(|grant| json!({
-            "id": grant.id,
-            "owner_name": grant.device.user.name,
-            "folders": grant.folders.0,
-            "autonomy_cap": grant.autonomy_cap,
-            "device": { "id": grant.device.id, "name": grant.device.name, "state": grant.device.state },
-            "inventory": grant.device.inventory.as_ref().map(|inventory| &inventory.0),
-        })).collect::<Vec<_>>(),
+        "grants": grants,
     }))
     .into_response())
+}
+
+/// The active `DeviceGrant`s of the `Workspace` an `Agent` can run on, with what the form of an `Agent` shows of each.
+async fn grant_choices(workspace_id: i64) -> laravel::Result<Vec<serde_json::Value>> {
+    let grants = DeviceGrant::query()
+        .with(DeviceGrant::device.with(Device::user))
+        .filter(DeviceGrant::workspace_id.eq(workspace_id) & DeviceGrant::revoked_at.is_null())
+        .order_by(DeviceGrant::id)
+        .get()
+        .await?;
+
+    Ok(grants
+        .iter()
+        .map(|grant| {
+            json!({
+                "id": grant.id,
+                "owner_name": grant.device.user.name,
+                "folders": grant.folders.0,
+                "autonomy_cap": grant.autonomy_cap,
+                "device": { "id": grant.device.id, "name": grant.device.name, "state": grant.device.state },
+                "inventory": grant.device.inventory.as_ref().map(|inventory| &inventory.0),
+            })
+        })
+        .collect())
 }
 
 pub async fn store(current: CurrentMember, Valid(form): Valid<StoreAgent>) -> laravel::Result<Redirect> {
@@ -137,11 +155,17 @@ pub async fn update(
 pub async fn show(current: CurrentMember, Params((_, id)): Params<(i64, i64)>) -> laravel::Result<Page> {
     let agent = current.agent(id).await?;
     let (queue, hidden_count) = queue_of(&current, &agent).await?;
-    let grant = DeviceGrant::query()
-        .with(DeviceGrant::device)
-        .filter(DeviceGrant::id.eq(agent.device_grant_id))
-        .first_or_fail()
-        .await?;
+    let grant = match agent.device_grant_id {
+        Some(grant_id) => Some(
+            DeviceGrant::query()
+                .with(DeviceGrant::device)
+                .filter(DeviceGrant::id.eq(grant_id))
+                .first_or_fail()
+                .await?,
+        ),
+        None => None,
+    };
+    let manages = current.member.can_manage_agents();
 
     Ok(inertia::render(
         "agents/Show",
@@ -157,24 +181,25 @@ pub async fn show(current: CurrentMember, Params((_, id)): Params<(i64, i64)>) -
                 "paused": agent.is_paused(),
                 "paused_reason": agent.is_paused().then_some("DeviceGrant revogado"),
                 "archived": agent.is_archived(),
+                "is_maestro": agent.is_maestro,
                 "root": agent.root,
                 "autonomy": agent.autonomy,
-                "effective": agent.autonomy.effective(grant.autonomy_cap),
-                "autonomy_cap": grant.autonomy_cap,
-                "device": { "name": grant.device.name, "state": grant.device.state },
+                "effective": grant.as_ref().map_or(agent.autonomy, |grant| agent.autonomy.effective(grant.autonomy_cap)),
+                "autonomy_cap": grant.as_ref().map(|grant| grant.autonomy_cap),
+                "device": grant.as_ref().map(|grant| json!({ "name": grant.device.name, "state": grant.device.state })),
             }),
             budget => budgets::of_agent(&agent, &current.workspace.timezone).await?,
-            grant_budget => match current.member.can_manage_agents() {
-                true => budgets::of_grant(&grant, &current.workspace.timezone).await?,
-                false => None,
+            grant_budget => match (manages, &grant) {
+                (true, Some(grant)) => budgets::of_grant(grant, &current.workspace.timezone).await?,
+                _ => None,
             },
-            edit => current.member.can_manage_agents().then(|| json!({
+            edit => grant.as_ref().filter(|_| manages).map(|grant| json!({
                 "folders": grant.folders.0,
                 "inventory": grant.device.inventory.as_ref().map(|inventory| &inventory.0),
             })),
-            tools => match current.member.can_manage_agents() {
-                true => Some(tools_of(&agent, &grant).await?),
-                false => None,
+            tools => match (manages, &grant) {
+                (true, Some(grant)) => Some(tools_of(&agent, grant).await?),
+                _ => None,
             },
             instructions => json!({
                 "content": agent.instructions.as_deref().unwrap_or_default(),
@@ -191,6 +216,11 @@ pub async fn show(current: CurrentMember, Params((_, id)): Params<(i64, i64)>) -
                 false => None,
             },
             channels => visible_channels(&current, &agent).await?,
+            // Only an `Owner` or `Admin` binds the `Maestro`.
+            binding_grants => match manages && agent.is_maestro {
+                true => Some(grant_choices(current.workspace.id).await?),
+                false => None,
+            },
             queue => queue,
             hidden_count => hidden_count,
         },
@@ -322,13 +352,13 @@ async fn agents_of(workspace: &Workspace) -> laravel::Result<Vec<Agent>> {
     Agent::query().filter(Agent::workspace_id.eq(workspace.id)).get().await
 }
 
-fn trimmed(model: Option<String>) -> Option<String> {
+pub(crate) fn trimmed(model: Option<String>) -> Option<String> {
     model
         .map(|model| model.trim().to_owned())
         .filter(|model| !model.is_empty())
 }
 
-fn field_of(refusal: &AgentError) -> &'static str {
+pub(crate) fn field_of(refusal: &AgentError) -> &'static str {
     match refusal {
         AgentError::InvalidName | AgentError::NameTaken => "name",
         AgentError::KitTaken => "kit",

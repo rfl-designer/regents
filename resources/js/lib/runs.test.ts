@@ -4,6 +4,7 @@ import { formatDate, type Key, type Params, translate, type Translate } from '@/
 import {
     briefError,
     budgetNoticeAgent,
+    isMaestroUnboundNotice,
     clockOf,
     elapsed,
     groupParts,
@@ -128,6 +129,12 @@ test('the time of a running Run counts minutes and seconds from its start', () =
     expect(elapsed(start, Date.parse('2026-12-11T12:00:05Z'))).toBe('0:05');
     expect(elapsed(start, Date.parse('2026-12-11T11:59:58Z'))).toBe('0:00');
     expect(elapsed(start, Date.parse('2026-12-11T13:02:14Z'))).toBe('1:02:14');
+});
+
+test('the notice of the maestro without a Device is known in pt and in en', () => {
+    expect(isMaestroUnboundNotice('Um Owner ou Admin precisa ligar o maestro a um Device.')).toBe(true);
+    expect(isMaestroUnboundNotice('An Owner or Admin needs to bind the maestro to a Device.')).toBe(true);
+    expect(isMaestroUnboundNotice('Ana entrou no canal.')).toBe(false);
 });
 
 const read = (file_path: string) => ({

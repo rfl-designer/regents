@@ -9,8 +9,8 @@ use app::actions::direct_messages::{DirectTarget, open_direct_message};
 use app::actions::mcp_servers::{self, EnabledServer};
 use app::actions::wiki::{self, Draft, Writer};
 use app::models::{
-    Agent, AgentMemoryRevision, AgentSecret, ApprovalRequest, ApprovalState, Channel, ConversationKind, McpServer,
-    McpTool, Message, Run, ToolRisk, WikiPage, WikiPageRevision,
+    Agent, AgentMemoryRevision, AgentSecret, ApprovalRequest, ApprovalState, BoardColumn, Channel, ConversationKind,
+    McpServer, McpTool, Message, Run, ToolRisk, WikiPage, WikiPageRevision,
 };
 use laravel::http::client::{self, Request};
 use laravel::model::{create, update};
@@ -1069,9 +1069,11 @@ async fn list_agents_gives_the_current_colleagues_of_a_conversation_the_agent_is
     app: Application,
 ) -> laravel::Result<()> {
     const NOBODY: &str = "There are no other agents in that conversation.";
+    const MAESTRO: &str = "- @maestro: Chief of Staff do Workspace: organiza Channels, Boards, Routines e Agents.";
     let _http = remote();
     let mut live = live(&app).await?;
-    assert_eq!(text(&live.call("list_agents", json!({})).await), NOBODY);
+    // The `Maestro` takes part in every channel.
+    assert_eq!(text(&live.call("list_agents", json!({})).await), MAESTRO);
 
     // Joined during the `Run`.
     let mut neighbour = live.world.agent("vizinho", "/v").await?;
@@ -1084,7 +1086,7 @@ async fn list_agents_gives_the_current_colleagues_of_a_conversation_the_agent_is
         .expect("the write is valid");
     assert_eq!(
         text(&live.call("list_agents", json!({})).await),
-        "- @vizinho: Escreve os testes"
+        format!("{MAESTRO}\n- @vizinho: Escreve os testes")
     );
 
     let other = live.world.channel().await?;
@@ -1105,6 +1107,74 @@ async fn list_agents_gives_the_current_colleagues_of_a_conversation_the_agent_is
         .call("list_agents", json!({ "conversation": format!("dm:{}", direct.id) }))
         .await;
     assert_eq!(text(&in_direct), NOBODY);
+
+    Ok(())
+}
+
+/// An ordinary `Agent` keeps its tools and its reach: no `channel` in the `Task` tools, and a `channel` it sends is
+/// ignored (Spec 4.3, regression).
+#[laravel::test]
+async fn an_ordinary_agent_keeps_its_tools_and_ignores_a_channel(app: Application) -> laravel::Result<()> {
+    let _http = remote();
+    let mut live = live(&app).await?;
+    let other = live.world.channel().await?;
+    for channel in [&live.world.general, &other] {
+        app.post(format!("{}/board", live.world.channel_url(channel)))
+            .acting_as(&live.world.owner)
+            .json(json!({}))
+            .await
+            .assert_redirect();
+    }
+    live.world
+        .say(&app, &other, "segredo de outro canal")
+        .await
+        .assert_status(201);
+    let backlog = BoardColumn::query()
+        .filter(BoardColumn::name.eq("Backlog"))
+        .order_by(BoardColumn::id.desc())
+        .first_or_fail()
+        .await?;
+    app.post(format!("{}/tasks", live.world.channel_url(&other)))
+        .acting_as(&live.world.owner)
+        .json(json!({ "column_id": backlog.id, "title": "Tarefa de outro canal" }))
+        .await
+        .assert_redirect();
+
+    live.ask("tools/list", Value::Null).await;
+    let listed = live.answer().await;
+    let tools = listed["tools"].as_array().unwrap();
+    let list = tools.iter().find(|tool| tool["name"] == "list_tasks").unwrap();
+    assert_eq!(list["inputSchema"]["properties"], json!({}));
+    let read = tools.iter().find(|tool| tool["name"] == "read_messages").unwrap();
+    let names = read["inputSchema"]["properties"]["conversation"]["description"]
+        .as_str()
+        .unwrap();
+    assert!(names.contains("#geral") && !names.contains(&other.name), "{names}");
+
+    let here = live.call("list_tasks", json!({})).await;
+    let named = live.call("list_tasks", json!({ "channel": other.name })).await;
+    assert_eq!(named, here);
+    assert!(!text(&named).contains("Tarefa de outro canal"), "{named}");
+    let found = live.call("search_messages", json!({ "query": "segredo" })).await;
+    assert_eq!(text(&found), "No messages.");
+
+    Ok(())
+}
+
+/// Scenario 22: the management tools do not exist for an ordinary `Agent`.
+#[laravel::test]
+async fn an_ordinary_agent_has_no_management_tools(app: Application) -> laravel::Result<()> {
+    let _http = remote();
+    let mut live = live(&app).await?;
+
+    let names = live.tool_names().await;
+    for tool in ["create_channel", "invite_to_channel", "remove_from_channel"] {
+        assert!(!names.iter().any(|name| name == tool), "{names:?}");
+        let refused = live.call(tool, json!({ "name": "novo", "visibility": "public" })).await;
+        assert_eq!(refused["isError"], true);
+        assert_eq!(text(&refused), format!("There is no tool named {tool}."));
+    }
+    assert_eq!(Channel::query().filter(Channel::name.eq("novo")).count().await?, 0);
 
     Ok(())
 }

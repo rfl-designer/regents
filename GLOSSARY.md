@@ -45,7 +45,7 @@ A directory on one **Device**, set by an `Owner` or `Admin` for one **Channel** 
 _Avoid_: Project folder, channel directory, workspace path
 
 **Agent**:
-A CLI-backed AI collaborator belonging to a **Workspace**, known to **Members** and to other **Agents** by its name and a short description of what it does, bound to a default root directory within an authorized **DeviceGrant** (a **ChannelRoot** replaces it where one applies), that participates in **Channels**, **DirectMessages**, and **Columns**.
+A CLI-backed AI collaborator belonging to a **Workspace**, known to **Members** and to other **Agents** by its name and a short description of what it does, bound to a default root directory within an authorized **DeviceGrant** (a **ChannelRoot** replaces it where one applies; only the **Maestro** can be unbound, and then it never runs), that participates in **Channels**, **DirectMessages**, and **Columns**.
 _Avoid_: Bot, assistant, worker, participant, actor
 
 **AgentInstructions**:
@@ -67,7 +67,7 @@ _Avoid_: Local MCP, stdio server, device tool, plugin
 ### Collaboration
 
 **Channel**:
-A named public or private space within a **Workspace** where invited **Members** and **Agents** exchange **Messages** and optionally organize work on a **Board**.
+A named public or private space within a **Workspace** where invited **Members** and **Agents**, and always the **Maestro**, exchange **Messages** and optionally organize work on a **Board**.
 _Avoid_: Room, group, stream
 
 **DirectMessage**:
@@ -122,8 +122,12 @@ _Avoid_: Transition, auto-move, pass-along
 
 ### Agent Runtime & Governance
 
+**Maestro**:
+The single system **Agent** of a **Workspace**, named `maestro`, which Regents creates with the **Workspace** and which no **Member** can create, rename, archive or delete; it takes part in every **Channel** of its **Workspace**, private ones included, accepts no trigger until an `Owner` or `Admin` binds it to a **DeviceGrant**, reads and manages the **Workspace** on behalf of the **Member** who started the request, even through other **Agents**, and never beyond what that **Member** may see or do, and never sees another **Workspace**.
+_Avoid_: Chief of Staff, assistant, admin bot, system bot
+
 **Session**:
-A persistent conversational context maintained by an **Agent** for a single scope (the main timeline of a **Channel**, the main timeline of a **DirectMessage**, a **Thread**, or a **Task**), spanning one or more **Runs**, at most one of them running at a time; a **Member** can reset the **Session** of a main timeline to start it fresh, and each **Agent** working on a **Task** keeps its own **Session** for it.
+A persistent conversational context maintained by an **Agent** for a single scope (the main timeline of a **Channel**, the main timeline of a **DirectMessage**, a **Thread**, or a **Task**), spanning one or more **Runs**, at most one of them running at a time; a **Member** can reset the **Session** of a main timeline to start it fresh, and each **Agent** working on a **Task** keeps its own **Session** for it; the **Maestro** keeps one **Session** per scope and per **Member** on whose behalf it acts.
 _Avoid_: Conversation state, CLI thread, context window
 
 **Run**:
@@ -151,7 +155,7 @@ An optional token ceiling for a daily, weekly, or monthly calendar window, set o
 _Avoid_: Quota, limit, spending cap, billing plan, cost
 
 **AuditEvent**:
-An immutable record of a configuration change in a **Workspace** (to an **Agent**, **ChannelRoot**, **Device**, **DeviceGrant**, **Budget**, **McpServer**, **AgentSecret**, **Routine**, **Member** role, or **Invitation**), naming who made it, when, and the previous and new values; `Owner` and `Admin` **Members** see all of them, and a **Device**'s owning **User** sees those about their **Devices** and **DeviceGrants**.
+An immutable record of a configuration change in a **Workspace** (to an **Agent**, **ChannelRoot**, **Device**, **DeviceGrant**, **Budget**, **McpServer**, **AgentSecret**, **Routine**, **Member** role, or **Invitation**), naming who made it and, when the **Maestro** made it on their behalf, the **Maestro** and any **Agent** that asked it, when, and the previous and new values; `Owner` and `Admin` **Members** see all of them, and a **Device**'s owning **User** sees those about their **Devices** and **DeviceGrants**.
 _Avoid_: Log entry, activity, history, change log
 
 ### Knowledge & Memory

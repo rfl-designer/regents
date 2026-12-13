@@ -1,0 +1,11 @@
+FAIL
+defeito plantado: um Member comum liga o Maestro (src/http/handlers/maestro_bindings.rs)
+comando: cargo test -q --test app -- maestro_bindings:: agent_instructions::
+exit 101
+maestro_bindings::a_plain_member_cannot_bind_the_maestro --- FAILED
+failures:
+thread 'maestro_bindings::a_plain_member_cannot_bind_the_maestro' (599) panicked at tests/app/maestro_bindings.rs:224:10:
+failures:
+    maestro_bindings::a_plain_member_cannot_bind_the_maestro
+test result: FAILED. 17 passed; 1 failed; 0 ignored; 0 measured; 990 filtered out; finished in 3.91s
+error: test failed, to rerun pass `--test app`

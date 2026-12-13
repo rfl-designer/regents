@@ -140,9 +140,10 @@ async fn refusal(member: &Member, input: NewAgent) -> String {
         .to_string()
 }
 
+/// The `Agent`s of the `Workspace` that a `Member` created: all but the `Maestro`.
 async fn agents_of(workspace: &Workspace) -> laravel::Result<Vec<Agent>> {
     Agent::query()
-        .filter(Agent::workspace_id.eq(workspace.id))
+        .filter(Agent::workspace_id.eq(workspace.id) & Agent::is_maestro.eq(false))
         .order_by(Agent::id)
         .get()
         .await
@@ -208,7 +209,7 @@ async fn a_plain_member_gets_403_and_an_admin_creates_with_the_grant_of_another_
             agent.model.clone(),
             agent.kit()
         ),
-        ("revisor", grant.id, "/srv/api", None, first_kit())
+        ("revisor", Some(grant.id), "/srv/api", None, first_kit())
     );
 
     Ok(())
@@ -539,7 +540,10 @@ async fn inviting_to_the_default_channel_creates_the_participation_and_not_invit
         .await
         .map_err(|error| laravel::Error::msg(error.to_string()))?;
 
-    let participations = AgentChannelParticipant::query().get().await?;
+    let participations = AgentChannelParticipant::query()
+        .filter(AgentChannelParticipant::agent_id.is_in([invited.id, alone.id]))
+        .get()
+        .await?;
     assert_eq!(
         participations
             .iter()
@@ -675,21 +679,24 @@ async fn the_shell_lists_paused_agents_after_the_active_ones(app: Application) -
         .acting_as(&owner)
         .await;
 
+    // The `Maestro` comes first by its name and has no `Device` yet.
     page.assert_inertia()
-        .has_count("shell.agents", 2)
-        .equals("shell.agents.0.id", zeta.id)
-        .equals("shell.agents.0.paused", false)
-        .equals("shell.agents.0.activity", "idle")
-        .equals("shell.agents.0.cli", "claude")
-        .equals("shell.agents.0.root_name", "api")
+        .has_count("shell.agents", 3)
+        .equals("shell.agents.0.name", "maestro")
+        .equals("shell.agents.0.device", serde_json::Value::Null)
+        .equals("shell.agents.1.id", zeta.id)
+        .equals("shell.agents.1.paused", false)
+        .equals("shell.agents.1.activity", "idle")
+        .equals("shell.agents.1.cli", "claude")
+        .equals("shell.agents.1.root_name", "api")
         .equals(
-            "shell.agents.0.device",
+            "shell.agents.1.device",
             json!({ "id": device.id, "name": device.name, "state": "online" }),
         )
-        .equals("shell.agents.1.id", alpha.id)
-        .equals("shell.agents.1.paused", true)
-        .equals("shell.agents.1.root_name", "pacote")
-        .equals("shell.agents.1.kit", json!(alpha.kit()));
+        .equals("shell.agents.2.id", alpha.id)
+        .equals("shell.agents.2.paused", true)
+        .equals("shell.agents.2.root_name", "pacote")
+        .equals("shell.agents.2.kit", json!(alpha.kit()));
 
     Ok(())
 }
@@ -1810,6 +1817,52 @@ async fn instructions_over_8192_bytes_refuse_the_agent(app: Application) -> lara
         )]);
 
     assert!(agents_of(&workspace).await?.is_empty());
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn the_database_refuses_an_unbound_agent_that_is_not_the_maestro(_app: Application) -> laravel::Result<()> {
+    let world = world().await?;
+    let id = world.agent("revisor", "/r").await?.id;
+
+    let refused = db::query!(
+        "INSERT INTO agents (workspace_id, device_grant_id, name, cli, root, kit_shape, kit_color, kit_eyes,
+                             created_at, updated_at)
+         SELECT workspace_id, NULL, 'solto', cli, root, CASE WHEN kit_shape = 'wide' THEN 'tall' ELSE 'wide' END, kit_color, kit_eyes, now(), now()
+         FROM agents WHERE id = {id}"
+    )
+    .update()
+    .await;
+
+    let error = refused.expect_err("an unbound Agent that is not the Maestro");
+    assert!(error.to_string().contains("agents_unbound_only_maestro"), "{error}");
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn the_database_refuses_a_second_maestro_in_a_workspace(_app: Application) -> laravel::Result<()> {
+    let world = world().await?;
+    let id = world.agent("revisor", "/r").await?.id;
+
+    let refused = db::query!(
+        "INSERT INTO agents (workspace_id, device_grant_id, name, cli, root, kit_shape, kit_color, kit_eyes, is_maestro,
+                             created_at, updated_at)
+         SELECT workspace_id, NULL::bigint, 'maestro-a', cli, '', CASE WHEN kit_shape = 'wide' THEN 'tall' ELSE 'wide' END, kit_color, kit_eyes, true, now(), now()
+         FROM agents WHERE id = {id}
+         UNION ALL
+         SELECT workspace_id, NULL::bigint, 'maestro-b', cli, '', CASE WHEN kit_shape = 'hexagon' THEN 'screen' ELSE 'hexagon' END, kit_color, kit_eyes, true, now(), now()
+         FROM agents WHERE id = {id}"
+    )
+    .update()
+    .await;
+
+    let error = refused.expect_err("two Maestros in one Workspace");
+    assert!(
+        error.to_string().contains("agents_one_maestro_per_workspace"),
+        "{error}"
+    );
 
     Ok(())
 }

@@ -12,7 +12,7 @@ use tokio::sync::mpsc;
 
 use crate::actions::mcp_gateway::{Origin, live_run};
 use crate::actions::mcp_tools;
-use crate::models::{Agent, Attachment, Member, Message};
+use crate::models::{Agent, Attachment, Member, Message, Run};
 
 /// The largest file of an upload (the validation says 25 600 KB).
 const MAX_BYTES: u64 = 25 * 1024 * 1024;
@@ -257,15 +257,16 @@ pub async fn deliver(
 /// The `Attachment` when it belongs to a `Message` of a conversation of the `Agent` of a live `Run` of this `Device`
 /// (ADR 0008).
 async fn readable(origin: Origin, run_id: i64, attachment_id: i64) -> laravel::Result<Option<Attachment>> {
-    let Some((_, agent)) = live_run(origin, run_id).await? else {
+    let Some((run, agent)) = live_run(origin, run_id).await? else {
         return Ok(None);
     };
 
-    in_scope(&agent, attachment_id).await
+    in_scope(&run, &agent, attachment_id).await
 }
 
-/// The `Attachment` when it belongs to a `Message` of a conversation where the `Agent` is (ADR 0008).
-pub(crate) async fn in_scope(agent: &Agent, attachment_id: i64) -> laravel::Result<Option<Attachment>> {
+/// The `Attachment` when it belongs to a `Message` of a conversation the `Run` reads: where the `Agent` is (ADR 0008),
+/// or the reach of the origin `Member` for the `Maestro` (Spec 4.3).
+pub(crate) async fn in_scope(run: &Run, agent: &Agent, attachment_id: i64) -> laravel::Result<Option<Attachment>> {
     let Some(attachment) = Attachment::query()
         .filter(Attachment::id.eq(attachment_id) & Attachment::workspace_id.eq(agent.workspace_id))
         .first()
@@ -277,7 +278,9 @@ pub(crate) async fn in_scope(agent: &Agent, attachment_id: i64) -> laravel::Resu
         return Ok(None);
     };
 
-    Ok(mcp_tools::reads(agent, message.channel_id).await?.then_some(attachment))
+    Ok(mcp_tools::reads(run, agent, message.channel_id)
+        .await?
+        .then_some(attachment))
 }
 
 /// What the CLI sees of an `Attachment`: id, name, size and type. Never the bytes or the path on the volume.

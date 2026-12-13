@@ -180,7 +180,7 @@ pub async fn rows(channel: &Channel) -> laravel::Result<Vec<serde_json::Value>> 
                     agents
                         .iter()
                         .filter_map(|agent| {
-                            let grant = grants.iter().find(|grant| grant.id == agent.device_grant_id)?;
+                            let grant = grants.iter().find(|grant| Some(grant.id) == agent.device_grant_id)?;
                             let holds = grant.folders.0.iter().any(|folder| contains(folder, root));
                             (!holds).then_some(agent.name.as_str())
                         })

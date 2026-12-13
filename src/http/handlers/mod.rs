@@ -1,5 +1,6 @@
 pub mod agent_archives;
 pub mod agent_budgets;
+pub mod agent_instruction_defaults;
 pub mod agent_instructions;
 pub mod agent_memories;
 pub mod agent_memory_restorations;
@@ -39,6 +40,7 @@ pub mod home;
 pub mod inventory_checks;
 pub mod invitation_acceptances;
 pub mod invitations;
+pub mod maestro_bindings;
 pub mod mcp_server_checks;
 pub mod mcp_server_tools;
 pub mod mcp_servers;

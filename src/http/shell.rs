@@ -111,7 +111,8 @@ struct AgentItem {
     kit: Kit,
     paused: bool,
     activity: AgentActivity,
-    device: AgentDevice,
+    /// `None` for the `Maestro` before it is bound to a `Device`.
+    device: Option<AgentDevice>,
     root_name: String,
     direct_message_id: Option<i64>,
 }
@@ -131,18 +132,18 @@ impl AgentItem {
             .find(|part| !part.is_empty())
             .unwrap_or("/")
             .to_owned();
-        let device = agent.device_grant.device.clone();
+        let device = agent.device_grant.as_ref().map(|grant| AgentDevice {
+            id: grant.device.id,
+            name: grant.device.name.clone(),
+            state: grant.device.state,
+        });
 
         Self {
             id: agent.id,
             kit: agent.kit(),
             paused: agent.is_paused(),
             cli: agent.cli,
-            device: AgentDevice {
-                id: device.id,
-                name: device.name.clone(),
-                state: device.state,
-            },
+            device,
             root_name,
             direct_message_id,
             name: agent.name,

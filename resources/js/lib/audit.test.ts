@@ -7,6 +7,7 @@ import {
     auditQuery,
     auditSentence,
     auditSentenceParts,
+    auditVia,
     cutText,
     valueText,
 } from '@/lib/audit';
@@ -24,6 +25,7 @@ function row(fields: Partial<AuditRow> & Pick<AuditRow, 'subject_type' | 'action
         after: null,
         created_at: '2026-12-10T12:00:00Z',
         href: null,
+        via: [],
         ...fields,
     };
 }
@@ -33,6 +35,16 @@ test('a row reads as a sentence of its author, its action, its type and its name
 
     expect(auditSentence(t('pt-BR'), created)).toBe('Ana criou Agent nora');
     expect(auditSentence(t('en'), created)).toBe('Ana created Agent nora');
+});
+
+test('a change through the maestro says so after the name, with each agent of the chain', () => {
+    const through = row({ subject_type: 'agent', action: 'created', via: ['maestro', 'bela'] });
+
+    expect(auditSentence(t('pt-BR'), through)).toBe('Ana criou Agent nora por meio de maestro · bela');
+    expect(auditSentence(t('en'), through)).toBe('Ana created Agent nora via maestro · bela');
+    // The page shows the chain apart from the linked sentence.
+    expect(auditSentenceParts(t('pt-BR'), through).after).toBe('');
+    expect(auditVia(t('pt-BR'), through)).toBe('por meio de maestro · bela');
 });
 
 test('the sentence splits around the name, so the name can be a link without changing the words', () => {
@@ -115,6 +127,7 @@ test('a new flag shows only when it is on, an empty field does not show, and a r
 
     expect(fields(null, { archived: false, default: true })).toEqual(['default']);
     expect(fields(null, { cron: '0 9 * * *', pause_reason: null })).toEqual(['cron']);
+    expect(fields(null, { cli: 'claude', root: '' })).toEqual(['cli']);
     expect(fields({ name: 'lia' }, { name: 'nora' })).toEqual(['name']);
     expect(fields({ paused: true }, { paused: false })).toEqual(['paused']);
 });

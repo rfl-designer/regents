@@ -35,7 +35,9 @@ pub async fn update(
     laravel::abort_unless(current.member.can_manage_agents(), 403)?;
     budgets::set_agent(&current.user, &agent, form.stored()).await?;
     // A ceiling lowered under the consumption stops the `Queued` `Run`s now.
-    runs::dispatch(DeviceGrant::find_or_fail(agent.device_grant_id).await?.device_id).await?;
+    if let Some(grant_id) = agent.device_grant_id {
+        runs::dispatch(DeviceGrant::find_or_fail(grant_id).await?.device_id).await?;
+    }
 
     inertia::flash("notice", "Budget gravado.")?;
     Ok(Redirect::to(format!(

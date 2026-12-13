@@ -31,6 +31,8 @@ type EditableAgent = {
     root: string;
     autonomy: AutonomyLevel;
     autonomy_cap: AutonomyLevel;
+    /** The name, the description and the kit of the `Maestro` are fixed: the form keeps sending them as they are. */
+    is_maestro: boolean;
 };
 
 type Fields = {
@@ -103,7 +105,7 @@ export default function EditAgentDrawer({
     );
 }
 
-function EditForm({
+export function EditForm({
     workspaceId,
     agent,
     folders,
@@ -129,7 +131,7 @@ function EditForm({
         ...splitRoot(agent.root, folders),
     });
     const root = joinRoot(form.data.folder, form.data.subfolder);
-    const kitTaken = usedKits.some((used) => sameKit(used, form.data.kit));
+    const kitTaken = !agent.is_maestro && usedKits.some((used) => sameKit(used, form.data.kit));
     const preview = normalizeName(form.data.name);
     const errors: Partial<Record<string, string>> = form.errors;
 
@@ -147,33 +149,37 @@ function EditForm({
 
     return (
         <form onSubmit={submit} className="flex flex-col gap-5">
-            <label className="flex flex-col gap-1.5 text-sm font-medium">
-                {t('common.name')}
-                <input
-                    name="name"
-                    required
-                    maxLength={80}
-                    value={form.data.name}
-                    onChange={(event) => form.setData('name', event.target.value)}
-                    className={fieldClass}
-                />
-                <span className="font-mono text-muted" aria-live="polite">
-                    @{preview || t('agent_form.name_fallback')}
-                </span>
-                <Problem text={errors.name} />
-            </label>
+            {!agent.is_maestro && (
+                <>
+                    <label className="flex flex-col gap-1.5 text-sm font-medium">
+                        {t('common.name')}
+                        <input
+                            name="name"
+                            required
+                            maxLength={80}
+                            value={form.data.name}
+                            onChange={(event) => form.setData('name', event.target.value)}
+                            className={fieldClass}
+                        />
+                        <span className="font-mono text-muted" aria-live="polite">
+                            @{preview || t('agent_form.name_fallback')}
+                        </span>
+                        <Problem text={errors.name} />
+                    </label>
 
-            <label className="flex flex-col gap-1.5 text-sm font-medium">
-                {t('agent_form.description')}
-                <input
-                    name="description"
-                    value={form.data.description}
-                    onChange={(event) => form.setData('description', event.target.value)}
-                    className={fieldClass}
-                />
-                <span className="font-normal text-muted">{t('agent_form.description_hint')}</span>
-                <Problem text={errors.description} />
-            </label>
+                    <label className="flex flex-col gap-1.5 text-sm font-medium">
+                        {t('agent_form.description')}
+                        <input
+                            name="description"
+                            value={form.data.description}
+                            onChange={(event) => form.setData('description', event.target.value)}
+                            className={fieldClass}
+                        />
+                        <span className="font-normal text-muted">{t('agent_form.description_hint')}</span>
+                        <Problem text={errors.description} />
+                    </label>
+                </>
+            )}
 
             <RootPicker
                 folders={folders}
@@ -239,12 +245,14 @@ function EditForm({
                 error={errors.autonomy}
             />
 
-            <KitPicker
-                kit={form.data.kit}
-                used={usedKits}
-                onChange={(kit) => form.setData('kit', kit)}
-                error={kitTaken ? t('agent_form.kit_taken') : errors.kit}
-            />
+            {!agent.is_maestro && (
+                <KitPicker
+                    kit={form.data.kit}
+                    used={usedKits}
+                    onChange={(kit) => form.setData('kit', kit)}
+                    error={kitTaken ? t('agent_form.kit_taken') : errors.kit}
+                />
+            )}
 
             <Problem text={errors.form} />
             <div className="flex justify-end gap-2">

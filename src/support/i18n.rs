@@ -268,9 +268,22 @@ pub static TEXTS: &[(&str, &str)] = &[
         "The description has {} characters and the limit is 256.",
     ),
     ("O teto do DeviceGrant é {}.", "The ceiling of the DeviceGrant is {}."),
+    (
+        "O AutonomyLevel do maestro desceu para {} por causa do limite do DeviceGrant.",
+        "The maestro AutonomyLevel went down to {} because of the DeviceGrant limit.",
+    ),
+    (
+        "Um Owner ou Admin precisa ligar o maestro a um Device.",
+        "An Owner or Admin needs to bind the maestro to a Device.",
+    ),
     ("Edições permitidas", "Edits allowed"),
     ("Autônomo", "Autonomous"),
     ("Este Agent está pausado.", "This Agent is paused."),
+    ("O maestro não pode ser arquivado.", "The maestro cannot be archived."),
+    (
+        "O maestro não sai dos Channels.",
+        "The maestro does not leave the Channels.",
+    ),
     ("Este Agent está arquivado.", "This Agent is archived."),
     (
         "Escolha um Agent convidado para este canal.",
@@ -519,6 +532,10 @@ pub static TEXTS: &[(&str, &str)] = &[
         "The access of the Device of the Agent was revoked.",
     ),
     ("O Agent está arquivado.", "The Agent is archived."),
+    (
+        "O maestro não está ligado a um Device.",
+        "The maestro is not bound to a Device.",
+    ),
     ("A cada {} min", "Every {} min"),
     ("A cada hora", "Every hour"),
     ("Todo dia às {}", "Every day at {}"),

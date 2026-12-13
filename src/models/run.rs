@@ -30,6 +30,10 @@ pub struct Run {
     pub root: Option<String>,
     /// The `Device` the `Run` went out to; `None` for a `Run` that never started.
     pub device_id: Option<i64>,
+    /// The `DeviceGrant` of the `Agent` when the `Run` started; `None` before it starts, or when the grant was deleted.
+    pub device_grant_id: Option<i64>,
+    /// The `Member` the `Run` acts for (Spec 4.2). `None` with no origin; a removed `Member` reads as `None` too.
+    pub origin_member_id: Option<i64>,
     /// The folder where the daemon started the CLI, from its `workdir` event.
     pub workdir: Option<String>,
     pub autonomy: Option<AutonomyLevel>,
@@ -87,6 +91,18 @@ pub struct Run {
     pub channel: BelongsTo<Channel>,
     #[belongs_to]
     pub message: BelongsTo<Message>,
+}
+
+impl Run {
+    /// The `DeviceGrant` of the `Run`: the one it started with, or the binding of its `Agent` while it has not started. A
+    /// `Run` that started on a grant that is gone has none, as if the grant were revoked.
+    pub fn grant_id(&self, agent: &Agent) -> Option<i64> {
+        if self.started_at.is_some() {
+            self.device_grant_id
+        } else {
+            agent.device_grant_id
+        }
+    }
 }
 
 /// A `Part` of the protocol as the `Run` projection keeps it. `open` is `true` until the part closes or the `Run` ends.

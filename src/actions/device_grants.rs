@@ -3,7 +3,7 @@ use laravel::model::{create, update};
 use laravel::prelude::*;
 use serde_json::{Value, json};
 
-use crate::actions::agents::pause_agents;
+use crate::actions::agents::{pause_agents, unbind_maestros};
 use crate::actions::approvals;
 use crate::actions::audit_events::{self, Actor, Subject};
 use crate::actions::runs::{dispatch, stop_for_revocation, stop_in_daemons};
@@ -212,9 +212,10 @@ pub(crate) async fn revoke_grants(
         .await?;
     }
 
-    let paused = pause_agents(tx, &ids).await?;
+    let mut stopped = pause_agents(tx, &ids).await?;
+    stopped.extend(unbind_maestros(tx, actor, &ids).await?);
 
-    stop_for_revocation(&paused).await
+    stop_for_revocation(&stopped, &ids).await
 }
 
 /// Runs inside the removal of `member`, after `remove_member` locked the `Workspace`.

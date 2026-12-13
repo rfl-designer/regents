@@ -10,6 +10,8 @@ import BudgetForm from '@/components/BudgetForm';
 import AgentTools, { type AgentToolsProps } from '@/components/AgentTools';
 import { AUTONOMY_LABEL } from '@/components/AgentFormParts';
 import EditAgentDrawer from '@/components/EditAgentDrawer';
+import MaestroBindingDrawer from '@/components/MaestroBindingDrawer';
+import type { FormGrant } from '@/components/NewAgentDrawer';
 import RunsTab from '@/components/RunsTab';
 import TabBar, { tabPanel } from '@/components/TabBar';
 import { useQuery } from '@/hooks/useQuery';
@@ -33,11 +35,13 @@ type Agent = {
     paused: boolean;
     paused_reason: string | null;
     archived: boolean;
+    is_maestro: boolean;
     root: string;
     autonomy: AutonomyLevel;
     effective: AutonomyLevel;
-    autonomy_cap: AutonomyLevel;
-    device: { name: string; state: DeviceState };
+    /** `null` with `device` for the `Maestro` before it is bound. */
+    autonomy_cap: AutonomyLevel | null;
+    device: { name: string; state: DeviceState } | null;
 };
 
 type AgentChannel = { id: number; name: string; visibility: ChannelVisibility };
@@ -82,9 +86,14 @@ type Props = {
     channels: AgentChannel[];
     queue: QueueRun[];
     hidden_count: number | null;
+    /** The `DeviceGrant`s the `Maestro` can bind to: only for the `Maestro`, and only for an `Owner` or `Admin`. */
+    binding_grants: FormGrant[] | null;
 };
 
 const QUEUE_PROPS = { only: ['queue', 'hidden_count', 'budget', 'grant_budget'], preserveScroll: true };
+
+const primaryAction =
+    'flex min-h-11 shrink-0 items-center justify-center rounded-lg bg-accent px-4 text-sm font-medium text-on-accent hover:opacity-90';
 
 export default function Show({
     agent,
@@ -97,6 +106,7 @@ export default function Show({
     channels,
     queue,
     hidden_count,
+    binding_grants,
 }: Props) {
     const { t, date } = useI18n();
     const { shell } = usePage<{ shell: Shell }>().props;
@@ -115,6 +125,9 @@ export default function Show({
     const [activity, setActivity] = useState<AgentActivity>('idle');
     const [editingBudget, setEditingBudget] = useState(false);
     const canEdit = edit !== null;
+    const unboundMaestro = agent.is_maestro && agent.device === null;
+    // An `Owner` or `Admin` edits the instructions of the `Maestro` before it has a `Device`.
+    const canEditInstructions = canEdit || (agent.is_maestro && binding_grants !== null);
     const scroller = useRef<HTMLDivElement>(null);
     const budgetSection = useRef<HTMLElement>(null);
     // "Ajustar o Budget" of a `Run` that the `Budget` stopped ends in `#budget`: the form opens in view.
@@ -160,6 +173,37 @@ export default function Show({
                         {t('agent.archived_notice', { name: agent.name })}
                     </p>
                 )}
+                {unboundMaestro && (
+                    <div
+                        role="status"
+                        className="flex flex-col gap-3 rounded-r-lg border border-l-4 border-line border-l-accent bg-canvas px-4 py-3 text-sm min-[821px]:flex-row min-[821px]:items-center"
+                    >
+                        <p className="flex-1">
+                            <span className="font-medium">{t('maestro.unbound_title')}</span>{' '}
+                            {t(
+                                binding_grants === null
+                                    ? 'maestro.unbound_notice'
+                                    : binding_grants.length === 0
+                                      ? 'maestro.unbound_no_grants'
+                                      : 'maestro.unbound_notice_admin',
+                            )}
+                        </p>
+                        {binding_grants !== null &&
+                            (binding_grants.length === 0 ? (
+                                <Link href={`/workspaces/${shell.workspace.id}/devices`} className={primaryAction}>
+                                    {t('maestro.open_devices')}
+                                </Link>
+                            ) : (
+                                <MaestroBindingDrawer
+                                    workspaceId={shell.workspace.id}
+                                    agentId={agent.id}
+                                    bound={false}
+                                    grants={binding_grants}
+                                    className={primaryAction}
+                                />
+                            ))}
+                    </div>
+                )}
                 <TabBar
                     label={t('agent.tabs_label')}
                     value={tab}
@@ -181,7 +225,7 @@ export default function Show({
                 {tab === 'overview' && (
                     <div {...tabPanel('overview')} className="flex flex-col gap-6">
                         {/* On a phone the text keeps the width and "Editar" goes below it. */}
-                        <section className="flex flex-wrap items-center gap-4">
+                        <section className="flex flex-wrap items-start gap-4">
                             <AgentAvatar kit={agent.kit} size={64} ring={ring} agentId={agent.id} />
                             <div className="flex min-w-0 flex-1 basis-56 flex-col gap-0.5">
                                 <h2 className="truncate font-display text-xl font-semibold">
@@ -193,18 +237,23 @@ export default function Show({
                                     )}
                                 </h2>
                                 {agent.description && <p className="text-sm break-words">{agent.description}</p>}
+                                {agent.is_maestro && <p className="text-sm text-muted">{t('maestro.about')}</p>}
                                 <p className="text-sm text-muted">
                                     <CliChip cli={agent.cli} />{' '}
                                     {agent.model
                                         ? t('agent.model_named', { model: agent.model })
                                         : t('agent.model_default')}
                                 </p>
-                                <p className="text-sm text-muted">
-                                    {t('agent.device_line', {
-                                        name: agent.device.name,
-                                        state: t(DEVICE_STATES[agent.device.state]),
-                                    })}
-                                </p>
+                                {!unboundMaestro && (
+                                    <p className="text-sm text-muted">
+                                        {agent.device === null
+                                            ? t('agent.unbound')
+                                            : t('agent.device_line', {
+                                                  name: agent.device.name,
+                                                  state: t(DEVICE_STATES[agent.device.state]),
+                                              })}
+                                    </p>
+                                )}
                                 <p className="text-sm text-muted">
                                     {agent.effective !== agent.autonomy
                                         ? t('agent.limited', {
@@ -219,10 +268,19 @@ export default function Show({
                                 <p className="break-all font-mono text-sm text-muted">{agent.root}</p>
                                 {paused && agent.paused_reason && <p className="text-sm">{agent.paused_reason}</p>}
                             </div>
-                            {edit && (
+                            {binding_grants && !unboundMaestro && (
+                                <MaestroBindingDrawer
+                                    workspaceId={shell.workspace.id}
+                                    agentId={agent.id}
+                                    bound={agent.device !== null}
+                                    grants={binding_grants}
+                                    className="ml-auto flex min-h-11 shrink-0 items-center rounded-lg border border-line px-4 text-sm font-medium hover:bg-canvas"
+                                />
+                            )}
+                            {edit && agent.autonomy_cap !== null && (
                                 <EditAgentDrawer
                                     workspaceId={shell.workspace.id}
-                                    agent={agent}
+                                    agent={{ ...agent, autonomy_cap: agent.autonomy_cap }}
                                     folders={edit.folders}
                                     inventory={edit.inventory}
                                     usedKits={shell.agents
@@ -231,7 +289,7 @@ export default function Show({
                                     className="ml-auto flex min-h-11 shrink-0 items-center rounded-lg border border-line px-4 text-sm font-medium hover:bg-canvas"
                                 />
                             )}
-                            {edit && !agent.archived && (
+                            {edit && !agent.archived && !agent.is_maestro && (
                                 <Form
                                     action={`/workspaces/${shell.workspace.id}/agents/${agent.id}/archive`}
                                     method="post"
@@ -345,7 +403,12 @@ export default function Show({
                             instructions={instructions}
                             url={`/workspaces/${shell.workspace.id}/agents/${agent.id}/instructions`}
                             agentName={agent.name}
-                            canEdit={canEdit}
+                            canEdit={canEditInstructions}
+                            defaultUrl={
+                                agent.is_maestro
+                                    ? `/workspaces/${shell.workspace.id}/agents/${agent.id}/instructions/default`
+                                    : undefined
+                            }
                         />
                         {memory && (
                             <AgentMemory

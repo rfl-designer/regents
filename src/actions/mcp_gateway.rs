@@ -11,6 +11,7 @@ use regents_protocol::run::{ApprovalAction, ApprovalAsk};
 use serde_json::{Value, json};
 
 use crate::actions::approvals;
+use crate::actions::mcp_maestro_tools;
 use crate::actions::mcp_servers;
 use crate::actions::mcp_task_tools;
 use crate::actions::mcp_tools;
@@ -94,12 +95,13 @@ pub(crate) async fn live_run(origin: Origin, run_id: i64) -> laravel::Result<Opt
     if run.status != RunStatus::Running || run.stopping {
         return Ok(None);
     }
-    let agent = Agent::query()
-        .with(Agent::device_grant)
-        .filter(Agent::id.eq(run.agent_id))
-        .first_or_fail()
-        .await?;
-    let grant: &DeviceGrant = &agent.device_grant;
+    let agent = Agent::find_or_fail(run.agent_id).await?;
+    let Some(grant) = (match run.device_grant_id {
+        Some(grant_id) => DeviceGrant::find(grant_id).await?,
+        None => None,
+    }) else {
+        return Ok(None);
+    };
     let own = grant.device_id == origin.device_id && grant.revoked_at.is_none() && !agent.is_paused();
 
     Ok(own.then_some((run, agent)))
@@ -120,9 +122,10 @@ async fn list(origin: Origin, run_id: i64) -> laravel::Result<Vec<Value>> {
     let Some((run, agent)) = live_run(origin, run_id).await? else {
         return Ok(Vec::new());
     };
-    let mut tools = mcp_tools::definitions(&agent).await?;
+    let mut tools = mcp_tools::definitions(&run, &agent).await?;
     tools.extend(mcp_task_tools::definitions(&run, &agent).await?);
     tools.extend(mcp_wiki_tools::definitions());
+    tools.extend(mcp_maestro_tools::definitions(&agent));
     let mut down = Vec::new();
     // shortcut: one server at a time, 8 s each at most; ask them together when an `Agent` enables several slow ones.
     for choice in enabled(&agent).await? {
@@ -186,6 +189,10 @@ async fn call(
         Value::Null => json!({}),
         arguments => arguments.clone(),
     };
+    // Before the routes by suffix: `move_task` of the `Maestro` is not a tool of the `Board` of the conversation.
+    if mcp_maestro_tools::handles(name) {
+        return mcp_maestro_tools::run(&run, &agent, name, &arguments).await;
+    }
     let Some((server_name, tool_name)) = name.split_once("__") else {
         if name.ends_with("_task") || name == "list_tasks" || name.starts_with("wiki_") || name.starts_with("memory_") {
             let text = if name.starts_with("wiki_") || name.starts_with("memory_") {

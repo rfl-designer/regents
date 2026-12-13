@@ -1,4 +1,4 @@
-import { useHttp, usePage } from '@inertiajs/react';
+import { Link, useHttp, usePage } from '@inertiajs/react';
 import {
     Fragment,
     memo,
@@ -30,7 +30,7 @@ import type { RunPayload } from '@/types/runs';
 import type { Shell } from '@/types/shell';
 import { focusMessage } from '@/lib/focusMessage';
 import { queryParam } from '@/lib/query';
-import { budgetNoticeAgent, retriesOf } from '@/lib/runs';
+import { budgetNoticeAgent, isMaestroUnboundNotice, retriesOf } from '@/lib/runs';
 
 const NOTICE_TIME: Intl.DateTimeFormatOptions = {
     day: '2-digit',
@@ -478,6 +478,21 @@ const MessageItem = memo(function MessageItem({
  * its own with "Ajustar o Budget". */
 function BudgetLine({ body, children }: { body: string; children: ReactNode }) {
     const { shell } = usePage<{ shell: Shell }>().props;
+    const { t } = useI18n();
+    const maestro = isMaestroUnboundNotice(body) ? shell.agents.find((agent) => agent.name === 'maestro') : undefined;
+    if (maestro) {
+        return (
+            <span className="flex flex-wrap items-center justify-center gap-x-1.5">
+                <Link
+                    href={`/workspaces/${shell.workspace.id}/agents/${maestro.id}`}
+                    className="inline-flex min-h-11 items-center font-medium text-accent underline decoration-accent/40 transition-colors duration-200 ease-ui hover:decoration-accent"
+                >
+                    {t('maestro.open_page')}
+                </Link>
+                {children}
+            </span>
+        );
+    }
     const name = budgetNoticeAgent(body);
     const agent = name === null ? undefined : shell.agents.find((candidate) => candidate.name === name);
     if (!agent) {

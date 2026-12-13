@@ -134,7 +134,8 @@ pub async fn of_device(
                             WHERE p.channel_id = r.id AND p.member_id = {member_id}))
          FROM runs ru
          JOIN agents a ON a.id = ru.agent_id
-         JOIN device_grants g ON g.id = a.device_grant_id
+         JOIN device_grants g
+           ON g.id = CASE WHEN ru.started_at IS NULL THEN a.device_grant_id ELSE ru.device_grant_id END
          JOIN channels c ON c.id = ru.channel_id
          JOIN channels r ON r.id = coalesce(c.root_channel_id, c.id)
          WHERE g.device_id = {device_id}
@@ -198,7 +199,8 @@ async fn device_totals(member: &Member, device: &Device, timezone: &str) -> lara
         "SELECT ru.status, COUNT(*), SUM(ru.input_tokens + ru.cache_write_tokens + ru.output_tokens)::bigint
          FROM runs ru
          JOIN agents a ON a.id = ru.agent_id
-         JOIN device_grants g ON g.id = a.device_grant_id
+         JOIN device_grants g
+           ON g.id = CASE WHEN ru.started_at IS NULL THEN a.device_grant_id ELSE ru.device_grant_id END
          WHERE g.device_id = {device_id}
            AND g.workspace_id = {workspace_id}
            AND COALESCE(ru.started_at, ru.triggered_at) >= {since}

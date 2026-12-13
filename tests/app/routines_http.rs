@@ -591,14 +591,18 @@ async fn taking_the_agent_out_of_the_channel_pauses_its_routines_with_the_reason
     let agent = Agent::find_or_fail(routine.agent_id).await?;
     world.enroll(&elsewhere, &agent).await?;
 
-    remove_agent(&elsewhere, &agent).await?;
+    remove_agent(&elsewhere, &agent)
+        .await
+        .expect("an Agent that is not the Maestro leaves");
     assert_eq!(
         reload(&routine).await?.paused_at,
         None,
         "another channel does not touch it"
     );
 
-    remove_agent(&world.general, &agent).await?;
+    remove_agent(&world.general, &agent)
+        .await
+        .expect("an Agent that is not the Maestro leaves");
 
     let paused = reload(&routine).await?;
     assert!(paused.paused_at.is_some());
@@ -615,7 +619,9 @@ async fn a_routine_whose_agent_left_the_channel_does_not_resume_and_never_fires(
     let world = world().await?;
     let routine = routine_by(&world, &world.member).await?;
     let agent = Agent::find_or_fail(routine.agent_id).await?;
-    remove_agent(&world.general, &agent).await?;
+    remove_agent(&world.general, &agent)
+        .await
+        .expect("an Agent that is not the Maestro leaves");
 
     app.delete(format!("{}/pause", url(&world, &routine)))
         .acting_as(&world.owner)
@@ -783,6 +789,7 @@ async fn the_list_has_the_words_the_next_hour_the_last_status_and_who_can_edit(
 #[laravel::test]
 async fn the_list_offers_the_agents_and_destinations_the_viewer_may_use(app: Application) -> laravel::Result<()> {
     let world = world().await?;
+    let maestro = world.maestro().await?;
     let agent = world.agent("nora", "/r").await?;
     let outside = world.agent_outside("bia", "/r").await?;
     let secret = private_channel(&world, &[&world.member]).await?;
@@ -793,12 +800,13 @@ async fn the_list_offers_the_agents_and_destinations_the_viewer_may_use(app: App
         .acting_as(&other)
         .await
         .assert_inertia()
-        .has_count("agents", 1)
-        .equals("agents.0.name", "nora")
-        .equals("agents.0.autonomy", "edits_allowed")
+        .has_count("agents", 2)
+        .equals("agents.0.name", "maestro")
+        .equals("agents.1.name", "nora")
+        .equals("agents.1.autonomy", "edits_allowed")
         .has_count("destinations", 1)
         .equals("destinations.0.id", world.general.id)
-        .equals("destinations.0.agent_ids", json!([agent.id]));
+        .equals("destinations.0.agent_ids", json!([maestro.id, agent.id]));
     app.get(base(&world))
         .acting_as(&world.owner)
         .await
