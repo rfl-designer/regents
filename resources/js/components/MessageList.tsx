@@ -161,7 +161,7 @@ export default function MessageList({
                             type="button"
                             onClick={loadOlder}
                             disabled={http.processing}
-                            className="min-h-11 rounded-full bg-accent px-4 text-sm font-semibold text-on-accent shadow disabled:opacity-70"
+                            className="min-h-11 rounded-full bg-accent px-4 text-sm font-semibold text-on-accent press shadow disabled:opacity-70"
                         >
                             {http.processing ? t('messages.loading') : t('messages.more_than_50')}
                         </button>
@@ -366,7 +366,7 @@ const MessageItem = memo(function MessageItem({
     return (
         <li
             id={messageId === undefined ? undefined : `message-${messageId}`}
-            className="group relative grid scroll-mt-10 grid-cols-[auto_minmax(0,1fr)] gap-x-3 rounded-lg px-2 py-1.5 transition-colors lg:pointer-fine:not-data-[focused=true]:hover:bg-panel duration-500 data-[focused=true]:bg-accent/15 data-[focused=true]:ring-2 data-[focused=true]:ring-accent/50 lg:grid-cols-[auto_minmax(0,1fr)_auto]"
+            className="group relative grid scroll-mt-10 grid-cols-[auto_minmax(0,1fr)] gap-x-3 rounded-lg px-2 py-1.5 transition-colors duration-150 ease-ui data-[focused=fading]:duration-500 lg:pointer-fine:not-data-[focused=true]:hover:bg-panel data-[focused=true]:bg-accent/15 data-[focused=true]:ring-2 data-[focused=true]:ring-accent/50 lg:grid-cols-[auto_minmax(0,1fr)_auto]"
         >
             <MemberAvatar memberId={author.member_id} name={author.name} size={36} />
             <div className="min-w-0 flex-1">

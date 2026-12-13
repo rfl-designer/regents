@@ -323,7 +323,7 @@ function RoutineForm(props: FormProps) {
                     type="submit"
                     disabled={form.processing || missing !== null}
                     aria-describedby={missing ? 'routine-missing' : undefined}
-                    className="min-h-11 rounded-lg bg-accent px-4 font-medium text-on-accent disabled:opacity-60"
+                    className="min-h-11 rounded-lg bg-accent px-4 font-medium text-on-accent press disabled:opacity-60"
                 >
                     {routine ? t('common.save') : t('common.create')}
                 </button>

@@ -1079,10 +1079,26 @@ function useAgents(shell: Shell): AgentItem[] {
         setAgents(shell.agents);
     }
 
+    // A View Transition swallows every click while it runs, and another Agent starts it, not the user.
+    const lastPointer = useRef(-Infinity);
+    useEffect(() => {
+        const note = () => {
+            lastPointer.current = performance.now();
+        };
+        window.addEventListener('pointerdown', note, { capture: true, passive: true });
+        return () => window.removeEventListener('pointerdown', note, { capture: true });
+    }, []);
+
     // The cards glide to their new `Column`; "Atenção imediata" follows the same event.
     // Not under an open modal: the snapshots of a View Transition paint above the top layer, so a card would glide over it.
     useStreamEvent('board.updated', () =>
-        router.reload({ only: ['shell', 'board'], viewTransition: !document.querySelector('dialog[open]') }),
+        router.reload({
+            only: ['shell', 'board'],
+            viewTransition:
+                !document.querySelector('dialog[open]') &&
+                document.querySelector('[style*="view-transition-name"]') !== null &&
+                performance.now() - lastPointer.current > 1000,
+        }),
     );
     useStreamEvent<AgentUpdate>('agent.updated', (update) =>
         setAgents((current) =>
@@ -1279,7 +1295,7 @@ function CreateChannel({ action, icon = false }: { action: string; icon?: boolea
                                 <button
                                     type="submit"
                                     disabled={processing}
-                                    className="min-h-11 rounded-lg bg-accent px-4 font-medium text-on-accent disabled:opacity-60"
+                                    className="min-h-11 rounded-lg bg-accent px-4 font-medium text-on-accent press disabled:opacity-60"
                                 >
                                     {t('common.create')}
                                 </button>

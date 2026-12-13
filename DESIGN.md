@@ -1,5 +1,11 @@
 # Design
 
+## Typography
+
+- **The base text is 14px, set on `body` (`font-size: 14px` in `resources/css/app.css`), never on `html`. Text without a size class (the body of a message, the names in the sidebar) inherits 14px; rem-based spacing and the 44px touch targets keep their size. On a touch screen (`pointer: coarse`), `input`, `textarea` and `select` use 16px at the minimum.**
+  Why: the owner wants to see more of the messages. Under 16px, iOS zooms the page into a field on focus.
+  <!-- 2026-12-13, Task 18: "O usuário consegue ver mais informações das mensagens com a fonte base de 14px" -->
+
 ## Spacing & layout
 
 - **On a phone (the drawer at 430px or less), the progress of a long process (a `Run`, a `Routine`) gets its own full-height tab, apart from the conversation: status, plan and steps scroll, and the actions sit in a fixed bar at the bottom. Never show it as a strip or a draggable sheet over the conversation.**
@@ -13,6 +19,11 @@
 - **The path of steps of a Board is one line that scrolls horizontally, centered on the current step. Only the current step shows its name and "n/total"; the other steps show only their avatar, with the name in `title` and `aria-label`. Never wrap the steps onto more lines.**
   Why: with many steps (12 to 20), wrapped pills took four lines on a phone and the Task drawer became unusable.
   <!-- 2026-12-12, Task 4: "ainda está muito ruim em um board com muitas etapas"; picked "Trilho", then "compacto" -->
+
+- **In a reply of an `Agent`, the parts between two texts (reasoning, tools, plan) show as one summary line that opens on a click: "Pensou, leu 2 arquivos e fez 1 busca · 1 falhou · plano 3/5". The texts of the `Agent` stay in their order, between the groups. While the `Run` works, the line shows the current step. Never show one row per part, and never move the texts between the groups into a block.**
+  Why: the owner wants the most area to read, and wants to read what the `Agent` says without opening anything (inferred, confirmed by the owner).
+  Reference: `WorkGroup` in `resources/js/components/AgentMessage.tsx` and `groupParts` in `resources/js/lib/runs.ts`.
+  <!-- 2026-12-13, Task 20: picked "A-resumo" over Bloco único and Linha do tempo in the /prototype; rule approved with "A" -->
 
 ## Navigation
 

@@ -1,11 +1,12 @@
 import { Link, router, useHttp, usePage } from '@inertiajs/react';
-import { Fragment, memo, useState } from 'react';
+import { Fragment, memo, useId, useState } from 'react';
 
 import CliChip from '@/components/CliChip';
 import MessageMenu, { hoverAction, hoverBar } from '@/components/MessageMenu';
 import AgentAvatar, { type AvatarRing } from '@/components/AgentAvatar';
 import ApprovalCard from '@/components/ApprovalCard';
 import Attachments from '@/components/Attachments';
+import { ChevronIcon } from '@/components/Icons';
 import BudgetAdvice from '@/components/BudgetAdvice';
 import MessageBody, { useWikiHref } from '@/components/MessageBody';
 import Preview from '@/components/Preview';
@@ -21,8 +22,8 @@ import { formatDate, type Key, type Locale, translate, type Translate, useI18n }
 import { knownZone } from '@/lib/routines';
 import { focusMessage } from '@/lib/focusMessage';
 import { withQuery } from '@/lib/query';
-import { briefError, clockOf, RETRYABLE } from '@/lib/runs';
-import { toolKind, toolName } from '@/lib/tools';
+import { briefError, clockOf, groupParts, lastPlan, RETRYABLE, workSummary } from '@/lib/runs';
+import { toolKind, toolName, toolTarget } from '@/lib/tools';
 import type { Shell } from '@/types/shell';
 import type { ApprovalPayload, ApprovalState } from '@/types/approvals';
 import type { AgentAuthor, MessagePayload, ThreadSummary } from '@/types/messages';
@@ -261,6 +262,22 @@ function WikiArgument({ name, input, output }: { name: string; input: unknown; o
     );
 }
 
+/** A path reads as its file, the whole path in `title`; a long command is cut, so a step stays one line. */
+function ToolTarget({ input }: { input: unknown }) {
+    const target = toolTarget(input);
+    if (target === null) {
+        return null;
+    }
+    const file = !/\s/.test(target) && target.includes('/') ? target.split('/').pop() : null;
+    const shown = file || (target.length > 80 ? `${target.slice(0, 79)}…` : target);
+
+    return (
+        <span title={target} className="break-all font-mono text-xs text-muted">
+            {shown}
+        </span>
+    );
+}
+
 const PLAN_MARKS: Record<PlanItem['state'], string> = {
     pending: '☐',
     in_progress: '◐',
@@ -286,20 +303,19 @@ export function PartView({
         case 'text':
             return part.text === '' ? null : <MessageBody body={part.text} />;
         case 'reasoning':
-            return (
-                <details className="text-sm text-muted">
-                    <summary className="min-h-11 cursor-pointer py-2">{t('run.reasoning')}</summary>
-                    <p className="whitespace-pre-wrap break-words">{part.text}</p>
-                </details>
-            );
+            return <p className="whitespace-pre-wrap break-words py-1 text-sm text-muted">{part.text}</p>;
         case 'tool': {
             const input = typeof part.input === 'string' ? part.input : JSON.stringify(part.input, null, 2);
 
             return (
                 <details className="text-sm">
-                    <summary className="min-h-11 cursor-pointer py-2">
+                    <summary className="min-h-8 cursor-pointer py-1 [overflow-wrap:anywhere] pointer-coarse:min-h-11 pointer-coarse:py-2">
                         <span className="font-medium">{toolName(part.name, t)}</span>{' '}
-                        <WikiArgument name={part.name} input={part.input} output={part.output} />{' '}
+                        {part.name.startsWith('mcp__regents__wiki_') ? (
+                            <WikiArgument name={part.name} input={part.input} output={part.output} />
+                        ) : (
+                            <ToolTarget input={part.input} />
+                        )}{' '}
                         <span className="text-muted">
                             {missing(part)
                                 ? t('run.page_missing')
@@ -337,6 +353,112 @@ export function PartView({
         default:
             return null;
     }
+}
+
+/** The tools of a segment that failed; a tool that a Member stopped, or that lost its process, was cut, not failed. */
+function failures(parts: ProjectedPart[], stopped: boolean): number {
+    return stopped ? 0 : parts.filter((part) => part.type === 'tool' && part.state === 'failed').length;
+}
+
+/**
+ * The work between two texts of a reply (reasoning, tools, plan) in one line that opens: "Pensou, leu 2 arquivos e fez
+ * 1 busca · plano 3/5". While the `Run` is on it, the line shows the current step.
+ */
+export function WorkGroup({
+    parts,
+    indexes,
+    active,
+    stopped,
+    approvals,
+}: {
+    parts: ProjectedPart[];
+    indexes: number[];
+    active: boolean;
+    stopped: boolean;
+    approvals: ApprovalPayload[];
+}) {
+    const { t, locale } = useI18n();
+    const [open, setOpen] = useState(false);
+    // A long Run has hundreds of steps: they mount on the first open, and stay for the close to animate.
+    const [opened, setOpened] = useState(false);
+    const id = useId();
+    const work = indexes.map((index) => parts[index]);
+    const plan = lastPlan(work);
+    const planAt = indexes.findLast((index) => parts[index].type === 'plan');
+    const current = active
+        ? work.findLast((part) => part.open || (part.type === 'tool' && part.state === 'running'))
+        : undefined;
+    const failed = failures(work, stopped);
+
+    return (
+        <div>
+            <button
+                type="button"
+                aria-expanded={open}
+                aria-controls={id}
+                onClick={() => {
+                    setOpen(!open);
+                    setOpened(true);
+                }}
+                className="-ml-1 flex min-h-8 w-full min-w-0 items-start gap-1.5 rounded-lg px-1 py-1.5 text-left text-sm text-muted transition-colors duration-150 ease-ui hover:text-ink pointer-coarse:min-h-11 pointer-coarse:py-3"
+            >
+                <span className={`mt-0.5 transition-transform duration-150 ease-ui ${open ? 'rotate-90' : ''}`}>
+                    <ChevronIcon />
+                </span>
+                {current ? (
+                    <>
+                        <span
+                            aria-hidden="true"
+                            className="mt-2 size-1.5 shrink-0 animate-pulse rounded-full bg-accent"
+                        />
+                        <span className="min-w-0 truncate">
+                            {current.type === 'tool' ? (
+                                <>
+                                    {toolName(current.name, t)} <ToolTarget input={current.input} />
+                                </>
+                            ) : (
+                                t('run.reasoning')
+                            )}
+                        </span>
+                    </>
+                ) : (
+                    <span className="min-w-0 break-words">
+                        {workSummary(work, locale, t)}
+                        {failed > 0 && (
+                            <span className="text-danger"> · {t('run.work_failed', { count: failed })}</span>
+                        )}
+                        {plan &&
+                            ` · ${t('run.work_plan', {
+                                done: plan.filter((item) => item.state === 'completed').length,
+                                total: plan.length,
+                            })}`}
+                    </span>
+                )}
+            </button>
+            <div
+                id={id}
+                inert={!open}
+                className={`grid transition-[grid-template-rows] duration-200 ease-ui ${open ? 'grid-rows-[1fr]' : 'grid-rows-[0fr]'}`}
+            >
+                <div className="min-h-0 overflow-hidden">
+                    <div className="mb-1 ml-[7px] border-l border-line pl-4">
+                        {opened &&
+                            indexes.map((index) =>
+                                parts[index].type === 'plan' && index !== planAt ? null : (
+                                    <PartView
+                                        key={index}
+                                        part={parts[index]}
+                                        ended={!active}
+                                        stopped={stopped}
+                                        asked={askedOf(approvals, index)}
+                                    />
+                                ),
+                            )}
+                    </div>
+                </div>
+            </div>
+        </div>
+    );
 }
 
 const textLink =
@@ -402,6 +524,7 @@ function AgentMessage({
         conversation?.channel.is_participant === false ? ('not_participant' as const) : (run?.retry_block ?? null);
     const status = run && statusLine(run, t);
     const active = !!run && (run.status === 'queued' || run.status === 'running');
+    const stopped = run?.status === 'stopped';
     const end = run && footer(run, locale, shell.workspace.timezone);
     const seal = run && sessionSeal(run, t);
     const [detailsOpen, setDetailsOpen] = useState(false);
@@ -415,7 +538,7 @@ function AgentMessage({
     return (
         <li
             id={`message-${message.id}`}
-            className="group relative flex scroll-mt-10 gap-3 rounded-lg px-2 py-1.5 transition-colors lg:pointer-fine:not-data-[focused=true]:hover:bg-panel duration-500 data-[focused=true]:bg-accent/15 data-[focused=true]:ring-2 data-[focused=true]:ring-accent/50"
+            className="group relative flex scroll-mt-10 gap-3 rounded-lg px-2 py-1.5 transition-colors duration-150 ease-ui data-[focused=fading]:duration-500 lg:pointer-fine:not-data-[focused=true]:hover:bg-panel data-[focused=true]:bg-accent/15 data-[focused=true]:ring-2 data-[focused=true]:ring-accent/50"
         >
             <span className={author.archived ? 'shrink-0 grayscale opacity-60' : 'shrink-0'}>
                 <AgentAvatar kit={author.kit} size={32} ring={run ? ringOf(run) : 'idle'} agentId={author.agent_id} />
@@ -439,21 +562,30 @@ function AgentMessage({
                 </div>
                 {run?.retry_of_message_id && <RetryOrigin run={run} messageId={run.retry_of_message_id} />}
                 {parts.length > 0
-                    ? parts.map((part, index) => (
-                          <Fragment key={index}>
-                              <PartView
-                                  part={part}
-                                  ended={!!run && run.status !== 'queued' && run.status !== 'running'}
-                                  stopped={run?.status === 'stopped'}
-                                  asked={askedOf(approvals, index)}
-                              />
-                              {approvals
-                                  .filter((approval) => approval.part_index === index)
-                                  .map((approval) => (
-                                      <ApprovalCard key={approval.id} approval={approval} />
-                                  ))}
-                          </Fragment>
-                      ))
+                    ? groupParts(parts).map((segment) => {
+                          const indexes = segment.type === 'text' ? [segment.index] : segment.indexes;
+
+                          return (
+                              <Fragment key={indexes[0]}>
+                                  {segment.type === 'text' ? (
+                                      <PartView part={parts[segment.index]} ended={!active} stopped={stopped} />
+                                  ) : (
+                                      <WorkGroup
+                                          parts={parts}
+                                          indexes={segment.indexes}
+                                          active={active}
+                                          stopped={stopped}
+                                          approvals={approvals}
+                                      />
+                                  )}
+                                  {approvals
+                                      .filter((approval) => indexes.includes(approval.part_index ?? -1))
+                                      .map((approval) => (
+                                          <ApprovalCard key={approval.id} approval={approval} />
+                                      ))}
+                              </Fragment>
+                          );
+                      })
                     : message.body !== '' && <MessageBody body={message.body} />}
                 <Attachments attachments={message.attachments} />
                 {approvals

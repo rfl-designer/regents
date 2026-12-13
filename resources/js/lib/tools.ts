@@ -55,3 +55,35 @@ export function toolName(raw: string, t: Translate): string {
               .replace(/^mcp__/, '')
               .replace('__', ' · ');
 }
+
+/** The keys where the 3 CLIs put what a tool works on: a file, a command, a pattern. */
+const TARGETS = [
+    'file_path',
+    'notebook_path',
+    'path',
+    'TargetFile',
+    'AbsolutePath',
+    'DirectoryPath',
+    'command',
+    'cmd',
+    'CommandLine',
+    'pattern',
+    'Query',
+    'query',
+];
+
+/** What a tool works on, as one line: `resources/css/app.css`, `npx vp check`, `PartView`; `null` when the input has none. */
+export function toolTarget(input: unknown): string | null {
+    if (typeof input !== 'object' || input === null) {
+        return null;
+    }
+    const fields = input as Record<string, unknown>;
+    for (const key of TARGETS) {
+        const value = Array.isArray(fields[key]) ? (fields[key] as unknown[]).join(' ') : fields[key];
+        if (typeof value === 'string' && value.trim() !== '') {
+            return value.trim().split('\n')[0];
+        }
+    }
+
+    return null;
+}

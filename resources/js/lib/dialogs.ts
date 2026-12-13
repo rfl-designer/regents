@@ -43,11 +43,29 @@ export const closeOnBackdrop = {
     },
 };
 
+/**
+ * Runs `then` when the exit of a closed `<dialog>` and of its backdrop ends: a parent that unmounts the dialog at
+ * once would cut it.
+ */
+export function afterExit(dialog: HTMLDialogElement, then: () => void) {
+    const exits =
+        typeof dialog.getAnimations === 'function'
+            ? dialog
+                  .getAnimations({ subtree: true })
+                  .filter((animation) => (animation.effect as KeyframeEffect | null)?.target === dialog)
+            : [];
+    if (exits.length === 0) {
+        then();
+        return;
+    }
+    void Promise.allSettled(exits.map((animation) => animation.finished)).then(then);
+}
+
 /** React carries the `close` of a nested `<dialog>` (image viewer, sheet) up its tree: only the dialog's own closes it. */
 export function ownClose(onClose: () => void) {
     return (event: SyntheticEvent<HTMLDialogElement>) => {
         if (event.target === event.currentTarget) {
-            onClose();
+            afterExit(event.currentTarget, onClose);
         }
     };
 }

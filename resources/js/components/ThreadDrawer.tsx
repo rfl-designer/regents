@@ -232,7 +232,7 @@ export default function ThreadDrawer({
                 )}
                 <button
                     type="button"
-                    onClick={onClose}
+                    onClick={() => dialog.current?.close()}
                     className="flex min-h-11 items-center rounded-lg px-3 text-sm text-muted hover:text-ink"
                 >
                     {t('common.close')}

@@ -47,7 +47,7 @@ export default function Index({ channels }: { channels: PublicChannel[] }) {
                                 method="post"
                                 as="button"
                                 aria-label={t('channels.join_named', { name: channel.name })}
-                                className={`${action} bg-accent text-on-accent`}
+                                className={`${action} press bg-accent text-on-accent`}
                             >
                                 {t('channels.join')}
                             </Link>

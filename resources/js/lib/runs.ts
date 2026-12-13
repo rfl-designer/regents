@@ -1,6 +1,7 @@
-import type { Translate } from '@/lib/i18n';
+import type { Locale, Translate } from '@/lib/i18n';
+import { toolKind, toolTarget } from '@/lib/tools';
 import type { MessagePayload } from '@/types/messages';
-import type { RunPayload, RunStatus } from '@/types/runs';
+import type { Part, PlanItem, RunPayload, RunStatus } from '@/types/runs';
 
 const BRIEF = 140;
 
@@ -109,4 +110,68 @@ export function elapsed(startedAt: string, now: number): string {
     const [hours, minutes] = [Math.floor(seconds / 3600), Math.floor(seconds / 60) % 60];
 
     return hours > 0 ? `${hours}:${pad(minutes)}:${pad(seconds % 60)}` : `${minutes}:${pad(seconds % 60)}`;
+}
+
+/** A reply of an `Agent` as it reads: its texts, and between them the work (reasoning, tools, plan) that led to each one. */
+export type Segment = { type: 'text'; index: number } | { type: 'work'; indexes: number[] };
+
+/** The parts in order, each run of parts that are not text in one `work` segment. An empty text does not cut a run. */
+export function groupParts(parts: Part[]): Segment[] {
+    const segments: Segment[] = [];
+    parts.forEach((part, index) => {
+        if (part.type === 'unknown' || (part.type === 'text' && part.text.trim() === '')) {
+            return;
+        }
+        if (part.type === 'text') {
+            segments.push({ type: 'text', index });
+
+            return;
+        }
+        const last = segments.at(-1);
+        if (last?.type === 'work') {
+            last.indexes.push(index);
+        } else {
+            segments.push({ type: 'work', indexes: [index] });
+        }
+    });
+
+    return segments;
+}
+
+type Tool = Extract<Part, { type: 'tool' }>;
+
+/** "Pensou, leu 2 arquivos e rodou 1 comando": the work of a segment in one sentence. A file read twice counts once. */
+export function workSummary(parts: Part[], locale: Locale, t: Translate): string {
+    const tools = parts.filter((part): part is Tool => part.type === 'tool');
+    const ofKind = (kind: string | undefined) => tools.filter((tool) => toolKind(tool.name) === kind);
+    const files = (kind: string) =>
+        new Set(ofKind(kind).map((tool, index) => toolTarget(tool.input) ?? `#${index}`)).size;
+    const counts = [
+        { key: 'run.work_read', count: files('tool.read') },
+        { key: 'run.work_search', count: ofKind('tool.search').length },
+        { key: 'run.work_edit', count: files('tool.edit') },
+        { key: 'run.work_command', count: ofKind('tool.command').length },
+        {
+            key: 'run.work_tool',
+            count: tools.filter(
+                (tool) =>
+                    !['tool.read', 'tool.search', 'tool.edit', 'tool.command'].includes(toolKind(tool.name) ?? ''),
+            ).length,
+        },
+    ] as const;
+    const bits = [
+        ...(parts.some((part) => part.type === 'reasoning') ? [t('run.work_thought')] : []),
+        ...counts.filter(({ count }) => count > 0).map(({ key, count }) => t(key, { count })),
+    ];
+    const sentence =
+        bits.length > 0 ? new Intl.ListFormat(locale, { type: 'conjunction' }).format(bits) : t('run.work_plan_only');
+
+    return sentence.charAt(0).toUpperCase() + sentence.slice(1);
+}
+
+/** The last plan of a segment, the one that counts: each update of the plan is a new part. */
+export function lastPlan(parts: Part[]): PlanItem[] | null {
+    const plan = parts.findLast((part) => part.type === 'plan');
+
+    return plan?.type === 'plan' ? plan.items : null;
 }

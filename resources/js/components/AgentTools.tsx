@@ -175,7 +175,7 @@ function Tools({ base, workspaceId, tools }: Props) {
                         form.put(`${base}/tools`, { preserveScroll: true, onSuccess: () => form.setDefaults() })
                     }
                     disabled={form.processing || !form.isDirty}
-                    className="min-h-11 rounded-lg bg-accent px-4 text-sm font-semibold text-on-accent disabled:opacity-60"
+                    className="min-h-11 rounded-lg bg-accent px-4 text-sm font-semibold text-on-accent press disabled:opacity-60"
                 >
                     {t('agent_tools.save')}
                 </button>

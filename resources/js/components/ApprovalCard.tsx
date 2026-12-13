@@ -333,7 +333,7 @@ export default function ApprovalCard({
                                         type="button"
                                         onClick={() => send('approve_once', null)}
                                         disabled={http.processing}
-                                        className="min-h-11 w-full rounded-lg bg-accent px-4 text-sm font-medium text-on-accent disabled:opacity-60"
+                                        className="min-h-11 w-full rounded-lg bg-accent px-4 text-sm font-medium text-on-accent press disabled:opacity-60"
                                     >
                                         {t('approval.approve')}
                                     </button>

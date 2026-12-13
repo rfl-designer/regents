@@ -160,7 +160,7 @@ export default function Index({ timezone, can_change_timezone, routines, agents,
                         <button
                             type="button"
                             onClick={() => setCreating(true)}
-                            className="min-h-11 rounded-lg bg-accent px-4 font-medium text-on-accent"
+                            className="min-h-11 rounded-lg bg-accent px-4 font-medium text-on-accent press"
                         >
                             {t('routines.new')}
                         </button>

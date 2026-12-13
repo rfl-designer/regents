@@ -10,7 +10,7 @@ import RetryState from '@/components/RetryState';
 import RunRetryButton from '@/components/RunRetryButton';
 import RunStatusChip from '@/components/RunStatusChip';
 import { useStreamEvent } from '@/hooks/useWorkspaceStream';
-import { closeOnBackdrop } from '@/lib/dialogs';
+import { closeOnBackdrop, ownClose } from '@/lib/dialogs';
 import { focusMessage } from '@/lib/focusMessage';
 import { formatDate, formatNumber, useI18n } from '@/lib/i18n';
 import { durationSeconds, runDetailsText, TRIGGER_KEY } from '@/lib/runDetails';
@@ -36,7 +36,7 @@ type Props = {
 const COPIED_FOR = 2000;
 
 const PRIMARY =
-    'flex min-h-11 items-center rounded-lg bg-accent px-4 text-sm font-medium text-on-accent transition-colors duration-200 ease-ui hover:bg-accent/85 disabled:cursor-progress disabled:opacity-60';
+    'flex min-h-11 items-center rounded-lg bg-accent px-4 text-sm font-medium text-on-accent press hover:bg-accent/85 disabled:cursor-progress disabled:opacity-60';
 const SECONDARY =
     'flex min-h-11 items-center gap-1.5 rounded-lg border border-line px-4 text-sm font-medium transition-colors duration-200 ease-ui hover:bg-canvas';
 
@@ -155,7 +155,7 @@ export default function RunDetailsDrawer({ url, timeZone, agentHref, messageHref
         <dialog
             ref={dialog}
             aria-labelledby="run-details-title"
-            onClose={onClose}
+            onClose={ownClose(onClose)}
             {...closeOnBackdrop}
             className={drawerClass}
         >

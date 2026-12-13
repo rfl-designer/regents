@@ -158,7 +158,7 @@ function RootRow({
                     disabled={folder === '' || busy || joinRoot(folder, subfolder) === row.root}
                     aria-busy={busy}
                     onClick={() => router.put(url, { folder: joinRoot(folder, subfolder) }, visit)}
-                    className="min-h-11 rounded-lg bg-accent px-4 text-sm font-medium text-on-accent transition-colors duration-200 ease-ui hover:bg-accent/85 disabled:opacity-60 aria-busy:animate-pulse"
+                    className="min-h-11 rounded-lg bg-accent px-4 text-sm font-medium text-on-accent press hover:bg-accent/85 disabled:opacity-60 aria-busy:animate-pulse"
                 >
                     {t('common.save')}
                 </button>

@@ -273,7 +273,7 @@ export default function Composer({
                 />
                 <button
                     type="submit"
-                    className="min-h-11 rounded-lg bg-accent px-4 text-sm font-semibold text-on-accent disabled:bg-line disabled:text-muted"
+                    className="min-h-11 rounded-lg bg-accent px-4 text-sm font-semibold text-on-accent press disabled:bg-line disabled:text-muted"
                     disabled={files.busy || (text.trim() === '' && files.ids.length === 0)}
                 >
                     {files.busy ? t('composer.uploading_files') : t('composer.send')}
@@ -318,8 +318,8 @@ function UploadRow({ upload, onRemove }: { upload: Upload; onRemove: () => void 
                         className="mt-1 h-1.5 overflow-hidden rounded-full bg-line"
                     >
                         <div
-                            className="h-full bg-accent transition-[width] duration-200 ease-ui"
-                            style={{ width: `${percent}%` }}
+                            className="h-full origin-left bg-accent transition-transform duration-200 ease-ui"
+                            style={{ transform: `scaleX(${percent / 100})` }}
                         />
                     </div>
                 )}

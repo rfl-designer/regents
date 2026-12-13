@@ -115,7 +115,7 @@ export default function TaskDrawer({ task, open, board, url, agents, members, on
                 </h2>
                 <NotificationBell url={threadUrl} initial={open.notification_level} />
                 <TaskMenu task={task} board={board} url={url} pausable={pausable} onSheet={setSheet} />
-                <button type="button" onClick={onClose} className={quiet}>
+                <button type="button" onClick={() => dialog.current?.close()} className={quiet}>
                     {t('common.close')}
                 </button>
                 <div className="order-last flex min-w-0 basis-full items-center gap-2 min-[800px]:[@media(max-height:500px)]:order-first min-[800px]:[@media(max-height:500px)]:basis-0 min-[800px]:[@media(max-height:500px)]:flex-1">
@@ -429,7 +429,7 @@ function TaskSheet({ title, onClose, children }: { title: string; onClose: () =>
         <dialog
             ref={dialog}
             aria-label={title}
-            onClose={onClose}
+            onClose={ownClose(onClose)}
             {...closeOnBackdrop}
             className="sheet m-0 mt-auto w-full max-w-full rounded-t-2xl border-t border-line bg-panel px-3 pt-2 pb-[calc(12px+env(safe-area-inset-bottom))] text-ink shadow-lg backdrop:bg-black/45 min-[431px]:ml-auto min-[431px]:w-[min(32rem,100vw)]"
         >

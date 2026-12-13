@@ -334,7 +334,7 @@ export function AgentForm({
                 <button
                     type="submit"
                     disabled={form.processing || blocked || kitTaken || instructionsOver || preview === ''}
-                    className="min-h-11 rounded-lg bg-accent px-4 font-medium text-on-accent disabled:opacity-60"
+                    className="min-h-11 rounded-lg bg-accent px-4 font-medium text-on-accent press disabled:opacity-60"
                 >
                     {t('common.create')}
                 </button>
