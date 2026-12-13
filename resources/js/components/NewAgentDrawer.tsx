@@ -22,7 +22,7 @@ import { sameKit } from '@/lib/kit';
 import type { AutonomyLevel, Kit } from '@/types/agents';
 import type { DeviceState, Inventory } from '@/types/devices';
 
-type FormGrant = {
+export type FormGrant = {
     id: number;
     owner_name: string;
     folders: string[];
@@ -62,11 +62,11 @@ function lowered(level: AutonomyLevel, cap: AutonomyLevel): AutonomyLevel {
 }
 
 /** The first ready CLI of the `Device`, `claude` first; `fallback` when none is ready. */
-function readyCli(inventory: Inventory | null, fallback: Cli): Cli {
+export function readyCli(inventory: Inventory | null, fallback: Cli): Cli {
     return CLIS.find((cli) => cliProblem(inventory, cli) === null) ?? fallback;
 }
 
-function usable(grant: FormGrant): boolean {
+export function usable(grant: FormGrant): boolean {
     return grant.device.state === 'online' && CLIS.some((cli) => cliProblem(grant.inventory, cli) === null);
 }
 
@@ -227,44 +227,12 @@ export function AgentForm({
                 <Problem text={errors.description} />
             </label>
 
-            <fieldset className="flex flex-col gap-2">
-                <legend className="pb-1 text-sm font-medium">DeviceGrant</legend>
-                {grants.length === 0 && <p className="text-sm text-muted">{t('agent_new.no_grants')}</p>}
-                {grants.map((candidate) => {
-                    const offline = candidate.device.state !== 'online';
-
-                    return (
-                        <label
-                            key={candidate.id}
-                            className={`flex min-h-11 items-start gap-3 rounded-lg border border-line p-3 text-sm ${offline ? 'opacity-60' : ''}`}
-                        >
-                            <input
-                                type="radio"
-                                name="device_grant_id"
-                                checked={candidate.id === form.data.device_grant_id}
-                                disabled={offline}
-                                onChange={() => choose(candidate)}
-                                className="mt-1 size-4 accent-accent"
-                            />
-                            <span className="flex min-w-0 flex-col">
-                                <span className="font-medium">
-                                    {candidate.device.name} · {candidate.owner_name}
-                                    <span className="ml-2 text-muted">
-                                        {offline ? t('agent_new.offline') : t('agent_new.online')}
-                                    </span>
-                                </span>
-                                <span className="break-all font-mono text-muted">{candidate.folders.join(', ')}</span>
-                                {offline && (
-                                    <span className="text-muted">
-                                        {t('agent_new.start_daemon')}{' '}
-                                        <code className="font-mono">regents-device service</code>
-                                    </span>
-                                )}
-                            </span>
-                        </label>
-                    );
-                })}
-            </fieldset>
+            <GrantPicker
+                grants={grants}
+                value={form.data.device_grant_id}
+                onChoose={choose}
+                error={errors.device_grant_id}
+            />
 
             {grant && (
                 <RootPicker
@@ -376,7 +344,7 @@ export function AgentForm({
 }
 
 /** Asks the `Device` for its inventory again while a CLI is not ready. */
-function CliCheck({
+export function CliCheck({
     workspaceId,
     grant,
     onChecked,
@@ -409,5 +377,62 @@ function CliCheck({
                 </button>
             )}
         </>
+    );
+}
+
+/** The active `DeviceGrant`s to run on, each with its `Device`, its owner and its folders. An offline one is off. */
+export function GrantPicker({
+    grants,
+    value,
+    onChoose,
+    error,
+}: {
+    grants: FormGrant[];
+    value: number | null;
+    onChoose: (grant: FormGrant) => void;
+    error?: string;
+}) {
+    const { t } = useI18n();
+
+    return (
+        <fieldset className="flex flex-col gap-2">
+            <legend className="pb-1 text-sm font-medium">DeviceGrant</legend>
+            {grants.length === 0 && <p className="text-sm text-muted">{t('agent_new.no_grants')}</p>}
+            {grants.map((candidate) => {
+                const offline = candidate.device.state !== 'online';
+
+                return (
+                    <label
+                        key={candidate.id}
+                        className={`flex min-h-11 items-start gap-3 rounded-lg border border-line p-3 text-sm ${offline ? 'opacity-60' : ''}`}
+                    >
+                        <input
+                            type="radio"
+                            name="device_grant_id"
+                            checked={candidate.id === value}
+                            disabled={offline}
+                            onChange={() => onChoose(candidate)}
+                            className="mt-1 size-4 accent-accent"
+                        />
+                        <span className="flex min-w-0 flex-col">
+                            <span className="font-medium">
+                                {candidate.device.name} · {candidate.owner_name}
+                                <span className="ml-2 text-muted">
+                                    {offline ? t('agent_new.offline') : t('agent_new.online')}
+                                </span>
+                            </span>
+                            <span className="break-all font-mono text-muted">{candidate.folders.join(', ')}</span>
+                            {offline && (
+                                <span className="text-muted">
+                                    {t('agent_new.start_daemon')}{' '}
+                                    <code className="font-mono">regents-device service</code>
+                                </span>
+                            )}
+                        </span>
+                    </label>
+                );
+            })}
+            <Problem text={error} />
+        </fieldset>
     );
 }

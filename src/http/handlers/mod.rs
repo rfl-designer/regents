@@ -38,6 +38,7 @@ pub mod home;
 pub mod inventory_checks;
 pub mod invitation_acceptances;
 pub mod invitations;
+pub mod maestro_bindings;
 pub mod mcp_server_checks;
 pub mod mcp_server_tools;
 pub mod mcp_servers;

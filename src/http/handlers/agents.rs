@@ -216,6 +216,11 @@ pub async fn show(current: CurrentMember, Params((_, id)): Params<(i64, i64)>) -
                 false => None,
             },
             channels => visible_channels(&current, &agent).await?,
+            // Only an `Owner` or `Admin` binds the `Maestro`.
+            binding_grants => match manages && agent.is_maestro {
+                true => Some(grant_choices(current.workspace.id).await?),
+                false => None,
+            },
             queue => queue,
             hidden_count => hidden_count,
         },
@@ -347,13 +352,13 @@ async fn agents_of(workspace: &Workspace) -> laravel::Result<Vec<Agent>> {
     Agent::query().filter(Agent::workspace_id.eq(workspace.id)).get().await
 }
 
-fn trimmed(model: Option<String>) -> Option<String> {
+pub(crate) fn trimmed(model: Option<String>) -> Option<String> {
     model
         .map(|model| model.trim().to_owned())
         .filter(|model| !model.is_empty())
 }
 
-fn field_of(refusal: &AgentError) -> &'static str {
+pub(crate) fn field_of(refusal: &AgentError) -> &'static str {
     match refusal {
         AgentError::InvalidName | AgentError::NameTaken => "name",
         AgentError::KitTaken => "kit",

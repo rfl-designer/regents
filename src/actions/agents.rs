@@ -349,6 +349,156 @@ pub async fn update_agent(actor: &User, agent: &Agent, input: AgentChanges) -> R
     Ok(updated)
 }
 
+/// Where the `Maestro` runs: the `DeviceGrant`, the root inside one of its folders, the CLI and the model.
+pub struct MaestroBinding {
+    pub device_grant_id: i64,
+    pub root: String,
+    pub cli: AgentCli,
+    pub model: Option<String>,
+}
+
+/// Binds the `Maestro` to a `DeviceGrant`, with the checks of `create_agent` in the same order. Its `AutonomyLevel` goes
+/// down to the limit of the new `DeviceGrant` when it is above: the second value is the new level, only then. Every
+/// `Session` moves to a new version, as for a new root; a `Run` in progress ends where it started.
+pub async fn bind_maestro(
+    actor: &User,
+    agent: &Agent,
+    binding: MaestroBinding,
+) -> Result<(Agent, Option<AutonomyLevel>), AgentError> {
+    if !agent.is_maestro {
+        return Err(AgentError::GrantUnavailable);
+    }
+    if !binding.model.as_deref().is_none_or(is_valid_model) {
+        return Err(AgentError::InvalidModel);
+    }
+    let Some(device_id) = grant_device_id(agent.workspace_id, binding.device_grant_id).await? else {
+        return Err(AgentError::GrantUnavailable);
+    };
+
+    let (bound, lowered) = db::transaction(async |_| {
+        lock_workspace(agent.workspace_id).await?;
+        let device = lock_device(device_id).await?;
+        let grant = DeviceGrant::find_or_fail(binding.device_grant_id).await?;
+        if grant.revoked_at.is_some() {
+            return Ok(Err(AgentError::GrantUnavailable));
+        }
+        if device.state != DeviceState::Online {
+            return Ok(Err(AgentError::DeviceOffline));
+        }
+        if let Err(refusal) = ready(&device, binding.cli) {
+            return Ok(Err(refusal));
+        }
+        let root = match normalize_absolute(&binding.root) {
+            Some(root) if grant.folders.0.iter().any(|folder| contains(folder, &root)) => root,
+            _ => return Ok(Err(AgentError::RootOutside)),
+        };
+        let mut current = Agent::query()
+            .filter(Agent::id.eq(agent.id))
+            .lock_for_update()
+            .first_or_fail()
+            .await?;
+        let lowered = (current.autonomy > grant.autonomy_cap).then_some(grant.autonomy_cap);
+        let before = audited_fields(&current);
+        update!(current {
+            device_grant_id: Some(grant.id),
+            root: root,
+            cli: binding.cli,
+            model: binding.model.clone(),
+            autonomy: lowered.unwrap_or(current.autonomy),
+        })
+        .await?;
+        audit_events::changed(
+            actor,
+            Subject::new(
+                Some(current.workspace_id),
+                AuditSubject::Agent,
+                current.id,
+                &current.name,
+            ),
+            AuditAction::Updated,
+            before,
+            audited_fields(&current),
+        )
+        .await?;
+        new_session_versions(&[current.id]).await?;
+
+        Ok(Ok((current, lowered)))
+    })
+    .await??;
+
+    AgentUpdated {
+        workspace_id: bound.workspace_id,
+        agent_id: bound.id,
+        name: bound.name.clone(),
+        kit: bound.kit(),
+        paused: bound.is_paused(),
+        activity: activity(bound.id).await?,
+        recipient_user_ids: active_user_ids(bound.workspace_id).await?,
+    }
+    .dispatch()
+    .await?;
+    dispatch(device_id).await?;
+
+    Ok((bound, lowered))
+}
+
+/// Every `Session` of these `Agent`s moves to a new version: the next `Run` starts a new native session, with the
+/// transcript when the old one had a native session.
+async fn new_session_versions(agent_ids: &[i64]) -> laravel::Result<()> {
+    if agent_ids.is_empty() {
+        return Ok(());
+    }
+    let now = laravel::now();
+    db::query!(
+        "UPDATE agent_sessions
+         SET version = version + 1,
+             reseed = reseed OR native_session_id IS NOT NULL,
+             native_session_id = NULL,
+             updated_at = {now}
+         WHERE agent_id IN ({...agent_ids})"
+    )
+    .update()
+    .await?;
+
+    Ok(())
+}
+
+/// The `Maestro`s bound to these grants become unbound, and their `Session`s move to a new version. The caller holds the
+/// lock of the `Device` of each grant. Returns their ids: the caller stops their `Run`s.
+pub(crate) async fn unbind_maestros(tx: &mut AnyTransaction<'_>, grant_ids: &[i64]) -> laravel::Result<Vec<i64>> {
+    let maestros = Agent::query()
+        .filter(Agent::device_grant_id.is_in(grant_ids) & Agent::is_maestro.eq(true))
+        .order_by(Agent::id)
+        .lock_for_update()
+        .get()
+        .await?;
+    let ids: Vec<i64> = maestros.iter().map(|agent| agent.id).collect();
+    if ids.is_empty() {
+        return Ok(ids);
+    }
+    update!(Agent::query().filter(Agent::id.is_in(&ids)) {
+        device_grant_id: None::<i64>,
+        root: "",
+    })
+    .await?;
+    new_session_versions(&ids).await?;
+
+    for agent in maestros {
+        let updated = AgentUpdated {
+            workspace_id: agent.workspace_id,
+            agent_id: agent.id,
+            name: agent.name.clone(),
+            kit: agent.kit(),
+            paused: false,
+            activity: AgentActivity::Idle,
+            recipient_user_ids: active_user_ids(agent.workspace_id).await?,
+        };
+        tx.after_commit(|| async move { updated.dispatch().await }).await?;
+    }
+
+    Ok(ids)
+}
+
 /// Writes the secret, or replaces the value of one with the same name. The value never reaches an `AuditEvent`, and a
 /// save with the same value writes nothing.
 pub async fn store_secret(actor: &User, agent: &Agent, name: &str, value: &str) -> laravel::Result<()> {
@@ -508,8 +658,9 @@ async fn grant_device_id(workspace_id: i64, grant_id: i64) -> laravel::Result<Op
 /// The caller holds the lock of the `Device` of each grant. An `Agent` that is already paused keeps its `paused_at`.
 /// Returns the ids of the `Agent`s this call paused.
 pub(crate) async fn pause_agents(tx: &mut AnyTransaction<'_>, grant_ids: &[i64]) -> laravel::Result<Vec<i64>> {
+    // The `Maestro` is never paused: a revocation unbinds it (`unbind_maestros`).
     let agents = Agent::query()
-        .filter(Agent::device_grant_id.is_in(grant_ids) & Agent::paused_at.is_null())
+        .filter(Agent::device_grant_id.is_in(grant_ids) & Agent::paused_at.is_null() & Agent::is_maestro.eq(false))
         .order_by(Agent::id)
         .lock_for_update()
         .get()

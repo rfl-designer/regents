@@ -31,6 +31,7 @@ mod features;
 mod i18n;
 mod invitations;
 mod maestro;
+mod maestro_bindings;
 mod mcp_attachments;
 mod mcp_catalog;
 mod mcp_gateway;

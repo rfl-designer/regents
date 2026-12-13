@@ -20,6 +20,8 @@ pub enum RetryError {
     NotEnded,
     #[error("Este Agent está arquivado.")]
     Archived,
+    #[error("Um Owner ou Admin precisa ligar o maestro a um Device.")]
+    MaestroUnbound,
     #[error("@{0} está pausado.")]
     Paused(String),
     #[error("@{0} não participa mais desta conversa.")]
@@ -118,6 +120,9 @@ async fn refusal_of(
     }
     if agent.is_paused() {
         return Ok(Some(RetryError::Paused(agent.name.clone())));
+    }
+    if agent.is_maestro && !agent.is_bound() {
+        return Ok(Some(RetryError::MaestroUnbound));
     }
     let present = root.direct_agent_id == Some(agent.id)
         || AgentChannelParticipant::query()

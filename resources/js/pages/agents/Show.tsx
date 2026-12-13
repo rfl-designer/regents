@@ -10,6 +10,8 @@ import BudgetForm from '@/components/BudgetForm';
 import AgentTools, { type AgentToolsProps } from '@/components/AgentTools';
 import { AUTONOMY_LABEL } from '@/components/AgentFormParts';
 import EditAgentDrawer from '@/components/EditAgentDrawer';
+import MaestroBindingDrawer from '@/components/MaestroBindingDrawer';
+import type { FormGrant } from '@/components/NewAgentDrawer';
 import RunsTab from '@/components/RunsTab';
 import TabBar, { tabPanel } from '@/components/TabBar';
 import { useQuery } from '@/hooks/useQuery';
@@ -83,6 +85,8 @@ type Props = {
     channels: AgentChannel[];
     queue: QueueRun[];
     hidden_count: number | null;
+    /** The `DeviceGrant`s the `Maestro` can bind to: only for the `Maestro`, and only for an `Owner` or `Admin`. */
+    binding_grants: FormGrant[] | null;
 };
 
 const QUEUE_PROPS = { only: ['queue', 'hidden_count', 'budget', 'grant_budget'], preserveScroll: true };
@@ -98,6 +102,7 @@ export default function Show({
     channels,
     queue,
     hidden_count,
+    binding_grants,
 }: Props) {
     const { t, date } = useI18n();
     const { shell } = usePage<{ shell: Shell }>().props;
@@ -222,6 +227,15 @@ export default function Show({
                                 <p className="break-all font-mono text-sm text-muted">{agent.root}</p>
                                 {paused && agent.paused_reason && <p className="text-sm">{agent.paused_reason}</p>}
                             </div>
+                            {binding_grants && (
+                                <MaestroBindingDrawer
+                                    workspaceId={shell.workspace.id}
+                                    agentId={agent.id}
+                                    bound={agent.device !== null}
+                                    grants={binding_grants}
+                                    className="ml-auto flex min-h-11 shrink-0 items-center rounded-lg border border-line px-4 text-sm font-medium hover:bg-canvas"
+                                />
+                            )}
                             {edit && agent.autonomy_cap !== null && (
                                 <EditAgentDrawer
                                     workspaceId={shell.workspace.id}

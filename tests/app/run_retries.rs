@@ -900,3 +900,19 @@ async fn member_in(workspace: &Workspace, name: &'static str) -> laravel::Result
 
     Ok(user)
 }
+
+#[laravel::test]
+async fn a_run_of_the_maestro_without_a_device_is_not_retried(app: Application) -> laravel::Result<()> {
+    let world = world().await?;
+    let maestro = world.maestro().await?;
+    let trigger = trigger_of(&world, &world.general, 100).await?;
+    let old = ended(&maestro, &world.general, &trigger, RunStatus::Failed, true, 101).await?;
+
+    retry(&app, &world, &world.general, &old)
+        .await
+        .assert_status(409)
+        .assert_json_path("error", "Um Owner ou Admin precisa ligar o maestro a um Device.");
+    assert_eq!(runs_of(&maestro).await?.len(), 1, "no new Run");
+
+    Ok(())
+}

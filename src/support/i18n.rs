@@ -260,6 +260,14 @@ pub static TEXTS: &[(&str, &str)] = &[
         "The description has {} characters and the limit is 256.",
     ),
     ("O teto do DeviceGrant é {}.", "The ceiling of the DeviceGrant is {}."),
+    (
+        "O AutonomyLevel do maestro desceu para {} por causa do limite do DeviceGrant.",
+        "The maestro AutonomyLevel went down to {} because of the DeviceGrant limit.",
+    ),
+    (
+        "Um Owner ou Admin precisa ligar o maestro a um Device.",
+        "An Owner or Admin needs to bind the maestro to a Device.",
+    ),
     ("Edições permitidas", "Edits allowed"),
     ("Autônomo", "Autonomous"),
     ("Este Agent está pausado.", "This Agent is paused."),

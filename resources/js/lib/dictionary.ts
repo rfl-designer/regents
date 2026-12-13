@@ -853,6 +853,9 @@ const ptBR = {
     'agent.device_revoked': 'Revogado',
     'agent.paused': 'Pausado',
     'agent.unbound': 'sem Device',
+    'maestro.bind': 'Ligar a um Device',
+    'maestro.rebind': 'Trocar o Device',
+    'maestro.bind_title': 'Ligar o maestro a um Device',
     'agent.archived_notice':
         '@{name} está arquivado. Ele sai das listas e dos convites, não recebe mais gatilhos, e as mensagens dele ficam.',
     'agent.archive': 'Arquivar',
@@ -2144,6 +2147,9 @@ const en: Record<Key, string> = {
     'agent.device_revoked': 'Revoked',
     'agent.paused': 'Paused',
     'agent.unbound': 'no Device',
+    'maestro.bind': 'Bind to a Device',
+    'maestro.rebind': 'Change the Device',
+    'maestro.bind_title': 'Bind the maestro to a Device',
     'agent.archived_notice':
         '@{name} is archived. It is out of the lists and invitations, gets no more triggers, and its messages stay.',
     'agent.archive': 'Archive',
