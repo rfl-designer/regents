@@ -6,7 +6,7 @@ use app::actions::maestro_reach::reach_of;
 use app::actions::members::remove_member;
 use app::actions::routines::fire_now;
 use app::actions::wiki::{self, Draft, Writer};
-use app::models::{Agent, Attachment, Channel, Member, Message, Run, Task, User};
+use app::models::{Agent, Attachment, Channel, ChannelVisibility, ConversationKind, Member, Message, Run, Task, User};
 use laravel::db;
 use laravel::model::{create, update};
 use laravel::testing::prelude::*;
@@ -279,6 +279,55 @@ async fn a_member_outside_the_channel_does_not_fetch_its_files(app: Application)
         .await?;
     let fetched = ana.call("fetch_attachment", json!({ "id": file.id })).await;
     assert_eq!(fetched["attachment"]["id"], file.id, "{fetched}");
+
+    Ok(())
+}
+
+/// A file in a `Thread` of #rh counts as #rh: Ana gets it and Bia does not.
+#[laravel::test]
+async fn a_file_in_a_thread_follows_the_channel_that_holds_it(app: Application) -> laravel::Result<()> {
+    for asker in [Asker::Ana, Asker::Bia] {
+        let mut live = live_maestro(&app, asker).await?;
+        let secret = Message::query()
+            .filter(Message::channel_id.eq(live.rh.id))
+            .first_or_fail()
+            .await?;
+        let thread = create!(Channel {
+            workspace_id: live.world.workspace.id,
+            name: "thread",
+            visibility: ChannelVisibility::Private,
+            kind: ConversationKind::Thread,
+            root_channel_id: live.rh.id,
+            parent_message_id: secret.id,
+        })
+        .await?;
+        let reply = create!(Message {
+            channel_id: thread.id,
+            member_id: Some(live.world.member.id),
+            sequence: 1,
+            body: "a planilha",
+        })
+        .await?;
+        let file = create!(Attachment {
+            workspace_id: live.world.workspace.id,
+            message_id: Some(reply.id),
+            member_id: Some(live.world.member.id),
+            name: "planilha.csv",
+            size: 10,
+            content_type: "text/csv",
+            path: format!("{}/planilha", live.world.workspace.id),
+        })
+        .await?;
+
+        let fetched = live.call("fetch_attachment", json!({ "id": file.id })).await;
+        match asker {
+            Asker::Bia => refused(
+                &fetched,
+                "There is no file with that id in the conversations you are in.",
+            ),
+            _ => assert_eq!(fetched["attachment"]["id"], file.id, "{fetched}"),
+        }
+    }
 
     Ok(())
 }
