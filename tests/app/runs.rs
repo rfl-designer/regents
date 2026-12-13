@@ -153,6 +153,26 @@ async fn a_started_run_records_its_device(app: Application) -> laravel::Result<(
 }
 
 #[laravel::test]
+async fn a_run_keeps_the_device_grant_it_started_with(app: Application) -> laravel::Result<()> {
+    let world = world().await?;
+    let agent = world.agent("revisor", "/r").await?;
+    world.say(&app, &world.general, "@revisor oi").await.assert_status(201);
+
+    let queued = runs_of(&agent).await?.remove(0);
+    assert_eq!((queued.status, queued.device_grant_id), (RunStatus::Queued, None));
+
+    let mut daemon = daemon_of(&world).await;
+    run_start(&mut daemon).await;
+    let started = reload(&queued).await?;
+    assert_eq!(
+        (started.status, started.device_grant_id),
+        (RunStatus::Running, Some(world.grant.id))
+    );
+
+    Ok(())
+}
+
+#[laravel::test]
 async fn a_mention_after_the_run_started_queues_a_new_run(app: Application) -> laravel::Result<()> {
     let world = world().await?;
     let agent = world.agent("revisor", "/r").await?;

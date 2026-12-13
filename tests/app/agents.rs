@@ -208,7 +208,7 @@ async fn a_plain_member_gets_403_and_an_admin_creates_with_the_grant_of_another_
             agent.model.clone(),
             agent.kit()
         ),
-        ("revisor", grant.id, "/srv/api", None, first_kit())
+        ("revisor", Some(grant.id), "/srv/api", None, first_kit())
     );
 
     Ok(())
@@ -1810,6 +1810,52 @@ async fn instructions_over_8192_bytes_refuse_the_agent(app: Application) -> lara
         )]);
 
     assert!(agents_of(&workspace).await?.is_empty());
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn the_database_refuses_an_unbound_agent_that_is_not_the_maestro(_app: Application) -> laravel::Result<()> {
+    let world = world().await?;
+    let id = world.agent("revisor", "/r").await?.id;
+
+    let refused = db::query!(
+        "INSERT INTO agents (workspace_id, device_grant_id, name, cli, root, kit_shape, kit_color, kit_eyes,
+                             created_at, updated_at)
+         SELECT workspace_id, NULL, 'solto', cli, root, CASE WHEN kit_shape = 'wide' THEN 'tall' ELSE 'wide' END, kit_color, kit_eyes, now(), now()
+         FROM agents WHERE id = {id}"
+    )
+    .update()
+    .await;
+
+    let error = refused.expect_err("an unbound Agent that is not the Maestro");
+    assert!(error.to_string().contains("agents_unbound_only_maestro"), "{error}");
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn the_database_refuses_a_second_maestro_in_a_workspace(_app: Application) -> laravel::Result<()> {
+    let world = world().await?;
+    let id = world.agent("revisor", "/r").await?.id;
+
+    let refused = db::query!(
+        "INSERT INTO agents (workspace_id, device_grant_id, name, cli, root, kit_shape, kit_color, kit_eyes, is_maestro,
+                             created_at, updated_at)
+         SELECT workspace_id, NULL::bigint, 'maestro-a', cli, '', CASE WHEN kit_shape = 'wide' THEN 'tall' ELSE 'wide' END, kit_color, kit_eyes, true, now(), now()
+         FROM agents WHERE id = {id}
+         UNION ALL
+         SELECT workspace_id, NULL::bigint, 'maestro-b', cli, '', CASE WHEN kit_shape = 'hexagon' THEN 'screen' ELSE 'hexagon' END, kit_color, kit_eyes, true, now(), now()
+         FROM agents WHERE id = {id}"
+    )
+    .update()
+    .await;
+
+    let error = refused.expect_err("two Maestros in one Workspace");
+    assert!(
+        error.to_string().contains("agents_one_maestro_per_workspace"),
+        "{error}"
+    );
 
     Ok(())
 }

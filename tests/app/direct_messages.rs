@@ -586,8 +586,8 @@ fn direct_info(members: &[(i64, &str)], agent: Option<&str>) -> DirectInfo {
             name: name.to_owned(),
             kit: Kit::seeded(name, &Default::default()),
             paused: false,
-            device_name: "mac".to_owned(),
-            owner_name: "Ana".to_owned(),
+            device_name: Some("mac".to_owned()),
+            owner_name: Some("Ana".to_owned()),
         }),
     }
 }

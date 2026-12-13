@@ -94,12 +94,13 @@ pub(crate) async fn live_run(origin: Origin, run_id: i64) -> laravel::Result<Opt
     if run.status != RunStatus::Running || run.stopping {
         return Ok(None);
     }
-    let agent = Agent::query()
-        .with(Agent::device_grant)
-        .filter(Agent::id.eq(run.agent_id))
-        .first_or_fail()
-        .await?;
-    let grant: &DeviceGrant = &agent.device_grant;
+    let agent = Agent::find_or_fail(run.agent_id).await?;
+    let Some(grant) = (match run.device_grant_id {
+        Some(grant_id) => DeviceGrant::find(grant_id).await?,
+        None => None,
+    }) else {
+        return Ok(None);
+    };
     let own = grant.device_id == origin.device_id && grant.revoked_at.is_none() && !agent.is_paused();
 
     Ok(own.then_some((run, agent)))

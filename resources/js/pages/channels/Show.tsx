@@ -368,7 +368,9 @@ function DirectAgentHeader({ agent }: { agent: NonNullable<DirectInfo['agent']> 
                     @{agent.name} {live && <CliChip cli={live.cli} />}
                 </h1>
                 <p className="truncate text-xs text-muted">
-                    {t('channel.messages_go', { device: agent.device_name, owner: agent.owner_name })}
+                    {agent.device_name === null || agent.owner_name === null
+                        ? t('agent.unbound')
+                        : t('channel.messages_go', { device: agent.device_name, owner: agent.owner_name })}
                 </p>
             </div>
         </div>
@@ -644,14 +646,18 @@ function AddAgent({ url, agents, openSignal }: { url: string; agents: AddableAge
                                 <AgentAvatar kit={agent.kit} size={24} ring="idle" agentId={agent.id} />
                                 <span className="truncate font-medium">{agent.name}</span>
                                 <CliChip cli={agent.cli} />
-                                <span className="ml-auto truncate text-xs text-muted">{agent.device_name}</span>
+                                <span className="ml-auto truncate text-xs text-muted">
+                                    {agent.device_name ?? t('agent.unbound')}
+                                </span>
                             </label>
                         ))}
                     </fieldset>
                 )}
                 {chosen && (
                     <p className="mt-3 rounded-lg border border-line p-3 text-sm">
-                        {t('channel.add_warning', { device: chosen.device_name, owner: chosen.owner_name })}
+                        {chosen.device_name === null || chosen.owner_name === null
+                            ? t('agent.unbound')
+                            : t('channel.add_warning', { device: chosen.device_name, owner: chosen.owner_name })}
                     </p>
                 )}
                 {form.errors.agent_id && (

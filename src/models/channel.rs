@@ -104,8 +104,9 @@ pub struct DirectAgent {
     pub name: String,
     pub kit: Kit,
     pub paused: bool,
-    pub device_name: String,
-    pub owner_name: String,
+    /// `None` for the `Maestro` before it is bound to a `Device`.
+    pub device_name: Option<String>,
+    pub owner_name: Option<String>,
 }
 
 /// The participants of a `DirectMessage`: its `Member`s by id, and the `Agent` of a `DirectMessage` with an `Agent`.
@@ -169,14 +170,14 @@ impl DirectInfo {
                     .filter(Agent::id.eq(id))
                     .first_or_fail()
                     .await?;
-                let device = &agent.device_grant.device;
+                let device = agent.device_grant.as_ref().map(|grant| &grant.device);
 
                 Some(DirectAgent {
                     id: agent.id,
                     kit: agent.kit(),
                     paused: agent.is_paused(),
-                    device_name: device.name.clone(),
-                    owner_name: device.user.name.clone(),
+                    device_name: device.map(|device| device.name.clone()),
+                    owner_name: device.map(|device| device.user.name.clone()),
                     name: agent.name.clone(),
                 })
             }

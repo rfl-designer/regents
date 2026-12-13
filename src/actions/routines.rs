@@ -553,8 +553,11 @@ async fn fire(
 
         return Ok(None);
     }
-    let grant = DeviceGrant::find_or_fail(agent.device_grant_id).await?;
-    if grant.revoked_at.is_some() {
+    let grant = match agent.device_grant_id {
+        Some(grant_id) => Some(DeviceGrant::find_or_fail(grant_id).await?),
+        None => None,
+    };
+    if grant.is_none_or(|grant| grant.revoked_at.is_some()) {
         let revoked = Notice::FiringRevoked {
             agent: agent.name.clone(),
             routine: routine.name.clone(),

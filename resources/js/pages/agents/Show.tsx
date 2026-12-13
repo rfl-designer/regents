@@ -36,8 +36,9 @@ type Agent = {
     root: string;
     autonomy: AutonomyLevel;
     effective: AutonomyLevel;
-    autonomy_cap: AutonomyLevel;
-    device: { name: string; state: DeviceState };
+    /** `null` with `device` for the `Maestro` before it is bound. */
+    autonomy_cap: AutonomyLevel | null;
+    device: { name: string; state: DeviceState } | null;
 };
 
 type AgentChannel = { id: number; name: string; visibility: ChannelVisibility };
@@ -199,10 +200,12 @@ export default function Show({
                                         : t('agent.model_default')}
                                 </p>
                                 <p className="text-sm text-muted">
-                                    {t('agent.device_line', {
-                                        name: agent.device.name,
-                                        state: t(DEVICE_STATES[agent.device.state]),
-                                    })}
+                                    {agent.device === null
+                                        ? t('agent.unbound')
+                                        : t('agent.device_line', {
+                                              name: agent.device.name,
+                                              state: t(DEVICE_STATES[agent.device.state]),
+                                          })}
                                 </p>
                                 <p className="text-sm text-muted">
                                     {agent.effective !== agent.autonomy
@@ -218,10 +221,10 @@ export default function Show({
                                 <p className="break-all font-mono text-sm text-muted">{agent.root}</p>
                                 {paused && agent.paused_reason && <p className="text-sm">{agent.paused_reason}</p>}
                             </div>
-                            {edit && (
+                            {edit && agent.autonomy_cap !== null && (
                                 <EditAgentDrawer
                                     workspaceId={shell.workspace.id}
-                                    agent={agent}
+                                    agent={{ ...agent, autonomy_cap: agent.autonomy_cap }}
                                     folders={edit.folders}
                                     inventory={edit.inventory}
                                     usedKits={shell.agents

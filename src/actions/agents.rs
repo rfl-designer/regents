@@ -220,17 +220,23 @@ pub struct AgentChanges {
 pub async fn update_agent(actor: &User, agent: &Agent, input: AgentChanges) -> Result<Agent, AgentError> {
     let name = checked_name_and_model(&input.name, input.model.as_deref())?;
     let description = checked_description(input.description.as_deref())?;
+    let Some(grant_id) = agent.device_grant_id else {
+        return Err(AgentError::GrantUnavailable);
+    };
 
     let outcome = db::transaction(async |_| {
         lock_workspace(agent.workspace_id).await?;
-        let device_id = DeviceGrant::find_or_fail(agent.device_grant_id).await?.device_id;
+        let device_id = DeviceGrant::find_or_fail(grant_id).await?.device_id;
         let device = lock_device(device_id).await?;
         let mut current = Agent::query()
             .filter(Agent::id.eq(agent.id))
             .lock_for_update()
             .first_or_fail()
             .await?;
-        let grant = DeviceGrant::find_or_fail(current.device_grant_id).await?;
+        let Some(current_grant_id) = current.device_grant_id else {
+            return Ok(Err(AgentError::GrantUnavailable));
+        };
+        let grant = DeviceGrant::find_or_fail(current_grant_id).await?;
         let root = match normalize_absolute(&input.root) {
             Some(root) if grant.folders.0.iter().any(|folder| contains(folder, &root)) => root,
             _ => return Ok(Err(AgentError::RootOutside)),
@@ -318,8 +324,8 @@ pub async fn update_agent(actor: &User, agent: &Agent, input: AgentChanges) -> R
     }
     .dispatch()
     .await?;
-    if root_changed {
-        let grant = DeviceGrant::find_or_fail(updated.device_grant_id).await?;
+    if root_changed && let Some(grant_id) = updated.device_grant_id {
+        let grant = DeviceGrant::find_or_fail(grant_id).await?;
         dispatch(grant.device_id).await?;
     }
 

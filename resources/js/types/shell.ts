@@ -17,8 +17,9 @@ export type DirectInfo = {
         name: string;
         kit: Kit;
         paused: boolean;
-        device_name: string;
-        owner_name: string;
+        /** `null` for the `Maestro` before it is bound to a `Device`. */
+        device_name: string | null;
+        owner_name: string | null;
     } | null;
 };
 

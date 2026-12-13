@@ -18,7 +18,8 @@ export type AgentItem = {
     kit: Kit;
     paused: boolean;
     activity: AgentActivity;
-    device: { id: number; name: string; state: DeviceState };
+    /** `null` for the `Maestro` before an `Owner` or `Admin` binds it to a `Device`. */
+    device: { id: number; name: string; state: DeviceState } | null;
     root_name: string;
     /** The `DirectMessage` of this `Member` with the `Agent`, from its opening, with or without a `Message`. */
     direct_message_id: number | null;
@@ -35,8 +36,9 @@ export type ChannelAgent = {
     activity: AgentActivity;
     /** A `Run` of the `Agent` in this `Channel` is `queued` or `running`. */
     has_active_run: boolean;
-    device: { name: string; state: DeviceState };
-    owner_name: string;
+    /** `null` for the `Maestro` before an `Owner` or `Admin` binds it to a `Device`. */
+    device: { name: string; state: DeviceState } | null;
+    owner_name: string | null;
 };
 
 /** An active `Agent` of the `Workspace` outside the open `Channel`, in `conversation.addable_agents`. */
@@ -45,8 +47,8 @@ export type AddableAgent = {
     name: string;
     cli: Cli;
     kit: Kit;
-    device_name: string;
-    owner_name: string;
+    device_name: string | null;
+    owner_name: string | null;
 };
 
 /** The `agent.updated` event of the stream. */

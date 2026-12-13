@@ -692,7 +692,10 @@ async fn rejected_into(task: &Task) -> laravel::Result<bool> {
 
 async fn unavailable(agent_id: i64) -> laravel::Result<bool> {
     let agent = Agent::find_or_fail(agent_id).await?;
-    let grant = DeviceGrant::find_or_fail(agent.device_grant_id).await?;
+    let Some(grant_id) = agent.device_grant_id else {
+        return Ok(true);
+    };
+    let grant = DeviceGrant::find_or_fail(grant_id).await?;
     let device = Device::find_or_fail(grant.device_id).await?;
 
     Ok(agent.is_paused() || grant.revoked_at.is_some() || device.state != DeviceState::Online)

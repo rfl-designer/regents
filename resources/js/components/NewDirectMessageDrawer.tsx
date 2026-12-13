@@ -14,8 +14,8 @@ type AgentChoice = {
     name: string;
     kit: Kit;
     paused: boolean;
-    device_name: string;
-    owner_name: string;
+    device_name: string | null;
+    owner_name: string | null;
     direct_message_id: number | null;
 };
 
@@ -141,7 +141,9 @@ export default function NewDirectMessageDrawer({ workspaceId, agentId = null, on
                             <AgentAvatar kit={warned.kit} size={24} ring="idle" agentId={warned.id} />@{warned.name}
                         </p>
                         <p className="rounded-lg border border-line p-3 text-sm">
-                            {t('dm.warning', { device: warned.device_name, owner: warned.owner_name })}
+                            {warned.device_name === null || warned.owner_name === null
+                                ? t('agent.unbound')
+                                : t('dm.warning', { device: warned.device_name, owner: warned.owner_name })}
                         </p>
                         {error && (
                             <p role="alert" className="text-sm text-danger">

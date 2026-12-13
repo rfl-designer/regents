@@ -113,9 +113,11 @@ fn warning(
 /// other call, even at once, finds the row and does nothing.
 pub async fn announce_exhausted(agent_id: i64, exhaustion: &Exhaustion) -> laravel::Result<()> {
     let agent = Agent::find_or_fail(agent_id).await?;
-    let (scope, subject_id) = match exhaustion.scope {
-        BudgetScope::Agent => ("agent", agent.id),
-        BudgetScope::DeviceGrant => ("device_grant", agent.device_grant_id),
+    let (scope, subject_id) = match (exhaustion.scope, agent.device_grant_id) {
+        (BudgetScope::Agent, _) => ("agent", agent.id),
+        (BudgetScope::DeviceGrant, Some(grant_id)) => ("device_grant", grant_id),
+        // The `Agent` lost its binding after the cut: nobody sets a ceiling on a grant it no longer has.
+        (BudgetScope::DeviceGrant, None) => return Ok(()),
     };
     let (ends_at, now): (Timestamp, Timestamp) = (exhaustion.resets_at, laravel::now().into());
     let taken = db::query!(
@@ -213,9 +215,12 @@ pub async fn notify_exhausted(agent_id: i64, exhaustion: &Exhaustion) -> laravel
             agent_setters(workspace.id).await?,
         ),
         BudgetScope::DeviceGrant => {
+            let Some(grant_id) = agent.device_grant_id else {
+                return Ok(());
+            };
             let grant = DeviceGrant::query()
                 .with(DeviceGrant::device)
-                .filter(DeviceGrant::id.eq(agent.device_grant_id))
+                .filter(DeviceGrant::id.eq(grant_id))
                 .first_or_fail()
                 .await?;
             (

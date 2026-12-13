@@ -137,11 +137,17 @@ pub async fn update(
 pub async fn show(current: CurrentMember, Params((_, id)): Params<(i64, i64)>) -> laravel::Result<Page> {
     let agent = current.agent(id).await?;
     let (queue, hidden_count) = queue_of(&current, &agent).await?;
-    let grant = DeviceGrant::query()
-        .with(DeviceGrant::device)
-        .filter(DeviceGrant::id.eq(agent.device_grant_id))
-        .first_or_fail()
-        .await?;
+    let grant = match agent.device_grant_id {
+        Some(grant_id) => Some(
+            DeviceGrant::query()
+                .with(DeviceGrant::device)
+                .filter(DeviceGrant::id.eq(grant_id))
+                .first_or_fail()
+                .await?,
+        ),
+        None => None,
+    };
+    let manages = current.member.can_manage_agents();
 
     Ok(inertia::render(
         "agents/Show",
@@ -159,22 +165,22 @@ pub async fn show(current: CurrentMember, Params((_, id)): Params<(i64, i64)>) -
                 "archived": agent.is_archived(),
                 "root": agent.root,
                 "autonomy": agent.autonomy,
-                "effective": agent.autonomy.effective(grant.autonomy_cap),
-                "autonomy_cap": grant.autonomy_cap,
-                "device": { "name": grant.device.name, "state": grant.device.state },
+                "effective": grant.as_ref().map_or(agent.autonomy, |grant| agent.autonomy.effective(grant.autonomy_cap)),
+                "autonomy_cap": grant.as_ref().map(|grant| grant.autonomy_cap),
+                "device": grant.as_ref().map(|grant| json!({ "name": grant.device.name, "state": grant.device.state })),
             }),
             budget => budgets::of_agent(&agent, &current.workspace.timezone).await?,
-            grant_budget => match current.member.can_manage_agents() {
-                true => budgets::of_grant(&grant, &current.workspace.timezone).await?,
-                false => None,
+            grant_budget => match (manages, &grant) {
+                (true, Some(grant)) => budgets::of_grant(grant, &current.workspace.timezone).await?,
+                _ => None,
             },
-            edit => current.member.can_manage_agents().then(|| json!({
+            edit => grant.as_ref().filter(|_| manages).map(|grant| json!({
                 "folders": grant.folders.0,
                 "inventory": grant.device.inventory.as_ref().map(|inventory| &inventory.0),
             })),
-            tools => match current.member.can_manage_agents() {
-                true => Some(tools_of(&agent, &grant).await?),
-                false => None,
+            tools => match (manages, &grant) {
+                (true, Some(grant)) => Some(tools_of(&agent, grant).await?),
+                _ => None,
             },
             instructions => json!({
                 "content": agent.instructions.as_deref().unwrap_or_default(),

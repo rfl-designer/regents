@@ -867,8 +867,14 @@ function AgentRows({ data }: { data: SidebarData }) {
                                     {agent.paused && <span className="text-xs text-muted">{t('shell.paused')}</span>}
                                 </span>
                                 <span className="truncate text-xs">
-                                    <DeviceDot state={agent.device.state} /> {agent.device.name.replace(/\.local$/, '')}{' '}
-                                    · {agent.root_name}
+                                    {agent.device === null ? (
+                                        t('agent.unbound')
+                                    ) : (
+                                        <>
+                                            <DeviceDot state={agent.device.state} />{' '}
+                                            {agent.device.name.replace(/\.local$/, '')} · {agent.root_name}
+                                        </>
+                                    )}
                                     <span className="sr-only"> {t(STATUS[ringOf(agent)])}</span>
                                 </span>
                             </span>
@@ -1038,13 +1044,13 @@ export const STATUS: Record<AvatarRing, Key> = {
     off: 'shell.status_off',
 };
 
-/** `off` when the `Device` isn't online or the `Agent` is paused; otherwise the activity. */
+/** `off` when the `Agent` has no `Device`, the `Device` isn't online or the `Agent` is paused; otherwise the activity. */
 export function ringOf(agent: {
     paused: boolean;
     activity: AgentItem['activity'];
-    device: { state: DeviceState };
+    device: { state: DeviceState } | null;
 }): AvatarRing {
-    if (agent.paused || agent.device.state !== 'online') {
+    if (agent.paused || agent.device?.state !== 'online') {
         return 'off';
     }
 
@@ -1086,7 +1092,7 @@ function useAgents(shell: Shell): AgentItem[] {
     useStreamEvent<{ id: number; state: DeviceState }>('device.updated', (update) =>
         setAgents((current) =>
             current.map((agent) =>
-                agent.device.id === update.id ? { ...agent, device: { ...agent.device, state: update.state } } : agent,
+                agent.device?.id === update.id ? { ...agent, device: { ...agent.device, state: update.state } } : agent,
             ),
         ),
     );

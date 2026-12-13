@@ -336,7 +336,7 @@ async fn channel_agents(
     let listed = agents
         .iter()
         .map(|agent| {
-            let device = &agent.device_grant.device;
+            let device = agent.device_grant.as_ref().map(|grant| &grant.device);
             json!({
                 "id": agent.id,
                 "name": agent.name,
@@ -346,8 +346,8 @@ async fn channel_agents(
                 "paused": agent.is_paused(),
                 "activity": activities.get(&agent.id).copied().unwrap_or(AgentActivity::Idle),
                 "has_active_run": active_runs.contains(&agent.id),
-                "device": { "name": device.name, "state": device.state },
-                "owner_name": device.user.name,
+                "device": device.map(|device| json!({ "name": device.name, "state": device.state })),
+                "owner_name": device.map(|device| &device.user.name),
             })
         })
         .collect();
@@ -355,14 +355,14 @@ async fn channel_agents(
         .iter()
         .filter(|agent| !agent.is_paused())
         .map(|agent| {
-            let device = &agent.device_grant.device;
+            let device = agent.device_grant.as_ref().map(|grant| &grant.device);
             json!({
                 "id": agent.id,
                 "name": agent.name,
                 "kit": agent.kit(),
                 "cli": agent.cli,
-                "device_name": device.name,
-                "owner_name": device.user.name,
+                "device_name": device.map(|device| &device.name),
+                "owner_name": device.map(|device| &device.user.name),
             })
         })
         .collect();

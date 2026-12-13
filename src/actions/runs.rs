@@ -117,7 +117,13 @@ pub(crate) async fn create_run(
         body: "",
     })
     .await?;
-    let grant = DeviceGrant::find_or_fail(agent.device_grant_id).await?;
+    let Some(grant_id) = agent.device_grant_id else {
+        return Err(laravel::Error::msg(format!(
+            "the Agent {} has no DeviceGrant to take a Run",
+            agent.id
+        )));
+    };
+    let grant = DeviceGrant::find_or_fail(grant_id).await?;
     let device = Device::find_or_fail(grant.device_id).await?;
     let run = create!(Run {
         agent_id: agent.id,
@@ -231,14 +237,12 @@ pub(crate) async fn stop_because(run: &Run, cause: RunCause) -> laravel::Result<
             return Ok((run, None));
         }
 
-        let agent = Agent::query()
-            .with(Agent::device_grant)
-            .filter(Agent::id.eq(run.agent_id))
-            .first_or_fail()
-            .await?;
-        let device_id = agent.device_grant.device_id;
+        let agent = Agent::find_or_fail(run.agent_id).await?;
+        let device_id = device_of(&run, &agent).await?;
         let before = activity(agent.id).await?;
-        if run.status == RunStatus::Running && hub.send(device_id, ServerMessage::RunStop { run_id: run.id }) {
+        if run.status == RunStatus::Running
+            && device_id.is_some_and(|device_id| hub.send(device_id, ServerMessage::RunStop { run_id: run.id }))
+        {
             update!(run {
                 stopping: true,
                 cause: cause,
@@ -256,7 +260,7 @@ pub(crate) async fn stop_because(run: &Run, cause: RunCause) -> laravel::Result<
         publish_run(&agent, &run).await?;
         publish_activity(&agent, before).await?;
 
-        Ok((run, Some(device_id)))
+        Ok((run, device_id))
     })
     .await?;
 
@@ -265,6 +269,36 @@ pub(crate) async fn stop_because(run: &Run, cause: RunCause) -> laravel::Result<
     }
 
     Ok(run)
+}
+
+/// The `Device` of the `DeviceGrant` of `run` ([`Run::grant_id`]).
+pub(crate) async fn device_of(run: &Run, agent: &Agent) -> laravel::Result<Option<i64>> {
+    Ok(match run.grant_id(agent) {
+        Some(grant_id) => DeviceGrant::find(grant_id).await?.map(|grant| grant.device_id),
+        None => None,
+    })
+}
+
+/// The ids of the `DeviceGrant`s of the `Device`, revoked ones included.
+async fn grant_ids_of(device_id: i64) -> laravel::Result<Vec<i64>> {
+    Ok(DeviceGrant::query()
+        .filter(DeviceGrant::device_id.eq(device_id))
+        .get()
+        .await?
+        .into_iter()
+        .map(|grant| grant.id)
+        .collect())
+}
+
+/// The `Running` `Run`s that started on a `DeviceGrant` of the `Device`, locked.
+async fn running_on(device_id: i64) -> laravel::Result<Vec<Run>> {
+    let grant_ids = grant_ids_of(device_id).await?;
+    Run::query()
+        .filter(Run::status.eq(RunStatus::Running) & Run::device_grant_id.is_in(&grant_ids))
+        .order_by(Run::id)
+        .lock_for_update()
+        .get()
+        .await
 }
 
 async fn stop_now(run: &mut Run, cause: RunCause) -> laravel::Result<()> {
@@ -515,21 +549,28 @@ pub async fn saved_sequences(device_id: i64, claimed: &[LiveRun]) -> laravel::Re
         .collect())
 }
 
-/// The `Run`s among `ids` whose `Agent` has a `DeviceGrant` on the `Device`.
+/// The `Run`s among `ids` whose `DeviceGrant` ([`Run::grant_id`]) is on the `Device`.
 pub(crate) async fn runs_of_device(device_id: i64, ids: &[i64]) -> laravel::Result<Vec<Run>> {
     let runs = Run::query().filter(Run::id.is_in(ids)).get().await?;
     let agent_ids: Vec<i64> = runs.iter().map(|run| run.agent_id).collect();
-    let owned: HashSet<i64> = Agent::query()
-        .with(Agent::device_grant)
+    let agents: HashMap<i64, Agent> = Agent::query()
         .filter(Agent::id.is_in(&agent_ids))
         .get()
         .await?
         .into_iter()
-        .filter(|agent| agent.device_grant.device_id == device_id)
-        .map(|agent| agent.id)
+        .map(|agent| (agent.id, agent))
         .collect();
+    let grants: HashSet<i64> = grant_ids_of(device_id).await?.into_iter().collect();
 
-    Ok(runs.into_iter().filter(|run| owned.contains(&run.agent_id)).collect())
+    Ok(runs
+        .into_iter()
+        .filter(|run| {
+            agents
+                .get(&run.agent_id)
+                .and_then(|agent| run.grant_id(agent))
+                .is_some_and(|grant_id| grants.contains(&grant_id))
+        })
+        .collect())
 }
 
 /// The reason comes before the folder: a short place cuts the end of the text, and the folder can be long.
@@ -603,15 +644,11 @@ async fn load<'a>(device: &Device, live: &'a mut LiveRuns, run_id: i64) -> larav
     Ok(live.0.get_mut(&run_id))
 }
 
-/// The `Agent` of the `Run`, when its `DeviceGrant` is on `device`.
+/// The `Agent` of the `Run`, when the `DeviceGrant` of the `Run` ([`Run::grant_id`]) is on `device`.
 async fn agent_of(device: &Device, run: &Run) -> laravel::Result<Option<Agent>> {
-    let agent = Agent::query()
-        .with(Agent::device_grant)
-        .filter(Agent::id.eq(run.agent_id))
-        .first_or_fail()
-        .await?;
+    let agent = Agent::find_or_fail(run.agent_id).await?;
 
-    Ok((agent.device_grant.device_id == device.id).then_some(agent))
+    Ok((device_of(run, &agent).await? == Some(device.id)).then_some(agent))
 }
 
 /// The `Run` already ended on the server: the daemon may drop the event. A `finished` still frees the `Device`.
@@ -1005,16 +1042,24 @@ async fn start_runs(device_id: i64, release: bool) -> laravel::Result<Vec<Server
         .has_where(Agent::device_grant, DeviceGrant::device_id.eq(device_id))
         .get()
         .await?;
-    let owned_ids: Vec<i64> = owned.iter().map(|agent| agent.id).collect();
-    let active: HashMap<i64, &Agent> = owned
+    let active: HashMap<i64, (&Agent, &DeviceGrant)> = owned
         .iter()
-        .filter(|agent| !agent.is_paused() && agent.device_grant.revoked_at.is_none())
-        .map(|agent| (agent.id, agent))
+        .filter(|agent| !agent.is_paused())
+        .filter_map(|agent| {
+            let grant = agent.device_grant.as_ref()?;
+            grant.revoked_at.is_none().then_some((agent.id, (agent, grant)))
+        })
         .collect();
     let active_ids: Vec<i64> = active.keys().copied().collect();
 
+    let grant_ids = grant_ids_of(device_id).await?;
     let running = Run::query()
-        .filter(Run::status.eq(RunStatus::Running) & Run::agent_id.is_in(&owned_ids))
+        .filter(Run::status.eq(RunStatus::Running) & Run::device_grant_id.is_in(&grant_ids))
+        .get()
+        .await?;
+    // ADR 0002 across `Device`s: a `Run` of an `Agent` whose binding changed waits for the one still on the old `Device`.
+    let running_elsewhere = Run::query()
+        .filter(Run::status.eq(RunStatus::Running) & Run::agent_id.is_in(&active_ids))
         .get()
         .await?;
     let queued = Run::query()
@@ -1038,7 +1083,11 @@ async fn start_runs(device_id: i64, release: bool) -> laravel::Result<Vec<Server
     } else {
         HashMap::new()
     };
-    let mut agents_blocked: HashSet<i64> = running.iter().map(|run| run.agent_id).collect();
+    let mut agents_blocked: HashSet<i64> = running
+        .iter()
+        .chain(&running_elsewhere)
+        .map(|run| run.agent_id)
+        .collect();
     let mut roots_blocked: Vec<(Option<i64>, String)> = running
         .into_iter()
         .filter_map(|run| Some((task_of.get(&run.channel_id).copied(), run.root?)))
@@ -1052,7 +1101,7 @@ async fn start_runs(device_id: i64, release: bool) -> laravel::Result<Vec<Server
 
     let mut starts = Vec::new();
     for mut run in queued {
-        let agent = active[&run.agent_id];
+        let (agent, grant) = active[&run.agent_id];
         let task_id = task_of.get(&run.channel_id).copied();
         let reason = if device.state != DeviceState::Online {
             Some(WaitReason::DeviceOffline)
@@ -1077,7 +1126,7 @@ async fn start_runs(device_id: i64, release: bool) -> laravel::Result<Vec<Server
             }
             Some(_) => {}
             None => {
-                let autonomy = agent.autonomy.effective(agent.device_grant.autonomy_cap);
+                let autonomy = agent.autonomy.effective(grant.autonomy_cap);
                 update!(run {
                     status: RunStatus::Running,
                     started_at: laravel::now(),
@@ -1085,6 +1134,7 @@ async fn start_runs(device_id: i64, release: bool) -> laravel::Result<Vec<Server
                     model: agent.model.clone(),
                     root: agent.root.clone(),
                     device_id: Some(device_id),
+                    device_grant_id: Some(grant.id),
                     autonomy: autonomy,
                     wait_reason: None::<WaitReason>,
                 })
@@ -1135,7 +1185,7 @@ async fn start_runs(device_id: i64, release: bool) -> laravel::Result<Vec<Server
     }
 
     for (agent_id, before) in before {
-        publish_activity(active[&agent_id], before).await?;
+        publish_activity(active[&agent_id].0, before).await?;
     }
 
     Ok(starts)
@@ -1205,13 +1255,7 @@ const AWAY_AFTER_MINUTES: i64 = 10;
 /// does not report, and that started before the `hello` arrived, lost its process. Returns the reported `Run`s that are not
 /// `Running` on the server: the caller sends them `run.stop` after the commit.
 pub(crate) async fn reconcile(device: &Device, live: &[LiveRun], hello_at: Timestamp) -> laravel::Result<Vec<i64>> {
-    let owned = agent_ids_of(device.id).await?;
-    let running = Run::query()
-        .filter(Run::status.eq(RunStatus::Running) & Run::agent_id.is_in(&owned))
-        .order_by(Run::id)
-        .lock_for_update()
-        .get()
-        .await?;
+    let running = running_on(device.id).await?;
     let reported: HashSet<i64> = live.iter().map(|live| live.run_id).collect();
     let running_ids: HashSet<i64> = running.iter().map(|run| run.id).collect();
     let lost: Vec<Run> = running
@@ -1246,13 +1290,7 @@ pub async fn interrupt_away() -> laravel::Result<()> {
             if device.state != DeviceState::Offline || device.offline_since.is_none_or(|since| since >= cutoff) {
                 return Ok(false);
             }
-            let owned = agent_ids_of(device.id).await?;
-            let running = Run::query()
-                .filter(Run::status.eq(RunStatus::Running) & Run::agent_id.is_in(&owned))
-                .order_by(Run::id)
-                .lock_for_update()
-                .get()
-                .await?;
+            let running = running_on(device.id).await?;
             let any = !running.is_empty();
             end_runs(running, RunStatus::Interrupted, Some(RunCause::DeviceAway)).await?;
 
@@ -1364,12 +1402,10 @@ pub(crate) async fn stop_without_trigger(message_id: i64) -> laravel::Result<()>
 pub(crate) async fn stop_in_daemons(tx: &mut AnyTransaction<'_>, runs: &[Run]) -> laravel::Result<()> {
     let mut targets = Vec::with_capacity(runs.len());
     for run in runs {
-        let agent = Agent::query()
-            .with(Agent::device_grant)
-            .filter(Agent::id.eq(run.agent_id))
-            .first_or_fail()
-            .await?;
-        targets.push((agent.device_grant.device_id, run.id));
+        let agent = Agent::find_or_fail(run.agent_id).await?;
+        if let Some(device_id) = device_of(run, &agent).await? {
+            targets.push((device_id, run.id));
+        }
     }
     if targets.is_empty() {
         return Ok(());
@@ -1483,15 +1519,4 @@ async fn end_runs(runs: Vec<Run>, status: RunStatus, cause: Option<RunCause>) ->
     }
 
     Ok(())
-}
-
-async fn agent_ids_of(device_id: i64) -> laravel::Result<Vec<i64>> {
-    Ok(Agent::query()
-        .has_where(Agent::device_grant, DeviceGrant::device_id.eq(device_id))
-        .order_by(Agent::id)
-        .get()
-        .await?
-        .into_iter()
-        .map(|agent| agent.id)
-        .collect())
 }

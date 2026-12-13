@@ -153,7 +153,10 @@ pub async fn show(current: CurrentMember, Params((_, id)): Params<(i64, i64)>) -
         .first_or_fail()
         .await?;
     let budget = budgets::of_agent(&agent, &current.workspace.timezone).await?;
-    let grant_budget = budgets::of_grant(&agent.device_grant, &current.workspace.timezone).await?;
+    let grant_budget = match agent.device_grant.as_ref() {
+        Some(grant) => budgets::of_grant(grant, &current.workspace.timezone).await?,
+        None => None,
+    };
     let item = items(&current, vec![routine.clone()]).await?.remove(0);
     let (agents, destinations) = options(&current, &visible_destinations(&current.member).await?).await?;
 
@@ -373,7 +376,10 @@ async fn agent_option(current: &CurrentMember, agent: Agent) -> laravel::Result<
         id: agent.id,
         kit: agent.kit(),
         paused: agent.is_paused(),
-        autonomy: agent.autonomy.effective(agent.device_grant.autonomy_cap),
+        autonomy: agent
+            .device_grant
+            .as_ref()
+            .map_or(agent.autonomy, |grant| agent.autonomy.effective(grant.autonomy_cap)),
         budget: budgets::of_agent(&agent, &current.workspace.timezone).await?,
         name: agent.name,
     })
