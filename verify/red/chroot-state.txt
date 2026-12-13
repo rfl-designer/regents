@@ -1,0 +1,9 @@
+FAIL
+defeito plantado: a mesma pasta grava de novo e registra outro AuditEvent (src/actions/channel_roots.rs: "if current.as_ref().map(|root| &root.folder) == folder.as_ref() {" -> "if false {")
+comando: DATABASE_URL=postgres://postgres@127.0.0.1/regents_chroot_test CARGO_INCREMENTAL=0 cargo test -q --test app -- --exact channel_roots::setting_the_same_folder_twice_keeps_one_row_and_one_event channel_roots::changing_the_folder_records_old_and_new channel_roots::clearing_removes_the_row_and_clearing_again_changes_nothing channel_roots::an_admin_outside_a_private_channel_sees_the_event_hidden channel_roots::the_device_audit_tab_does_not_show_channel_roots
+exit: 101
+
+channel_roots::setting_the_same_folder_twice_keeps_one_row_and_one_event --- FAILED
+thread 'channel_roots::setting_the_same_folder_twice_keeps_one_row_and_one_event' (959784) panicked at tests/app/channel_roots.rs:429:5:
+assertion `left == right` failed
+test result: FAILED. 4 passed; 1 failed; 0 ignored; 0 measured; 987 filtered out; finished in 0.82s

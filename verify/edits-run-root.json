@@ -1,0 +1,14 @@
+[
+ {
+  "file": "src/actions/runs.rs",
+  "find": ".any(|granted| contains(granted, folder))",
+  "replace": ".any(|_granted| true)",
+  "why": "a ChannelRoot vale mesmo fora do grant do Agent"
+ },
+ {
+  "file": "src/actions/runs.rs",
+  "find": ".and_then(|root_id| channel_roots.get(root_id))",
+  "replace": ".and_then(|_root_id| channel_roots.get(&run.channel_id))",
+  "why": "Threads e Tasks não herdam a ChannelRoot"
+ }
+]

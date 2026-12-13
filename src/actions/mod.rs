@@ -12,6 +12,7 @@ pub mod boards;
 pub mod budget_alerts;
 pub mod budgets;
 pub mod channel_agents;
+pub mod channel_roots;
 pub mod channels;
 pub mod device_channel;
 pub mod device_grants;

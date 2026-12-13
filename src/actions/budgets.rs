@@ -126,7 +126,49 @@ async fn cut_if_exhausted(run: Run) -> laravel::Result<()> {
     if let Some(exhaustion) = exhaustion(run.agent_id, started_at).await? {
         budget_alerts::announce_exhausted(run.agent_id, &exhaustion).await?;
         runs::stop_for_budget(&run, &exhaustion).await?;
-        stop_queued(run.agent_id, &exhaustion, None).await?;
+        for agent_id in covered_agents(&run, &exhaustion).await? {
+            stop_running_of_the_window(agent_id, run.id).await?;
+            stop_queued(agent_id, &exhaustion, None).await?;
+        }
+    }
+
+    Ok(())
+}
+
+/// The `Agent` of the `Run`, or every `Agent` of its `DeviceGrant` when the grant `Budget` is the one exhausted.
+async fn covered_agents(run: &Run, exhaustion: &Exhaustion) -> laravel::Result<Vec<i64>> {
+    if exhaustion.scope == BudgetScope::Agent {
+        return Ok(vec![run.agent_id]);
+    }
+    let grant_id = Agent::find_or_fail(run.agent_id).await?.device_grant_id;
+
+    Ok(Agent::query()
+        .filter(Agent::device_grant_id.eq(grant_id))
+        .get()
+        .await?
+        .into_iter()
+        .map(|agent| agent.id)
+        .collect())
+}
+
+/// The other `Running` `Run`s of `agent_id` stop when their own window is exhausted: one that started in an earlier window
+/// is not covered by this cut and goes on.
+async fn stop_running_of_the_window(agent_id: i64, except: i64) -> laravel::Result<()> {
+    let running = Run::query()
+        .filter(
+            Run::agent_id.eq(agent_id)
+                & Run::status.eq(RunStatus::Running)
+                & Run::stopping.eq(false)
+                & Run::id.ne(except),
+        )
+        .order_by(Run::id)
+        .get()
+        .await?;
+    for candidate in running {
+        let started_at = candidate.started_at.unwrap_or(candidate.triggered_at);
+        if let Some(own) = exhaustion(agent_id, started_at).await? {
+            runs::stop_for_budget(&candidate, &own).await?;
+        }
     }
 
     Ok(())

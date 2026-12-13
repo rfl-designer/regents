@@ -1,11 +1,16 @@
+use crate::support::world::world;
 use app::actions::channels::join_channel;
+use app::actions::device_grants::revoke_grant;
 use app::actions::messages::{PublishTarget, publish_message};
 use app::actions::read_markers::unread_count;
 use app::actions::workspaces::create_workspace;
 use app::events::MembershipChanged;
-use app::models::{Channel, ChannelVisibility, Member, User, Workspace};
+use app::models::{
+    Agent, Channel, ChannelRoot, ChannelVisibility, Device, DeviceGrant, Member, MemberRole, User, Workspace,
+};
 use laravel::db;
 use laravel::event;
+use laravel::model::create;
 use laravel::testing::prelude::*;
 
 struct Setup {
@@ -379,4 +384,101 @@ async fn channel_routes_are_hidden_with_the_workspace_flag_off(app: Application)
     app.post(format!("{url}/1/participation")).await.assert_not_found();
     app.delete(format!("{url}/1/participation")).await.assert_not_found();
     app.post(format!("{url}/1/participants")).await.assert_not_found();
+}
+
+#[laravel::test]
+async fn the_channel_page_sends_channel_roots_only_to_participating_owners_and_admins(
+    app: Application,
+) -> laravel::Result<()> {
+    let world = world().await?;
+    let url = world.channel_url(&world.general);
+    world.agent("revisor", "/r/home").await?;
+    world.agent_outside("fora", "/r/home").await?;
+    let old_grant = DeviceGrant::factory()
+        .for_(DeviceGrant::device, &world.device)
+        .for_(DeviceGrant::workspace, &world.workspace)
+        .with_folders(&["/x"])
+        .create()
+        .await?;
+    let gone = Agent::factory()
+        .for_(Agent::workspace, &world.workspace)
+        .for_(Agent::device_grant, &old_grant)
+        .state(|agent, _| agent.name("antigo").root("/x"))
+        .create()
+        .await?;
+    world.enroll(&world.general, &gone).await?;
+    revoke_grant(&world.owner, &old_grant).await?;
+    let notebook = Device::factory()
+        .for_(Device::user, &world.owner)
+        .state(|device, _| device.name("a-notebook"))
+        .create()
+        .await?;
+    DeviceGrant::factory()
+        .for_(DeviceGrant::device, &notebook)
+        .for_(DeviceGrant::workspace, &world.workspace)
+        .with_folders(&["/b", "/a"])
+        .create()
+        .await?;
+    let revoked_device = Device::factory().for_(Device::user, &world.owner).create().await?;
+    let revoked = DeviceGrant::factory()
+        .for_(DeviceGrant::device, &revoked_device)
+        .for_(DeviceGrant::workspace, &world.workspace)
+        .create()
+        .await?;
+    revoke_grant(&world.owner, &revoked).await?;
+    create!(ChannelRoot {
+        channel_id: world.general.id,
+        device_id: world.device.id,
+        folder: "/work/x"
+    })
+    .await?;
+
+    app.get(&url).acting_as(&world.owner).await.assert_inertia().equals(
+        "channel_roots",
+        json!([
+            {
+                "device_id": notebook.id,
+                "device_name": "a-notebook",
+                "folders": ["/b", "/a"],
+                "root": null,
+                "outside": false,
+                "agents_outside": [],
+            },
+            {
+                "device_id": world.device.id,
+                "device_name": "mac-da-ana",
+                "folders": ["/r"],
+                "root": "/work/x",
+                "outside": true,
+                "agents_outside": ["revisor"],
+            },
+        ]),
+    );
+
+    let admin = Member::factory()
+        .for_(Member::workspace, &world.workspace)
+        .state(|member, _| member.role(MemberRole::Admin))
+        .create()
+        .await?;
+    let admin_user = User::find_or_fail(admin.user_id).await?;
+    app.get(&url)
+        .acting_as(&admin_user)
+        .await
+        .assert_inertia()
+        .equals("channel_roots", json!(null));
+    db::transaction(async |tx| join_channel(tx, &admin, &world.general).await).await?;
+    app.get(&url)
+        .acting_as(&admin_user)
+        .await
+        .assert_inertia()
+        .has_count("channel_roots", 2);
+
+    let (inside, _) = world.other_members().await?;
+    app.get(&url)
+        .acting_as(&inside)
+        .await
+        .assert_inertia()
+        .equals("channel_roots", json!(null));
+
+    Ok(())
 }

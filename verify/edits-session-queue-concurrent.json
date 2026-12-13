@@ -1,0 +1,14 @@
+[
+ {
+  "file": "src/actions/runs.rs",
+  "find": "sessions_blocked.insert((agent.id, run.channel_id));",
+  "replace": "",
+  "why": "a segunda Run da sessão não espera a primeira no mesmo despacho"
+ },
+ {
+  "file": "src/actions/runs.rs",
+  "find": ".filter(Device::id.eq(device_id))\n        .lock_for_update()\n        .first_or_fail()",
+  "replace": ".filter(Device::id.eq(device_id))\n        .first_or_fail()",
+  "why": "o despacho não trava o Device"
+ }
+]

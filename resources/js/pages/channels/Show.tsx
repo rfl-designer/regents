@@ -1,6 +1,7 @@
 import { Head, Link, router, useForm, useHttp, usePage } from '@inertiajs/react';
 import { type ReactNode, useCallback, useEffect, useEffectEvent, useRef, useState } from 'react';
 
+import ChannelRoots, { type ChannelRootRow } from '@/components/ChannelRoots';
 import CliChip from '@/components/CliChip';
 import AgentAvatar from '@/components/AgentAvatar';
 import { BoardLens, BoardStrip } from '@/components/Board';
@@ -62,9 +63,16 @@ type ShowProps = {
     board?: Board | null;
     task?: OpenTask | null;
     can_create_board?: boolean;
+    channel_roots?: ChannelRootRow[] | null;
 };
 
-export default function Show({ conversation, board = null, task = null, can_create_board = false }: ShowProps) {
+export default function Show({
+    conversation,
+    board = null,
+    task = null,
+    can_create_board = false,
+    channel_roots = null,
+}: ShowProps) {
     const { t } = useI18n();
     const { shell } = usePage<{ shell: Shell }>().props;
     const page = usePage();
@@ -212,6 +220,18 @@ export default function Show({ conversation, board = null, task = null, can_crea
                             <AddPeople url={`${url}/participants`} members={conversation.addable_members} />
                         )}
                         <ChannelAgents url={`${url}/agents`} agents={agents} />
+                        {channel_roots && (
+                            <>
+                                <button type="button" popoverTarget="channel-roots" className={wide}>
+                                    {t('channel.roots')}
+                                </button>
+                                <ChannelRoots
+                                    url={url}
+                                    devicesUrl={`/workspaces/${shell.workspace.id}/devices`}
+                                    rows={channel_roots}
+                                />
+                            </>
+                        )}
                         <AddAgent url={`${url}/agents`} agents={conversation.addable_agents} openSignal={addAgent} />
                         <Link href={`${url}/participation`} method="delete" as="button" className={wide}>
                             {t('channel.leave')}
@@ -254,13 +274,18 @@ export default function Show({ conversation, board = null, task = null, can_crea
                                 </Link>
                             )}
                             {channel.visibility === 'private' && (
-                                <button type="button" popoverTarget="add-people" className={entry}>
+                                <button type="button" onClick={() => openFromMenu('add-people')} className={entry}>
                                     {t('channel.add_people')}
                                 </button>
                             )}
                             {agents.length > 0 && (
-                                <button type="button" popoverTarget="channel-agents" className={entry}>
+                                <button type="button" onClick={() => openFromMenu('channel-agents')} className={entry}>
                                     {t('channel.agents_count', { count: agents.length })}
+                                </button>
+                            )}
+                            {channel_roots && (
+                                <button type="button" onClick={() => openFromMenu('channel-roots')} className={entry}>
+                                    {t('channel.roots')}
                                 </button>
                             )}
                             <button
@@ -932,3 +957,30 @@ function Messages({ conversation, agents }: { conversation: Conversation; agents
 }
 
 Show.layout = (page: ReactNode) => <ShellLayout>{page}</ShellLayout>;
+
+/** The popovers of the "..." menu open alone: as a child of the menu, the menu would stay open behind them. */
+function openFromMenu(id: string) {
+    const opener = document.querySelector<HTMLElement>('[popovertarget="session-menu"]');
+    document.getElementById('session-menu')?.hidePopover();
+    const popover = document.getElementById(id);
+    if (!popover) return;
+    popover.showPopover();
+    // Without an invoker the popover is outside the Tab order: move focus in, and give it back on close.
+    // Never onto a button: in the Agents list the first one removes an Agent at one key press.
+    const field = popover.querySelector<HTMLElement>('select, input, textarea');
+    if (field) {
+        field.focus();
+        field.scrollIntoView({ block: 'center' });
+    } else {
+        popover.tabIndex = -1;
+        popover.focus();
+    }
+    const back = (event: Event) => {
+        if ((event as ToggleEvent).newState !== 'closed') return;
+        popover.removeEventListener('toggle', back);
+        // A click outside already put focus where the user wants it.
+        const focused = document.activeElement;
+        if (focused === null || focused === document.body || popover.contains(focused)) opener?.focus();
+    };
+    popover.addEventListener('toggle', back);
+}

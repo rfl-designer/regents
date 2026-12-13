@@ -24,11 +24,12 @@ use crate::actions::tasks;
 use crate::actions::threads::summary;
 use crate::events::{AgentUpdated, MessageCreated, RunUpdated, ThreadUpdated};
 use crate::models::{
-    Agent, AgentActivity, AgentCli, AgentSecret, AgentSession, Author, Channel, ConversationRef, Device, DeviceGrant,
-    DeviceState, Exhaustion, Message, MessagePayload, Notice, ProjectedPart, Run, RunCause, RunDetails, RunStatus,
-    RunTrigger, RunTriggerKind, SessionStart, Task, WaitReason,
+    Agent, AgentActivity, AgentCli, AgentSecret, AgentSession, Author, Channel, ChannelRoot, ConversationRef, Device,
+    DeviceGrant, DeviceState, Exhaustion, Message, MessagePayload, Notice, ProjectedPart, Run, RunCause, RunDetails,
+    RunStatus, RunTrigger, RunTriggerKind, SessionStart, Task, WaitReason,
 };
 use crate::services::device_hub::DeviceHub;
+use crate::support::paths::contains;
 
 /// Queues the `Run` that `trigger` asks of `agent`, or adds `trigger` to the `Run` that still waits. The caller holds
 /// the lock of `channel`. Returns the `Device` to dispatch when this call created a `Run`.
@@ -1038,7 +1039,12 @@ async fn start_runs(device_id: i64, release: bool) -> laravel::Result<Vec<Server
     } else {
         HashMap::new()
     };
-    let mut agents_blocked: HashSet<i64> = running.iter().map(|run| run.agent_id).collect();
+    let grant_of: HashMap<i64, i64> = owned.iter().map(|agent| (agent.id, agent.device_grant_id)).collect();
+    let mut running_per_grant: HashMap<i64, i32> = HashMap::new();
+    for run in &running {
+        *running_per_grant.entry(grant_of[&run.agent_id]).or_default() += 1;
+    }
+    let mut sessions_blocked: HashSet<(i64, i64)> = running.iter().map(|run| (run.agent_id, run.channel_id)).collect();
     let mut roots_blocked: Vec<(Option<i64>, String)> = running
         .into_iter()
         .filter_map(|run| Some((task_of.get(&run.channel_id).copied(), run.root?)))
@@ -1050,25 +1056,64 @@ async fn start_runs(device_id: i64, release: bool) -> laravel::Result<Vec<Server
         }
     }
 
+    let queued_channel_ids: Vec<i64> = queued.iter().map(|run| run.channel_id).collect();
+    let root_of: HashMap<i64, i64> = Channel::query()
+        .filter(Channel::id.is_in(&queued_channel_ids))
+        .get()
+        .await?
+        .iter()
+        .map(|channel| (channel.id, channel.root_id()))
+        .collect();
+    let root_ids: Vec<i64> = root_of.values().copied().collect();
+    let channel_roots: HashMap<i64, String> = ChannelRoot::query()
+        .filter(ChannelRoot::channel_id.is_in(&root_ids) & ChannelRoot::device_id.eq(device_id))
+        .get()
+        .await?
+        .into_iter()
+        .map(|root| (root.channel_id, root.folder))
+        .collect();
+
     let mut starts = Vec::new();
     for mut run in queued {
         let agent = active[&run.agent_id];
+        let root = root_of
+            .get(&run.channel_id)
+            .and_then(|root_id| channel_roots.get(root_id))
+            .filter(|folder| {
+                agent
+                    .device_grant
+                    .folders
+                    .0
+                    .iter()
+                    .any(|granted| contains(granted, folder))
+            })
+            .unwrap_or(&agent.root)
+            .clone();
         let task_id = task_of.get(&run.channel_id).copied();
         let reason = if device.state != DeviceState::Online {
             Some(WaitReason::DeviceOffline)
-        } else if agents_blocked.contains(&agent.id) {
-            Some(WaitReason::AgentBusy)
+        } else if sessions_blocked.contains(&(agent.id, run.channel_id)) {
+            Some(WaitReason::SessionBusy)
         } else if run.held
             || roots_blocked
                 .iter()
-                .any(|(class, root)| *class == task_id && overlaps(&agent.root, root))
+                .any(|(class, held)| *class == task_id && overlaps(&root, held))
         {
             Some(WaitReason::RootBusy)
+        } else if agent
+            .device_grant
+            .run_cap
+            .is_some_and(|cap| running_per_grant.get(&agent.device_grant_id).copied().unwrap_or(0) >= cap)
+        {
+            Some(WaitReason::CapReached)
         } else {
             None
         };
-        agents_blocked.insert(agent.id);
-        roots_blocked.push((task_id, agent.root.clone()));
+        sessions_blocked.insert((agent.id, run.channel_id));
+        roots_blocked.push((task_id, root.clone()));
+        if reason.is_none() {
+            *running_per_grant.entry(agent.device_grant_id).or_default() += 1;
+        }
 
         match reason {
             Some(reason) if run.wait_reason != Some(reason) => {
@@ -1083,7 +1128,7 @@ async fn start_runs(device_id: i64, release: bool) -> laravel::Result<Vec<Server
                     started_at: laravel::now(),
                     cli: agent.cli,
                     model: agent.model.clone(),
-                    root: agent.root.clone(),
+                    root: root.clone(),
                     device_id: Some(device_id),
                     autonomy: autonomy,
                     wait_reason: None::<WaitReason>,
@@ -1099,7 +1144,7 @@ async fn start_runs(device_id: i64, release: bool) -> laravel::Result<Vec<Server
                 let session_root = resume
                     .as_ref()
                     .filter(|_| device.knows_task_worktrees())
-                    .map(|_| session.native_root.clone().unwrap_or_else(|| agent.root.clone()));
+                    .map(|_| session.native_root.clone().unwrap_or_else(|| root.clone()));
                 let session_start = match (session.reseed, &resume) {
                     (true, _) => SessionStart::Reseeded,
                     (false, None) => SessionStart::Fresh,
@@ -1120,7 +1165,7 @@ async fn start_runs(device_id: i64, release: bool) -> laravel::Result<Vec<Server
                     run_id: run.id,
                     cli: agent.cli.as_str().to_owned(),
                     model: agent.model.clone(),
-                    root: agent.root.clone(),
+                    root,
                     native_session_id: resume,
                     task_id,
                     session_root,

@@ -240,7 +240,52 @@ async fn two_runs_of_one_task_on_overlapping_roots_wait_even_after_the_workdir_e
 }
 
 #[laravel::test]
-async fn a_task_run_that_waits_for_its_agent_holds_the_next_run_of_its_task_and_not_of_another(
+async fn one_agent_runs_two_tasks_of_one_channel_together(app: Application) -> laravel::Result<()> {
+    let yard = yard(&app).await?;
+    let a = yard.world.agent("a", "/r").await?;
+    let column = yard.column_of(&app, &a).await?;
+    let mut daemon = yard.daemon("2.6").await;
+    let (task_x, task_y) = (yard.task(&app, column, "X").await?, yard.task(&app, column, "Y").await?);
+
+    let (one, two) = (started(&mut daemon).await, started(&mut daemon).await);
+
+    assert_eq!((one.task_id, two.task_id), (Some(task_x.id), Some(task_y.id)));
+    let runs = support::world::runs_of(&a).await?;
+    assert_eq!(runs.len(), 2);
+    assert!(runs.iter().all(|run| run.status == RunStatus::Running));
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn a_run_waiting_for_its_root_does_not_hold_the_other_runs_of_its_agent(app: Application) -> laravel::Result<()> {
+    let yard = yard(&app).await?;
+    let (a, b) = (yard.world.agent("a", "/r").await?, yard.world.agent("b", "/r").await?);
+    let column = yard.column_of(&app, &a).await?;
+    let mut daemon = yard.daemon("2.6").await;
+    yard.world
+        .say(&app, &yard.world.general, "@b oi")
+        .await
+        .assert_status(201);
+    started(&mut daemon).await;
+    yard.world
+        .say(&app, &yard.world.general, "@a oi")
+        .await
+        .assert_status(201);
+    let chat = run_of(&a).await?;
+    assert_eq!(waiting(&chat).await?, (RunStatus::Queued, Some(WaitReason::RootBusy)));
+
+    let task = yard.task(&app, column, "X").await?;
+
+    assert_eq!(started(&mut daemon).await.task_id, Some(task.id));
+    assert_eq!(waiting(&chat).await?, (RunStatus::Queued, Some(WaitReason::RootBusy)));
+    assert_eq!(waiting(&run_of(&b).await?).await?.0, RunStatus::Running);
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn two_tasks_of_one_agent_run_together_and_the_run_of_a_sub_root_waits_in_its_task(
     app: Application,
 ) -> laravel::Result<()> {
     let yard = yard(&app).await?;
@@ -254,6 +299,7 @@ async fn a_task_run_that_waits_for_its_agent_holds_the_next_run_of_its_task_and_
     yard.task(&app, column_a, "X").await?;
     started(&mut daemon).await;
     let task_y = yard.task(&app, column_a, "Y").await?;
+    started(&mut daemon).await;
     yard.mention(&app, &task_y, "@b entre").await;
     yard.task(&app, column_c, "Z").await?;
 
@@ -264,10 +310,7 @@ async fn a_task_run_that_waits_for_its_agent_holds_the_next_run_of_its_task_and_
         .order_by(Run::id)
         .get()
         .await?;
-    assert_eq!(
-        waiting(&y_runs[0]).await?,
-        (RunStatus::Queued, Some(WaitReason::AgentBusy))
-    );
+    assert_eq!(waiting(&y_runs[0]).await?.0, RunStatus::Running);
     assert_eq!(
         waiting(&run_of(&b).await?).await?,
         (RunStatus::Queued, Some(WaitReason::RootBusy))
@@ -956,7 +999,15 @@ async fn an_answer_for_a_task_without_a_request_of_that_device_is_ignored(app: A
     started(&mut daemon).await;
     let other = yard.task(&app, column, "B").await?;
     let notebook = yard.other_device("notebook").await?;
-    yard.run_on(&a, &other, &notebook).await?;
+    let mut run = Run::query()
+        .filter(Run::channel_id.eq(other.channel_id))
+        .first_or_fail()
+        .await?;
+    update!(run {
+        device_id: Some(notebook.id),
+        status: RunStatus::Completed
+    })
+    .await?;
     yard.move_to(&app, &mine, yard.done).await;
     yard.move_to(&app, &other, yard.done).await;
     assert_eq!(pending_becomes(&mine, &yard.world.device, Some(1)).await?, Some(1));

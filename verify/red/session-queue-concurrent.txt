@@ -1,0 +1,11 @@
+FAIL
+defeito plantado: o despacho não trava o Device (src/actions/runs.rs: ".filter(Device::id.eq(device_id))
+        .lock_for_update()
+        .first_or_f" -> ".filter(Device::id.eq(device_id))
+        .first_or_fail()")
+comando: DATABASE_URL=postgres://postgres@127.0.0.1/regents_chroot_test CARGO_INCREMENTAL=0 cargo test -q --test concurrency -- --exact runs::two_dispatches_at_once_start_one_of_two_queued_runs_of_a_session
+exit: 101
+
+runs::two_dispatches_at_once_start_one_of_two_queued_runs_of_a_session --- FAILED
+thread 'runs::two_dispatches_at_once_start_one_of_two_queued_runs_of_a_session' (992313) panicked at tests/concurrency/runs.rs:145:9:
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 20 filtered out; finished in 0.21s

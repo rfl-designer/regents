@@ -148,7 +148,8 @@ impl RunStatus {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, laravel::Enum)]
 #[serde(rename_all = "snake_case")]
 pub enum WaitReason {
-    AgentBusy,
+    SessionBusy,
+    CapReached,
     DeviceOffline,
     RootBusy,
 }

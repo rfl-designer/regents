@@ -4,7 +4,7 @@ import { type ReactNode, useState } from 'react';
 import { AUTONOMY_LABEL, CliHint } from '@/components/AgentFormParts';
 import BudgetBar from '@/components/BudgetBar';
 import BudgetForm from '@/components/BudgetForm';
-import { NewGrant, type Policy, PolicyFields } from '@/components/NewGrant';
+import { NewGrant, type Policy, PolicyFields, RunCapField, type RunCapValue, runCapBody } from '@/components/NewGrant';
 import { useGuide } from '@/components/Onboarding';
 import PairingNotice from '@/components/PairingNotice';
 import { useStreamEvent } from '@/hooks/useWorkspaceStream';
@@ -301,6 +301,9 @@ function GrantRow({ grant, base }: { grant: GrantCard; base: string }) {
                         {t('devices.cap_line', { level: t(AUTONOMY_LABEL[grant.autonomy_cap]) })}
                         {grant.approvals_locked && ` · ${t('devices.only_me')}`}
                     </p>
+                    {grant.run_cap !== null && (
+                        <p className="text-muted">{t('devices.run_cap_line', { count: grant.run_cap })}</p>
+                    )}
                     {grant.budget ? (
                         <BudgetBar budget={grant.budget} label={t('devices.grant_budget')} />
                     ) : (
@@ -344,13 +347,15 @@ function GrantRow({ grant, base }: { grant: GrantCard; base: string }) {
 
 function EditGrant({ grant, base, onDone }: { grant: GrantCard; base: string; onDone: () => void }) {
     const { t } = useI18n();
-    const form = useForm<Policy>({
+    const form = useForm<Policy & RunCapValue>({
         autonomy_cap: grant.autonomy_cap,
         approvals_locked: grant.approvals_locked,
+        run_cap: grant.run_cap?.toString() ?? '',
     });
     const above = grant.agents.filter((agent) => ORDER.indexOf(agent.autonomy) > ORDER.indexOf(form.data.autonomy_cap));
     const submit = (event: { preventDefault: () => void }) => {
         event.preventDefault();
+        form.transform((data) => ({ ...data, ...runCapBody(data) }));
         form.put(`${base}/grants/${grant.id}`, {
             onSuccess: onDone,
             preserveScroll: true,
@@ -359,7 +364,15 @@ function EditGrant({ grant, base, onDone }: { grant: GrantCard; base: string; on
 
     return (
         <form onSubmit={submit} className="flex flex-col gap-2">
-            <PolicyFields policy={form.data} onChange={(policy) => form.setData(policy)} />
+            <PolicyFields
+                policy={form.data}
+                onChange={(policy) => form.setData((current) => ({ ...current, ...policy }))}
+            />
+            <RunCapField
+                value={form.data.run_cap}
+                error={form.errors.run_cap}
+                onChange={(run_cap) => form.setData('run_cap', run_cap)}
+            />
             {above.length > 0 && (
                 <p role="status" className="text-muted">
                     {t('devices.above_cap', { agents: above.map((agent) => agent.name).join(', ') })}

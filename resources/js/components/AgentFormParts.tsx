@@ -125,7 +125,25 @@ export function joinRoot(folder: string, subfolder: string): string {
     return sub === '' ? folder : `${folder.replace(/\/+$/, '')}/${sub}`;
 }
 
+/** The folder of the `DeviceGrant` that holds `root` (the deepest one) and what is left of the path below it. */
+export function splitRoot(root: string, folders: string[]): { folder: string; subfolder: string } {
+    const holders = folders.filter((folder) => root === folder || root.startsWith(`${folder.replace(/\/+$/, '')}/`));
+    const folder = holders.sort((a, b) => b.length - a.length)[0] ?? folders[0] ?? '';
+
+    return {
+        folder,
+        subfolder: root.slice(folder.replace(/\/+$/, '').length).replace(/^\/+/, ''),
+    };
+}
+
+/** The end of a long folder: it tells two folders apart, and the start does not fit a phone. */
+export function folderLabel(folder: string): string {
+    const parts = folder.split('/').filter(Boolean);
+    return parts.length > 3 ? `…/${parts.slice(-2).join('/')}` : folder;
+}
+
 export function RootPicker({
+    legend,
     folders,
     folder,
     subfolder,
@@ -133,6 +151,7 @@ export function RootPicker({
     onSubfolder,
     error,
 }: {
+    legend?: string;
     folders: string[];
     folder: string;
     subfolder: string;
@@ -144,16 +163,22 @@ export function RootPicker({
 
     return (
         <fieldset className="flex flex-col gap-2">
-            <legend className="pb-1 text-sm font-medium">{t('agent_form.root')}</legend>
+            <legend className="pb-1 text-sm font-medium">{legend ?? t('agent_form.root')}</legend>
             <select
                 aria-label={t('agent_form.grant_folder')}
                 value={folder}
+                title={folder}
                 onChange={(event) => onFolder(event.target.value)}
                 className={`${fieldClass} font-mono`}
             >
+                {folder === '' && (
+                    <option value="" disabled>
+                        {t('agent_form.pick_folder')}
+                    </option>
+                )}
                 {folders.map((option) => (
                     <option key={option} value={option}>
-                        {option}
+                        {folderLabel(option)}
                     </option>
                 ))}
             </select>

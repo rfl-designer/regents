@@ -9,7 +9,7 @@ use crate::http::handlers::setup;
 use crate::http::handlers::{
     agent_archives, agent_budgets, agent_runs, agent_secrets, agent_sessions, agent_tools, agents, approval_decisions,
     audit_events, channel_agents, channel_notification_levels, channel_participants, channel_participations,
-    channel_runs, channels, device_approvals, device_audit_events, device_grant_budgets, device_grants,
+    channel_roots, channel_runs, channels, device_approvals, device_audit_events, device_grant_budgets, device_grants,
     device_installers, device_runs, devices, direct_messages, home, inventory_checks, members, memberships,
     service_workers, sessions, streams, thread_replies, workspace_timezones, workspaces,
 };
@@ -171,6 +171,14 @@ pub fn routes(route: &mut Router) {
         route.delete(
             "/workspaces/{workspace}/channels/{channel}/agents/{agent}",
             channel_agents::destroy,
+        );
+        route.put(
+            "/workspaces/{workspace}/channels/{channel}/roots/{device}",
+            channel_roots::update,
+        );
+        route.delete(
+            "/workspaces/{workspace}/channels/{channel}/roots/{device}",
+            channel_roots::destroy,
         );
         route.delete(
             "/workspaces/{workspace}/channels/{channel}/agents/{agent}/session",
