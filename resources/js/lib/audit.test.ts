@@ -7,6 +7,7 @@ import {
     auditQuery,
     auditSentence,
     auditSentenceParts,
+    auditVia,
     cutText,
     valueText,
 } from '@/lib/audit';
@@ -39,9 +40,11 @@ test('a row reads as a sentence of its author, its action, its type and its name
 test('a change through the maestro says so after the name, with each agent of the chain', () => {
     const through = row({ subject_type: 'agent', action: 'created', via: ['maestro', 'bela'] });
 
-    expect(auditSentence(t('pt-BR'), through)).toBe('Ana criou Agent nora por meio de maestro · bela');
-    expect(auditSentence(t('en'), through)).toBe('Ana created Agent nora via maestro · bela');
-    expect(auditSentenceParts(t('pt-BR'), through).after).toBe(' por meio de maestro · bela');
+    expect(auditSentence(t('pt-BR'), through)).toBe('Ana criou Agent nora por meio de @maestro · @bela');
+    expect(auditSentence(t('en'), through)).toBe('Ana created Agent nora via @maestro · @bela');
+    // The page shows the chain apart from the linked sentence.
+    expect(auditSentenceParts(t('pt-BR'), through).after).toBe('');
+    expect(auditVia(t('pt-BR'), through)).toBe('por meio de @maestro · @bela');
 });
 
 test('the sentence splits around the name, so the name can be a link without changing the words', () => {

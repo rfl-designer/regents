@@ -1,7 +1,7 @@
 import { Link } from '@inertiajs/react';
 import { useState } from 'react';
 
-import { auditChanges, auditChangeTexts, auditSentence, auditSentenceParts, cutText } from '@/lib/audit';
+import { auditChanges, auditChangeTexts, auditSentence, auditSentenceParts, auditVia, cutText } from '@/lib/audit';
 import { formatDate, useI18n } from '@/lib/i18n';
 import { knownZone } from '@/lib/routines';
 import type { AuditRow } from '@/types/audit';
@@ -45,19 +45,30 @@ export default function AuditEntries({ rows, timeZone }: Props) {
 /** The sentence of a row. With a `href`, the whole sentence links to the page of the subject, its name in the link color. */
 function AuditSentence({ row }: { row: AuditRow }) {
     const { t } = useI18n();
+    const via = auditVia(t, row);
+    // The `Maestro` that acted for the author reads apart from the sentence, in muted words, so an `Owner` finds it.
+    const through = via && <span className="block font-normal text-muted">{via}</span>;
     if (!row.href) {
-        return <p className="min-w-0 break-words font-medium">{auditSentence(t, row)}</p>;
+        return (
+            <div className="min-w-0 break-words">
+                <p className="font-medium">{auditSentence(t, row, undefined, false)}</p>
+                {through}
+            </div>
+        );
     }
     const { before, after } = auditSentenceParts(t, row);
 
     return (
-        <Link href={row.href} className="group flex min-h-11 min-w-0 items-center break-words font-medium">
-            <span>
-                {before}
-                <span className="text-accent group-hover:underline">{row.subject_name}</span>
-                {after}
-            </span>
-        </Link>
+        <div className="min-w-0">
+            <Link href={row.href} className="group flex min-h-11 min-w-0 items-center break-words font-medium">
+                <span>
+                    {before}
+                    <span className="text-accent group-hover:underline">{row.subject_name}</span>
+                    {after}
+                </span>
+            </Link>
+            {through}
+        </div>
     );
 }
 

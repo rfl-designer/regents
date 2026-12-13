@@ -1,4 +1,4 @@
-import { useForm } from '@inertiajs/react';
+import { Link, useForm } from '@inertiajs/react';
 import { useRef, useState } from 'react';
 
 import {
@@ -67,7 +67,18 @@ export default function MaestroBindingDrawer({
                         {t('common.close')}
                     </button>
                 </div>
-                {opened > 0 && (
+                {opened > 0 && grants.length === 0 && (
+                    <div className="flex flex-col items-start gap-4 text-sm">
+                        <p>{t('maestro.no_grants')}</p>
+                        <Link
+                            href={`/workspaces/${workspaceId}/devices`}
+                            className="flex min-h-11 items-center rounded-lg bg-accent px-4 font-medium text-on-accent"
+                        >
+                            {t('maestro.open_devices')}
+                        </Link>
+                    </div>
+                )}
+                {opened > 0 && grants.length > 0 && (
                     <BindingForm
                         key={opened}
                         workspaceId={workspaceId}

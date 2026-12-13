@@ -99,7 +99,7 @@ export default function MentionAutocomplete({ matches, active, onPick }: Props) 
                                 )}
                             </span>
                             <span className="ml-auto shrink-0 text-xs text-muted">
-                                {t(STATUS[ringOf(option.agent)])}
+                                {option.agent.device === null ? t('agent.unbound') : t(STATUS[ringOf(option.agent)])}
                             </span>
                         </>
                     ) : (

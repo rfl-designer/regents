@@ -91,6 +91,9 @@ type Props = {
 
 const QUEUE_PROPS = { only: ['queue', 'hidden_count', 'budget', 'grant_budget'], preserveScroll: true };
 
+const primaryAction =
+    'flex min-h-11 shrink-0 items-center justify-center rounded-lg bg-accent px-4 text-sm font-medium text-on-accent hover:opacity-90';
+
 export default function Show({
     agent,
     budget,
@@ -121,6 +124,9 @@ export default function Show({
     const [activity, setActivity] = useState<AgentActivity>('idle');
     const [editingBudget, setEditingBudget] = useState(false);
     const canEdit = edit !== null;
+    const unboundMaestro = agent.is_maestro && agent.device === null;
+    // An `Owner` or `Admin` edits the instructions of the `Maestro` before it has a `Device`.
+    const canEditInstructions = canEdit || (agent.is_maestro && binding_grants !== null);
     const scroller = useRef<HTMLDivElement>(null);
     const budgetSection = useRef<HTMLElement>(null);
     // "Ajustar o Budget" of a `Run` that the `Budget` stopped ends in `#budget`: the form opens in view.
@@ -166,10 +172,36 @@ export default function Show({
                         {t('agent.archived_notice', { name: agent.name })}
                     </p>
                 )}
-                {agent.is_maestro && agent.device === null && (
-                    <p role="status" className="rounded-lg border border-line px-4 py-3 text-sm">
-                        {t(binding_grants ? 'maestro.unbound_notice_admin' : 'maestro.unbound_notice')}
-                    </p>
+                {unboundMaestro && (
+                    <div
+                        role="status"
+                        className="flex flex-col gap-3 rounded-lg border border-l-4 border-line border-l-accent bg-canvas px-4 py-3 text-sm min-[821px]:flex-row min-[821px]:items-center"
+                    >
+                        <p className="flex-1">
+                            <span className="font-medium">{t('maestro.unbound_title')}</span>{' '}
+                            {t(
+                                binding_grants === null
+                                    ? 'maestro.unbound_notice'
+                                    : binding_grants.length === 0
+                                      ? 'maestro.unbound_no_grants'
+                                      : 'maestro.unbound_notice_admin',
+                            )}
+                        </p>
+                        {binding_grants !== null &&
+                            (binding_grants.length === 0 ? (
+                                <Link href={`/workspaces/${shell.workspace.id}/devices`} className={primaryAction}>
+                                    {t('maestro.open_devices')}
+                                </Link>
+                            ) : (
+                                <MaestroBindingDrawer
+                                    workspaceId={shell.workspace.id}
+                                    agentId={agent.id}
+                                    bound={false}
+                                    grants={binding_grants}
+                                    className={primaryAction}
+                                />
+                            ))}
+                    </div>
                 )}
                 <TabBar
                     label={t('agent.tabs_label')}
@@ -203,6 +235,7 @@ export default function Show({
                                         </span>
                                     )}
                                 </h2>
+                                {agent.is_maestro && <p className="text-sm">{t('maestro.about')}</p>}
                                 {agent.description && <p className="text-sm break-words">{agent.description}</p>}
                                 <p className="text-sm text-muted">
                                     <CliChip cli={agent.cli} />{' '}
@@ -210,14 +243,16 @@ export default function Show({
                                         ? t('agent.model_named', { model: agent.model })
                                         : t('agent.model_default')}
                                 </p>
-                                <p className="text-sm text-muted">
-                                    {agent.device === null
-                                        ? t('agent.unbound')
-                                        : t('agent.device_line', {
-                                              name: agent.device.name,
-                                              state: t(DEVICE_STATES[agent.device.state]),
-                                          })}
-                                </p>
+                                {!unboundMaestro && (
+                                    <p className="text-sm text-muted">
+                                        {agent.device === null
+                                            ? t('agent.unbound')
+                                            : t('agent.device_line', {
+                                                  name: agent.device.name,
+                                                  state: t(DEVICE_STATES[agent.device.state]),
+                                              })}
+                                    </p>
+                                )}
                                 <p className="text-sm text-muted">
                                     {agent.effective !== agent.autonomy
                                         ? t('agent.limited', {
@@ -232,7 +267,7 @@ export default function Show({
                                 <p className="break-all font-mono text-sm text-muted">{agent.root}</p>
                                 {paused && agent.paused_reason && <p className="text-sm">{agent.paused_reason}</p>}
                             </div>
-                            {binding_grants && (
+                            {binding_grants && !unboundMaestro && (
                                 <MaestroBindingDrawer
                                     workspaceId={shell.workspace.id}
                                     agentId={agent.id}
@@ -367,7 +402,7 @@ export default function Show({
                             instructions={instructions}
                             url={`/workspaces/${shell.workspace.id}/agents/${agent.id}/instructions`}
                             agentName={agent.name}
-                            canEdit={canEdit}
+                            canEdit={canEditInstructions}
                             defaultUrl={
                                 agent.is_maestro
                                     ? `/workspaces/${shell.workspace.id}/agents/${agent.id}/instructions/default`

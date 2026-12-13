@@ -121,7 +121,7 @@ const nameOf = (t: Translate, row: AuditRow) =>
     row.subject_name === HIDDEN ? t('audit.value.hidden') : row.subject_name;
 
 /** The sentence of a row in words: "Ana editou Agent nora". The author and the name come from the row. */
-export function auditSentence(t: Translate, row: AuditRow, name = nameOf(t, row)): string {
+export function auditSentence(t: Translate, row: AuditRow, name = nameOf(t, row), withVia = true): string {
     // A `Message` has no name: the row carries the name of its author.
     if (row.subject_type === 'message' && row.action === 'removed') {
         return t('audit.sentence_message_removed', { author: row.author, name });
@@ -134,12 +134,19 @@ export function auditSentence(t: Translate, row: AuditRow, name = nameOf(t, row)
         name,
     });
 
-    return row.via.length > 0 ? `${sentence} ${t('audit.via', { via: row.via.join(' · ') })}` : sentence;
+    const via = auditVia(t, row);
+
+    return withVia && via ? `${sentence} ${via}` : sentence;
+}
+
+/** "por meio de @maestro · @bela" when the `Maestro` acted for the author, otherwise null. */
+export function auditVia(t: Translate, row: AuditRow): string | null {
+    return row.via.length > 0 ? t('audit.via', { via: row.via.map((name) => `@${name}`).join(' · ') }) : null;
 }
 
 /** The sentence around its name: the text before the name and the text after it, so the name can be a link. */
 export function auditSentenceParts(t: Translate, row: AuditRow): { before: string; after: string } {
-    const [before, after = ''] = auditSentence(t, row, NAME_MARK).split(NAME_MARK);
+    const [before, after = ''] = auditSentence(t, row, NAME_MARK, false).split(NAME_MARK);
 
     return { before, after };
 }

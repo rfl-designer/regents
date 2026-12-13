@@ -864,10 +864,14 @@ const ptBR = {
     'maestro.bind': 'Ligar a um Device',
     'maestro.rebind': 'Trocar o Device',
     'maestro.bind_title': 'Ligar o maestro a um Device',
-    'maestro.unbound_notice':
-        'O maestro está sem Device: uma Mention a ele não inicia um Run. Um Owner ou Admin o liga a um Device.',
-    'maestro.unbound_notice_admin':
-        'O maestro está sem Device: uma Mention a ele não inicia um Run. Ligue-o a um Device para ele responder.',
+    'maestro.unbound_title': 'O maestro está sem Device.',
+    'maestro.unbound_notice': 'Uma Mention a ele não inicia um Run. Um Owner ou Admin o liga a um Device.',
+    'maestro.unbound_notice_admin': 'Uma Mention a ele não inicia um Run. Ligue-o a um Device para ele responder.',
+    'maestro.unbound_no_grants':
+        'Uma Mention a ele não inicia um Run. Para ligá-lo, primeiro dê a este Workspace um DeviceGrant em Meus Devices.',
+    'maestro.no_grants': 'Nenhum DeviceGrant ativo neste Workspace. Dê um DeviceGrant em Meus Devices e volte aqui.',
+    'maestro.open_devices': 'Abrir Meus Devices',
+    'maestro.about': 'Lê e age em nome do Member que pediu. Todo Workspace tem um.',
     'maestro.instructions_default': 'Voltar ao padrão',
     'maestro.instructions_default_confirm': 'As instruções atuais serão trocadas pelo texto padrão.',
     'agent.archived_notice':
@@ -1290,8 +1294,8 @@ const ptBR = {
     'guide.grant_lead':
         'Um Device só serve um Workspace por um DeviceGrant. Você escolhe as pastas, o teto de AutonomyLevel e quem decide as ApprovalRequests.',
     'guide.no_roots': '{name} ainda não declarou nenhuma pasta. Rode nele:',
-    'guide.agent': 'Criar o primeiro Agent',
-    'guide.agent_title': 'Crie o primeiro Agent',
+    'guide.agent': 'Criar um Agent',
+    'guide.agent_title': 'Crie um Agent',
     'guide.agent_lead':
         'O Agent pertence ao Workspace, trabalha numa raiz fixa do DeviceGrant e usa uma CLI do inventário do Device.',
     'guide.invitation': 'Convidar um Member',
@@ -2173,10 +2177,14 @@ const en: Record<Key, string> = {
     'maestro.bind': 'Bind to a Device',
     'maestro.rebind': 'Change the Device',
     'maestro.bind_title': 'Bind the maestro to a Device',
-    'maestro.unbound_notice':
-        'The maestro has no Device: a Mention to it starts no Run. An Owner or Admin binds it to a Device.',
-    'maestro.unbound_notice_admin':
-        'The maestro has no Device: a Mention to it starts no Run. Bind it to a Device so it answers.',
+    'maestro.unbound_title': 'The maestro has no Device.',
+    'maestro.unbound_notice': 'A Mention to it starts no Run. An Owner or Admin binds it to a Device.',
+    'maestro.unbound_notice_admin': 'A Mention to it starts no Run. Bind it to a Device so it answers.',
+    'maestro.unbound_no_grants':
+        'A Mention to it starts no Run. To bind it, first give this Workspace a DeviceGrant in My Devices.',
+    'maestro.no_grants': 'No active DeviceGrant in this Workspace. Give a DeviceGrant in My Devices and come back.',
+    'maestro.open_devices': 'Open My Devices',
+    'maestro.about': 'Reads and acts for the Member who asked. Every Workspace has one.',
     'maestro.instructions_default': 'Restore default',
     'maestro.instructions_default_confirm': 'The current instructions will be replaced by the default text.',
     'agent.archived_notice':
@@ -2600,8 +2608,8 @@ const en: Record<Key, string> = {
     'guide.grant_lead':
         'A Device only serves a Workspace through a DeviceGrant. You choose the folders, the ceiling of the AutonomyLevel and who decides the ApprovalRequests.',
     'guide.no_roots': '{name} did not declare any folder yet. Run on it:',
-    'guide.agent': 'Create the first Agent',
-    'guide.agent_title': 'Create the first Agent',
+    'guide.agent': 'Create an Agent',
+    'guide.agent_title': 'Create an Agent',
     'guide.agent_lead':
         'The Agent belongs to the Workspace, works in a fixed root of the DeviceGrant and uses a CLI from the inventory of the Device.',
     'guide.invitation': 'Invite a Member',
