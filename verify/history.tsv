@@ -1574,3 +1574,4 @@ ts	id	event	commit	hash	note	result
 2026-12-13T17:39:56Z	files-state	run	427d21a	80a32458de8ed195	exit 101, 20 s	broken
 2026-12-13T17:40:53Z	files-state	run	427d21a	80a32458de8ed195	exit 0, 21.4 s	holds
 2026-12-13T17:41:20Z	files-state	sync	427d21a	80a32458de8ed195	Li o diff de src/actions/attachments.rs e dos arquivos de anexos desde o último sync: o alcance do Maestro passou a decidir fetch_attachment (in_scope com mcp_tools::reads), sem mudar a promessa da regra; verify run no head 427d21a: exit 0 na 3ª rodada; as 2 falhas foram o ack intermitente de mcp_attachments com a máquina carregada	holds
+2026-12-13T17:41:56Z	waived-resources-js-components-sectionflyout-tsx	waive	a6e54e1		Tela da main (barra lateral): esta branch não muda o arquivo; git diff entre a base da branch e o head não mostra nada; a diferença vem da main local antiga	waived
