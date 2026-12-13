@@ -225,7 +225,11 @@ export default function Show({
                                 <button type="button" popoverTarget="channel-roots" className={wide}>
                                     {t('channel.roots')}
                                 </button>
-                                <ChannelRoots url={url} rows={channel_roots} />
+                                <ChannelRoots
+                                    url={url}
+                                    devicesUrl={`/workspaces/${shell.workspace.id}/devices`}
+                                    rows={channel_roots}
+                                />
                             </>
                         )}
                         <AddAgent url={`${url}/agents`} agents={conversation.addable_agents} openSignal={addAgent} />
@@ -956,6 +960,19 @@ Show.layout = (page: ReactNode) => <ShellLayout>{page}</ShellLayout>;
 
 /** The popovers of the "..." menu open alone: as a child of the menu, the menu would stay open behind them. */
 function openFromMenu(id: string) {
+    const opener = document.querySelector<HTMLElement>('[popovertarget="session-menu"]');
     document.getElementById('session-menu')?.hidePopover();
-    document.getElementById(id)?.showPopover();
+    const popover = document.getElementById(id);
+    if (!popover) return;
+    popover.showPopover();
+    // Without an invoker the popover is outside the Tab order: move focus in, and give it back on close.
+    popover.querySelector<HTMLElement>('select, input, textarea, button, a[href]')?.focus();
+    const back = (event: Event) => {
+        if ((event as ToggleEvent).newState !== 'closed') return;
+        popover.removeEventListener('toggle', back);
+        // A click outside already put focus where the user wants it.
+        const focused = document.activeElement;
+        if (focused === null || focused === document.body || popover.contains(focused)) opener?.focus();
+    };
+    popover.addEventListener('toggle', back);
 }

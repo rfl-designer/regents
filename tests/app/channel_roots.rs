@@ -366,7 +366,7 @@ async fn a_folder_outside_the_grant_or_with_dots_is_refused(app: Application) ->
         .acting_as(&world.owner)
         .json(json!({ "folder": format!("/r/{}", "a".repeat(4096)) }))
         .await
-        .assert_invalid(&["folder"]);
+        .assert_invalid_messages(&[("folder", "A pasta tem até 4096 caracteres.")]);
 
     assert!(roots_of(&world.general).await?.is_empty());
     assert!(events().await?.is_empty());

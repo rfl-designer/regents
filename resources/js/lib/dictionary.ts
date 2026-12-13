@@ -1233,8 +1233,12 @@ const ptBR = {
     'channel.agents_of': 'Agents do canal',
     'channel.roots': 'Pastas',
     'channel_roots.default': 'usa a raiz de cada Agent',
-    'channel_roots.empty':
-        'Nenhuma Device tem DeviceGrant neste Workspace. O dono da Device concede as pastas na tela de Devices.',
+    'channel_roots.empty': 'Nenhum Device tem DeviceGrant neste Workspace. O dono do Device concede as pastas em',
+    'channel_roots.intro':
+        'As Runs dos Agents deste canal começam nesta pasta. Canais com pastas diferentes rodam ao mesmo tempo.',
+    'channel_roots.new_folder': 'Nova pasta',
+    'channel_roots.saved_unused': 'Pasta gravada (sem uso)',
+    'channel_roots.give_folder': 'Dar uma pasta a este canal',
     'channel_roots.clear': 'Limpar',
     'channel_roots.current': 'Pasta atual',
     'channel_roots.outside': 'fora das pastas do DeviceGrant: os Agents usam a própria raiz',
@@ -2543,8 +2547,12 @@ const en: Record<Key, string> = {
     'channel.agents_of': 'Agents of the channel',
     'channel.roots': 'Folders',
     'channel_roots.default': "uses each Agent's root",
-    'channel_roots.empty':
-        'No Device has a DeviceGrant in this Workspace. The Device owner grants the folders on the Devices screen.',
+    'channel_roots.empty': 'No Device has a DeviceGrant in this Workspace. The Device owner grants the folders in',
+    'channel_roots.intro':
+        "The Runs of this channel's Agents start in this folder. Channels with different folders run at the same time.",
+    'channel_roots.new_folder': 'New folder',
+    'channel_roots.saved_unused': 'Saved folder (not in use)',
+    'channel_roots.give_folder': 'Give this channel a folder',
     'channel_roots.clear': 'Clear',
     'channel_roots.current': 'Current folder',
     'channel_roots.outside': 'outside the DeviceGrant folders: the Agents use their own root',

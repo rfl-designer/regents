@@ -256,6 +256,10 @@ pub static TEXTS: &[(&str, &str)] = &[
         "The folder must be inside a folder of the DeviceGrant.",
     ),
     (
+        "A pasta tem até 4096 caracteres.",
+        "The folder has at most 4096 characters.",
+    ),
+    (
         "Use letras, números, ponto, hífen, sublinhado e dois-pontos.",
         "Use letters, numbers, dot, hyphen, underscore and colon.",
     ),

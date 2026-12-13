@@ -143,6 +143,7 @@ export function folderLabel(folder: string): string {
 }
 
 export function RootPicker({
+    legend,
     folders,
     folder,
     subfolder,
@@ -150,6 +151,7 @@ export function RootPicker({
     onSubfolder,
     error,
 }: {
+    legend?: string;
     folders: string[];
     folder: string;
     subfolder: string;
@@ -161,7 +163,7 @@ export function RootPicker({
 
     return (
         <fieldset className="flex flex-col gap-2">
-            <legend className="pb-1 text-sm font-medium">{t('agent_form.root')}</legend>
+            <legend className="pb-1 text-sm font-medium">{legend ?? t('agent_form.root')}</legend>
             <select
                 aria-label={t('agent_form.grant_folder')}
                 value={folder}

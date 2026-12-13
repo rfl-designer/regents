@@ -1,6 +1,6 @@
 import { expect, test } from 'vite-plus/test';
 
-import { statusLine } from '@/components/AgentMessage';
+import { offersFolder, statusLine } from '@/components/AgentMessage';
 import { translate } from '@/lib/i18n';
 import type { RunPayload } from '@/types/runs';
 
@@ -20,4 +20,12 @@ test('a queued Run held by the grant cap reads "aguardando vaga no Device"', () 
     expect(statusLine(queued('cap_reached'), (key) => translate('en', key))).toBe(
         'Queued — waiting for a slot on the Device',
     );
+});
+
+test('only a Run that waits for its folder offers the Pastas popover, and only to who sees it', () => {
+    expect(offersFolder(queued('root_busy'), [])).toBe(true);
+    expect(offersFolder(queued('root_busy'), null)).toBe(false);
+    expect(offersFolder(queued('root_busy'), undefined)).toBe(false);
+    expect(offersFolder(queued('session_busy'), [])).toBe(false);
+    expect(offersFolder({ status: 'running', wait_reason: 'root_busy' } as RunPayload, [])).toBe(false);
 });

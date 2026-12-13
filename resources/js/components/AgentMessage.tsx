@@ -28,7 +28,12 @@ import type { ApprovalPayload, ApprovalState } from '@/types/approvals';
 import type { AgentAuthor, MessagePayload, ThreadSummary } from '@/types/messages';
 import type { PlanItem, ProjectedPart, RunBudget, RunPayload, ToolState } from '@/types/runs';
 
-type PageProps = { shell: Shell; conversation?: { channel: { is_participant: boolean } } };
+type PageProps = {
+    shell: Shell;
+    conversation?: { channel: { is_participant: boolean } };
+    /** Only for an Owner or Admin who participates: the "Pastas" popover is on the page. */
+    channel_roots?: unknown[] | null;
+};
 
 type Props = {
     message: MessagePayload;
@@ -77,6 +82,11 @@ function sessionSeal(run: RunPayload, t: Translate): string | null {
     }
 
     return run.session_start === 'fresh' && !run.first_in_session ? t('run.seal_fresh') : null;
+}
+
+/** A Run that waits for its folder points the Owner or Admin to the "Pastas" popover, the way out of the wait. */
+export function offersFolder(run: RunPayload, channelRoots: unknown[] | null | undefined): boolean {
+    return run.status === 'queued' && run.wait_reason === 'root_busy' && !!channelRoots;
 }
 
 export function statusLine(run: RunPayload, t: Translate): string | null {
@@ -376,7 +386,7 @@ function AgentMessage({
     const approvals = useApprovals(message.id, message.approvals ?? []);
     const http = useHttp<object, { run: RunPayload }>();
     const cli = run?.cli ?? null;
-    const { shell, conversation } = usePage<PageProps>().props;
+    const { shell, conversation, channel_roots } = usePage<PageProps>().props;
     const agentHref = `/workspaces/${shell.workspace.id}/agents/${author.agent_id}`;
     const block =
         conversation?.channel.is_participant === false ? ('not_participant' as const) : (run?.retry_block ?? null);
@@ -450,6 +460,18 @@ function AgentMessage({
                     <div className="flex items-center justify-between gap-2">
                         <p role="status" className="text-sm text-muted">
                             {status}
+                            {run && offersFolder(run, channel_roots) && (
+                                <>
+                                    {' · '}
+                                    <button
+                                        type="button"
+                                        popoverTarget="channel-roots"
+                                        className="text-ink underline underline-offset-2 transition-colors duration-200 ease-ui hover:text-accent"
+                                    >
+                                        {t('channel_roots.give_folder')}
+                                    </button>
+                                </>
+                            )}
                         </p>
                         {active && (
                             <button

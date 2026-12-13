@@ -9,7 +9,7 @@ use crate::models::{ConversationKind, Device, DeviceGrant};
 #[laravel::input]
 #[validate(authenticated)]
 pub struct UpdateChannelRoot {
-    #[validate(max_length(4096))]
+    #[validate(max_length(4096).message("A pasta tem até 4096 caracteres."))]
     pub folder: String,
 }
 

@@ -1,4 +1,4 @@
-import { router } from '@inertiajs/react';
+import { Link, router } from '@inertiajs/react';
 import { Fragment, useEffect, useState } from 'react';
 
 import { joinRoot, RootPicker, splitRoot } from '@/components/AgentFormParts';
@@ -18,7 +18,15 @@ export type ChannelRootRow = {
 };
 
 /** The popover of the folders of a `Channel`: one row per `Device`, with the folder where its `Runs` start. */
-export default function ChannelRoots({ url, rows }: { url: string; rows: ChannelRootRow[] }) {
+export default function ChannelRoots({
+    url,
+    devicesUrl,
+    rows,
+}: {
+    url: string;
+    devicesUrl: string;
+    rows: ChannelRootRow[];
+}) {
     const { t } = useI18n();
     // Lives here: a saved row remounts with its new folder, and the confirmation must outlive it.
     const [saved, setSaved] = useState<number | null>(null);
@@ -37,7 +45,16 @@ export default function ChannelRoots({ url, rows }: { url: string; rows: Channel
             className="inset-auto top-14 right-2 m-0 max-h-[calc(100dvh-4.5rem)] [@media(max-height:30rem)]:top-2 [@media(max-height:30rem)]:max-h-[calc(100dvh-1rem)] w-[min(24rem,calc(100vw-1rem))] overflow-y-auto rounded-xl border border-line bg-panel p-0 text-ink shadow-lg"
         >
             <h2 className="sticky top-0 z-10 bg-panel px-4 pt-3 pb-2 text-base font-semibold">{t('channel.roots')}</h2>
-            {rows.length === 0 && <p className="px-4 py-2 text-sm text-muted">{t('channel_roots.empty')}</p>}
+            <p className="px-4 pb-3 text-sm text-muted">{t('channel_roots.intro')}</p>
+            {rows.length === 0 && (
+                <p className="px-4 py-2 text-sm text-muted">
+                    {t('channel_roots.empty')}{' '}
+                    <Link href={devicesUrl} className="text-ink underline underline-offset-2">
+                        {t('shell.my_devices')}
+                    </Link>
+                    .
+                </p>
+            )}
             {rows.map((row) => (
                 <RootRow
                     key={`${row.device_id}:${row.root}`}
@@ -84,7 +101,9 @@ function RootRow({
         <section className="flex flex-col gap-3 border-t border-line px-4 pt-3">
             <h3 className="text-sm font-semibold">{row.device_name}</h3>
             <div className="flex flex-col gap-0.5">
-                <span className="text-xs text-muted">{t('channel_roots.current')}</span>
+                <span className="text-xs text-muted">
+                    {t(row.outside ? 'channel_roots.saved_unused' : 'channel_roots.current')}
+                </span>
                 <span className={`text-xs ${row.root === null ? 'text-muted' : 'font-mono'}`}>
                     {row.root === null ? t('channel_roots.default') : <BreakablePath path={row.root} />}
                 </span>
@@ -94,12 +113,14 @@ function RootRow({
                     {t('channel_roots.outside')}
                 </p>
             )}
-            {row.agents_outside.map((name) => (
-                <p key={name} className="text-xs text-muted">
-                    {t('channel_roots.agent_outside', { name })}
-                </p>
-            ))}
+            {!row.outside &&
+                row.agents_outside.map((name) => (
+                    <p key={name} className="text-xs text-muted">
+                        {t('channel_roots.agent_outside', { name })}
+                    </p>
+                ))}
             <RootPicker
+                legend={t('channel_roots.new_folder')}
                 folders={row.folders}
                 folder={folder}
                 subfolder={subfolder}
@@ -128,7 +149,7 @@ function RootRow({
                 )}
                 <button
                     type="button"
-                    disabled={folder === '' || busy}
+                    disabled={folder === '' || busy || joinRoot(folder, subfolder) === row.root}
                     aria-busy={busy}
                     onClick={() => router.put(url, { folder: joinRoot(folder, subfolder) }, visit)}
                     className="min-h-11 rounded-lg bg-accent px-4 text-sm font-medium text-on-accent transition-colors duration-200 ease-ui hover:bg-accent/85 disabled:opacity-60 aria-busy:animate-pulse"
