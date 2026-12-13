@@ -6,11 +6,12 @@ use laravel::prelude::*;
 use crate::actions::budgets;
 use crate::actions::messages::lock;
 use crate::actions::routines;
+use crate::actions::run_origin;
 use crate::actions::runs::{Origin, add_trigger, create_run, dispatch};
 use crate::actions::tasks;
 use crate::models::{
-    Agent, AgentChannelParticipant, Channel, LastRetry, Message, RetryBlock, RetryOutlook, Run, RunPayload, RunStatus,
-    RunTrigger,
+    Agent, AgentChannelParticipant, Channel, LastRetry, Member, Message, RetryBlock, RetryOutlook, Run, RunPayload,
+    RunStatus, RunTrigger,
 };
 
 /// Why a `Run` does not retry. The text is what the `Member` reads in the response.
@@ -42,7 +43,9 @@ pub enum RetryError {
 
 /// Queues a new `Run` that retries `run`, with its own reply `Message` and the same triggers. `run` and its `Message` stay
 /// as they are. The handler checks that the `Member` may mention the `Agent` in the conversation of `run`.
-pub async fn retry(run: &Run) -> laravel::Result<Result<Run, RetryError>> {
+/// `member` asks for the retry: it is the origin of the new `Run` (Spec 4.2), so nobody repeats an action with the
+/// permission of another `Member`.
+pub async fn retry(run: &Run, member: &Member) -> laravel::Result<Result<Run, RetryError>> {
     if !retryable(run) {
         return Ok(Err(RetryError::NotEnded));
     }
@@ -50,7 +53,7 @@ pub async fn retry(run: &Run) -> laravel::Result<Result<Run, RetryError>> {
     if triggers.is_empty() {
         return Ok(Err(RetryError::TriggerDeleted));
     }
-    let (created, device_id) = match db::transaction(async |tx| queue(tx, run, &triggers).await).await? {
+    let (created, device_id) = match db::transaction(async |tx| queue(tx, run, &triggers, member).await).await? {
         Ok(queued) => queued,
         Err(refusal) => return Ok(Err(refusal)),
     };
@@ -67,6 +70,7 @@ async fn queue(
     tx: &mut AnyTransaction<'_>,
     run: &Run,
     triggers: &[Message],
+    member: &Member,
 ) -> laravel::Result<Result<(Run, i64), RetryError>> {
     let first = triggers.first().or_abort(500)?;
     let conversation = Channel::find_or_fail(run.channel_id).await?;
@@ -81,7 +85,8 @@ async fn queue(
         .first_or_fail()
         .await?;
 
-    if let Some(refusal) = refusal_of(run, &root, &conversation, &agent).await? {
+    let origin_member_id = run_origin::origin_at_queue(first, None, None, None, Some(member)).await?;
+    if let Some(refusal) = refusal_of(run, &root, &conversation, &agent, origin_member_id).await? {
         return Ok(Err(refusal));
     }
     if budgets::blocks(tx, &agent, &mut conversation).await?.is_some() {
@@ -98,6 +103,7 @@ async fn queue(
             task_entry: run.task_entry,
             routine_id: run.routine_id,
             retry_of: Some(run),
+            origin_member_id,
         },
     ))
     .await?;
@@ -114,6 +120,7 @@ async fn refusal_of(
     root: &Channel,
     conversation: &Channel,
     agent: &Agent,
+    origin_member_id: Option<i64>,
 ) -> laravel::Result<Option<RetryError>> {
     if agent.is_archived() {
         return Ok(Some(RetryError::Archived));
@@ -146,14 +153,19 @@ async fn refusal_of(
     }
     // A second click waits too: the retry of this same `Run` may be running already.
     let retrying = Run::retry_of_id.eq(run.id) & Run::status.eq(RunStatus::Running);
-    let open = Run::query()
-        .filter(
-            Run::agent_id.eq(agent.id)
-                & Run::channel_id.eq(conversation.id)
-                & (Run::status.eq(RunStatus::Queued) | retrying),
-        )
-        .exists()
-        .await?;
+    let mut open = Run::query().filter(
+        Run::agent_id.eq(agent.id)
+            & Run::channel_id.eq(conversation.id)
+            & (Run::status.eq(RunStatus::Queued) | retrying),
+    );
+    // For the `Maestro`, only a `Run` of the same origin waits in the way: each `Member` has its own `Session`.
+    if agent.is_maestro {
+        open = match origin_member_id {
+            Some(id) => open.filter(Run::origin_member_id.eq(id)),
+            None => open.filter(Run::origin_member_id.is_null()),
+        };
+    }
+    let open = open.exists().await?;
 
     Ok(open.then(|| RetryError::Open(agent.name.clone())))
 }

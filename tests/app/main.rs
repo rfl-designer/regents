@@ -56,6 +56,7 @@ mod run_details;
 mod run_events;
 mod run_footer;
 mod run_input;
+mod run_origin;
 mod run_recovery;
 mod run_retries;
 mod run_tabs;

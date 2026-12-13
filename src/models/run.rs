@@ -32,6 +32,8 @@ pub struct Run {
     pub device_id: Option<i64>,
     /// The `DeviceGrant` of the `Agent` when the `Run` started; `None` before it starts, or when the grant was deleted.
     pub device_grant_id: Option<i64>,
+    /// The `Member` the `Run` acts for (Spec 4.2). `None` with no origin; a removed `Member` reads as `None` too.
+    pub origin_member_id: Option<i64>,
     /// The folder where the daemon started the CLI, from its `workdir` event.
     pub workdir: Option<String>,
     pub autonomy: Option<AutonomyLevel>,

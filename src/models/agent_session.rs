@@ -32,6 +32,9 @@ pub struct AgentSession {
     pub resume_lost: bool,
     /// The working folder where the native session began; `None` before this field: the root of the `Agent`.
     pub native_root: Option<String>,
+    /// The origin `Member` of the `Session` of the `Maestro`; 0 for "no origin", the only value of other `Agent`s.
+    #[default]
+    pub origin_member_id: i64,
     pub created_at: Timestamp,
     pub updated_at: Timestamp,
 

@@ -18,6 +18,7 @@ use crate::actions::message_pushes::schedule_pushes;
 use crate::actions::messages::{lock, lock_chain, notice, recipient_user_ids, trigger_from_agent};
 use crate::actions::run_alerts;
 use crate::actions::run_input;
+use crate::actions::run_origin;
 use crate::actions::run_retries::{last_retries, payload_of, retry_outlooks};
 use crate::actions::task_worktrees;
 use crate::actions::tasks;
@@ -37,7 +38,7 @@ pub async fn enqueue(
     trigger: &Message,
     agent: &Agent,
     channel: &mut Channel,
-    cascade_id: Option<i64>,
+    triggered_by: Option<&Run>,
 ) -> laravel::Result<Option<i64>> {
     let agent = Agent::query()
         .filter(Agent::id.eq(agent.id))
@@ -67,11 +68,18 @@ pub async fn enqueue(
         return Ok(None);
     }
 
-    let waiting = Run::query()
-        .filter(Run::agent_id.eq(agent.id) & Run::channel_id.eq(channel.id) & Run::status.eq(RunStatus::Queued))
-        .lock_for_update()
-        .first()
-        .await?;
+    let task_row = task.as_ref().map(|(task, _)| task);
+    let origin_member_id = run_origin::origin_at_queue(trigger, triggered_by, task_row, None, None).await?;
+    // The `Maestro` merges a Mention only into the queued `Run` of the same origin: each `Member` has its own `Session`.
+    let mut waiting = Run::query()
+        .filter(Run::agent_id.eq(agent.id) & Run::channel_id.eq(channel.id) & Run::status.eq(RunStatus::Queued));
+    if agent.is_maestro {
+        waiting = match origin_member_id {
+            Some(id) => waiting.filter(Run::origin_member_id.eq(id)),
+            None => waiting.filter(Run::origin_member_id.is_null()),
+        };
+    }
+    let waiting = waiting.lock_for_update().first().await?;
     if let Some(run) = waiting {
         add_trigger(tx, &run, trigger).await?;
 
@@ -81,8 +89,9 @@ pub async fn enqueue(
     let entry = task.as_ref().map(|(task, _)| task.entry);
     // Boxed: the future of `create_run` would grow every trigger until a debug build overflows the stack of a test thread.
     let origin = Origin {
-        cascade_id,
+        cascade_id: triggered_by.map(|run| run.cascade_id.unwrap_or(run.id)),
         task_entry: entry,
+        origin_member_id,
         ..Origin::default()
     };
     let (_, device_id) = Box::pin(create_run(tx, trigger, &agent, channel, origin)).await?;
@@ -97,6 +106,8 @@ pub(crate) struct Origin<'a> {
     pub(crate) task_entry: Option<i32>,
     pub(crate) routine_id: Option<i64>,
     pub(crate) retry_of: Option<&'a Run>,
+    /// The origin `Member` (Spec 4.2), from `run_origin::origin_at_queue`.
+    pub(crate) origin_member_id: Option<i64>,
 }
 
 /// Queues a new `Run` of `agent` in `channel`, with its reply `Message` and `trigger`. It checks nothing: the caller decides
@@ -142,10 +153,11 @@ pub(crate) async fn create_run(
         task_entry: origin.task_entry,
         routine_id: origin.routine_id,
         retry_of_id: origin.retry_of.map(|run| run.id),
+        origin_member_id: origin.origin_member_id,
     })
     .await?;
     add_trigger(tx, &run, trigger).await?;
-    ensure_session(tx, agent, channel).await?;
+    ensure_session(agent, channel.id, run_origin::session_key(&run, agent).await?).await?;
 
     let recipient_user_ids = recipient_user_ids(channel.id).await?;
     let mut payload = MessagePayload::new(
@@ -492,11 +504,7 @@ pub async fn reject(device: &Device, run_id: i64, reason: RejectReason, detail: 
             })
             .await?;
         } else if reason == RejectReason::SessionLost {
-            let mut session = AgentSession::query()
-                .filter(AgentSession::agent_id.eq(run.agent_id) & AgentSession::channel_id.eq(run.channel_id))
-                .lock_for_update()
-                .first_or_fail()
-                .await?;
+            let mut session = session_of(&run, &agent).await?;
             update!(session {
                 native_session_id: None::<String>,
                 reseed: true,
@@ -792,11 +800,8 @@ async fn record_session(run_id: i64, native_session_id: &str) -> laravel::Result
             return Ok(());
         };
 
-        let mut session = AgentSession::query()
-            .filter(AgentSession::agent_id.eq(run.agent_id) & AgentSession::channel_id.eq(run.channel_id))
-            .lock_for_update()
-            .first_or_fail()
-            .await?;
+        let agent = Agent::find_or_fail(run.agent_id).await?;
+        let mut session = session_of(&run, &agent).await?;
         // A resume the CLI turned into a new session never got the context, so the next `Run` brings it. A repeated
         // `started` must find it again: `resumed_session_id` does not change during the `Run`, `session_start` does.
         let lost = run
@@ -995,13 +1000,29 @@ pub(crate) async fn activity(agent_id: i64) -> laravel::Result<AgentActivity> {
         .unwrap_or(AgentActivity::Idle))
 }
 
-async fn ensure_session(tx: &mut AnyTransaction<'_>, agent: &Agent, channel: &Channel) -> laravel::Result<()> {
-    let (agent_id, channel_id, now) = (agent.id, channel.id, laravel::now());
+/// The `Session` of the `Run`, locked: the one of its scope and, for the `Maestro`, of its origin `Member`. It creates
+/// the `Session` when it is missing, as for a `Member` removed after the queue.
+async fn session_of(run: &Run, agent: &Agent) -> laravel::Result<AgentSession> {
+    let key = run_origin::session_key(run, agent).await?;
+    ensure_session(agent, run.channel_id, key).await?;
+    AgentSession::query()
+        .filter(
+            AgentSession::agent_id.eq(run.agent_id)
+                & AgentSession::channel_id.eq(run.channel_id)
+                & AgentSession::origin_member_id.eq(key),
+        )
+        .lock_for_update()
+        .first_or_fail()
+        .await
+}
+
+/// The `Session` of the `Agent` in the scope, for the origin `key` (always 0 but for the `Maestro`), exists.
+async fn ensure_session(agent: &Agent, channel_id: i64, key: i64) -> laravel::Result<()> {
+    let (agent_id, now) = (agent.id, laravel::now());
     db::query!(
-        tx,
-        "INSERT INTO agent_sessions (agent_id, channel_id, last_sequence, created_at, updated_at)
-         VALUES ({agent_id}, {channel_id}, 0, {now}, {now})
-         ON CONFLICT (agent_id, channel_id) DO NOTHING"
+        "INSERT INTO agent_sessions (agent_id, channel_id, origin_member_id, last_sequence, created_at, updated_at)
+         VALUES ({agent_id}, {channel_id}, {key}, 0, {now}, {now})
+         ON CONFLICT (agent_id, channel_id, origin_member_id) DO NOTHING"
     )
     .insert()
     .await?;
@@ -1143,11 +1164,8 @@ async fn start_runs(device_id: i64, release: bool) -> laravel::Result<Vec<Server
                     wait_reason: None::<WaitReason>,
                 })
                 .await?;
-                let session = AgentSession::query()
-                    .filter(AgentSession::agent_id.eq(run.agent_id) & AgentSession::channel_id.eq(run.channel_id))
-                    .lock_for_update()
-                    .first_or_fail()
-                    .await?;
+                // Computed again: a `Member` removed since the queue takes the `Run` to the `Session` without origin.
+                let session = session_of(&run, agent).await?;
                 let input = run_input::build(&run, &session).await?;
                 let resume = session.native_session_id.clone().filter(|_| !session.reseed);
                 let session_root = resume

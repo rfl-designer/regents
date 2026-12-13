@@ -8,6 +8,7 @@ use crate::actions::audit_events::{self, Subject};
 use crate::actions::budgets;
 use crate::actions::mentions;
 use crate::actions::messages::{lock, notice, recipient_user_ids};
+use crate::actions::run_origin;
 use crate::actions::runs::{Origin, create_run, dispatch, stop};
 use crate::actions::threads::find_or_create;
 use crate::events::MessageCreated;
@@ -646,6 +647,7 @@ async fn fire(
         &mut thread,
         Origin {
             routine_id: Some(routine.id),
+            origin_member_id: run_origin::origin_at_queue(&instruction, None, None, Some(routine), None).await?,
             ..Origin::default()
         },
     )

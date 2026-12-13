@@ -4,6 +4,7 @@ use serde_json::{Value, json};
 
 use crate::actions::agent_memory::{self, MEMORY_LIMIT, MemoryError};
 use crate::actions::mcp_gateway::Failure;
+use crate::actions::run_origin;
 use crate::actions::wiki::{self, Draft, Entry, Reach, WriteError, Writer};
 use laravel::db;
 
@@ -229,13 +230,14 @@ async fn memory(run: &Run, agent: &Agent, name: &str, arguments: &Value) -> Resu
                     // The session wrote this text itself: the next `Run` of the session does not send it back.
                     let (run_id, revision) = (run.id, memory.revision);
                     let (agent_id, channel_id, version) = (run.agent_id, run.channel_id, run.session_version);
+                    let key = run_origin::session_key(run, agent).await?;
                     db::query!("UPDATE runs SET memory_revision = {revision} WHERE id = {run_id}")
                         .update()
                         .await?;
                     db::query!(
                         "UPDATE agent_sessions SET memory_revision = {revision}
                          WHERE agent_id = {agent_id} AND channel_id = {channel_id} AND version = {version}
-                           AND has_started"
+                           AND origin_member_id = {key} AND has_started"
                     )
                     .update()
                     .await?;
