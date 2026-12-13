@@ -793,7 +793,9 @@ async fn an_agent_removed_from_the_channel_leaves_the_other_one_to_answer_withou
     reply(&world, &app, &parent, "Sem menção").await.assert_status(201);
     assert!(runs_in(&thread).await?.is_empty());
 
-    remove_agent(&world.general, &a).await?;
+    remove_agent(&world.general, &a)
+        .await
+        .expect("an Agent that is not the Maestro leaves");
     reply(&world, &app, &parent, "Agora sim").await.assert_status(201);
 
     let runs = runs_in(&thread).await?;
@@ -906,7 +908,9 @@ async fn removing_the_agent_from_the_channel_stops_its_run_in_the_thread(app: Ap
     let thread = thread_of(&parent).await?;
     assert_eq!(runs_in(&thread).await?[0].status, RunStatus::Queued);
 
-    remove_agent(&world.general, &agent).await?;
+    remove_agent(&world.general, &agent)
+        .await
+        .expect("an Agent that is not the Maestro leaves");
 
     assert_eq!(runs_in(&thread).await?[0].status, RunStatus::Stopped);
 

@@ -11,6 +11,7 @@ use app::models::{
 use laravel::db;
 use laravel::model::{create, update};
 use laravel::testing::prelude::*;
+use serde_json::json;
 use support::world::{runs_of, world};
 
 async fn maestros() -> laravel::Result<Vec<Agent>> {
@@ -287,6 +288,101 @@ async fn a_mention_of_the_maestro_without_a_device_starts_no_run_and_says_why(ap
         .map(|message| message.body)
         .collect();
     assert_eq!(notices, ["Um Owner ou Admin precisa ligar o maestro a um Device."]);
+
+    Ok(())
+}
+
+/// Scenario 26: archiving the `Maestro` or taking it out of a `Channel` is refused with a notice, and an edit keeps its
+/// name, description and kit.
+#[laravel::test]
+async fn nobody_archives_removes_or_renames_the_maestro(app: Application) -> laravel::Result<()> {
+    let world = world().await?;
+    let maestro = world.bind_maestro().await?;
+    let page = format!("/workspaces/{}/agents/{}", world.workspace.id, maestro.id);
+    let conversation = world.channel_url(&world.general);
+
+    let archived = app
+        .post(format!("{page}/archive"))
+        .acting_as(&world.owner)
+        .json(json!({}))
+        .await;
+    archived.assert_redirect_to(&page);
+    app.get(&page)
+        .acting_as(&world.owner)
+        .with_cookies_from(&archived)
+        .await
+        .assert_inertia()
+        .flash("error", "O maestro não pode ser arquivado.")
+        .equals("agent.is_maestro", true)
+        .equals("agent.archived", false);
+    assert!(Agent::find_or_fail(maestro.id).await?.archived_at.is_none());
+
+    let removed = app
+        .delete(format!("{conversation}/agents/{}", maestro.id))
+        .acting_as(&world.owner)
+        .await;
+    removed.assert_redirect_to(&conversation);
+    app.get(&conversation)
+        .acting_as(&world.owner)
+        .with_cookies_from(&removed)
+        .await
+        .assert_inertia()
+        .flash("error", "O maestro não sai dos Channels.")
+        .equals("conversation.agents.0.name", "maestro")
+        .equals("conversation.agents.0.is_maestro", true);
+    assert_eq!(channels_of(&maestro).await?, vec![world.general.id]);
+
+    let kit = Kit {
+        shape: AgentShape::Wide,
+        color: AgentColor::Mint,
+        eyes: AgentEyes::Moon,
+    };
+    app.put(&page)
+        .acting_as(&world.owner)
+        .json(json!({
+            "name": "chefe",
+            "description": "Outro papel.",
+            "root": "/r",
+            "model": "",
+            "kit": kit,
+            "autonomy": "supervised",
+        }))
+        .await
+        .assert_redirect();
+    let edited = Agent::find_or_fail(maestro.id).await?;
+    assert_eq!(edited.name, "maestro");
+    assert_eq!(edited.description.as_deref(), Some(MAESTRO_DESCRIPTION));
+    assert_eq!(edited.kit(), maestro.kit());
+    assert_eq!(
+        edited.root, "/r",
+        "the rest of the edit follows the rule of every Agent"
+    );
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn a_refusal_of_the_maestro_reads_in_english_for_an_english_member(app: Application) -> laravel::Result<()> {
+    let world = world().await?;
+    let maestro = world.maestro().await?;
+    let mut owner = world.owner.clone();
+    update!(owner {
+        locale: app::models::Locale::En
+    })
+    .await?;
+    let page = format!("/workspaces/{}/agents/{}", world.workspace.id, maestro.id);
+
+    let archived = app
+        .post(format!("{page}/archive"))
+        .acting_as(&owner)
+        .json(json!({}))
+        .await;
+    app.get(&page)
+        .acting_as(&owner)
+        .with_cookies_from(&archived)
+        .await
+        .assert_inertia()
+        .flash("error", "The maestro cannot be archived.");
 
     Ok(())
 }

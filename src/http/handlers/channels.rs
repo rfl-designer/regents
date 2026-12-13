@@ -346,13 +346,14 @@ async fn channel_agents(
                 "paused": agent.is_paused(),
                 "activity": activities.get(&agent.id).copied().unwrap_or(AgentActivity::Idle),
                 "has_active_run": active_runs.contains(&agent.id),
+                "is_maestro": agent.is_maestro,
                 "device": device.map(|device| json!({ "name": device.name, "state": device.state })),
                 "owner_name": device.map(|device| &device.user.name),
             })
         })
         .collect();
-    let addable = others
     // The `Maestro` is in every `Channel` already: nobody adds it.
+    let addable = others
         .iter()
         .filter(|agent| !agent.is_paused() && !agent.is_maestro)
         .map(|agent| {

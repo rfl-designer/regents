@@ -591,14 +591,18 @@ async fn taking_the_agent_out_of_the_channel_pauses_its_routines_with_the_reason
     let agent = Agent::find_or_fail(routine.agent_id).await?;
     world.enroll(&elsewhere, &agent).await?;
 
-    remove_agent(&elsewhere, &agent).await?;
+    remove_agent(&elsewhere, &agent)
+        .await
+        .expect("an Agent that is not the Maestro leaves");
     assert_eq!(
         reload(&routine).await?.paused_at,
         None,
         "another channel does not touch it"
     );
 
-    remove_agent(&world.general, &agent).await?;
+    remove_agent(&world.general, &agent)
+        .await
+        .expect("an Agent that is not the Maestro leaves");
 
     let paused = reload(&routine).await?;
     assert!(paused.paused_at.is_some());
@@ -615,7 +619,9 @@ async fn a_routine_whose_agent_left_the_channel_does_not_resume_and_never_fires(
     let world = world().await?;
     let routine = routine_by(&world, &world.member).await?;
     let agent = Agent::find_or_fail(routine.agent_id).await?;
-    remove_agent(&world.general, &agent).await?;
+    remove_agent(&world.general, &agent)
+        .await
+        .expect("an Agent that is not the Maestro leaves");
 
     app.delete(format!("{}/pause", url(&world, &routine)))
         .acting_as(&world.owner)

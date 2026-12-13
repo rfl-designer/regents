@@ -55,6 +55,9 @@ pub enum AgentError {
     InstructionsTooLong(usize),
     #[error("O teto do DeviceGrant é {}.", .0.label())]
     AboveCap(AutonomyLevel),
+    /// The `Maestro` is fixed: nobody archives it or takes it out of a `Channel`.
+    #[error("{0}")]
+    MaestroFixed(&'static str),
     #[error("{0}")]
     Database(laravel::Error),
 }
@@ -219,7 +222,18 @@ pub struct AgentChanges {
 /// the name and kit checks safe against a concurrent creation, and comes before the `Device` lock, which comes before the
 /// `Agent` lock. The cap is read after the `Device` lock, so a concurrent `update_grant` never crosses the new level.
 /// An `Agent` keeps a level above a lowered cap until someone raises it.
+/// For the `Maestro`, the name, the description and the kit stay as they are, whatever the changes say.
 pub async fn update_agent(actor: &User, agent: &Agent, input: AgentChanges) -> Result<Agent, AgentError> {
+    let input = if agent.is_maestro {
+        AgentChanges {
+            name: agent.name.clone(),
+            description: agent.description.clone(),
+            kit: agent.kit(),
+            ..input
+        }
+    } else {
+        input
+    };
     let name = checked_name_and_model(&input.name, input.model.as_deref())?;
     let description = checked_description(input.description.as_deref())?;
     let Some(grant_id) = agent.device_grant_id else {
@@ -387,7 +401,11 @@ pub async fn store_secret(actor: &User, agent: &Agent, name: &str, value: &str) 
 
 /// Archives the `Agent`: its row stays, and it leaves the lists, the invitations and the triggers. An `Agent` that is
 /// already archived keeps its date and writes no `AuditEvent`.
-pub async fn archive_agent(actor: &User, agent: &Agent) -> laravel::Result<()> {
+/// The `Maestro` is never archived: it is the same `Agent` for the whole life of the `Workspace`.
+pub async fn archive_agent(actor: &User, agent: &Agent) -> Result<(), AgentError> {
+    if agent.is_maestro {
+        return Err(AgentError::MaestroFixed(maestro::NOT_ARCHIVED));
+    }
     db::transaction(async |_| {
         let mut current = Agent::query()
             .filter(Agent::id.eq(agent.id))
@@ -415,7 +433,9 @@ pub async fn archive_agent(actor: &User, agent: &Agent) -> laravel::Result<()> {
         )
         .await
     })
-    .await
+    .await?;
+
+    Ok(())
 }
 
 /// Deletes the secret of the `Agent` with this id. A secret of another `Agent` is not there.
@@ -461,7 +481,15 @@ pub(crate) fn audited_fields(agent: &Agent) -> Value {
         "root": agent.root,
         "autonomy": agent.autonomy,
         "kit": agent.kit(),
-    })
+    });
+    // The `Maestro` has no kit to show: its reserved one is only how the row is stored.
+    if agent.is_maestro
+        && let Some(fields) = fields.as_object_mut()
+    {
+        fields.remove("kit");
+    }
+
+    fields
 }
 
 /// The `Device` of an active grant of the `Workspace`, read before the locks to know which `Device` to lock.
@@ -489,15 +517,7 @@ pub(crate) async fn pause_agents(tx: &mut AnyTransaction<'_>, grant_ids: &[i64])
     let ids: Vec<i64> = agents.iter().map(|agent| agent.id).collect();
     update!(Agent::query().filter(Agent::id.is_in(&ids)) {
         paused_at: laravel::now(),
-    });
-    // The `Maestro` has no kit to show: its reserved one is only how the row is stored.
-    if agent.is_maestro
-        && let Some(fields) = fields.as_object_mut()
-    {
-        fields.remove("kit");
-    }
-
-    fields
+    })
     .await?;
 
     for agent in agents {

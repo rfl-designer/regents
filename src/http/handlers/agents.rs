@@ -50,12 +50,7 @@ pub async fn create(current: CurrentMember) -> laravel::Result<Response> {
         Some(id) => Channel::find(id).await?,
         None => None,
     };
-    let grants = DeviceGrant::query()
-        .with(DeviceGrant::device.with(Device::user))
-        .filter(DeviceGrant::workspace_id.eq(current.workspace.id) & DeviceGrant::revoked_at.is_null())
-        .order_by(DeviceGrant::id)
-        .get()
-        .await?;
+    let grants = grant_choices(current.workspace.id).await?;
 
     Ok(Json(json!({
         "form_id": form_id,
@@ -63,16 +58,33 @@ pub async fn create(current: CurrentMember) -> laravel::Result<Response> {
         "used_kits": used,
         "instructions_limit": INSTRUCTIONS_LIMIT,
         "default_channel": default_channel.map(|channel| json!({ "id": channel.id, "name": channel.name })),
-        "grants": grants.iter().map(|grant| json!({
-            "id": grant.id,
-            "owner_name": grant.device.user.name,
-            "folders": grant.folders.0,
-            "autonomy_cap": grant.autonomy_cap,
-            "device": { "id": grant.device.id, "name": grant.device.name, "state": grant.device.state },
-            "inventory": grant.device.inventory.as_ref().map(|inventory| &inventory.0),
-        })).collect::<Vec<_>>(),
+        "grants": grants,
     }))
     .into_response())
+}
+
+/// The active `DeviceGrant`s of the `Workspace` an `Agent` can run on, with what the form of an `Agent` shows of each.
+async fn grant_choices(workspace_id: i64) -> laravel::Result<Vec<serde_json::Value>> {
+    let grants = DeviceGrant::query()
+        .with(DeviceGrant::device.with(Device::user))
+        .filter(DeviceGrant::workspace_id.eq(workspace_id) & DeviceGrant::revoked_at.is_null())
+        .order_by(DeviceGrant::id)
+        .get()
+        .await?;
+
+    Ok(grants
+        .iter()
+        .map(|grant| {
+            json!({
+                "id": grant.id,
+                "owner_name": grant.device.user.name,
+                "folders": grant.folders.0,
+                "autonomy_cap": grant.autonomy_cap,
+                "device": { "id": grant.device.id, "name": grant.device.name, "state": grant.device.state },
+                "inventory": grant.device.inventory.as_ref().map(|inventory| &inventory.0),
+            })
+        })
+        .collect())
 }
 
 pub async fn store(current: CurrentMember, Valid(form): Valid<StoreAgent>) -> laravel::Result<Redirect> {
@@ -169,6 +181,7 @@ pub async fn show(current: CurrentMember, Params((_, id)): Params<(i64, i64)>) -
                 "paused": agent.is_paused(),
                 "paused_reason": agent.is_paused().then_some("DeviceGrant revogado"),
                 "archived": agent.is_archived(),
+                "is_maestro": agent.is_maestro,
                 "root": agent.root,
                 "autonomy": agent.autonomy,
                 "effective": grant.as_ref().map_or(agent.autonomy, |grant| agent.autonomy.effective(grant.autonomy_cap)),

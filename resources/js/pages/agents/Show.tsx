@@ -33,6 +33,7 @@ type Agent = {
     paused: boolean;
     paused_reason: string | null;
     archived: boolean;
+    is_maestro: boolean;
     root: string;
     autonomy: AutonomyLevel;
     effective: AutonomyLevel;
@@ -233,7 +234,7 @@ export default function Show({
                                     className="ml-auto flex min-h-11 shrink-0 items-center rounded-lg border border-line px-4 text-sm font-medium hover:bg-canvas"
                                 />
                             )}
-                            {edit && !agent.archived && (
+                            {edit && !agent.archived && !agent.is_maestro && (
                                 <Form
                                     action={`/workspaces/${shell.workspace.id}/agents/${agent.id}/archive`}
                                     method="post"

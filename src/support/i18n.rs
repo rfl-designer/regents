@@ -263,6 +263,11 @@ pub static TEXTS: &[(&str, &str)] = &[
     ("Edições permitidas", "Edits allowed"),
     ("Autônomo", "Autonomous"),
     ("Este Agent está pausado.", "This Agent is paused."),
+    ("O maestro não pode ser arquivado.", "The maestro cannot be archived."),
+    (
+        "O maestro não sai dos Channels.",
+        "The maestro does not leave the Channels.",
+    ),
     ("Este Agent está arquivado.", "This Agent is archived."),
     (
         "Escolha um Agent convidado para este canal.",
@@ -507,9 +512,12 @@ pub static TEXTS: &[(&str, &str)] = &[
         "The access of the Device of the Agent was revoked.",
     ),
     ("O Agent está arquivado.", "The Agent is archived."),
+    (
+        "O maestro não está ligado a um Device.",
+        "The maestro is not bound to a Device.",
+    ),
     ("A cada {} min", "Every {} min"),
     ("A cada hora", "Every hour"),
-    ("O maestro não está ligado a um Device.", "The maestro is not bound to a Device."),
     ("Todo dia às {}", "Every day at {}"),
     ("Dias úteis às {}", "Weekdays at {}"),
     ("Toda segunda às {}", "Every Monday at {}"),

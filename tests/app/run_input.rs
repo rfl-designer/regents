@@ -434,7 +434,9 @@ async fn after_leaving_and_coming_back_the_next_run_gets_the_messages_of_the_tim
         .await
         .assert_status(201);
     run_to_the_end(&mut daemon, "sessao-1").await;
-    remove_agent(&world.general, &agent).await?;
+    remove_agent(&world.general, &agent)
+        .await
+        .expect("an Agent that is not the Maestro leaves");
     say_all(&world, &app, numbered(1..=60)).await;
     add_agent(&world.general, &agent).await.expect("the agent is active");
 

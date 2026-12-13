@@ -489,7 +489,7 @@ function AddPeople({ url, members }: { url: string; members: Conversation['addab
     );
 }
 
-/** The `Agent`s of the `Channel`, each with the action to remove it. */
+/** The `Agent`s of the `Channel`, each with the action to remove it, but the `Maestro`, which stays in every `Channel`. */
 function ChannelAgents({ url, agents }: { url: string; agents: ChannelAgent[] }) {
     const { t } = useI18n();
     if (agents.length === 0) {
@@ -518,7 +518,7 @@ function ChannelAgents({ url, agents }: { url: string; agents: ChannelAgent[] })
                             {agent.name} <CliChip cli={agent.cli} />
                             {agent.paused && <span className="ml-1.5 text-xs text-muted">{t('shell.paused')}</span>}
                         </span>
-                        <RemoveAgent url={`${url}/${agent.id}`} agent={agent} />
+                        {!agent.is_maestro && <RemoveAgent url={`${url}/${agent.id}`} agent={agent} />}
                     </div>
                 ))}
             </div>

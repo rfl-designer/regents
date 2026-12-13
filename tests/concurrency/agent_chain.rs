@@ -106,7 +106,7 @@ async fn finish_while_removing(removed: &'static str) -> laravel::Result<()> {
         .await
         .expect("finishing and removing an Agent must not deadlock");
         both.0?;
-        both.1?;
+        both.1.expect("an Agent that is not the Maestro leaves");
 
         let active = Run::query()
             .filter(Run::agent_id.eq(b_id) & Run::status.is_in([RunStatus::Queued, RunStatus::Running]))

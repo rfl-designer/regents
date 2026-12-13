@@ -24,6 +24,10 @@ ou usar outro Agent.
 
 /// The reserved kit of the `Maestro`. Nobody picks or sees it as a kit: the screen draws the mark of Regents for the
 /// `maestro` shape, which only the `Maestro` has, so it never takes the kit of another `Agent`.
+/// The refusals of the screen: the `Maestro` stays for the life of the `Workspace`, in every `Channel`.
+pub const NOT_ARCHIVED: &str = "O maestro não pode ser arquivado.";
+pub const STAYS_IN_CHANNELS: &str = "O maestro não sai dos Channels.";
+
 pub const MAESTRO_KIT: Kit = Kit {
     shape: AgentShape::Maestro,
     color: AgentColor::Pink,

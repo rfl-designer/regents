@@ -37,6 +37,8 @@ export type ChannelAgent = {
     activity: AgentActivity;
     /** A `Run` of the `Agent` in this `Channel` is `queued` or `running`. */
     has_active_run: boolean;
+    /** The `Maestro` stays in every `Channel`: no button takes it out. */
+    is_maestro: boolean;
     /** `null` for the `Maestro` before an `Owner` or `Admin` binds it to a `Device`. */
     device: { name: string; state: DeviceState } | null;
     owner_name: string | null;

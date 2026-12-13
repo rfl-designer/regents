@@ -286,11 +286,11 @@ async fn the_conversation_lists_the_agents_of_the_channel_and_the_addable_ones(
             "conversation.agents",
             json!([
                 {
-                    "id": paused.id, "name": "antigo", "description": null, "kit": paused.kit(), "cli": paused.cli, "paused": true, "activity": "idle", "has_active_run": false,
+                    "id": paused.id, "name": "antigo", "description": null, "kit": paused.kit(), "cli": paused.cli, "paused": true, "activity": "idle", "has_active_run": false, "is_maestro": false,
                     "device": { "name": "mac-da-ana", "state": "online" }, "owner_name": "Ana",
                 },
                 {
-                    "id": inside.id, "name": "revisor", "description": "Revisa os PRs.", "kit": inside.kit(), "cli": inside.cli, "paused": false, "activity": "idle", "has_active_run": false,
+                    "id": inside.id, "name": "revisor", "description": "Revisa os PRs.", "kit": inside.kit(), "cli": inside.cli, "paused": false, "activity": "idle", "has_active_run": false, "is_maestro": false,
                     "device": { "name": "mac-da-ana", "state": "online" }, "owner_name": "Ana",
                 },
             ]),
