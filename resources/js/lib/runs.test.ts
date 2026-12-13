@@ -1,15 +1,18 @@
 import { expect, test } from 'vite-plus/test';
 
-import { formatDate, type Translate } from '@/lib/i18n';
+import { formatDate, type Key, type Params, translate, type Translate } from '@/lib/i18n';
 import {
     briefError,
     budgetNoticeAgent,
     clockOf,
     elapsed,
+    groupParts,
+    lastPlan,
     latestRun,
     refusalOf,
     retriesOf,
     retryEnding,
+    workSummary,
 } from '@/lib/runs';
 import type { MessagePayload } from '@/types/messages';
 
@@ -125,4 +128,70 @@ test('the time of a running Run counts minutes and seconds from its start', () =
     expect(elapsed(start, Date.parse('2026-12-11T12:00:05Z'))).toBe('0:05');
     expect(elapsed(start, Date.parse('2026-12-11T11:59:58Z'))).toBe('0:00');
     expect(elapsed(start, Date.parse('2026-12-11T13:02:14Z'))).toBe('1:02:14');
+});
+
+const read = (file_path: string) => ({
+    type: 'tool' as const,
+    name: 'Read',
+    input: { file_path },
+    state: 'completed' as const,
+    output: null,
+});
+const tool = (name: string, input: unknown = {}) => ({
+    type: 'tool' as const,
+    name,
+    input,
+    state: 'completed' as const,
+    output: null,
+});
+const say = (text: string) => ({ type: 'text' as const, text });
+const think = { type: 'reasoning' as const, text: 'Preciso ler o componente.' };
+
+test('the work between two texts is one segment, in the order of the parts', () => {
+    expect(groupParts([think, read('a.ts'), tool('Bash'), say('Li.'), read('b.ts'), say('Pronto.')])).toEqual([
+        { type: 'work', indexes: [0, 1, 2] },
+        { type: 'text', index: 3 },
+        { type: 'work', indexes: [4] },
+        { type: 'text', index: 5 },
+    ]);
+});
+
+test('an empty text and an unknown part do not cut the work', () => {
+    expect(groupParts([read('a.ts'), say('  '), { type: 'unknown' }, read('b.ts')])).toEqual([
+        { type: 'work', indexes: [0, 3] },
+    ]);
+});
+
+test('the summary counts a file read twice once, and joins the work with "e"', () => {
+    const t = (key: Key, params?: Params) => translate('pt-BR', key, params);
+    const parts = [
+        think,
+        read('a.ts'),
+        read('a.ts'),
+        read('b.ts'),
+        tool('Grep'),
+        tool('Edit', { file_path: 'a.ts' }),
+        tool('Bash'),
+    ];
+
+    expect(workSummary(parts, 'pt-BR', t)).toBe(
+        'Pensou, leu 2 arquivos, fez 1 busca, editou 1 arquivo e rodou 1 comando',
+    );
+});
+
+test('a tool that none of the 4 kinds names counts as a tool', () => {
+    const t = (key: Key, params?: Params) => translate('en', key, params);
+
+    expect(workSummary([tool('mcp__regents__wiki_read'), tool('mcp__github__create_issue')], 'en', t)).toBe(
+        'Used 2 tools',
+    );
+});
+
+test('a segment with only a plan says the plan changed, and the last plan is the one that counts', () => {
+    const t = (key: Key, params?: Params) => translate('pt-BR', key, params);
+    const first = { type: 'plan' as const, items: [{ text: 'Ler', state: 'in_progress' as const }] };
+    const second = { type: 'plan' as const, items: [{ text: 'Ler', state: 'completed' as const }] };
+
+    expect(workSummary([first, second], 'pt-BR', t)).toBe('Atualizou o plano');
+    expect(lastPlan([first, read('a.ts'), second])).toEqual(second.items);
 });
