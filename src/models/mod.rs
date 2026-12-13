@@ -6,6 +6,7 @@ mod audit_event;
 mod board;
 mod budget;
 mod channel;
+mod channel_root;
 mod device;
 mod device_grant;
 mod do_not_disturb;
@@ -43,6 +44,7 @@ pub use channel::{
     Channel, ChannelFactory, ChannelParticipant, ChannelVisibility, ConversationKind, ConversationRef, DirectAgent,
     DirectInfo, DirectMember, conversation_label, is_valid_name, normalize_name, queue_label,
 };
+pub use channel_root::{ChannelRoot, ChannelRootFactory};
 pub use device::{Device, DeviceFactory, DevicePlatform, DeviceState};
 pub use device_grant::{DeviceGrant, DeviceGrantFactory};
 pub use do_not_disturb::{DoNotDisturb, EndedPeriod, Recurring, Weekdays, forever};

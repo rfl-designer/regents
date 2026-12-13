@@ -252,6 +252,10 @@ pub static TEXTS: &[(&str, &str)] = &[
         "The root must be inside a folder of the DeviceGrant.",
     ),
     (
+        "A pasta precisa ficar dentro de uma pasta do DeviceGrant.",
+        "The folder must be inside a folder of the DeviceGrant.",
+    ),
+    (
         "Use letras, números, ponto, hífen, sublinhado e dois-pontos.",
         "Use letters, numbers, dot, hyphen, underscore and colon.",
     ),
