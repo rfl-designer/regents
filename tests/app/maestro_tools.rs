@@ -1,9 +1,15 @@
 use app::actions::members::remove_member;
 use app::actions::mentions::handle_of;
-use app::models::{Agent, AgentChannelParticipant, Channel, ChannelParticipant, ChannelVisibility, Member, User};
+use app::models::{
+    Agent, AgentChannelParticipant, Board, BoardColumn, Channel, ChannelParticipant, ChannelVisibility, Member, Task,
+    User,
+};
 use laravel::model::update;
 use laravel::testing::prelude::*;
 use serde_json::json;
+use support::world::runs_of;
+
+use crate::support;
 
 use crate::maestro_reach::{Asker, LiveMaestro, bia, live_maestro, refused, text};
 
@@ -48,7 +54,14 @@ impl LiveMaestro {
 async fn create_channel_makes_the_member_its_creator(app: Application) -> laravel::Result<()> {
     let mut live = live_maestro(&app, Asker::Ana).await?;
     let names = live.tool_names().await;
-    for tool in ["create_channel", "invite_to_channel", "remove_from_channel"] {
+    for tool in [
+        "create_channel",
+        "invite_to_channel",
+        "remove_from_channel",
+        "create_board",
+        "create_column",
+        "move_task",
+    ] {
         assert!(names.iter().any(|name| name == tool), "{names:?}");
     }
 
@@ -287,10 +300,157 @@ async fn with_no_origin_member_the_tools_refuse(app: Application) -> laravel::Re
             "remove_from_channel",
             json!({ "channel": "#geral", "agent": "@maestro" }),
         ),
+        ("create_board", json!({ "channel": "#geral" })),
+        (
+            "create_column",
+            json!({ "channel": "#geral", "name": "Nova", "kind": "passive" }),
+        ),
+        ("move_task", json!({ "channel": "#geral", "task": 1, "column": "Done" })),
     ] {
         refused(&live.call(tool, arguments).await, "This request has no origin Member.");
     }
     assert_eq!(Channel::query().filter(Channel::name.eq("orfao")).count().await?, 0);
+
+    Ok(())
+}
+
+/// Scenarios 16 and 21: the creator of a channel gives it a `Board` (twice: one `Board`); an ordinary `Member` who did
+/// not create the channel is refused.
+#[laravel::test]
+async fn create_board_follows_who_configures_the_channel(app: Application) -> laravel::Result<()> {
+    let mut live = live_maestro(&app, Asker::Bia).await?;
+    said(
+        &live
+            .call("create_channel", json!({ "name": "da-bia", "visibility": "public" }))
+            .await,
+        "Created #da-bia (public).",
+    );
+    let own = Channel::query()
+        .filter(Channel::name.eq("da-bia"))
+        .first_or_fail()
+        .await?;
+
+    for _ in 0..2 {
+        said(
+            &live.call("create_board", json!({ "channel": "#da-bia" })).await,
+            "#da-bia has a board.",
+        );
+    }
+    assert_eq!(Board::query().filter(Board::channel_id.eq(own.id)).count().await?, 1);
+    refused(
+        &live.call("create_board", json!({ "channel": "#geral" })).await,
+        "Only an Owner, an Admin or the channel creator can configure its board.",
+    );
+    refused(
+        &live
+            .call(
+                "create_column",
+                json!({ "channel": "#geral", "name": "Nova", "kind": "passive" }),
+            )
+            .await,
+        "Only an Owner, an Admin or the channel creator can configure its board.",
+    );
+    let general = live.world.general.id;
+    assert_eq!(Board::query().filter(Board::channel_id.eq(general)).count().await?, 0);
+
+    Ok(())
+}
+
+/// Scenarios 16, 17 and 21: an `Agent` column with an `Agent` of the channel, once; one with an `Agent` outside is
+/// refused; a move to it starts the `Run` of the `Agent` with Ana as who moved, and the same move again changes nothing.
+#[laravel::test]
+async fn a_column_of_an_agent_and_a_move_start_its_run(app: Application) -> laravel::Result<()> {
+    let mut live = live_maestro(&app, Asker::Ana).await?;
+    let revisor = live.world.agent_outside("revisor", "/r").await?;
+    let produto = live.produto.clone();
+    live.world.enroll(&produto, &revisor).await?;
+    live.world.agent_outside("distante", "/r").await?;
+
+    let column = json!({
+        "channel": "#produto", "name": "Revisão", "kind": "agent", "agent": "@revisor",
+        "instruction": "Revise o texto.", "next": "Done",
+    });
+    said(
+        &live.call("create_column", column.clone()).await,
+        "Created the column Revisão in #produto.",
+    );
+    refused(
+        &live.call("create_column", column).await,
+        "A column with this name already exists.",
+    );
+    assert_eq!(
+        BoardColumn::query()
+            .filter(BoardColumn::name.eq("Revisão"))
+            .count()
+            .await?,
+        1
+    );
+    refused(
+        &live
+            .call(
+                "create_column",
+                json!({ "channel": "#produto", "name": "Longe", "kind": "agent", "agent": "@distante", "instruction": "x", "next": "Done" }),
+            )
+            .await,
+        "Pick an Agent invited to this channel.",
+    );
+    refused(
+        &live
+            .call(
+                "create_column",
+                json!({ "channel": "#produto", "name": "Nada", "kind": "agent", "agent": "@revisor", "next": "Fim" }),
+            )
+            .await,
+        "The destination must be another column of this board.",
+    );
+
+    live.call(
+        "create_task",
+        json!({ "channel": "#produto", "title": "Texto do site" }),
+    )
+    .await;
+    let task = Task::query()
+        .filter(Task::title.eq("Texto do site"))
+        .first_or_fail()
+        .await?;
+    let mut task_moved = task.clone();
+    update!(task_moved {
+        moved_by_member_id: None::<i64>
+    })
+    .await?;
+    let moved = live
+        .call(
+            "move_task",
+            json!({ "channel": "#produto", "task": task.id, "column": "Revisão" }),
+        )
+        .await;
+    said(&moved, &format!("Moved task {} to Revisão.", task.id));
+    let task = Task::find_or_fail(task.id).await?;
+    assert_eq!(task.moved_by_member_id, Some(live.world.member.id));
+    let runs = runs_of(&revisor).await?;
+    assert_eq!(runs.len(), 1);
+    assert_eq!(runs[0].channel_id, task.channel_id);
+    assert_eq!(runs[0].origin_member_id, Some(live.world.member.id));
+
+    let again = live
+        .call(
+            "move_task",
+            json!({ "channel": "#produto", "task": task.id, "column": "Revisão" }),
+        )
+        .await;
+    said(&again, &format!("Task {} is already in Revisão.", task.id));
+    assert_eq!(runs_of(&revisor).await?.len(), 1);
+
+    let mut outside = live_maestro(&app, Asker::Bia).await?;
+    refused(
+        &outside
+            .call(
+                "move_task",
+                json!({ "channel": "#produto", "task": task.id, "column": "Done" }),
+            )
+            .await,
+        "You are not in that conversation.",
+    );
 
     Ok(())
 }

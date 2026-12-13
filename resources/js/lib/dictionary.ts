@@ -553,6 +553,9 @@ const ptBR = {
     'tool.create_channel': 'Criação de canal',
     'tool.invite_to_channel': 'Convite ao canal',
     'tool.remove_from_channel': 'Saída do canal',
+    'tool.create_board': 'Criação de Board',
+    'tool.create_column': 'Criação de coluna',
+    'tool.move_task': 'Movimento de Task',
 
     'cli.note_claude':
         'claude pede aprovação para edições, comandos e ferramentas sensíveis, com “Aprovar até o fim do Run”.',
@@ -1848,6 +1851,9 @@ const en: Record<Key, string> = {
     'tool.create_channel': 'Channel creation',
     'tool.invite_to_channel': 'Channel invite',
     'tool.remove_from_channel': 'Channel removal',
+    'tool.create_board': 'Board creation',
+    'tool.create_column': 'Column creation',
+    'tool.move_task': 'Task move',
 
     'cli.note_claude':
         'claude asks for approval for edits, commands and sensitive tools, with “Approve until the end of the Run”.',
