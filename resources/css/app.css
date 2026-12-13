@@ -152,10 +152,21 @@
         overscroll-behavior: none;
     }
 
+    /* Base text is 14px so a message shows more lines. Set on `body`, not `html`: rem-based spacing and the 44px touch targets keep their size. */
     body {
         background-color: var(--color-canvas);
         color: var(--color-ink);
         font-family: var(--font-sans);
+        font-size: 14px;
+    }
+}
+
+/* iOS zooms the page into a field with text under 16px. Unlayered, so it wins over `text-sm` on touch screens only. */
+@media (pointer: coarse) {
+    input,
+    textarea,
+    select {
+        font-size: max(16px, 1em);
     }
 }
 
