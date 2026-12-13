@@ -13,8 +13,10 @@ Each **Task** gets, in every git repository with an `origin` where it works, a *
 ## Consequences
 
 - ADR 0005 stays for the **Sessions** of **Channels**, **DirectMessages** and **Threads**, and for roots without git. It gains the line "Amended by ADR 0017 for the Runs of a Task."
-- ADR 0002 stays: an **Agent** still runs one **Run** at a time.
+- An **Agent** runs one **Run** per **Session** at a time (ADR 0019), so the **Tasks** of one **Column** run in parallel, each in its **TaskWorktree**.
 - A change of working folder opens a new native session, like the change of root in ADR 0003.
 - The **TaskWorktree** starts without `.env`, `node_modules` and other ignored files. Setting up the environment is the work of the **Agent**.
 - The **TaskWorktree** does not isolate the database, ports or caches.
 - Disk use grows with the open **Tasks** and with those that reach the end holding work missing from the origin.
+
+Amended by ADR 0018: the root of a Run of a Channel is its ChannelRoot when one applies.

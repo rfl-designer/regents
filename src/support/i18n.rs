@@ -252,6 +252,14 @@ pub static TEXTS: &[(&str, &str)] = &[
         "The root must be inside a folder of the DeviceGrant.",
     ),
     (
+        "A pasta precisa ficar dentro de uma pasta do DeviceGrant.",
+        "The folder must be inside a folder of the DeviceGrant.",
+    ),
+    (
+        "A pasta tem até 4096 caracteres.",
+        "The folder has at most 4096 characters.",
+    ),
+    (
         "Use letras, números, ponto, hífen, sublinhado e dois-pontos.",
         "Use letters, numbers, dot, hyphen, underscore and colon.",
     ),
@@ -323,6 +331,10 @@ pub static TEXTS: &[(&str, &str)] = &[
     (
         "O teto vai de 1.000 a 1.000.000.000 tokens.",
         "The ceiling goes from 1,000 to 1,000,000,000 tokens.",
+    ),
+    (
+        "O teto é um número inteiro a partir de 1.",
+        "The cap is a whole number from 1.",
     ),
     ("Escolha a janela do Budget.", "Choose the window of the Budget."),
     ("Budget gravado.", "Budget saved."),

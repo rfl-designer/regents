@@ -20,6 +20,7 @@ export type GrantCard = {
     folders: string[];
     autonomy_cap: AutonomyLevel;
     approvals_locked: boolean;
+    run_cap: number | null;
     budget: BudgetUsage | null;
     agents: GrantAgent[];
 };

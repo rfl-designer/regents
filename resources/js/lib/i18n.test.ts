@@ -23,6 +23,8 @@ test('a text of two forms takes the form that the count asks for in that languag
     expect(translate('pt-BR', 'dnd.mentions', { count: 3 })).toBe('3 menções');
     expect(translate('en', 'dnd.mentions', { count: 1 })).toBe('1 mention');
     expect(translate('en', 'dnd.mentions', { count: 0 })).toBe('0 mentions');
+    expect(translate('pt-BR', 'devices.run_cap_line', { count: 1 })).toBe('Até 1 Run simultânea');
+    expect(translate('en', 'devices.run_cap_line', { count: 3 })).toBe('Up to 3 simultaneous Runs');
 });
 
 test('the dates and the numbers follow the language', () => {

@@ -16,6 +16,7 @@ pub struct DeviceGrant {
     pub approvals_locked: bool,
     pub budget_tokens: Option<i64>,
     pub budget_window: Option<BudgetWindow>,
+    pub run_cap: Option<i32>,
     pub revoked_at: Option<Timestamp>,
     pub created_at: Timestamp,
     pub updated_at: Timestamp,

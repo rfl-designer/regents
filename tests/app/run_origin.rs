@@ -211,9 +211,10 @@ async fn each_member_has_a_session_of_their_own_with_the_maestro(app: Applicatio
         .assert_status(201);
     let runs = runs_of(&maestro).await?;
     assert_eq!(runs.len(), 2, "B's Mention does not merge into A's Run");
+    // Another `Session`, so not `SessionBusy`: B waits for the root that the `Run` of A holds.
     assert_eq!(
         (runs[1].origin_member_id, runs[1].wait_reason),
-        (Some(bia.id), Some(WaitReason::AgentBusy))
+        (Some(bia.id), Some(WaitReason::RootBusy))
     );
 
     finish(&mut daemon, first, "s-ana", "Feito.").await;

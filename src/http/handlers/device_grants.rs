@@ -1,6 +1,6 @@
 use laravel::db;
 use laravel::prelude::*;
-use laravel::validation::InvalidInput;
+use laravel::validation::{InvalidInput, Sometimes};
 
 use crate::actions::budgets;
 use crate::actions::device_grants::{GrantError, create_grant, revoke_grant, update_grant};
@@ -18,6 +18,8 @@ pub struct StoreGrant {
     pub budget_tokens: Option<i64>,
     #[validate(required_with(budget_tokens).message("Escolha a janela do Budget."), invalid = "Escolha a janela do Budget.")]
     pub budget_window: Option<BudgetWindow>,
+    #[validate(between(1, 2_147_483_647).message("O teto é um número inteiro a partir de 1."), invalid = "O teto é um número inteiro a partir de 1.")]
+    pub run_cap: Option<i32>,
 }
 
 pub async fn store(
@@ -39,6 +41,7 @@ pub async fn store(
             &form.folders,
             form.autonomy_cap.unwrap_or(AutonomyLevel::EditsAllowed),
             form.approvals_locked.unwrap_or(true),
+            form.run_cap,
         )
         .await;
         if let (Ok(grant), Some(_)) = (&created, budget.budget_tokens) {
@@ -61,6 +64,8 @@ pub async fn store(
 pub struct UpdateGrant {
     pub autonomy_cap: AutonomyLevel,
     pub approvals_locked: bool,
+    #[validate(between(1, 2_147_483_647).message("O teto é um número inteiro a partir de 1."), invalid = "O teto é um número inteiro a partir de 1.")]
+    pub run_cap: Sometimes<Option<i32>>,
 }
 
 pub async fn update(
@@ -69,7 +74,17 @@ pub async fn update(
     Valid(form): Valid<UpdateGrant>,
 ) -> laravel::Result<Redirect> {
     let grant = own_grant(&current, device_id, grant_id).await?;
-    update_grant(&current.user, &grant, form.autonomy_cap, form.approvals_locked).await?;
+    update_grant(
+        &current.user,
+        &grant,
+        form.autonomy_cap,
+        form.approvals_locked,
+        match form.run_cap {
+            Sometimes::Present(run_cap) => run_cap,
+            Sometimes::Missing => grant.run_cap,
+        },
+    )
+    .await?;
 
     Ok(redirect(&current))
 }

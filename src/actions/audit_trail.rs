@@ -184,7 +184,9 @@ async fn rows(workspace_id: i64, reader: &Member, mut ids: Vec<i64>) -> laravel:
         .map(|event| AuditRow {
             before: event.before.map(|json| shown(json.0, hidden.contains(&event.id))),
             after: event.after.map(|json| shown(json.0, hidden.contains(&event.id))),
-            subject_name: match event.subject_type == AuditSubject::Routine && hidden.contains(&event.id) {
+            subject_name: match matches!(event.subject_type, AuditSubject::Routine | AuditSubject::ChannelRoot)
+                && hidden.contains(&event.id)
+            {
                 true => HIDDEN.to_owned(),
                 false => event.subject_name,
             },

@@ -2,6 +2,7 @@ export type AuditSubject =
     | 'agent'
     | 'agent_budget'
     | 'agent_secret'
+    | 'channel_root'
     | 'device'
     | 'device_grant'
     | 'device_grant_budget'

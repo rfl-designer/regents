@@ -1,7 +1,7 @@
 import { useForm } from '@inertiajs/react';
 import { useState } from 'react';
 
-import { AUTONOMY_LEVELS } from '@/components/AgentFormParts';
+import { AUTONOMY_LEVELS, Problem, fieldClass } from '@/components/AgentFormParts';
 import { BudgetFields, type BudgetValues, budgetBody } from '@/components/BudgetForm';
 import { type Locale, translate, type Translate, useI18n } from '@/lib/i18n';
 import { contains, normalizeAbsolute } from '@/lib/paths';
@@ -36,6 +36,43 @@ function checkFolders(roots: string[], folders: string[], locale: Locale): strin
     }
 
     return null;
+}
+
+export type RunCapValue = { run_cap: string };
+
+/** What the server takes: an empty cap means no cap. */
+export function runCapBody({ run_cap }: RunCapValue) {
+    return { run_cap: run_cap.trim() === '' ? null : Number(run_cap) };
+}
+
+export function RunCapField({
+    value,
+    error,
+    onChange,
+}: {
+    value: string;
+    error?: string;
+    onChange: (value: string) => void;
+}) {
+    const { t } = useI18n();
+
+    return (
+        <label className="flex min-w-0 flex-col gap-1.5 text-sm font-medium">
+            {t('devices.run_cap')}
+            <input
+                name="run_cap"
+                type="number"
+                inputMode="numeric"
+                min={1}
+                step={1}
+                value={value}
+                onChange={(event) => onChange(event.target.value)}
+                className={`${fieldClass} font-mono`}
+            />
+            <span className="text-xs font-normal text-muted">{t('devices.run_cap_hint')}</span>
+            <Problem text={error} />
+        </label>
+    );
 }
 
 export type Policy = { autonomy_cap: AutonomyLevel; approvals_locked: boolean };
@@ -85,12 +122,13 @@ export function NewGrant({
     folder?: string;
 }) {
     const { t, locale } = useI18n();
-    const form = useForm<{ folders: string[] } & Policy & BudgetValues>({
+    const form = useForm<{ folders: string[] } & Policy & BudgetValues & RunCapValue>({
         folders: [folder],
         autonomy_cap: 'edits_allowed',
         approvals_locked: true,
         budget_tokens: '',
         budget_window: 'daily',
+        run_cap: '',
     });
     const [refusal, setRefusal] = useState<string | null>(null);
     const listId = `roots-${device.id}`;
@@ -107,7 +145,7 @@ export function NewGrant({
         const problem = checkFolders(device.roots, folders, locale);
         setRefusal(problem);
         if (problem === null) {
-            form.transform((data) => ({ ...data, ...budgetBody(data), folders }));
+            form.transform((data) => ({ ...data, ...budgetBody(data), ...runCapBody(data), folders }));
             form.post(`${base}/grants`, {
                 preserveScroll: true,
                 onSuccess: () => form.reset(),
@@ -143,6 +181,11 @@ export function NewGrant({
             <PolicyFields
                 policy={form.data}
                 onChange={(policy) => form.setData((current) => ({ ...current, ...policy }))}
+            />
+            <RunCapField
+                value={form.data.run_cap}
+                error={form.errors.run_cap}
+                onChange={(run_cap) => form.setData('run_cap', run_cap)}
             />
             <details open={form.errors.budget_tokens || form.errors.budget_window ? true : undefined}>
                 <summary className="min-h-11 cursor-pointer content-center text-muted">

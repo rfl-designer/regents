@@ -1,0 +1,14 @@
+[
+ {
+  "file": "src/actions/channel_roots.rs",
+  "find": "if current.as_ref().map(|root| &root.folder) == folder.as_ref() {",
+  "replace": "if false {",
+  "why": "a mesma pasta grava de novo e registra outro AuditEvent"
+ },
+ {
+  "file": "src/actions/channel_roots.rs",
+  "find": ".filter(ChannelRoot::id.eq(root.id))",
+  "replace": ".filter(ChannelRoot::id.eq(-root.id))",
+  "why": "limpar não apaga a linha"
+ }
+]

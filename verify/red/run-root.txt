@@ -1,0 +1,11 @@
+FAIL
+defeito plantado: a ChannelRoot vale mesmo fora do grant do Agent (src/actions/runs.rs: ".any(|granted| contains(granted, folder))" -> ".any(|_granted| true)")
+comando: DATABASE_URL=postgres://postgres@127.0.0.1/regents_chroot_test CARGO_INCREMENTAL=0 cargo test -q --test app -- --exact channel_roots::a_channel_run_starts_in_its_channel_root channel_roots::threads_and_tasks_inherit_the_channel_root channel_roots::a_channel_without_a_root_and_a_direct_message_use_the_agent_root channel_roots::with_two_grants_only_the_agent_whose_grant_holds_the_root_uses_it channel_roots::a_root_outside_the_new_grant_falls_back_and_comes_back_when_a_grant_holds_it channel_roots::a_column_agent_outside_the_channel_runs_the_task_in_the_channel_root channel_roots::removing_the_last_agent_of_the_device_keeps_the_root
+exit: 101
+
+channel_roots::a_root_outside_the_new_grant_falls_back_and_comes_back_when_a_grant_holds_it --- FAILED
+channel_roots::with_two_grants_only_the_agent_whose_grant_holds_the_root_uses_it --- FAILED
+thread 'channel_roots::a_root_outside_the_new_grant_falls_back_and_comes_back_when_a_grant_holds_it' (968386) panicked at tests/app/channel_roots.rs:697:5:
+assertion `left == right` failed
+thread 'channel_roots::with_two_grants_only_the_agent_whose_grant_holds_the_root_uses_it' (968389) panicked at tests/app/channel_roots.rs:34:18:
+test result: FAILED. 5 passed; 2 failed; 0 ignored; 0 measured; 985 filtered out; finished in 3.08s

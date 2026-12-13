@@ -509,7 +509,7 @@ async fn the_agent_page_lists_only_the_queue_of_channels_the_viewer_is_in(app: A
         .has_count("queue", 2)
         .equals("queue.1.id", queued.id)
         .equals("queue.1.conversation_label", format!("#{}", apart.name))
-        .equals("queue.1.wait_reason", "agent_busy")
+        .equals("queue.1.wait_reason", "root_busy")
         .equals("hidden_count", serde_json::Value::Null);
 
     app.get(agent_url(&world, agent.id))

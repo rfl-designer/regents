@@ -21,6 +21,7 @@ mod budget_alerts;
 mod budget_block;
 mod budget_ui;
 mod channel_agents;
+mod channel_roots;
 mod channels;
 mod device_channel;
 mod device_grants;

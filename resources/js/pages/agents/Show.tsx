@@ -55,7 +55,8 @@ type QueueRun = RunPayload & {
 
 const WAITING: Record<NonNullable<RunPayload['wait_reason']>, Key> = {
     device_offline: 'agent.wait_device',
-    agent_busy: 'agent.wait_agent',
+    session_busy: 'agent.wait_session',
+    cap_reached: 'agent.wait_cap',
     root_busy: 'agent.wait_root',
 };
 

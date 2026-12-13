@@ -19,6 +19,7 @@ pub mod channel_agents;
 pub mod channel_notification_levels;
 pub mod channel_participants;
 pub mod channel_participations;
+pub mod channel_roots;
 pub mod channel_runs;
 pub mod channels;
 pub mod columns;

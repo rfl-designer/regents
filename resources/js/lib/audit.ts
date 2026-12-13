@@ -6,6 +6,7 @@ export const AUDIT_SUBJECTS: AuditSubject[] = [
     'agent',
     'agent_budget',
     'agent_secret',
+    'channel_root',
     'device',
     'device_grant',
     'device_grant_budget',
@@ -20,6 +21,7 @@ const SUBJECTS: Record<AuditSubject, Key> = {
     agent: 'audit.subject.agent',
     agent_budget: 'audit.subject.agent_budget',
     agent_secret: 'audit.subject.agent_secret',
+    channel_root: 'audit.subject.channel_root',
     device: 'audit.subject.device',
     device_grant: 'audit.subject.device_grant',
     device_grant_budget: 'audit.subject.device_grant_budget',
@@ -57,6 +59,7 @@ const FIELDS = new Map<string, Key>([
     ['folders', 'audit.field.folders'],
     ['autonomy_cap', 'audit.field.autonomy_cap'],
     ['approvals_locked', 'audit.field.approvals_locked'],
+    ['run_cap', 'audit.field.run_cap'],
     ['revoked', 'audit.field.revoked'],
     ['budget_tokens', 'audit.field.budget_tokens'],
     ['budget_window', 'audit.field.budget_window'],
@@ -77,6 +80,8 @@ const FIELDS = new Map<string, Key>([
     ['paused', 'audit.field.paused'],
     ['pause_reason', 'audit.field.pause_reason'],
     ['sent_at', 'audit.field.sent_at'],
+    ['folder', 'audit.field.folder'],
+    ['device', 'audit.field.device'],
 ]);
 
 /** In place of what the server keeps from who does not read the conversation. */

@@ -25,11 +25,12 @@ use crate::actions::tasks;
 use crate::actions::threads::summary;
 use crate::events::{AgentUpdated, MessageCreated, RunUpdated, ThreadUpdated};
 use crate::models::{
-    Agent, AgentActivity, AgentCli, AgentSecret, AgentSession, Author, Channel, ConversationRef, Device, DeviceGrant,
-    DeviceState, Exhaustion, Message, MessagePayload, Notice, ProjectedPart, Run, RunCause, RunDetails, RunStatus,
-    RunTrigger, RunTriggerKind, SessionStart, Task, WaitReason,
+    Agent, AgentActivity, AgentCli, AgentSecret, AgentSession, Author, Channel, ChannelRoot, ConversationRef, Device,
+    DeviceGrant, DeviceState, Exhaustion, Message, MessagePayload, Notice, ProjectedPart, Run, RunCause, RunDetails,
+    RunStatus, RunTrigger, RunTriggerKind, SessionStart, Task, WaitReason,
 };
 use crate::services::device_hub::DeviceHub;
+use crate::support::paths::contains;
 
 /// Queues the `Run` that `trigger` asks of `agent`, or adds `trigger` to the `Run` that still waits. The caller holds
 /// the lock of `channel`. Returns the `Device` to dispatch when this call created a `Run`.
@@ -1067,6 +1068,12 @@ async fn start_runs(device_id: i64, release: bool) -> laravel::Result<Vec<Server
         .has_where(Agent::device_grant, DeviceGrant::device_id.eq(device_id))
         .get()
         .await?;
+    let owned_ids: Vec<i64> = owned.iter().map(|agent| agent.id).collect();
+    let maestro_ids: HashSet<i64> = owned
+        .iter()
+        .filter(|agent| agent.is_maestro)
+        .map(|agent| agent.id)
+        .collect();
     let active: HashMap<i64, (&Agent, &DeviceGrant)> = owned
         .iter()
         .filter(|agent| !agent.is_paused())
@@ -1077,14 +1084,16 @@ async fn start_runs(device_id: i64, release: bool) -> laravel::Result<Vec<Server
         .collect();
     let active_ids: Vec<i64> = active.keys().copied().collect();
 
+    // The `Run`s in progress on this `Device`, by the `DeviceGrant` they started with: they hold roots and count for
+    // the cap, also when their `Agent` is bound elsewhere now.
     let grant_ids = grant_ids_of(device_id).await?;
     let running = Run::query()
         .filter(Run::status.eq(RunStatus::Running) & Run::device_grant_id.is_in(&grant_ids))
         .get()
         .await?;
-    // ADR 0002 across `Device`s: a `Run` of an `Agent` whose binding changed waits for the one still on the old `Device`.
+    // ADR 0002 across `Device`s: a `Session` whose `Agent` changed binding waits for its `Run` still on the old `Device`.
     let running_elsewhere = Run::query()
-        .filter(Run::status.eq(RunStatus::Running) & Run::agent_id.is_in(&active_ids))
+        .filter(Run::status.eq(RunStatus::Running) & Run::agent_id.is_in(&owned_ids))
         .get()
         .await?;
     let queued = Run::query()
@@ -1108,11 +1117,20 @@ async fn start_runs(device_id: i64, release: bool) -> laravel::Result<Vec<Server
     } else {
         HashMap::new()
     };
-    let mut agents_blocked: HashSet<i64> = running
-        .iter()
-        .chain(&running_elsewhere)
-        .map(|run| run.agent_id)
-        .collect();
+    let mut running_per_grant: HashMap<i64, i32> = HashMap::new();
+    for grant_id in running.iter().filter_map(|run| run.device_grant_id) {
+        *running_per_grant.entry(grant_id).or_default() += 1;
+    }
+    // A `Session` is the `Agent` in the conversation; the `Maestro` has one per origin `Member` (0 without origin).
+    let session_slot = |run: &Run| {
+        let origin = match maestro_ids.contains(&run.agent_id) {
+            true => run.origin_member_id.unwrap_or(0),
+            false => 0,
+        };
+        (run.agent_id, run.channel_id, origin)
+    };
+    let mut sessions_blocked: HashSet<(i64, i64, i64)> =
+        running.iter().chain(&running_elsewhere).map(session_slot).collect();
     let mut roots_blocked: Vec<(Option<i64>, String)> = running
         .into_iter()
         .filter_map(|run| Some((task_of.get(&run.channel_id).copied(), run.root?)))
@@ -1124,25 +1142,57 @@ async fn start_runs(device_id: i64, release: bool) -> laravel::Result<Vec<Server
         }
     }
 
+    let queued_channel_ids: Vec<i64> = queued.iter().map(|run| run.channel_id).collect();
+    let root_of: HashMap<i64, i64> = Channel::query()
+        .filter(Channel::id.is_in(&queued_channel_ids))
+        .get()
+        .await?
+        .iter()
+        .map(|channel| (channel.id, channel.root_id()))
+        .collect();
+    let root_ids: Vec<i64> = root_of.values().copied().collect();
+    let channel_roots: HashMap<i64, String> = ChannelRoot::query()
+        .filter(ChannelRoot::channel_id.is_in(&root_ids) & ChannelRoot::device_id.eq(device_id))
+        .get()
+        .await?
+        .into_iter()
+        .map(|root| (root.channel_id, root.folder))
+        .collect();
+
     let mut starts = Vec::new();
     for mut run in queued {
         let (agent, grant) = active[&run.agent_id];
+        let root = root_of
+            .get(&run.channel_id)
+            .and_then(|root_id| channel_roots.get(root_id))
+            .filter(|folder| grant.folders.0.iter().any(|granted| contains(granted, folder)))
+            .unwrap_or(&agent.root)
+            .clone();
         let task_id = task_of.get(&run.channel_id).copied();
+        let slot = session_slot(&run);
         let reason = if device.state != DeviceState::Online {
             Some(WaitReason::DeviceOffline)
-        } else if agents_blocked.contains(&agent.id) {
-            Some(WaitReason::AgentBusy)
+        } else if sessions_blocked.contains(&slot) {
+            Some(WaitReason::SessionBusy)
         } else if run.held
             || roots_blocked
                 .iter()
-                .any(|(class, root)| *class == task_id && overlaps(&agent.root, root))
+                .any(|(class, held)| *class == task_id && overlaps(&root, held))
         {
             Some(WaitReason::RootBusy)
+        } else if grant
+            .run_cap
+            .is_some_and(|cap| running_per_grant.get(&grant.id).copied().unwrap_or(0) >= cap)
+        {
+            Some(WaitReason::CapReached)
         } else {
             None
         };
-        agents_blocked.insert(agent.id);
-        roots_blocked.push((task_id, agent.root.clone()));
+        sessions_blocked.insert(slot);
+        roots_blocked.push((task_id, root.clone()));
+        if reason.is_none() {
+            *running_per_grant.entry(grant.id).or_default() += 1;
+        }
 
         match reason {
             Some(reason) if run.wait_reason != Some(reason) => {
@@ -1157,7 +1207,7 @@ async fn start_runs(device_id: i64, release: bool) -> laravel::Result<Vec<Server
                     started_at: laravel::now(),
                     cli: agent.cli,
                     model: agent.model.clone(),
-                    root: agent.root.clone(),
+                    root: root.clone(),
                     device_id: Some(device_id),
                     device_grant_id: Some(grant.id),
                     autonomy: autonomy,
@@ -1171,7 +1221,7 @@ async fn start_runs(device_id: i64, release: bool) -> laravel::Result<Vec<Server
                 let session_root = resume
                     .as_ref()
                     .filter(|_| device.knows_task_worktrees())
-                    .map(|_| session.native_root.clone().unwrap_or_else(|| agent.root.clone()));
+                    .map(|_| session.native_root.clone().unwrap_or_else(|| root.clone()));
                 let session_start = match (session.reseed, &resume) {
                     (true, _) => SessionStart::Reseeded,
                     (false, None) => SessionStart::Fresh,
@@ -1192,7 +1242,7 @@ async fn start_runs(device_id: i64, release: bool) -> laravel::Result<Vec<Server
                     run_id: run.id,
                     cli: agent.cli.as_str().to_owned(),
                     model: agent.model.clone(),
-                    root: agent.root.clone(),
+                    root,
                     native_session_id: resume,
                     task_id,
                     session_root,

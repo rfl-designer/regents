@@ -12,6 +12,7 @@ import {
     Problem,
     RootPicker,
     showFirstProblem,
+    splitRoot,
 } from '@/components/AgentFormParts';
 import { type Cli, MODEL_EXAMPLE } from '@/lib/clis';
 import { closeOnBackdrop } from '@/lib/dialogs';
@@ -44,17 +45,6 @@ type Fields = {
     subfolder: string;
     autonomy: AutonomyLevel;
 };
-
-/** The folder of the `DeviceGrant` that holds `root` (the deepest one) and what is left of the path below it. */
-function splitRoot(root: string, folders: string[]): { folder: string; subfolder: string } {
-    const holders = folders.filter((folder) => root === folder || root.startsWith(`${folder.replace(/\/+$/, '')}/`));
-    const folder = holders.sort((a, b) => b.length - a.length)[0] ?? folders[0] ?? '';
-
-    return {
-        folder,
-        subfolder: root.slice(folder.replace(/\/+$/, '').length).replace(/^\/+/, ''),
-    };
-}
 
 /** The "Editar" button and its drawer: on the right, and a bottom sheet up to 430 px. */
 export default function EditAgentDrawer({

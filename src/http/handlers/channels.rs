@@ -7,6 +7,7 @@ use laravel::prelude::*;
 use laravel::validation::InvalidInput;
 use serde_json::json;
 
+use crate::actions::channel_roots;
 use crate::actions::channels::{ChannelError, create_channel};
 use crate::actions::mentions::handle_of;
 use crate::actions::notification_levels::effective_level;
@@ -160,6 +161,11 @@ pub async fn show(
         true => BoardPayload::of(&channel, &current.member).await?,
         false => None,
     };
+    let channel_roots =
+        match is_participant && channel.kind == ConversationKind::Channel && current.member.can_manage_agents() {
+            true => json!(channel_roots::rows(&channel).await?),
+            false => serde_json::Value::Null,
+        };
     let task = match (&board, query.task) {
         (Some(board), Some(task_id)) => open_task(&current.member, current.user.language(), board.id, task_id).await?,
         _ => serde_json::Value::Null,
@@ -169,6 +175,7 @@ pub async fn show(
         "channels/Show",
         props! {
             board => board,
+            channel_roots => channel_roots,
             task => task,
             can_create_board => is_participant && !is_direct && can_configure(&current.member, &channel),
             shell => shell_props(&current).await?,

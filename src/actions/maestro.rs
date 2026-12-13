@@ -132,7 +132,7 @@ pub async fn of_workspace(workspace_id: i64) -> laravel::Result<Agent> {
         .await
 }
 
-/// The data migration `2026_12_23_000002`: a `Maestro` for each `Workspace` that has none, in every `Channel`, with an
+/// The data migration `2026_12_24_000002`: a `Maestro` for each `Workspace` that has none, in every `Channel`, with an
 /// `AuditEvent` signed by the host CLI. All `Workspace`s or none: an `Agent` named `maestro` that is not the `Maestro`
 /// fails the migration with [`MaestroError::NameTaken`] before anything is written. Raw SQL, so that it keeps doing
 /// what it did when it ran, whatever the models become.
