@@ -170,7 +170,7 @@ async fn a_mention_after_the_run_started_queues_a_new_run(app: Application) -> l
     assert_eq!(runs[0].status, RunStatus::Running);
     assert_eq!(
         (runs[1].status, runs[1].wait_reason),
-        (RunStatus::Queued, Some(WaitReason::AgentBusy))
+        (RunStatus::Queued, Some(WaitReason::SessionBusy))
     );
     assert_ne!(runs[0].message_id, runs[1].message_id);
 
@@ -178,7 +178,7 @@ async fn a_mention_after_the_run_started_queues_a_new_run(app: Application) -> l
 }
 
 #[laravel::test]
-async fn the_same_agent_in_two_channels_runs_one_at_a_time(app: Application) -> laravel::Result<()> {
+async fn the_same_agent_in_two_channels_waits_for_its_own_root(app: Application) -> laravel::Result<()> {
     let world = world().await?;
     let agent = world.agent("revisor", "/r").await?;
     let second = world.channel().await?;
@@ -196,7 +196,60 @@ async fn the_same_agent_in_two_channels_runs_one_at_a_time(app: Application) -> 
     assert_eq!((runs[0].id, runs[0].status), (first_id, RunStatus::Running));
     assert_eq!(
         (runs[1].status, runs[1].wait_reason),
-        (RunStatus::Queued, Some(WaitReason::AgentBusy))
+        (RunStatus::Queued, Some(WaitReason::RootBusy))
+    );
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn two_runs_of_one_session_wait_for_each_other(app: Application) -> laravel::Result<()> {
+    let world = world().await?;
+    let agent = world.agent("revisor", "/r").await?;
+    let mut daemon = daemon_of(&world).await;
+    world.say(&app, &world.general, "@revisor um").await.assert_status(201);
+    let (first_id, ..) = run_start(&mut daemon).await;
+    world
+        .say(&app, &world.general, "@revisor dois")
+        .await
+        .assert_status(201);
+    let second = runs_of(&agent).await?.remove(1);
+    assert_eq!(
+        (second.status, second.wait_reason),
+        (RunStatus::Queued, Some(WaitReason::SessionBusy))
+    );
+
+    finish(&daemon, first_id, 1).await;
+
+    assert_eq!(
+        daemon.recv().await,
+        Some(ServerMessage::Ack {
+            run_id: first_id,
+            sequence: 1
+        })
+    );
+    let (started, ..) = run_start(&mut daemon).await;
+    assert_eq!(started, second.id);
+    let second = reload(&second).await?;
+    assert_eq!((second.status, second.wait_reason), (RunStatus::Running, None));
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn dispatching_twice_sends_one_start(app: Application) -> laravel::Result<()> {
+    let world = world().await?;
+    world.agent("revisor", "/r").await?;
+    let mut daemon = daemon_of(&world).await;
+    world.say(&app, &world.general, "@revisor oi").await.assert_status(201);
+    run_start(&mut daemon).await;
+
+    app::actions::runs::dispatch(world.device.id).await?;
+    app::actions::runs::dispatch(world.device.id).await?;
+
+    assert!(
+        daemon.recv().await.is_none(),
+        "a second dispatch must not send another run.start"
     );
 
     Ok(())
@@ -263,7 +316,7 @@ async fn a_run_that_waits_for_its_agent_waits_for_the_device_when_it_goes_offlin
     run_start(&mut daemon).await;
     world.say(&app, &second, "@revisor dois").await.assert_status(201);
     let waiting = runs_of(&agent).await?.remove(1);
-    assert_eq!(waiting.wait_reason, Some(WaitReason::AgentBusy));
+    assert_eq!(waiting.wait_reason, Some(WaitReason::RootBusy));
     let events = event::fake();
 
     daemon.disconnect();

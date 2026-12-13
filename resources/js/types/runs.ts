@@ -1,7 +1,7 @@
 import type { Cli } from '@/lib/clis';
 
 export type RunStatus = 'queued' | 'running' | 'completed' | 'failed' | 'interrupted' | 'stopped';
-export type WaitReason = 'agent_busy' | 'device_offline' | 'root_busy';
+export type WaitReason = 'session_busy' | 'device_offline' | 'root_busy';
 /** How the native session of a `Run` began. */
 export type SessionStart = 'resumed' | 'fresh' | 'reseeded';
 export type RunCause =

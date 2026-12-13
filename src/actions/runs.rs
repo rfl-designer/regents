@@ -1038,7 +1038,7 @@ async fn start_runs(device_id: i64, release: bool) -> laravel::Result<Vec<Server
     } else {
         HashMap::new()
     };
-    let mut agents_blocked: HashSet<i64> = running.iter().map(|run| run.agent_id).collect();
+    let mut sessions_blocked: HashSet<(i64, i64)> = running.iter().map(|run| (run.agent_id, run.channel_id)).collect();
     let mut roots_blocked: Vec<(Option<i64>, String)> = running
         .into_iter()
         .filter_map(|run| Some((task_of.get(&run.channel_id).copied(), run.root?)))
@@ -1056,8 +1056,8 @@ async fn start_runs(device_id: i64, release: bool) -> laravel::Result<Vec<Server
         let task_id = task_of.get(&run.channel_id).copied();
         let reason = if device.state != DeviceState::Online {
             Some(WaitReason::DeviceOffline)
-        } else if agents_blocked.contains(&agent.id) {
-            Some(WaitReason::AgentBusy)
+        } else if sessions_blocked.contains(&(agent.id, run.channel_id)) {
+            Some(WaitReason::SessionBusy)
         } else if run.held
             || roots_blocked
                 .iter()
@@ -1067,7 +1067,7 @@ async fn start_runs(device_id: i64, release: bool) -> laravel::Result<Vec<Server
         } else {
             None
         };
-        agents_blocked.insert(agent.id);
+        sessions_blocked.insert((agent.id, run.channel_id));
         roots_blocked.push((task_id, agent.root.clone()));
 
         match reason {

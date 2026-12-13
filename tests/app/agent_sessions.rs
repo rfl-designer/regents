@@ -222,6 +222,44 @@ async fn the_first_run_of_a_session_is_the_first_in_it_and_the_next_one_resumes(
 }
 
 #[laravel::test]
+async fn a_queued_run_of_the_session_resumes_the_native_session_of_the_run_that_was_running(
+    app: Application,
+) -> laravel::Result<()> {
+    let world = world().await?;
+    let agent = world.agent("revisor", "/r").await?;
+    let mut daemon = daemon_of(&world).await;
+    world.say(&app, &world.general, "@revisor um").await.assert_status(201);
+    let first = start(&mut daemon).await;
+    event(&mut daemon, first.run_id, 1, started("sessao-1")).await;
+    world
+        .say(&app, &world.general, "@revisor dois")
+        .await
+        .assert_status(201);
+    let second = support::world::runs_of(&agent).await?.remove(1);
+    assert_eq!(second.wait_reason, Some(app::models::WaitReason::SessionBusy));
+    assert_eq!(second.resumed_session_id, None);
+
+    event(&mut daemon, first.run_id, 2, completed()).await;
+
+    loop {
+        match daemon.recv().await {
+            Some(ServerMessage::RunStart {
+                run_id,
+                native_session_id,
+                ..
+            }) => {
+                assert_eq!((run_id, native_session_id.as_deref()), (second.id, Some("sessao-1")));
+                break;
+            }
+            Some(_) => {}
+            None => panic!("expected run.start for the queued Run"),
+        }
+    }
+
+    Ok(())
+}
+
+#[laravel::test]
 async fn started_with_another_id_than_the_resumed_one_records_fresh_and_the_same_id_records_resumed(
     app: Application,
 ) -> laravel::Result<()> {

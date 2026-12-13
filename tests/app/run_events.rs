@@ -526,7 +526,7 @@ async fn the_second_run_of_the_same_agent_starts_after_the_finished_of_the_first
     let second = runs_of(&agent).await?.remove(1);
     assert_eq!(
         (second.status, second.wait_reason),
-        (RunStatus::Queued, Some(WaitReason::AgentBusy))
+        (RunStatus::Queued, Some(WaitReason::SessionBusy))
     );
 
     event(&daemon, &run, 1, finished(FinishResult::Completed, None)).await;
@@ -1155,7 +1155,7 @@ async fn the_cut_stops_the_queued_runs_of_the_agent_with_a_notice(app: Applicati
     let waiting = runs_of(&live.agent).await?.pop().expect("a second Run");
     assert_eq!(
         (waiting.status, waiting.wait_reason),
-        (RunStatus::Queued, Some(WaitReason::AgentBusy))
+        (RunStatus::Queued, Some(WaitReason::RootBusy))
     );
 
     usage_updated(&live.daemon, &live.run, 1, usage(1_200, 0, 0)).await;

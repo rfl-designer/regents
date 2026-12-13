@@ -638,7 +638,7 @@ const ptBR = {
     'workspace.go_home': 'Ir para o início',
 
     'run.queued_device': 'Na fila — aguardando o Device',
-    'run.queued_agent': 'Na fila — o Agent está ocupado',
+    'run.queued_session': 'Na fila — a conversa está ocupada',
     'run.queued_root': 'Na fila — a pasta está em uso',
     'run.queued': 'Na fila',
     'run.stopping': 'Parando…',
@@ -846,7 +846,7 @@ const ptBR = {
     'agent_edit.model_after': 'sai: vazio usa o padrão do',
 
     'agent.wait_device': 'Aguardando o Device',
-    'agent.wait_agent': 'Aguardando o Agent ficar livre',
+    'agent.wait_session': 'Aguardando a conversa ficar livre',
     'agent.wait_root': 'Aguardando a pasta ficar livre',
     'agent.device_online': 'Online',
     'agent.device_offline': 'Offline',
@@ -1926,7 +1926,7 @@ const en: Record<Key, string> = {
     'workspace.go_home': 'Go to the start',
 
     'run.queued_device': 'Queued — waiting for the Device',
-    'run.queued_agent': 'Queued — the Agent is busy',
+    'run.queued_session': 'Queued — the conversation is busy',
     'run.queued_root': 'Queued — the folder is in use',
     'run.queued': 'Queued',
     'run.stopping': 'Stopping…',
@@ -2136,7 +2136,7 @@ const en: Record<Key, string> = {
     'agent_edit.model_after': 'goes away: empty uses the default of',
 
     'agent.wait_device': 'Waiting for the Device',
-    'agent.wait_agent': 'Waiting for the Agent to be free',
+    'agent.wait_session': 'Waiting for the conversation to be free',
     'agent.wait_root': 'Waiting for the folder to be free',
     'agent.device_online': 'Online',
     'agent.device_offline': 'Offline',

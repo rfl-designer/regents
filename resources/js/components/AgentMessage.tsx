@@ -49,7 +49,7 @@ type Props = {
 
 const WAITING: Record<NonNullable<RunPayload['wait_reason']>, Key> = {
     device_offline: 'run.queued_device',
-    agent_busy: 'run.queued_agent',
+    session_busy: 'run.queued_session',
     root_busy: 'run.queued_root',
 };
 
