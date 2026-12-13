@@ -42,7 +42,7 @@ import type { ApprovalPayload } from '@/types/approvals';
 import type { DeviceState } from '@/types/devices';
 import type { MessagePayload } from '@/types/messages';
 import { mentionsHandle } from '@/lib/mentions';
-import { dotCount, sumBadges, type UnreadBadge, unreadBadge } from '@/lib/badges';
+import { dotCount, sumBadges, sumMentions, type UnreadBadge, unreadBadge } from '@/lib/badges';
 import { logoutHere, registerWorker, syncSubscription } from '@/lib/push';
 import type { AttentionItem as Item, DirectItem, NotificationLevel, Shell } from '@/types/shell';
 import { AttentionEntry, EnableNotifications } from '@/components/AttentionEntries';
@@ -553,7 +553,7 @@ function CollapsedColumn({
     const root = `/workspaces/${shell.workspace.id}`;
     const base = `${root}/channels`;
     const path = url.split('?')[0];
-    const channelBadge = sumBadges(
+    const channelBadge = sumMentions(
         shell.channels.map((channel) =>
             unreadBadge(channel.notification_level, unread[channel.id] ?? 0, mentions[channel.id] ?? 0),
         ),

@@ -43,6 +43,13 @@ export function sumBadges(badges: (UnreadBadge | null)[]): UnreadBadge | null {
     };
 }
 
+/** The mentions of a section, for its icon in the collapsed sidebar: the channels count only what mentions the `Member`. */
+export function sumMentions(badges: (UnreadBadge | null)[]): UnreadBadge | null {
+    const mentions = badges.reduce((sum, badge) => sum + (badge?.mentions ?? 0), 0);
+
+    return mentions > 0 ? { count: mentions, mentions, tone: 'accent' } : null;
+}
+
 /** The app icon badge, where the browser has one (the installed app on a phone or a desktop). */
 export function setAppBadge(total: number) {
     const nav = navigator as Navigator & {

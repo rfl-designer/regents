@@ -1,6 +1,6 @@
 import { expect, test } from 'vite-plus/test';
 
-import { badgeTitle, dotCount, sumBadges, unreadBadge } from '@/lib/badges';
+import { badgeTitle, dotCount, sumBadges, sumMentions, unreadBadge } from '@/lib/badges';
 
 test('the count goes in the title, and a long count stays inside the dot', () => {
     expect(badgeTitle(3)).toBe('(3) Regents');
@@ -32,4 +32,15 @@ test('the icon of a section sums the badges of its conversations', () => {
     });
     expect(sumBadges([unreadBadge('all', 7, 0)])?.tone).toBe('quiet');
     expect(sumBadges([null])).toBeNull();
+});
+
+test('the icon of the channels counts only the mentions, and shows nothing without one', () => {
+    expect(
+        sumMentions([unreadBadge('all', 12, 2), unreadBadge('mentions', 30, 1), unreadBadge('all', 250, 0)]),
+    ).toEqual({
+        count: 3,
+        mentions: 3,
+        tone: 'accent',
+    });
+    expect(sumMentions([unreadBadge('all', 7, 0), unreadBadge('nothing', 5, 1)])).toBeNull();
 });
