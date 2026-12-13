@@ -10,5 +10,11 @@
   "find": "roots_blocked.push((task_id, root.clone()));",
   "replace": "roots_blocked.push((task_id, agent.root.clone()));",
   "why": "a Run que espera segura agent.root, não a própria raiz"
+ },
+ {
+  "file": "src/actions/runs.rs",
+  "find": "    inside(first, second) || inside(second, first)\n",
+  "replace": "    first == second\n",
+  "why": "uma pasta dentro da outra não conta como sobreposta"
  }
 ]
