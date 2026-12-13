@@ -29,6 +29,9 @@ const KINDS: Record<string, Key> = {
     mcp__regents__wiki_write: 'tool.wiki_write',
     mcp__regents__memory_read: 'tool.memory_read',
     mcp__regents__memory_write: 'tool.memory_write',
+    mcp__regents__create_channel: 'tool.create_channel',
+    mcp__regents__invite_to_channel: 'tool.invite_to_channel',
+    mcp__regents__remove_from_channel: 'tool.remove_from_channel',
 };
 
 /** The one word of a tool every CLI has (command, edit, read, search), `undefined` for the others. */

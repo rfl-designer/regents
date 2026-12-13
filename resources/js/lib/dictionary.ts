@@ -550,6 +550,9 @@ const ptBR = {
     'tool.memory_write': 'Gravação da memória',
     'tool.instructions_read': 'Leitura das instruções',
     'tool.list_agents': 'Lista de agentes',
+    'tool.create_channel': 'Criação de canal',
+    'tool.invite_to_channel': 'Convite ao canal',
+    'tool.remove_from_channel': 'Saída do canal',
 
     'cli.note_claude':
         'claude pede aprovação para edições, comandos e ferramentas sensíveis, com “Aprovar até o fim do Run”.',
@@ -1842,6 +1845,9 @@ const en: Record<Key, string> = {
     'tool.memory_write': 'Memory write',
     'tool.instructions_read': 'Instructions read',
     'tool.list_agents': 'Agent list',
+    'tool.create_channel': 'Channel creation',
+    'tool.invite_to_channel': 'Channel invite',
+    'tool.remove_from_channel': 'Channel removal',
 
     'cli.note_claude':
         'claude asks for approval for edits, commands and sensitive tools, with “Approve until the end of the Run”.',

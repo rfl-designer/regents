@@ -1160,3 +1160,21 @@ async fn an_ordinary_agent_keeps_its_tools_and_ignores_a_channel(app: Applicatio
 
     Ok(())
 }
+
+/// Scenario 22: the management tools do not exist for an ordinary `Agent`.
+#[laravel::test]
+async fn an_ordinary_agent_has_no_management_tools(app: Application) -> laravel::Result<()> {
+    let _http = remote();
+    let mut live = live(&app).await?;
+
+    let names = live.tool_names().await;
+    for tool in ["create_channel", "invite_to_channel", "remove_from_channel"] {
+        assert!(!names.iter().any(|name| name == tool), "{names:?}");
+        let refused = live.call(tool, json!({ "name": "novo", "visibility": "public" })).await;
+        assert_eq!(refused["isError"], true);
+        assert_eq!(text(&refused), format!("There is no tool named {tool}."));
+    }
+    assert_eq!(Channel::query().filter(Channel::name.eq("novo")).count().await?, 0);
+
+    Ok(())
+}

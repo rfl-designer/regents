@@ -23,6 +23,7 @@ pub mod invitations;
 pub mod maestro;
 pub mod maestro_reach;
 pub mod mcp_gateway;
+pub mod mcp_maestro_tools;
 pub mod mcp_servers;
 mod mcp_task_tools;
 mod mcp_tools;

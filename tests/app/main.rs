@@ -33,6 +33,7 @@ mod invitations;
 mod maestro;
 mod maestro_bindings;
 mod maestro_reach;
+mod maestro_tools;
 mod mcp_attachments;
 mod mcp_catalog;
 mod mcp_gateway;
