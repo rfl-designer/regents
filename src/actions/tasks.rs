@@ -7,6 +7,7 @@ use serde::Serialize;
 
 use crate::actions::approvals::pending_count;
 use crate::actions::boards::columns_of;
+use crate::actions::interactive_plans;
 use crate::actions::mentions;
 use crate::actions::message_pushes::schedule_pushes;
 use crate::actions::messages::{lock, recipient_user_ids};
@@ -15,8 +16,8 @@ use crate::actions::task_worktrees;
 use crate::events::{BoardUpdated, MessageCreated};
 use crate::models::{
     Agent, AgentChannelParticipant, Author, Board, BoardColumn, Channel, ChannelVisibility, ColumnKind,
-    ConversationKind, ConversationRef, Device, DeviceGrant, DeviceState, Facts, Held, Locale, Member, Message,
-    MessagePayload, Notice, Run, RunCause, RunStatus, Signal, Task, TaskMove, User, can_configure, handoff,
+    ConversationKind, ConversationRef, Device, DeviceGrant, DeviceState, Facts, Held, InterviewStyle, Locale, Member,
+    Message, MessagePayload, Notice, Run, RunCause, RunStatus, Signal, Task, TaskMove, User, can_configure, handoff,
 };
 
 #[derive(Debug, thiserror::Error)]
@@ -53,13 +54,15 @@ enum Writer<'a> {
     Agent(&'a Agent),
 }
 
-/// A new `Task` with its `Thread`. In the `Column` of an `Agent`, its `Run` starts at once.
+/// A new `Task` with its `Thread`. In the `Column` of an `Agent`, its `Run` starts at once. `style` names the
+/// `InterviewStyle` of the `Quadro` in the InteractivePlan; elsewhere it is ignored.
 pub async fn create_task(
     member: &Member,
     channel: &Channel,
     column: &BoardColumn,
     title: &str,
     description: &str,
+    style: Option<InterviewStyle>,
 ) -> laravel::Result<Task> {
     let (task, device) = db::transaction(async |tx| {
         let root = lock(channel.id).await?;
@@ -69,6 +72,9 @@ pub async fn create_task(
             moved_by_member_id: Some(member.id)
         })
         .await?;
+        if column.kind == ColumnKind::InteractivePlan {
+            interactive_plans::on_entry(&task, style).await?;
+        }
         let (body, notice) = creation_text(&column, description);
         let trigger = post(tx, &mut thread, Writer::Member(member), &body, notice).await?;
         let device = start(tx, &task, &column, &mut thread, &trigger).await?;
@@ -146,8 +152,13 @@ async fn open(
     Ok((task, thread))
 }
 
-/// A person moves the `Task`.
-pub async fn move_task(member: &Member, task: &Task, column_id: i64) -> Result<(), TaskError> {
+/// A person moves the `Task`. `style` names the `InterviewStyle` of the `Quadro` when `column_id` is the InteractivePlan.
+pub async fn move_task(
+    member: &Member,
+    task: &Task,
+    column_id: i64,
+    style: Option<InterviewStyle>,
+) -> Result<(), TaskError> {
     act(task, async |tx, root, thread, task| {
         if task.column_id == column_id {
             return Ok(Err(TaskError::SameColumn));
@@ -155,7 +166,7 @@ pub async fn move_task(member: &Member, task: &Task, column_id: i64) -> Result<(
         let to = column_of(task.board_id, column_id).await?;
         let notice = Notice::TaskMoved { to: to.name.clone() };
 
-        Ok(Ok(leave_to(tx, member, root, thread, task, &to, notice).await?))
+        Ok(Ok(leave_to(tx, member, root, thread, task, &to, notice, style).await?))
     })
     .await
 }
@@ -192,7 +203,7 @@ pub async fn review_task(member: &Member, task: &Task, review: Review) -> Result
             }
         };
 
-        Ok(Ok(leave_to(tx, member, root, thread, task, &to, notice).await?))
+        Ok(Ok(leave_to(tx, member, root, thread, task, &to, notice, None).await?))
     })
     .await
 }
@@ -230,7 +241,7 @@ pub async fn resume_task(member: &Member, task: &Task) -> Result<(), TaskError> 
             .filter(Run::channel_id.eq(thread.id) & Run::status.is_in([RunStatus::Queued, RunStatus::Running]))
             .exists()
             .await?;
-        if on_the_way || (!was_paused && column.kind != ColumnKind::Agent) {
+        if on_the_way || (!was_paused && !column.kind.runs_agent()) {
             return Ok(Ok(None));
         }
         let notice = match was_paused {
@@ -281,6 +292,7 @@ async fn run_on(device: Option<i64>) {
     }
 }
 
+#[allow(clippy::too_many_arguments)]
 async fn leave_to(
     tx: &mut AnyTransaction<'_>,
     member: &Member,
@@ -289,6 +301,7 @@ async fn leave_to(
     task: &mut Task,
     to: &BoardColumn,
     notice: Notice,
+    style: Option<InterviewStyle>,
 ) -> laravel::Result<Option<i64>> {
     update!(task {
         handoffs: 0,
@@ -303,16 +316,18 @@ async fn leave_to(
         "a person moved the Task"
     );
 
-    enter(tx, task, to, thread, &trigger).await
+    enter(tx, task, to, thread, &trigger, style).await
 }
 
-/// Puts the `Task` in `to`: the `Run`s of the entry it leaves stop, and the `Column` asks for what it asks.
+/// Puts the `Task` in `to`: the `Run`s of the entry it leaves stop, and the `Column` asks for what it asks. Every entry
+/// in the InteractivePlan opens its `Quadro`, with `style` when one is given.
 async fn enter(
     tx: &mut AnyTransaction<'_>,
     task: &mut Task,
     to: &BoardColumn,
     thread: &mut Channel,
     trigger: &Message,
+    style: Option<InterviewStyle>,
 ) -> laravel::Result<Option<i64>> {
     let from = task.column_id;
     let stopped = stop_for_task(thread.id, RunCause::TaskMoved).await?;
@@ -329,6 +344,9 @@ async fn enter(
     })
     .await?;
     task_worktrees::after_entry(task, to).await?;
+    if to.kind == ColumnKind::InteractivePlan {
+        interactive_plans::on_entry(task, style).await?;
+    }
 
     start(tx, task, to, thread, trigger).await
 }
@@ -341,7 +359,7 @@ async fn start(
     thread: &mut Channel,
     trigger: &Message,
 ) -> laravel::Result<Option<i64>> {
-    if column.kind != ColumnKind::Agent || task.paused_at.is_some() {
+    if !column.kind.runs_agent() || task.paused_at.is_some() {
         return Ok(None);
     }
     let Some(agent) = invited(thread.root_id(), column.agent_id).await? else {
@@ -421,10 +439,21 @@ pub(crate) async fn finish(
     })
     .await?;
     let trigger = post_notice(tx, thread, Writer::Agent(&agent), notice).await?;
-    let device = enter(tx, &mut task, &to, thread, &trigger).await?;
+    let device = enter(tx, &mut task, &to, thread, &trigger, None).await?;
     publish(&Channel::find_or_fail(thread.root_id()).await?).await?;
 
     Ok(device)
+}
+
+/// A text that Regents writes for `member` in the `Thread` of a `Task`. Starts no `Run`. The caller holds the lock of
+/// the `Thread`.
+pub(crate) async fn post_member_notice(
+    tx: &mut AnyTransaction<'_>,
+    thread: &mut Channel,
+    member: &Member,
+    notice: Notice,
+) -> laravel::Result<Message> {
+    post_notice(tx, thread, Writer::Member(member), notice).await
 }
 
 /// [`post`] for a text that Regents writes: the `Message` keeps its kind and values.
@@ -515,7 +544,7 @@ pub(crate) async fn of_thread(conversation: &Channel) -> laravel::Result<Option<
 /// The `Agent` that a `Message` without a mention reaches in the `Thread` of a `Task`.
 pub(crate) async fn column_agent(root: &Channel, conversation: &Channel) -> laravel::Result<Option<Agent>> {
     match of_thread(conversation).await? {
-        Some((_, column)) if column.kind == ColumnKind::Agent => invited(root.id, column.agent_id).await,
+        Some((_, column)) if column.kind.runs_agent() => invited(root.id, column.agent_id).await,
         _ => Ok(None),
     }
 }
@@ -648,7 +677,7 @@ pub async fn state_of(task: &Task, column: &BoardColumn, limit: i32) -> laravel:
         ColumnKind::Passive | ColumnKind::Review if rejected_into(task).await? => return Ok(TaskState::Rejected),
         ColumnKind::Passive => return Ok(TaskState::Idle),
         ColumnKind::Review => return Ok(TaskState::Review),
-        ColumnKind::Agent => {}
+        ColumnKind::Agent | ColumnKind::InteractivePlan => {}
     }
     let Some(agent_id) = column.agent_id else {
         return Ok(TaskState::NotStarted);

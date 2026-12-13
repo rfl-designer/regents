@@ -76,7 +76,7 @@ async fn own_task(run: &Run, agent: &Agent) -> laravel::Result<Option<(Task, Boa
     let thread = Channel::find_or_fail(run.channel_id).await?;
 
     Ok(of_thread(&thread).await?.filter(|(task, column)| {
-        column.kind == ColumnKind::Agent && column.agent_id == Some(agent.id) && run.task_entry == Some(task.entry)
+        column.kind.runs_agent() && column.agent_id == Some(agent.id) && run.task_entry == Some(task.entry)
     }))
 }
 

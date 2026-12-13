@@ -4,7 +4,7 @@ import { type FormEvent, type ReactNode, useEffect, useRef } from 'react';
 import { closeOnBackdrop } from '@/lib/dialogs';
 import { useI18n } from '@/lib/i18n';
 import type { ChannelAgent } from '@/types/agents';
-import type { Board, BoardColumn, ColumnKind } from '@/types/board';
+import { type Board, type BoardColumn, type ColumnKind, runsAgent } from '@/types/board';
 
 const field =
     'min-h-11 w-full rounded-lg border border-line bg-canvas px-3 text-base text-ink outline-none focus:border-accent focus:ring-2 focus:ring-accent/30';
@@ -62,7 +62,7 @@ export function NewTaskDialog({
     const { t } = useI18n();
     const form = useForm({ column_id: columnId, title: '', description: '' });
     const column = board.columns.find((item) => item.id === form.data.column_id);
-    const agent = column?.kind === 'agent' ? agents.find((item) => item.id === column.agent_id) : undefined;
+    const agent = runsAgent(column?.kind) ? agents.find((item) => item.id === column?.agent_id) : undefined;
     const submit = (event: FormEvent) => {
         event.preventDefault();
         form.post(`${url}/tasks`, { onSuccess: onClose, preserveScroll: true });
@@ -136,10 +136,13 @@ export function ColumnDialog({
     // A new `Column` goes before the last one, between the one before it and the end.
     const chain = column === null && previous && previous.kind !== 'passive' ? previous : null;
     const position = column ? board.columns.findIndex((item) => item.id === column.id) : board.columns.length - 1;
+    // The InteractivePlan keeps its name, kind and place; only who answers, the instruction and the destination change.
+    const fixed = column?.kind === 'interactive_plan';
+    const first = board.columns.some((item) => item.kind === 'interactive_plan') ? 1 : 0;
     const form = useForm({
         name: column?.name ?? '',
         kind: column?.kind ?? ('agent' as ColumnKind),
-        agent_id: column?.agent_id ?? agents[0]?.id ?? null,
+        agent_id: fixed ? column.agent_id : (column?.agent_id ?? agents[0]?.id ?? null),
         instruction: column?.instruction ?? '',
         next_column_id: column ? column.next_column_id : (last?.id ?? null),
         position,
@@ -169,25 +172,30 @@ export function ColumnDialog({
                         maxLength={40}
                         placeholder={t('board.name_placeholder')}
                         value={form.data.name}
+                        readOnly={fixed}
                         onChange={(event) => form.setData('name', event.target.value)}
-                        className={field}
+                        className={`${field} read-only:text-muted`}
                     />
                 </label>
                 <Problem message={form.errors.name} />
-                <label className={label}>
-                    {t('board.responsible')}
-                    <select
-                        value={form.data.kind}
-                        onChange={(event) => form.setData('kind', event.target.value as ColumnKind)}
-                        className={field}
-                    >
-                        <option value="agent">{t('board.kind_agent')}</option>
-                        <option value="review">{t('board.kind_review')}</option>
-                        <option value="passive">{t('board.kind_passive')}</option>
-                    </select>
-                </label>
-                {form.data.kind === 'agent' &&
-                    (agents.length === 0 ? (
+                {fixed ? (
+                    <p className="text-sm text-muted">{t('board.kind_interactive_plan')}</p>
+                ) : (
+                    <label className={label}>
+                        {t('board.responsible')}
+                        <select
+                            value={form.data.kind}
+                            onChange={(event) => form.setData('kind', event.target.value as ColumnKind)}
+                            className={field}
+                        >
+                            <option value="agent">{t('board.kind_agent')}</option>
+                            <option value="review">{t('board.kind_review')}</option>
+                            <option value="passive">{t('board.kind_passive')}</option>
+                        </select>
+                    </label>
+                )}
+                {runsAgent(form.data.kind) &&
+                    (agents.length === 0 && !fixed ? (
                         <p className="text-sm text-(--warn-fg)">{t('board.add_agent_first')}</p>
                     ) : (
                         <>
@@ -195,9 +203,10 @@ export function ColumnDialog({
                                 Agent
                                 <select
                                     value={form.data.agent_id ?? ''}
-                                    onChange={(event) => form.setData('agent_id', Number(event.target.value))}
+                                    onChange={(event) => form.setData('agent_id', Number(event.target.value) || null)}
                                     className={field}
                                 >
+                                    {fixed && <option value="">{t('board.no_agent_option')}</option>}
                                     {agents.map((agent) => (
                                         <option key={agent.id} value={agent.id}>
                                             @{agent.name}
@@ -229,7 +238,7 @@ export function ColumnDialog({
                         >
                             <option value="">{t('board.wait_person')}</option>
                             {board.columns
-                                .filter((item) => item.id !== column?.id)
+                                .filter((item) => item.id !== column?.id && item.kind !== 'interactive_plan')
                                 .map((item) => (
                                     <option key={item.id} value={item.id}>
                                         {item.name}
@@ -252,7 +261,7 @@ export function ColumnDialog({
                         {t('board.chain', { name: chain.name })}
                     </label>
                 )}
-                {column && (
+                {column && !fixed && (
                     <label className={label}>
                         {t('board.position')}
                         <select
@@ -260,16 +269,18 @@ export function ColumnDialog({
                             onChange={(event) => form.setData('position', Number(event.target.value))}
                             className={field}
                         >
-                            {board.columns.map((item, index) => (
-                                <option key={item.id} value={index}>
-                                    {t('board.position_n', { n: index + 1 })}
-                                </option>
-                            ))}
+                            {board.columns.map((item, index) =>
+                                index < first ? null : (
+                                    <option key={item.id} value={index}>
+                                        {t('board.position_n', { n: index + 1 })}
+                                    </option>
+                                ),
+                            )}
                         </select>
                     </label>
                 )}
                 <div className="flex items-center justify-between gap-2">
-                    {column ? (
+                    {column && !fixed ? (
                         <button
                             type="button"
                             onClick={() =>

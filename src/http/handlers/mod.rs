@@ -37,6 +37,7 @@ pub mod direct_messages;
 pub mod do_not_disturb;
 pub mod do_not_disturb_schedules;
 pub mod home;
+pub mod interactive_plans;
 pub mod inventory_checks;
 pub mod invitation_acceptances;
 pub mod invitations;

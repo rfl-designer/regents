@@ -3,6 +3,7 @@ use laravel::http::middleware::LimitUploads;
 use laravel::prelude::*;
 
 use crate::http::handlers::attachments;
+use crate::http::handlers::interactive_plans;
 use crate::http::handlers::messages;
 use crate::http::handlers::run_retries;
 use crate::http::handlers::setup;
@@ -235,6 +236,14 @@ pub fn routes(route: &mut Router) {
         route.delete(
             "/workspaces/{workspace}/channels/{channel}/tasks/{task}/pause",
             task_pauses::destroy,
+        );
+        route.get(
+            "/workspaces/{workspace}/channels/{channel}/tasks/{task}/plan",
+            interactive_plans::show,
+        );
+        route.put(
+            "/workspaces/{workspace}/channels/{channel}/tasks/{task}/plan",
+            interactive_plans::update,
         );
         route.get("/workspaces/{workspace}/channels/{channel}/messages", messages::index);
         route.post("/workspaces/{workspace}/channels/{channel}/messages", messages::store);

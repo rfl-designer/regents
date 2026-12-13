@@ -435,6 +435,18 @@ pub static TEXTS: &[(&str, &str)] = &[
     ),
     ("Um Board tem no máximo 20 colunas.", "A Board has at most 20 columns."),
     (
+        "O InteractivePlan é fixo: ele fica na primeira posição, com este nome e este tipo.",
+        "The InteractivePlan is fixed: it stays first, with this name and this kind.",
+    ),
+    (
+        "A Task não está no InteractivePlan.",
+        "The Task is not in the InteractivePlan.",
+    ),
+    (
+        "O Quadro não aceita esta ação agora.",
+        "The Quadro does not take this action now.",
+    ),
+    (
         "A esteira pronta é para um Board que ainda não tem essas colunas.",
         "The ready-made pipeline is for a Board that does not have these columns yet.",
     ),

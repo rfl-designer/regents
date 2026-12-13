@@ -13,7 +13,7 @@ import { closeOnBackdrop, ownClose } from '@/lib/dialogs';
 import { type Key, useI18n } from '@/lib/i18n';
 import { latestRun } from '@/lib/runs';
 import type { ChannelAgent } from '@/types/agents';
-import { type Board, type BoardTask, type OpenTask, waitsForAPerson } from '@/types/board';
+import { type Board, type BoardTask, type OpenTask, runsAgent, waitsForAPerson } from '@/types/board';
 import type { Shell } from '@/types/shell';
 
 const quiet =
@@ -58,7 +58,7 @@ export default function TaskDrawer({ task, open, board, url, agents, members, on
         mine: (message) => message.channel_id === open.thread_id,
     });
     const column = board.columns.find((item) => item.id === task.column_id);
-    const agent = column?.kind === 'agent' ? agents.find((item) => item.id === column.agent_id) : undefined;
+    const agent = runsAgent(column?.kind) ? agents.find((item) => item.id === column?.agent_id) : undefined;
     const latest = latestRun(messages);
     const live = latest?.run?.status === 'queued' || latest?.run?.status === 'running';
     // A blocked `Task` has its reason above the `Composer`, so it opens on the conversation.
@@ -74,8 +74,8 @@ export default function TaskDrawer({ task, open, board, url, agents, members, on
     };
     const unread = runTab ? messages.length - seen : 0;
     const reviewing = column?.kind === 'review' && !task.paused;
-    const pausable = task.paused || column?.kind === 'agent';
-    const rerun = column?.kind === 'agent' && !task.paused && waitsForAPerson(task.state);
+    const pausable = task.paused || runsAgent(column?.kind);
+    const rerun = runsAgent(column?.kind) && !task.paused && waitsForAPerson(task.state);
     const reason = REASONS[task.state];
 
     const composer = (
@@ -590,7 +590,7 @@ function ReviewActions({
                             {back.map((item) => (
                                 <option key={item.id} value={item.id}>
                                     {item.name}
-                                    {item.kind === 'agent' ? ` ${t('task.agent_suffix')}` : ''}
+                                    {runsAgent(item.kind) ? ` ${t('task.agent_suffix')}` : ''}
                                 </option>
                             ))}
                         </select>

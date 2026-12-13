@@ -9,8 +9,8 @@ use crate::actions::runs::joined_text;
 use crate::actions::wiki::{self, Reach};
 use crate::actions::{agent_instructions, agent_memory, maestro_reach, tasks};
 use crate::models::{
-    Agent, AgentSession, Attachment, Channel, ColumnKind, ConversationKind, DirectInfo, Member, Message, Routine, Run,
-    RunCause, RunStatus, RunTrigger,
+    Agent, AgentSession, Attachment, Channel, ConversationKind, DirectInfo, Member, Message, Routine, Run, RunCause,
+    RunStatus, RunTrigger,
 };
 
 const DELTA_LIMIT: u64 = 50;
@@ -145,7 +145,7 @@ pub async fn build(run: &Run, session: &AgentSession) -> laravel::Result<RunInpu
                 title = task.title,
                 description = task.description,
             );
-            if column.kind == ColumnKind::Agent && column.agent_id == Some(run.agent_id) {
+            if column.kind.runs_agent() && column.agent_id == Some(run.agent_id) {
                 assignment.push_str(&format!(
                     "## Your stage: {}\n\n{}\n\n\
                      When your stage is done, call the tool `complete_task` of the MCP server `regents` before you \

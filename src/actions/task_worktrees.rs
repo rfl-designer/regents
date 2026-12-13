@@ -4,7 +4,7 @@ use laravel::db;
 use regents_protocol::channel::{KeptReason, KeptWorktree, ServerMessage};
 
 use crate::actions::{messages, tasks};
-use crate::models::{BoardColumn, Device, KeptItem, KeptWhy, Notice, Run, Task, TaskWorktreeRemoval};
+use crate::models::{BoardColumn, ColumnKind, Device, KeptItem, KeptWhy, Notice, Run, Task, TaskWorktreeRemoval};
 use crate::services::device_hub::DeviceHub;
 
 /// The `Task` entered `to`: when no `Column` of the `Board` comes after it, each `Device` that ran the `Task` is asked to
@@ -34,13 +34,18 @@ pub(crate) async fn after_run(run: &Run) -> laravel::Result<()> {
 }
 
 /// A `Board` with one `Column` has no end of the work: every `Run` would drop the worktree and the next would start over.
+/// The InteractivePlan, where the work did not start yet, does not count before it.
 async fn is_last(column: &BoardColumn) -> laravel::Result<bool> {
     let after = BoardColumn::query()
         .filter(BoardColumn::board_id.eq(column.board_id) & BoardColumn::position.gt(column.position))
         .exists()
         .await?;
     let before = BoardColumn::query()
-        .filter(BoardColumn::board_id.eq(column.board_id) & BoardColumn::position.lt(column.position))
+        .filter(
+            BoardColumn::board_id.eq(column.board_id)
+                & BoardColumn::position.lt(column.position)
+                & BoardColumn::kind.ne(ColumnKind::InteractivePlan),
+        )
         .exists()
         .await?;
 

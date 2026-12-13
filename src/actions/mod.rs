@@ -20,6 +20,7 @@ pub mod devices;
 pub mod direct_messages;
 pub mod dnd_summary;
 pub mod do_not_disturb;
+pub mod interactive_plans;
 pub mod invitations;
 pub mod maestro;
 pub mod maestro_reach;

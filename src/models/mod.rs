@@ -10,6 +10,7 @@ mod channel_root;
 mod device;
 mod device_grant;
 mod do_not_disturb;
+mod interactive_plan;
 mod invitation;
 mod mcp_server;
 mod member;
@@ -48,6 +49,10 @@ pub use channel_root::{ChannelRoot, ChannelRootFactory};
 pub use device::{Device, DeviceFactory, DevicePlatform, DeviceState};
 pub use device_grant::{DeviceGrant, DeviceGrantFactory};
 pub use do_not_disturb::{DoNotDisturb, EndedPeriod, Recurring, Weekdays, forever};
+pub use interactive_plan::{
+    DecisionNode, DecisionNodeDependency, InteractivePlan, InterviewStyle, NodeKind, NodeOption, NodeSituation,
+    PlanState,
+};
 pub use invitation::{Invitation, InvitationFactory, InvitationRole, InvitationStatus};
 pub use mcp_server::{AgentMcpServer, AgentSecret, McpServer, McpTool, ToolRisk};
 pub use member::{Member, MemberFactory, MemberRole};

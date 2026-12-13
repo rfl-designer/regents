@@ -2,7 +2,12 @@ import type { Key } from '@/lib/i18n';
 import type { MessagePayload } from '@/types/messages';
 import type { EffectiveLevel } from '@/types/shell';
 
-export type ColumnKind = 'passive' | 'agent' | 'review';
+export type ColumnKind = 'passive' | 'agent' | 'review' | 'interactive_plan';
+
+/** Starts a `Run` of its `Agent` on entry, as the server's `ColumnKind::runs_agent`. */
+export function runsAgent(kind: ColumnKind | undefined): boolean {
+    return kind === 'agent' || kind === 'interactive_plan';
+}
 
 export type TaskState =
     | 'idle'

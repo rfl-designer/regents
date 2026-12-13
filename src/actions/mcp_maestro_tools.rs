@@ -21,8 +21,8 @@ use crate::actions::run_origin;
 use crate::actions::tasks::{self, TaskError};
 use crate::models::{
     Agent, AgentChannelParticipant, AgentCli, AutonomyLevel, Board, Channel, ChannelParticipant, ChannelVisibility,
-    ColumnKind, ConversationKind, Device, DeviceGrant, Kit, Locale, Member, Message, RoutinePolicy, Run, RunTrigger,
-    Task, User, can_configure, normalize_name,
+    ColumnKind, ConversationKind, Device, DeviceGrant, InterviewStyle, Kit, Locale, Member, Message, RoutinePolicy,
+    Run, RunTrigger, Task, User, can_configure, normalize_name,
 };
 use crate::support::i18n::tr;
 
@@ -79,7 +79,7 @@ pub(crate) fn definitions(agent: &Agent) -> Vec<Value> {
         }),
         json!({
             "name": "create_board",
-            "description": "Give a channel its board, with the columns Backlog and Done. Only an owner, an admin or the creator of the channel configures it.",
+            "description": "Give a channel its board, with the columns InteractivePlan, Backlog and Done. Only an owner, an admin or the creator of the channel configures it.",
             "inputSchema": { "type": "object", "required": ["channel"], "properties": { "channel": channel } },
         }),
         json!({
@@ -101,6 +101,7 @@ pub(crate) fn definitions(agent: &Agent) -> Vec<Value> {
                 "channel": channel,
                 "task": { "type": "integer", "description": "The number list_tasks shows." },
                 "column": { "type": "string", "description": "The name of the column." },
+                "style": { "type": "string", "enum": ["wayfinder", "grill_me", "grill_with_docs"], "description": "Only for the InteractivePlan: the interview style, grill_with_docs by default." },
             } },
         }),
         json!({
@@ -278,13 +279,20 @@ pub(crate) async fn run(run: &Run, agent: &Agent, name: &str, arguments: &Value)
                 .first()
                 .await?
                 .ok_or_else(|| refused("This board has no task with that number."))?;
+            let style: Option<InterviewStyle> = match text("style").as_str() {
+                "" => None,
+                raw => Some(
+                    serde_json::from_value(json!(raw))
+                        .map_err(|_| refused("style is one of: wayfinder, grill_me, grill_with_docs."))?,
+                ),
+            };
             let wanted = text("column");
             let column = columns_of(board.id)
                 .await?
                 .into_iter()
                 .find(|column| column.name == wanted)
                 .ok_or_else(|| refused(format!("There is no column named {wanted}.")))?;
-            match tasks::move_task(&origin, &task, column.id).await {
+            match tasks::move_task(&origin, &task, column.id, style).await {
                 Ok(()) => format!("Moved task {} to {}.", task.id, column.name),
                 Err(TaskError::SameColumn) => format!("Task {} is already in {}.", task.id, column.name),
                 Err(error) => return Err(task_refusal(error)),
@@ -472,6 +480,9 @@ fn board_refusal(error: BoardError) -> Failure {
         BoardError::HasTasks => refused("Move the tasks of this column before you remove it."),
         BoardError::LastColumn => refused("A board needs at least one column."),
         BoardError::LineTaken => refused("The ready-made line is for a board without these columns."),
+        BoardError::FixedColumn => {
+            refused("The InteractivePlan is fixed: it stays first, with this name and this kind.")
+        }
         BoardError::Database(error) => error.into(),
     }
 }

@@ -4,8 +4,8 @@ use app::actions::agent_memory;
 use app::actions::device_channel::Presence;
 use app::actions::wiki::{self, Draft, Writer};
 use app::models::{
-    Agent, AgentSession, ApprovalRequest, BoardColumn, Device, Message, Run, RunStatus, Task, TaskWorktreeRemoval,
-    WaitReason,
+    Agent, AgentSession, ApprovalRequest, BoardColumn, ColumnKind, Device, Message, Run, RunStatus, Task,
+    TaskWorktreeRemoval, WaitReason,
 };
 use laravel::model::update;
 use laravel::testing::prelude::*;
@@ -51,7 +51,7 @@ impl Yard {
             .acting_as(&self.world.owner)
             .json(json!({
                 "name": name, "kind": "agent", "agent_id": agent.id, "instruction": "Faça.",
-                "next_column_id": self.done, "position": 1,
+                "next_column_id": self.done, "position": 2,
             }))
             .await
             .assert_redirect();
@@ -663,7 +663,11 @@ async fn a_board_with_one_column_never_asks_for_the_removal(app: Application) ->
     let mut daemon = yard.daemon("2.6").await;
     let board = BoardColumn::find_or_fail(yard.done).await?.board_id;
     for column in BoardColumn::query()
-        .filter(BoardColumn::board_id.eq(board) & BoardColumn::id.ne(yard.done))
+        .filter(
+            BoardColumn::board_id.eq(board)
+                & BoardColumn::id.ne(yard.done)
+                & BoardColumn::kind.ne(ColumnKind::InteractivePlan),
+        )
         .get()
         .await?
     {
@@ -1040,7 +1044,7 @@ async fn reordering_columns_asks_nothing(app: Application) -> laravel::Result<()
         yard.done
     ))
     .acting_as(&yard.world.owner)
-    .json(json!({ "name": "Done", "kind": "passive", "position": 0 }))
+    .json(json!({ "name": "Done", "kind": "passive", "position": 1 }))
     .await
     .assert_redirect();
 

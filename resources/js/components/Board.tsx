@@ -7,13 +7,13 @@ import { MoreIcon } from '@/components/Icons';
 import { ringOf } from '@/layouts/ShellLayout';
 import { useI18n } from '@/lib/i18n';
 import type { ChannelAgent } from '@/types/agents';
-import { type Board, type BoardColumn, type BoardTask, TASK_STATES, waitsForAPerson } from '@/types/board';
+import { type Board, type BoardColumn, type BoardTask, runsAgent, TASK_STATES, waitsForAPerson } from '@/types/board';
 
 const quiet = 'flex min-h-11 items-center rounded-lg px-3 text-sm text-muted hover:text-ink';
 
 /** Who is responsible for a `Column`: the `Agent` with its live ring, a person, or nobody. */
 export function Responsible({ column, agents, size }: { column: BoardColumn; agents: ChannelAgent[]; size: number }) {
-    if (column.kind === 'agent') {
+    if (runsAgent(column.kind)) {
         const agent = agents.find((item) => item.id === column.agent_id);
         if (agent) {
             return <AgentAvatar kit={agent.kit} size={size} ring={ringOf(agent)} agentId={agent.id} />;
@@ -229,13 +229,29 @@ export function BoardLens({
                                         <span className="font-mono text-xs font-normal text-muted">{tasks.length}</span>
                                     </h2>
                                     <p className="break-words text-xs text-muted">
-                                        {column.kind === 'agent'
-                                            ? agent
-                                                ? `@${agent.name}`
-                                                : t('board.agent_out')
-                                            : column.kind === 'review'
-                                              ? t('board.a_person')
-                                              : t('board.nobody')}
+                                        {column.kind === 'interactive_plan' && column.agent_id === null ? (
+                                            board.can_configure ? (
+                                                <button
+                                                    type="button"
+                                                    onClick={() => setEditing(column)}
+                                                    className="font-medium text-accent underline-offset-2 hover:underline"
+                                                >
+                                                    {t('board.choose_agent')}
+                                                </button>
+                                            ) : (
+                                                t('board.no_agent')
+                                            )
+                                        ) : runsAgent(column.kind) ? (
+                                            agent ? (
+                                                `@${agent.name}`
+                                            ) : (
+                                                t('board.agent_out')
+                                            )
+                                        ) : column.kind === 'review' ? (
+                                            t('board.a_person')
+                                        ) : (
+                                            t('board.nobody')
+                                        )}
                                         {next && ` → ${next.name}`}
                                     </p>
                                 </div>

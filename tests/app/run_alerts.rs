@@ -369,7 +369,7 @@ async fn a_task_run_goes_to_who_moved_the_task_last_or_else_who_created_it(_app:
     let world = world().await?;
     let (creator, mover) = (person(&world, "creator").await?, person(&world, "mover").await?);
     let (_, backlog, done) = board_with_two_columns(&world).await?;
-    let task = create_task(&creator.member, &world.general, &backlog, "Tarefa", "descrição").await?;
+    let task = create_task(&creator.member, &world.general, &backlog, "Tarefa", "descrição", None).await?;
     let run = handed_over(&world, task.channel_id, task.entry).await?;
 
     notify_run_end(run.id).await?;
@@ -379,7 +379,7 @@ async fn a_task_run_goes_to_who_moved_the_task_last_or_else_who_created_it(_app:
         "no move yet: who created it"
     );
 
-    move_task(&mover.member, &task, done.id).await.expect("the move");
+    move_task(&mover.member, &task, done.id, None).await.expect("the move");
     notify_run_end(run.id).await?;
     assert_eq!(requests_to(&http.sent(), "mover").len(), 1, "who moved it last");
     assert_eq!(requests_to(&http.sent(), "creator").len(), 1);

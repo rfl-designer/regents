@@ -39,6 +39,15 @@ pub enum ColumnKind {
     Passive,
     Agent,
     Review,
+    /// The fixed first `Column` of every `Board`: an `Agent` interviews the `Member`s on a `Quadro`.
+    InteractivePlan,
+}
+
+impl ColumnKind {
+    /// Starts a `Run` of its `Agent` on entry and on a `Message` without a mention, and hands the `Task` on.
+    pub fn runs_agent(self) -> bool {
+        matches!(self, Self::Agent | Self::InteractivePlan)
+    }
 }
 
 #[model]

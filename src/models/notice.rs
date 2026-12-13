@@ -1,7 +1,7 @@
 use laravel::time::{Dates as _, Timestamp};
 use serde::{Deserialize, Serialize};
 
-use crate::models::{BudgetScope, BudgetWindow, Exhaustion, Locale, window_end};
+use crate::models::{BudgetScope, BudgetWindow, Exhaustion, InterviewStyle, Locale, window_end};
 
 /// What Regents itself says to people in a `Message`: stored as the kind and its values, read in the language of the
 /// reader. `Message.body` keeps the Portuguese text, which the search and the CLI read.
@@ -55,6 +55,10 @@ pub enum Notice {
     },
     /// A trigger of the `Maestro` while it has no `Device`: no `Run` started.
     MaestroUnbound,
+    /// A `Member` changed the `InterviewStyle` of the `Quadro`.
+    PlanStyleChanged {
+        style: InterviewStyle,
+    },
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -186,6 +190,10 @@ impl Notice {
             Self::MaestroUnbound => match pt {
                 true => "Um Owner ou Admin precisa ligar o maestro a um Device.".to_owned(),
                 false => "An Owner or Admin needs to bind the maestro to a Device.".to_owned(),
+            },
+            Self::PlanStyleChanged { style } => match pt {
+                true => format!("Estilo: {}", style.label()),
+                false => format!("Style: {}", style.label()),
             },
         }
     }
