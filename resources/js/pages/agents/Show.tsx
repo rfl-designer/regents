@@ -166,6 +166,11 @@ export default function Show({
                         {t('agent.archived_notice', { name: agent.name })}
                     </p>
                 )}
+                {agent.is_maestro && agent.device === null && (
+                    <p role="status" className="rounded-lg border border-line px-4 py-3 text-sm">
+                        {t(binding_grants ? 'maestro.unbound_notice_admin' : 'maestro.unbound_notice')}
+                    </p>
+                )}
                 <TabBar
                     label={t('agent.tabs_label')}
                     value={tab}

@@ -864,6 +864,8 @@ const ptBR = {
     'maestro.bind': 'Ligar a um Device',
     'maestro.rebind': 'Trocar o Device',
     'maestro.bind_title': 'Ligar o maestro a um Device',
+    'maestro.unbound_notice': 'O maestro está sem Device: uma Mention a ele não inicia um Run. Um Owner ou Admin o liga a um Device.',
+    'maestro.unbound_notice_admin': 'O maestro está sem Device: uma Mention a ele não inicia um Run. Ligue-o a um Device para ele responder.',
     'maestro.instructions_default': 'Voltar ao padrão',
     'maestro.instructions_default_confirm': 'As instruções atuais serão trocadas pelo texto padrão.',
     'agent.archived_notice':
@@ -2169,6 +2171,8 @@ const en: Record<Key, string> = {
     'maestro.bind': 'Bind to a Device',
     'maestro.rebind': 'Change the Device',
     'maestro.bind_title': 'Bind the maestro to a Device',
+    'maestro.unbound_notice': 'The maestro has no Device: a Mention to it starts no Run. An Owner or Admin binds it to a Device.',
+    'maestro.unbound_notice_admin': 'The maestro has no Device: a Mention to it starts no Run. Bind it to a Device so it answers.',
     'maestro.instructions_default': 'Restore default',
     'maestro.instructions_default_confirm': 'The current instructions will be replaced by the default text.',
     'agent.archived_notice':

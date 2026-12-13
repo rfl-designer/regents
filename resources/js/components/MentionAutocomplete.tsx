@@ -79,7 +79,7 @@ export default function MentionAutocomplete({ matches, active, onPick }: Props) 
                     // The textarea keeps the focus, so the tap does not close the keyboard.
                     onMouseDown={(event) => event.preventDefault()}
                     onClick={() => onPick(option)}
-                    className="flex min-h-11 cursor-pointer items-center gap-2 rounded-lg px-2 text-sm aria-selected:bg-canvas"
+                    className="flex min-h-11 cursor-pointer items-center gap-2 overflow-hidden rounded-lg px-2 text-sm aria-selected:bg-canvas"
                 >
                     {'agent' in option ? (
                         <>
