@@ -17,6 +17,11 @@ export default function Notice() {
         }
         setShownState(next);
     };
+    // The text stays while the notice fades out; `shown` is already null by then.
+    const [kept, setKept] = useState(shown);
+    if (shown && shown !== kept) {
+        setKept(shown);
+    }
     const region = useRef<HTMLDivElement>(null);
     useEffect(() => {
         if (!host) {
@@ -67,14 +72,15 @@ export default function Notice() {
             ref={region}
             popover="manual"
             aria-live="polite"
-            className={`pointer-events-none fixed inset-x-0 z-50 ${host ? 'top-24 bottom-auto' : 'top-auto bottom-20'} m-0 hidden w-auto max-w-none justify-center overflow-visible border-0 bg-transparent p-0 px-4 open:flex`}
+            data-edge={host ? 'top' : 'bottom'}
+            className={`notice pointer-events-none fixed inset-x-0 z-50 ${host ? 'top-24 bottom-auto' : 'top-auto bottom-20'} m-0 hidden w-auto max-w-none justify-center overflow-visible border-0 bg-transparent p-0 px-4 open:flex`}
         >
-            {shown && (
+            {kept && (
                 <p
-                    role={shown.alert ? 'alert' : 'status'}
-                    className={`pointer-events-auto flex max-w-xl items-center gap-2 rounded-lg border bg-panel py-1 pr-1 pl-4 text-sm text-ink shadow-lg ${shown.alert ? 'border-danger' : 'border-line'}`}
+                    role={kept.alert ? 'alert' : 'status'}
+                    className={`pointer-events-auto flex max-w-xl items-center gap-2 rounded-lg border bg-panel py-1 pr-1 pl-4 text-sm text-ink shadow-lg ${kept.alert ? 'border-danger' : 'border-line'}`}
                 >
-                    <span className="min-w-0 flex-1">{shown.text}</span>
+                    <span className="min-w-0 flex-1">{kept.text}</span>
                     <button
                         type="button"
                         onClick={() => setShown(null)}
