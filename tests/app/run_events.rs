@@ -1189,12 +1189,15 @@ async fn the_cut_stops_the_queued_runs_of_the_agent_with_a_notice(app: Applicati
 /// A `Running` `Run` of `agent` in `channel` on the device of the `Live`, started at `started_at`.
 async fn running_in(live: &Live, agent: &Agent, channel: &Channel, started_at: Timestamp) -> laravel::Result<Run> {
     let device_id = live.world.device.id;
+    // A started `Run` keeps the `DeviceGrant` it started on.
+    let grant_id = agent.device_grant_id;
     Run::factory()
         .for_(Run::agent, agent)
         .for_(Run::channel, channel)
         .state(move |run, _| {
             run.status(RunStatus::Running)
                 .device_id(Some(device_id))
+                .device_grant_id(grant_id)
                 .triggered_at(started_at)
                 .started_at(started_at)
         })

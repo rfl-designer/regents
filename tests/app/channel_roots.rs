@@ -139,7 +139,7 @@ async fn a_channel_run_starts_in_its_channel_root(app: Application) -> laravel::
 #[laravel::test]
 async fn threads_and_tasks_inherit_the_channel_root(app: Application) -> laravel::Result<()> {
     let world = world().await?;
-    world.agent("revisor", "/r/home").await?;
+    let agent = world.agent("revisor", "/r/home").await?;
     set_root(&app, &world, &world.general, "/r/x").await;
     let mut daemon = daemon_of(&world).await;
     let board = format!("{}/board", world.channel_url(&world.general));
@@ -153,7 +153,6 @@ async fn threads_and_tasks_inherit_the_channel_root(app: Application) -> laravel
         .first_or_fail()
         .await?
         .id;
-    let agent = Agent::query().first_or_fail().await?;
 
     let parent = world.say(&app, &world.general, "Raiz").await;
     let parent_id = parent.json()["message"]["id"].as_i64().expect("a message id");
