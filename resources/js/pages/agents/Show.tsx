@@ -224,7 +224,7 @@ export default function Show({
                 {tab === 'overview' && (
                     <div {...tabPanel('overview')} className="flex flex-col gap-6">
                         {/* On a phone the text keeps the width and "Editar" goes below it. */}
-                        <section className="flex flex-wrap items-center gap-4">
+                        <section className="flex flex-wrap items-start gap-4">
                             <AgentAvatar kit={agent.kit} size={64} ring={ring} agentId={agent.id} />
                             <div className="flex min-w-0 flex-1 basis-56 flex-col gap-0.5">
                                 <h2 className="truncate font-display text-xl font-semibold">

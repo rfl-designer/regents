@@ -127,6 +127,7 @@ test('a new flag shows only when it is on, an empty field does not show, and a r
 
     expect(fields(null, { archived: false, default: true })).toEqual(['default']);
     expect(fields(null, { cron: '0 9 * * *', pause_reason: null })).toEqual(['cron']);
+    expect(fields(null, { cli: 'claude', root: '' })).toEqual(['cli']);
     expect(fields({ name: 'lia' }, { name: 'nora' })).toEqual(['name']);
     expect(fields({ paused: true }, { paused: false })).toEqual(['paused']);
 });

@@ -172,7 +172,11 @@ function repeats(row: AuditRow, { field, before, after }: Change): boolean {
         return field === 'name' && (before === undefined || after === undefined);
     }
 
-    return same && ((value ?? false) === false || String(value).toLowerCase() === row.subject_name.toLowerCase());
+    // An empty text, such as the root of the `Maestro` before it has a `Device`, says nothing.
+    return (
+        same &&
+        ((value ?? false) === false || value === '' || String(value).toLowerCase() === row.subject_name.toLowerCase())
+    );
 }
 
 /** The fields of the event that its sentence does not say, each with its values before and after. */

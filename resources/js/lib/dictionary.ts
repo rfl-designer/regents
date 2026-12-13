@@ -832,7 +832,7 @@ const ptBR = {
     'agent_form.name_fallback': 'nome',
     'agent_form.model': 'Modelo (opcional)',
     'agent_form.model_example': 'ex.: {model}',
-    'agent_form.model_default': 'vazio usa o modelo padrão do {cli}',
+    'agent_form.model_default': 'Vazio: usa o modelo padrão do {cli}.',
 
     'agent_new.title': 'Novo Agent',
     'agent_new.load_failed': 'Não foi possível abrir o formulário. Feche e tente de novo.',
@@ -2145,7 +2145,7 @@ const en: Record<Key, string> = {
     'agent_form.name_fallback': 'name',
     'agent_form.model': 'Model (optional)',
     'agent_form.model_example': 'e.g. {model}',
-    'agent_form.model_default': 'empty uses the default model of {cli}',
+    'agent_form.model_default': 'Empty: uses the default model of {cli}.',
 
     'agent_new.title': 'New Agent',
     'agent_new.load_failed': 'Could not open the form. Close it and try again.',
