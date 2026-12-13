@@ -1,5 +1,5 @@
 import { router } from '@inertiajs/react';
-import { useState } from 'react';
+import { Fragment, useState } from 'react';
 
 import { joinRoot, RootPicker, splitRoot } from '@/components/AgentFormParts';
 import { useI18n } from '@/lib/i18n';
@@ -25,14 +25,14 @@ export default function ChannelRoots({ url, rows }: { url: string; rows: Channel
             id="channel-roots"
             popover="auto"
             aria-label={t('channel.roots')}
-            className="inset-auto top-14 right-2 m-0 max-h-[70dvh] w-[min(24rem,calc(100vw-1rem))] overflow-y-auto rounded-xl border border-line bg-panel p-2 text-ink shadow-lg"
+            className="inset-auto top-14 right-2 m-0 max-h-[calc(100dvh-4.5rem)] w-[min(24rem,calc(100vw-1rem))] overflow-y-auto rounded-xl border border-line bg-panel p-0 text-ink shadow-lg"
         >
-            <h2 className="px-2 pt-1 pb-2 text-base font-semibold">{t('channel.roots')}</h2>
-            {rows.length === 0 && <p className="px-2 py-2 text-sm text-muted">{t('channel_roots.empty')}</p>}
+            <h2 className="sticky top-0 z-10 bg-panel px-4 pt-3 pb-2 text-base font-semibold">{t('channel.roots')}</h2>
+            {rows.length === 0 && <p className="px-4 py-2 text-sm text-muted">{t('channel_roots.empty')}</p>}
             {rows.map((row) => (
                 <RootRow key={`${row.device_id}:${row.root}`} url={`${url}/roots/${row.device_id}`} row={row} />
             ))}
-            <p className="mt-1 border-t border-line px-2 pt-2 text-xs text-muted">{t('channel_roots.worktree_note')}</p>
+            <p className="border-t border-line px-4 pt-2 pb-3 text-xs text-muted">{t('channel_roots.worktree_note')}</p>
         </div>
     );
 }
@@ -46,12 +46,12 @@ function RootRow({ url, row }: { url: string; row: ChannelRootRow }) {
     const visit = { preserveScroll: true, onError: (errors: Record<string, string>) => setError(errors.folder) };
 
     return (
-        <section className="flex flex-col gap-3 border-t border-line px-2 py-3">
-            <h3 className="text-sm font-medium">{row.device_name}</h3>
+        <section className="flex flex-col gap-3 border-t border-line px-4 pt-3">
+            <h3 className="text-sm font-semibold">{row.device_name}</h3>
             <div className="flex flex-col gap-0.5">
                 <span className="text-xs text-muted">{t('channel_roots.current')}</span>
-                <span className={`text-xs break-all ${row.root === null ? 'text-muted' : 'font-mono'}`}>
-                    {row.root ?? t('channel_roots.default')}
+                <span className={`text-xs ${row.root === null ? 'text-muted' : 'font-mono [overflow-wrap:anywhere]'}`}>
+                    {row.root === null ? t('channel_roots.default') : <BreakablePath path={row.root} />}
                 </span>
             </div>
             {row.outside && <p className="text-xs text-danger">{t('channel_roots.outside')}</p>}
@@ -68,7 +68,7 @@ function RootRow({ url, row }: { url: string; row: ChannelRootRow }) {
                 onSubfolder={setSubfolder}
                 error={error}
             />
-            <div className="flex justify-end gap-2">
+            <div className="sticky bottom-0 -mx-4 flex justify-end gap-2 bg-panel px-4 py-2">
                 {row.root !== null && (
                     <button
                         type="button"
@@ -89,4 +89,18 @@ function RootRow({ url, row }: { url: string; row: ChannelRootRow }) {
             </div>
         </section>
     );
+}
+
+/** A path that breaks only after a slash, never inside a folder name. */
+function BreakablePath({ path }: { path: string }) {
+    return path.split('/').map((part, index) => (
+        <Fragment key={index}>
+            {index > 0 && (
+                <>
+                    /<wbr />
+                </>
+            )}
+            {part}
+        </Fragment>
+    ));
 }

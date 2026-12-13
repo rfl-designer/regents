@@ -136,6 +136,12 @@ export function splitRoot(root: string, folders: string[]): { folder: string; su
     };
 }
 
+/** The end of a long folder: it tells two folders apart, and the start does not fit a phone. */
+export function folderLabel(folder: string): string {
+    const parts = folder.split('/').filter(Boolean);
+    return parts.length > 3 ? `…/${parts.slice(-2).join('/')}` : folder;
+}
+
 export function RootPicker({
     folders,
     folder,
@@ -159,12 +165,13 @@ export function RootPicker({
             <select
                 aria-label={t('agent_form.grant_folder')}
                 value={folder}
+                title={folder}
                 onChange={(event) => onFolder(event.target.value)}
                 className={`${fieldClass} font-mono`}
             >
                 {folders.map((option) => (
                     <option key={option} value={option}>
-                        {option}
+                        {folderLabel(option)}
                     </option>
                 ))}
             </select>

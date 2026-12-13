@@ -33,7 +33,7 @@ test('a row without a folder says that each Agent uses its own root', () => {
 test('an outside folder shows as text with the warning and the Agents that use their own root', () => {
     const html = render([row({ root: '/work/x', outside: true, agents_outside: ['revisor', 'dev'] })]);
 
-    expect(html).toContain('/work/x');
+    expect(html).toContain('/<wbr/>work/<wbr/>x');
     expect(html).toContain('fora das pastas do DeviceGrant: os Agents usam a própria raiz');
     expect(html).toContain('revisor usa a própria raiz');
     expect(html).toContain('dev usa a própria raiz');
@@ -58,4 +58,11 @@ test('without a Device the section says where the folders come from', () => {
 
     expect(html).toContain('Nenhuma Device tem DeviceGrant neste Workspace.');
     expect(count(render([row({})]), 'Nenhuma Device tem DeviceGrant')).toBe(0);
+});
+
+test('a long folder shows its end in the picker and breaks only after a slash', () => {
+    const html = render([row({ folders: ['/Users/ana/Projects/regents'], root: '/Users/ana/Projects/regents/api' })]);
+
+    expect(html).toContain('>…/Projects/regents</option>');
+    expect(html).toContain('/<wbr/>api');
 });
