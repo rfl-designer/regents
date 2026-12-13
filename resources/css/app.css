@@ -33,6 +33,17 @@
     --ease-ui: cubic-bezier(0.22, 1, 0.36, 1);
 }
 
+/* A primary button sinks a little under the press, and its color changes keep the same curve. */
+@utility press {
+    transition-property: color, background-color, border-color, opacity, scale;
+    transition-duration: 150ms;
+    transition-timing-function: var(--ease-ui);
+
+    &:active:not(:disabled) {
+        scale: 0.97;
+    }
+}
+
 @layer base {
     :root {
         color-scheme: light;
@@ -222,6 +233,38 @@
     }
 }
 
+/* A drawer or a sheet leaves the way it came, faster. `overlay` and `display` keep it painted until the end. */
+.drawer,
+.sheet,
+.drawer::backdrop,
+.sheet::backdrop {
+    transition:
+        opacity 150ms var(--ease-ui),
+        translate 150ms var(--ease-ui),
+        overlay 150ms allow-discrete,
+        display 150ms allow-discrete;
+}
+
+.drawer:not([open]),
+.drawer:not([open])::backdrop,
+.sheet:not([open])::backdrop {
+    opacity: 0;
+}
+
+.drawer:not([open]) {
+    translate: 0 24px;
+}
+
+.sheet:not([open]) {
+    translate: 0 100%;
+}
+
+@media (width >= 431px) {
+    .drawer:not([open]) {
+        translate: 24px 0;
+    }
+}
+
 @keyframes drawer-rise {
     from {
         opacity: 0;
@@ -267,6 +310,51 @@
         opacity: 0;
         transform: translateY(4px);
     }
+}
+
+/* The notice leaves by the edge it came from: from the bottom on a page, from the top over a modal. */
+.notice[popover] {
+    transform: translateY(8px);
+    transition-duration: 200ms;
+}
+
+.notice[popover][data-edge='top'] {
+    transform: translateY(-8px);
+}
+
+.notice[popover]:popover-open {
+    transform: none;
+}
+
+@starting-style {
+    .notice[popover]:popover-open {
+        opacity: 0;
+        transform: translateY(8px);
+    }
+
+    .notice[popover][data-edge='top']:popover-open {
+        transform: translateY(-8px);
+    }
+}
+
+/* The guide of the first steps opens and closes its list; browsers without ::details-content open it at once. */
+.unfold {
+    interpolate-size: allow-keywords;
+}
+
+.unfold::details-content {
+    block-size: 0;
+    opacity: 0;
+    overflow-y: clip;
+    transition:
+        block-size 200ms var(--ease-ui),
+        opacity 200ms var(--ease-ui),
+        content-visibility 200ms allow-discrete;
+}
+
+.unfold[open]::details-content {
+    block-size: auto;
+    opacity: 1;
 }
 
 /* The path of steps: one line that scrolls, faded at both ends, without a scrollbar. */
@@ -346,6 +434,19 @@
     [popover],
     .flyout {
         transform: none !important;
+    }
+
+    .drawer,
+    .sheet {
+        translate: none !important;
+    }
+
+    .sheet:not([open]) {
+        opacity: 0;
+    }
+
+    .unfold::details-content {
+        transition-property: opacity, content-visibility;
     }
 
     .avatar-blink,
