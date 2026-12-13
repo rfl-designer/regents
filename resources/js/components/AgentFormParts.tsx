@@ -169,6 +169,11 @@ export function RootPicker({
                 onChange={(event) => onFolder(event.target.value)}
                 className={`${fieldClass} font-mono`}
             >
+                {folder === '' && (
+                    <option value="" disabled>
+                        {t('agent_form.pick_folder')}
+                    </option>
+                )}
                 {folders.map((option) => (
                     <option key={option} value={option}>
                         {folderLabel(option)}

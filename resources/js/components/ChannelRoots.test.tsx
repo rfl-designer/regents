@@ -22,6 +22,8 @@ const render = (rows: ChannelRootRow[]) => renderToStaticMarkup(<ChannelRoots ur
 
 const count = (html: string, text: string) => html.split(text).length - 1;
 
+const text = (html: string) => html.replace(/<[^>]+>/g, '');
+
 test('a row without a folder says that each Agent uses its own root', () => {
     const html = render([row({})]);
 
@@ -33,7 +35,9 @@ test('a row without a folder says that each Agent uses its own root', () => {
 test('an outside folder shows as text with the warning and the Agents that use their own root', () => {
     const html = render([row({ root: '/work/x', outside: true, agents_outside: ['revisor', 'dev'] })]);
 
-    expect(html).toContain('/<wbr/>work/<wbr/>x');
+    expect(text(html)).toContain('/work/x');
+    expect(html).toContain('<option value="" disabled="" selected="">Escolha uma pasta</option>');
+    expect(html).toMatch(/<button type="button" disabled=""[^>]*>Salvar<\/button>/);
     expect(html).toContain('fora das pastas do DeviceGrant: os Agents usam a própria raiz');
     expect(html).toContain('revisor usa a própria raiz');
     expect(html).toContain('dev usa a própria raiz');
@@ -64,5 +68,5 @@ test('a long folder shows its end in the picker and breaks only after a slash', 
     const html = render([row({ folders: ['/Users/ana/Projects/regents'], root: '/Users/ana/Projects/regents/api' })]);
 
     expect(html).toContain('>…/Projects/regents</option>');
-    expect(html).toContain('/<wbr/>api');
+    expect(html).toContain('/<wbr/><span class="inline-block max-w-full truncate align-bottom">api</span>');
 });

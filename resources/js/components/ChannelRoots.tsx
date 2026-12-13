@@ -2,6 +2,7 @@ import { router } from '@inertiajs/react';
 import { Fragment, useEffect, useState } from 'react';
 
 import { joinRoot, RootPicker, splitRoot } from '@/components/AgentFormParts';
+import { CheckIcon } from '@/components/Icons';
 import { useI18n } from '@/lib/i18n';
 
 export type ChannelRootRow = {
@@ -33,7 +34,7 @@ export default function ChannelRoots({ url, rows }: { url: string; rows: Channel
             id="channel-roots"
             popover="auto"
             aria-label={t('channel.roots')}
-            className="inset-auto top-14 right-2 m-0 max-h-[calc(100dvh-4.5rem)] w-[min(24rem,calc(100vw-1rem))] overflow-y-auto rounded-xl border border-line bg-panel p-0 text-ink shadow-lg"
+            className="inset-auto top-14 right-2 m-0 max-h-[calc(100dvh-4.5rem)] [@media(max-height:30rem)]:top-2 [@media(max-height:30rem)]:max-h-[calc(100dvh-1rem)] w-[min(24rem,calc(100vw-1rem))] overflow-y-auto rounded-xl border border-line bg-panel p-0 text-ink shadow-lg"
         >
             <h2 className="sticky top-0 z-10 bg-panel px-4 pt-3 pb-2 text-base font-semibold">{t('channel.roots')}</h2>
             {rows.length === 0 && <p className="px-4 py-2 text-sm text-muted">{t('channel_roots.empty')}</p>}
@@ -64,7 +65,7 @@ function RootRow({
 }) {
     const { t } = useI18n();
     const start = row.root !== null && !row.outside ? splitRoot(row.root, row.folders) : null;
-    const [folder, setFolder] = useState(start?.folder ?? row.folders[0] ?? '');
+    const [folder, setFolder] = useState(start?.folder ?? (row.outside ? '' : (row.folders[0] ?? '')));
     const [subfolder, setSubfolder] = useState(start?.subfolder ?? '');
     const [error, setError] = useState<string>();
     const [busy, setBusy] = useState(false);
@@ -80,20 +81,13 @@ function RootRow({
         <section className="flex flex-col gap-3 border-t border-line px-4 pt-3">
             <h3 className="text-sm font-semibold">{row.device_name}</h3>
             <div className="flex flex-col gap-0.5">
-                <span className="flex items-center gap-2 text-xs text-muted">
-                    {t('channel_roots.current')}
-                    {saved && (
-                        <span role="status" className="font-medium text-accent">
-                            {t('common.saved')}
-                        </span>
-                    )}
-                </span>
-                <span className={`text-xs ${row.root === null ? 'text-muted' : 'font-mono [overflow-wrap:anywhere]'}`}>
+                <span className="text-xs text-muted">{t('channel_roots.current')}</span>
+                <span className={`text-xs ${row.root === null ? 'text-muted' : 'font-mono'}`}>
                     {row.root === null ? t('channel_roots.default') : <BreakablePath path={row.root} />}
                 </span>
             </div>
             {row.outside && (
-                <p className="rounded-lg border border-[var(--warn-border)] bg-[var(--warn-bg)] px-3 py-2 text-xs text-[var(--warn-fg)]">
+                <p className="rounded-lg border border-[var(--warn-border)] bg-[var(--warn-bg)] px-3 py-1.5 text-xs text-[var(--warn-fg)] first-letter:uppercase">
                     {t('channel_roots.outside')}
                 </p>
             )}
@@ -110,7 +104,15 @@ function RootRow({
                 onSubfolder={setSubfolder}
                 error={error}
             />
-            <div className="sticky bottom-0 -mx-4 flex justify-end gap-2 bg-panel px-4 py-2">
+            <div className="sticky bottom-0 -mx-4 flex items-center justify-end gap-2 bg-panel px-4 py-2 shadow-[0_-10px_10px_-10px_rgb(0_0_0/0.18)]">
+                {saved && (
+                    <span role="status" className="mr-auto flex items-center gap-1.5 text-sm font-medium text-ink">
+                        <span className="text-accent">
+                            <CheckIcon />
+                        </span>
+                        {t('common.saved')}
+                    </span>
+                )}
                 {row.root !== null && (
                     <button
                         type="button"
@@ -135,8 +137,9 @@ function RootRow({
     );
 }
 
-/** A path that breaks only after a slash, never inside a folder name. */
+/** A path that breaks only after a slash, never inside a folder name (not even at its hyphens). */
 function BreakablePath({ path }: { path: string }) {
+    // shortcut: a folder name longer than the popover is cut with an ellipsis (the copied text stays whole), fine for real paths.
     return path.split('/').map((part, index) => (
         <Fragment key={index}>
             {index > 0 && (
@@ -144,7 +147,7 @@ function BreakablePath({ path }: { path: string }) {
                     /<wbr />
                 </>
             )}
-            {part}
+            <span className="inline-block max-w-full truncate align-bottom">{part}</span>
         </Fragment>
     ));
 }
