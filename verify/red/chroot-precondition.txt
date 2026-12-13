@@ -1,8 +1,8 @@
 FAIL
 defeito plantado: uma pasta fora do grant é aceita (src/actions/channel_roots.rs: ".any(|root| contains(root, &folder)) =>" -> ".any(|_root| true) =>")
-comando: DATABASE_URL=postgres://postgres@127.0.0.1/regents_chroot_test CARGO_INCREMENTAL=0 cargo test -q --test app -- --exact channel_roots::owner_and_admin_set_the_root_and_a_member_cannot channel_roots::a_folder_outside_the_grant_or_with_dots_is_refused channel_roots::any_folder_of_the_active_grants_of_the_device_is_accepted channel_roots::unknown_device_direct_message_thread_or_foreign_channel_is_not_found channels::the_channel_page_sends_channel_roots_only_to_participating_owners_and_admins
+comando: DATABASE_URL=postgres://postgres@127.0.0.1/regents_chroot_test CARGO_INCREMENTAL=0 cargo test -q --test app -- --exact channel_roots::owner_and_admin_set_the_root_and_a_member_cannot channel_roots::a_folder_outside_the_grant_or_with_dots_is_refused channel_roots::any_folder_of_the_active_grants_of_the_device_is_accepted channel_roots::unknown_device_direct_message_thread_or_foreign_channel_is_not_found channels::the_channel_page_sends_channel_roots_only_to_participating_owners_and_admins device_grants::normalizing_trims_the_ends_and_refuses_anything_but_a_clean_absolute_path
 exit: 101
 
 channel_roots::a_folder_outside_the_grant_or_with_dots_is_refused --- FAILED
-thread 'channel_roots::a_folder_outside_the_grant_or_with_dots_is_refused' (961664) panicked at tests/app/channel_roots.rs:361:14:
-test result: FAILED. 4 passed; 1 failed; 0 ignored; 0 measured; 987 filtered out; finished in 0.95s
+thread 'channel_roots::a_folder_outside_the_grant_or_with_dots_is_refused' (1126235) panicked at tests/app/channel_roots.rs:362:14:
+test result: FAILED. 5 passed; 1 failed; 0 ignored; 0 measured; 987 filtered out; finished in 0.96s
