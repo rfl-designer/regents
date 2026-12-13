@@ -1,0 +1,10 @@
+FAIL
+defeito plantado: um teto 0 é aceito (src/http/handlers/device_grants.rs: "pub approvals_locked: bool,
+    #[validate(between(1, 2_147_483_647)" -> "pub approvals_locked: bool,
+    #[validate(between(0, 2_147_483_647)")
+comando: DATABASE_URL=postgres://postgres@127.0.0.1/regents_chroot_test CARGO_INCREMENTAL=0 cargo test -q --test app -- --exact device_grants::the_owner_sets_and_clears_the_run_cap device_grants::another_user_cannot_set_the_run_cap device_grants::a_cap_below_one_is_refused device_grants::creating_a_grant_with_a_cap_records_it
+exit: 101
+
+device_grants::a_cap_below_one_is_refused --- FAILED
+thread 'device_grants::a_cap_below_one_is_refused' (979522) panicked at tests/app/device_grants.rs:849:14:
+test result: FAILED. 3 passed; 1 failed; 0 ignored; 0 measured; 988 filtered out; finished in 1.11s

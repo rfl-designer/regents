@@ -281,7 +281,8 @@ async fn a_run_waiting_for_its_channel_root_does_not_hold_the_agent_in_another_c
 ) -> laravel::Result<()> {
     let world = world().await?;
     let holder = world.agent("b", "/r/b").await?;
-    let agent = world.agent("a", "/r/a").await?;
+    // Its own root holds both ChannelRoots: the waiting Run must hold its ChannelRoot, not this one.
+    let agent = world.agent("a", "/r").await?;
     let other = world.channel().await?;
     world.enroll(&other, &agent).await?;
     set_root(&app, &world, &world.general, "/r/x").await;

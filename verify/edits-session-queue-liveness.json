@@ -1,0 +1,14 @@
+[
+ {
+  "file": "src/actions/device_grants.rs",
+  "find": "    dispatch(updated.device_id).await?;\n",
+  "replace": "",
+  "why": "subir o teto não despacha a Run que espera"
+ },
+ {
+  "file": "src/actions/runs.rs",
+  "find": "roots_blocked.push((task_id, root.clone()));",
+  "replace": "roots_blocked.push((task_id, agent.root.clone()));",
+  "why": "a Run que espera segura agent.root, não a própria raiz"
+ }
+]

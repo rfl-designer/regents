@@ -1,0 +1,10 @@
+FAIL
+defeito plantado: subir o teto não despacha a Run que espera (src/actions/device_grants.rs: "    dispatch(updated.device_id).await?;
+" -> "")
+comando: DATABASE_URL=postgres://postgres@127.0.0.1/regents_chroot_test CARGO_INCREMENTAL=0 cargo test -q --test app -- --exact channel_roots::a_run_waiting_for_its_channel_root_does_not_hold_the_agent_in_another_channel_root task_worktrees::a_run_waiting_for_its_root_does_not_hold_the_other_runs_of_its_agent device_grants::raising_the_cap_dispatches_the_waiting_run agent_sessions::a_queued_run_of_the_session_resumes_the_native_session_of_the_run_that_was_running channel_roots::setting_the_root_dispatches_the_queued_run_with_the_new_root
+exit: 101
+
+device_grants::raising_the_cap_dispatches_the_waiting_run --- FAILED
+thread 'device_grants::raising_the_cap_dispatches_the_waiting_run' (989172) panicked at tests/app/device_grants.rs:901:5:
+assertion failed: matches!(daemon.recv().await, Some(ServerMessage::RunStart { .. }))
+test result: FAILED. 4 passed; 1 failed; 0 ignored; 0 measured; 987 filtered out; finished in 3.02s

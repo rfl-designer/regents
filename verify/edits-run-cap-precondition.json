@@ -1,0 +1,14 @@
+[
+ {
+  "file": "src/http/handlers/device_grants.rs",
+  "find": "pub approvals_locked: bool,\n    #[validate(between(1, 2_147_483_647)",
+  "replace": "pub approvals_locked: bool,\n    #[validate(between(0, 2_147_483_647)",
+  "why": "um teto 0 é aceito"
+ },
+ {
+  "file": "src/actions/device_grants.rs",
+  "find": "            run_cap: run_cap,\n        })\n        .await?;\n        audit_events::created(",
+  "replace": "        })\n        .await?;\n        audit_events::created(",
+  "why": "a criação ignora o teto"
+ }
+]

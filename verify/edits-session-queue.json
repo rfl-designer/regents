@@ -1,0 +1,20 @@
+[
+ {
+  "file": "src/actions/runs.rs",
+  "find": "} else if sessions_blocked.contains(&(agent.id, run.channel_id)) {",
+  "replace": "} else if sessions_blocked.iter().any(|(busy, _)| *busy == agent.id) {",
+  "why": "a chave da fila volta a ser o agent_id"
+ },
+ {
+  "file": "src/actions/runs.rs",
+  "find": ".is_some_and(|cap| running_per_grant.get(&agent.device_grant_id).copied().unwrap_or(0) >= cap)",
+  "replace": ".is_some_and(|cap| running_per_grant.get(&agent.device_grant_id).copied().unwrap_or(0) > cap)",
+  "why": "o teto deixa passar uma Run a mais"
+ },
+ {
+  "file": "src/actions/runs.rs",
+  "find": ".any(|(class, held)| *class == task_id && overlaps(&root, held))",
+  "replace": ".any(|(class, held)| *class == task_id && overlaps(&agent.root, held))",
+  "why": "a colisão de raiz olha agent.root em vez da raiz da Run"
+ }
+]

@@ -1,0 +1,15 @@
+FAIL
+defeito plantado: a chave da fila volta a ser o agent_id (src/actions/runs.rs: "} else if sessions_blocked.contains(&(agent.id, run.channel_id)) {" -> "} else if sessions_blocked.iter().any(|(busy, _)| *busy == agent.id) {")
+comando: DATABASE_URL=postgres://postgres@127.0.0.1/regents_chroot_test CARGO_INCREMENTAL=0 cargo test -q --test app -- --exact runs::two_runs_of_one_session_wait_for_each_other runs::the_same_agent_in_two_channels_waits_for_its_own_root runs::a_full_grant_holds_the_next_run runs::an_empty_cap_holds_nothing runs::dispatching_twice_sends_one_start channel_roots::one_agent_runs_in_two_channel_roots_together channel_roots::two_agents_in_one_channel_root_wait_for_each_other channel_roots::a_direct_message_in_the_device_root_holds_a_channel_root_below task_worktrees::one_agent_runs_two_tasks_of_one_channel_together task_worktrees::two_tasks_of_one_agent_run_together_and_the_run_of_a_sub_root_waits_in_its_task
+exit: 101
+
+runs::the_same_agent_in_two_channels_waits_for_its_own_root --- FAILED
+channel_roots::one_agent_runs_in_two_channel_roots_together --- FAILED
+task_worktrees::one_agent_runs_two_tasks_of_one_channel_together --- FAILED
+task_worktrees::two_tasks_of_one_agent_run_together_and_the_run_of_a_sub_root_waits_in_its_task --- FAILED
+thread 'runs::the_same_agent_in_two_channels_waits_for_its_own_root' (970868) panicked at tests/app/runs.rs:197:5:
+assertion `left == right` failed
+thread 'channel_roots::one_agent_runs_in_two_channel_roots_together' (970863) panicked at tests/app/channel_roots.rs:34:18:
+thread 'task_worktrees::one_agent_runs_two_tasks_of_one_channel_together' (970925) panicked at tests/app/task_worktrees.rs:100:18:
+thread 'task_worktrees::two_tasks_of_one_agent_run_together_and_the_run_of_a_sub_root_waits_in_its_task' (970926) panicked at tests/app/task_worktrees.rs:100:18:
+test result: FAILED. 6 passed; 4 failed; 0 ignored; 0 measured; 982 filtered out; finished in 3.40s

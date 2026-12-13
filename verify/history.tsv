@@ -1316,3 +1316,71 @@ ts	id	event	commit	hash	note	result
 2026-12-12T20:39:37Z	protocol-2-6-seam	run	d422ff1	3317ab241079e695	exit 0, 0.6 s	holds
 2026-12-12T20:39:37Z	protocol-2-6-seam	sync	d422ff1	3317ab241079e695	Spec #165 (TaskWorktree), rodadas 1 a 4 do juiz: li a diferença no covers; só somou campos opcionais, classes de trava por Task/workdir e o código de worktree sem --force; o comportamento coberto por esta propriedade não mudou.	holds
 2026-12-12T20:42:57Z	waived-resources-js-components-taskrunpanel-tsx	waive	4a72506		o arquivo veio de origin/main (commit d62fc51, aba Run no celular) e esta entrega não o altera; o `main` local está atrás do origin/main	waived
+2026-12-13T04:36:45Z	chroot-state	add	d0077a1	652d4eb5683fb72a	Há no máximo uma ChannelRoot por (Channel, Device): a mesma pasta duas vezes deixa uma linha e um AuditEvent, a troca grava a pasta velha e a nova, e limpar apaga a linha (limpar de novo não muda nada)	unchecked
+2026-12-13T04:36:45Z	chroot-precondition	add	d0077a1	fe89bc0dbb815b59	Só um Owner ou Admin participante grava uma ChannelRoot, só com uma pasta absoluta sem '..' dentro de uma pasta de um DeviceGrant ativo do Device; Device desconhecido, DM, thread ou Channel de outro workspace dá 404	unchecked
+2026-12-13T04:36:45Z	chroot-postcondition	add	d0077a1	25d79c4b040ab2e6	Uma troca de ChannelRoot reseeda só as AgentSessions daquele Channel naquele Device e despacha a Run em fila com a raiz nova; a mesma pasta não reseeda	unchecked
+2026-12-13T04:37:08Z	chroot-postcondition	amend	d0077a1	25d79c4b040ab2e6	was {"property":"Uma troca de ChannelRoot reseeda só as AgentSessions daquele Channel naquele Device e despacha a Run em fila com a raiz nova; a mesma pasta não reseeda","covers":"src/actions/channel_roots.rs","command":"DATABASE_URL=postgres://postgres@127.0.0.1/regents_chroot_test CARGO_INCREMENTAL=0 cargo test -q --test app -- --exact channel_roots::changing_the_root_reseeds_the_sessions_of_that_device_only channel_roots::setting_the_root_dispatches_the_queued_run_with_the_new_root channel_roots::setting_the_same_folder_twice_keeps_one_row_and_one_event","level":"sampled"} evidence: texto corrigido depois de ler restart_sessions: o reseed pega o Channel e os filhos dele (threads, tasks), não só o Channel	unchecked
+2026-12-13T04:37:08Z	run-root	add	d0077a1	b8da12889008f380	A raiz da Run é a ChannelRoot do Channel raiz no Device quando uma pasta do DeviceGrant do Agent a contém; senão é agent.root. Threads e Tasks herdam a ChannelRoot do Channel raiz, e a DM usa agent.root	unchecked
+2026-12-13T04:37:09Z	session-queue	add	d0077a1	b8da12889008f380	Nenhuma AgentSession (agent, channel) tem duas Runs Running; as Runs Running de um DeviceGrant com run_cap nunca passam do teto (cap_reached segura a próxima, sem teto nada segura); duas Runs Running nunca têm raízes que se sobrepõem na mesma classe da ADR 0017; despachar duas vezes manda um só start	unchecked
+2026-12-13T04:37:09Z	session-queue-concurrent	add	d0077a1	b8da12889008f380	Dois despachos ao mesmo tempo iniciam só uma de duas Runs em fila da mesma AgentSession	unchecked
+2026-12-13T04:37:09Z	session-queue-liveness	add	d0077a1	7c019fcb9d54893d	Uma Run que espera (raiz ocupada, sessão ocupada ou teto) não segura as outras Runs do Agent nem de outra ChannelRoot, e sai da fila quando a causa some: a Run da sessão termina, o teto sobe ou a ChannelRoot muda; a Run seguinte da sessão retoma a sessão nativa	unchecked
+2026-12-13T04:37:09Z	run-cap-precondition	add	d0077a1	ae98326fe660f7a6	Só o dono do Device grava o run_cap de um DeviceGrant; um teto abaixo de 1 é recusado, vazio limpa, e a criação com teto o grava	unchecked
+2026-12-13T04:37:09Z	budget-parallel-cut	add	d0077a1	1ac2075faf6f0fb0	O corte por Budget para também as outras Runs Running da mesma janela: do Agent no corte do Agent, de todo Agent do DeviceGrant no corte do grant; uma Run de janela anterior continua	unchecked
+2026-12-13T04:37:15Z	chroot-state	run	d0077a1	652d4eb5683fb72a	exit 0, 4.2 s	holds
+2026-12-13T04:37:19Z	chroot-precondition	run	d0077a1	fe89bc0dbb815b59	exit 0, 0.6 s	holds
+2026-12-13T04:37:20Z	chroot-postcondition	run	d0077a1	25d79c4b040ab2e6	exit 0, 0.4 s	holds
+2026-12-13T04:37:21Z	run-root	run	d0077a1	b8da12889008f380	exit 0, 0.7 s	holds
+2026-12-13T04:37:22Z	session-queue	run	d0077a1	b8da12889008f380	exit 0, 2.5 s	holds
+2026-12-13T04:37:24Z	session-queue-concurrent	run	d0077a1	b8da12889008f380	exit 0, 5.1 s	holds
+2026-12-13T04:37:29Z	session-queue-liveness	run	d0077a1	7c019fcb9d54893d	exit 0, 0.4 s	holds
+2026-12-13T04:37:30Z	run-cap-precondition	run	d0077a1	ae98326fe660f7a6	exit 0, 0.6 s	holds
+2026-12-13T04:37:31Z	budget-parallel-cut	run	d0077a1	1ac2075faf6f0fb0	exit 0, 0.4 s	holds
+2026-12-13T04:39:52Z	waived-database-migrations-2026-12-23-000001-rename-agent-busy-wait-reason-rs	waive	d0077a1		esquema e renomeação de dado sem regra própria; o índice único (channel_id, device_id) sustenta chroot-state e os testes HTTP rodam sobre as migrações	waived
+2026-12-13T04:39:52Z	waived-database-migrations-2026-12-23-000002-add-run-cap-to-device-grants-rs	waive	d0077a1		esquema e renomeação de dado sem regra própria; o índice único (channel_id, device_id) sustenta chroot-state e os testes HTTP rodam sobre as migrações	waived
+2026-12-13T04:39:52Z	waived-database-migrations-2026-12-23-000003-create-channel-roots-rs	waive	d0077a1		esquema e renomeação de dado sem regra própria; o índice único (channel_id, device_id) sustenta chroot-state e os testes HTTP rodam sobre as migrações	waived
+2026-12-13T04:39:53Z	waived-resources-js-components-channelroots-tsx	waive	d0077a1		tela: quem grava, qual pasta vale e o teto são decididos e validados no servidor (chroot-precondition, run-cap-precondition); a UI tem testes de componente e capturas	waived
+2026-12-13T04:39:53Z	waived-resources-js-components-newgrant-tsx	waive	d0077a1		tela: quem grava, qual pasta vale e o teto são decididos e validados no servidor (chroot-precondition, run-cap-precondition); a UI tem testes de componente e capturas	waived
+2026-12-13T05:05:54Z	session-queue-liveness	run	d0077a1	7c019fcb9d54893d	exit 0, 76.6 s	holds
+2026-12-13T05:12:02Z	chroot-state	run	d0077a1	652d4eb5683fb72a	exit 0, 86.2 s	holds
+2026-12-13T05:13:28Z	chroot-precondition	run	d0077a1	fe89bc0dbb815b59	exit 0, 1.3 s	holds
+2026-12-13T05:13:30Z	chroot-postcondition	run	d0077a1	25d79c4b040ab2e6	exit 0, 0.4 s	holds
+2026-12-13T05:13:31Z	run-root	run	d0077a1	b8da12889008f380	exit 0, 1 s	holds
+2026-12-13T05:13:32Z	session-queue	run	d0077a1	b8da12889008f380	exit 0, 2.6 s	holds
+2026-12-13T05:13:35Z	session-queue-concurrent	run	d0077a1	b8da12889008f380	exit 0, 9.1 s	holds
+2026-12-13T05:13:44Z	session-queue-liveness	run	d0077a1	7c019fcb9d54893d	exit 0, 0.5 s	holds
+2026-12-13T05:13:44Z	run-cap-precondition	run	d0077a1	ae98326fe660f7a6	exit 0, 0.6 s	holds
+2026-12-13T05:13:45Z	budget-parallel-cut	run	d0077a1	1ac2075faf6f0fb0	exit 0, 0.4 s	holds
+2026-12-13T05:13:46Z	handoff-flow	run	d0077a1	dc6cf1fd75120420	exit 0, 6.9 s	holds
+2026-12-13T05:13:53Z	memory-liveness	run	d0077a1	d449f6de252fa05c	exit 0, 0.7 s	holds
+2026-12-13T05:13:54Z	budget-state	run	d0077a1	cdb1f53039330ceb	exit 0, 1 s	holds
+2026-12-13T05:13:55Z	budget-transition	run	d0077a1	8ffd04708955e35c	exit 0, 0.5 s	holds
+2026-12-13T05:13:56Z	budget-precondition	run	d0077a1	ef4c98deb2b02887	exit 0, 0.5 s	holds
+2026-12-13T05:13:56Z	budget-permissions	run	d0077a1	f805a54f457984f1	exit 0, 0.6 s	holds
+2026-12-13T05:13:57Z	files-transition	run	d0077a1	b2664a71bd511f5c	exit 0, 19.1 s	holds
+2026-12-13T05:14:16Z	i18n-invariant	run	d0077a1	f72d7c3809e0c32c	exit 0, 0.7 s	holds
+2026-12-13T05:14:17Z	audit-state	run	d0077a1	5918952ba9c6fe29	exit 0, 32.3 s	holds
+2026-12-13T05:14:50Z	audit-transition	run	d0077a1	11881ef9bbb962be	exit 0, 32.2 s	holds
+2026-12-13T05:15:22Z	audit-precondition	run	d0077a1	dc8e47c295bc7df3	exit 0, 32.2 s	holds
+2026-12-13T05:15:55Z	audit-postcondition	run	d0077a1	5877d0a22301252e	exit 0, 32.3 s	holds
+2026-12-13T05:16:27Z	audit-invariant	run	d0077a1	1ac0904349881852	exit 0, 32.8 s	holds
+2026-12-13T05:17:00Z	audit-liveness	run	d0077a1	e09056caba835c1e	exit 0, 32.7 s	holds
+2026-12-13T05:17:33Z	instr-transition	run	d0077a1	3d2f1a4a23b6f768	exit 0, 68.2 s	holds
+2026-12-13T05:18:41Z	instr-liveness	run	d0077a1	8c47198147ff28aa	exit 0, 64.7 s	holds
+2026-12-13T05:19:46Z	server-lock-by-task	run	d0077a1	b8da12889008f380	exit 0, 4.7 s	holds
+2026-12-13T05:20:08Z	handoff-flow	sync	d0077a1	dc6cf1fd75120420	#180 mudou start_runs (src/actions/runs.rs): a chave da fila vira (agent, channel) com session_busy, entra cap_reached e a raiz da Run vem da ChannelRoot; nada disso toca a passagem de Task entre Agents; o check passa	holds
+2026-12-13T05:20:08Z	memory-liveness	sync	d0077a1	d449f6de252fa05c	#180 mudou start_runs (src/actions/runs.rs): a chave da fila vira (agent, channel) com session_busy, entra cap_reached e a raiz da Run vem da ChannelRoot; nada disso toca a entrega de memória; o check passa	holds
+2026-12-13T05:20:08Z	instr-transition	sync	d0077a1	3d2f1a4a23b6f768	#180 mudou start_runs (src/actions/runs.rs): a chave da fila vira (agent, channel) com session_busy, entra cap_reached e a raiz da Run vem da ChannelRoot; nada disso toca as Instruções da sessão; o check passa	holds
+2026-12-13T05:20:08Z	instr-liveness	sync	d0077a1	8c47198147ff28aa	#180 mudou start_runs (src/actions/runs.rs): a chave da fila vira (agent, channel) com session_busy, entra cap_reached e a raiz da Run vem da ChannelRoot; nada disso toca a chegada das Instruções; o check passa	holds
+2026-12-13T05:20:09Z	files-transition	sync	d0077a1	b2664a71bd511f5c	#180 mudou start_runs (src/actions/runs.rs): a chave da fila vira (agent, channel) com session_busy, entra cap_reached e a raiz da Run vem da ChannelRoot; nada disso toca o fluxo de anexos; o check passa	holds
+2026-12-13T05:20:09Z	audit-state	sync	d0077a1	5918952ba9c6fe29	#180 mudou start_runs (src/actions/runs.rs): a chave da fila vira (agent, channel) com session_busy, entra cap_reached e a raiz da Run vem da ChannelRoot; nada disso toca os AuditEvents; audit_event.rs ganhou o subject channel_root (coberto por chroot-state); o check passa	holds
+2026-12-13T05:20:09Z	audit-postcondition	sync	d0077a1	5877d0a22301252e	#180 mudou start_runs (src/actions/runs.rs): a chave da fila vira (agent, channel) com session_busy, entra cap_reached e a raiz da Run vem da ChannelRoot; nada disso toca a redação das saídas; o check passa	holds
+2026-12-13T05:20:09Z	audit-liveness	sync	d0077a1	e09056caba835c1e	#180 mudou start_runs (src/actions/runs.rs): a chave da fila vira (agent, channel) com session_busy, entra cap_reached e a raiz da Run vem da ChannelRoot; nada disso toca as retentativas; o check passa	holds
+2026-12-13T05:20:09Z	audit-invariant	sync	d0077a1	1ac0904349881852	#180 mudou start_runs (src/actions/runs.rs): a chave da fila vira (agent, channel) com session_busy, entra cap_reached e a raiz da Run vem da ChannelRoot; nada disso toca; audit_trail.rs esconde o nome de channel_root como já esconde Routine para quem não participa (testado em chroot-state); o check passa	holds
+2026-12-13T05:20:09Z	server-lock-by-task	sync	d0077a1	b8da12889008f380	#180 mudou start_runs (src/actions/runs.rs): a chave da fila vira (agent, channel) com session_busy, entra cap_reached e a raiz da Run vem da ChannelRoot; nada disso toca a regra de classe: a colisão agora compara a raiz da Run (ChannelRoot ou agent.root) em vez de agent.root, na mesma classe de Task; o check passa e session-queue cobre a raiz nova	holds
+2026-12-13T05:20:10Z	budget-precondition	sync	d0077a1	ef4c98deb2b02887	#180 mudou start_runs (src/actions/runs.rs): a chave da fila vira (agent, channel) com session_busy, entra cap_reached e a raiz da Run vem da ChannelRoot; nada disso toca o bloqueio por Budget na fila; o check passa	holds
+2026-12-13T05:20:10Z	budget-state	sync	d0077a1	cdb1f53039330ceb	budgets.rs ganhou covered_agents e stop_running_of_the_window (corte das Runs paralelas, linha budget-parallel-cut); o estado do Budget não muda; o check passa	holds
+2026-12-13T05:20:10Z	budget-transition	sync	d0077a1	8ffd04708955e35c	budgets.rs agora também para as outras Runs Running da janela (budget-parallel-cut); a transição desta linha continua igual; o check passa	holds
+2026-12-13T05:20:10Z	budget-permissions	sync	d0077a1	f805a54f457984f1	devices.rs e device_grant.rs só levam run_cap para a tela; as permissões de Budget não mudam; o check passa	holds
+2026-12-13T05:20:10Z	audit-transition	sync	d0077a1	11881ef9bbb962be	device_grants.rs grava run_cap nos campos do AuditEvent e despacha depois do update; budgets.rs corta Runs paralelas; as transições de auditoria seguem; o check passa	holds
+2026-12-13T05:20:11Z	audit-precondition	sync	d0077a1	dc8e47c295bc7df3	devices.rs só manda run_cap à tela; quem vê a auditoria não muda; o check passa	holds
+2026-12-13T05:20:11Z	i18n-invariant	sync	d0077a1	f72d7c3809e0c32c	i18n.rs ganhou duas frases pt/en (pasta fora do grant, teto a partir de 1); o check passa	holds

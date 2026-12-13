@@ -1,0 +1,20 @@
+[
+ {
+  "file": "src/actions/channel_roots.rs",
+  "find": "restart_sessions(channel.id, device.id).await?;",
+  "replace": "",
+  "why": "a troca não reseeda as sessões"
+ },
+ {
+  "file": "src/actions/channel_roots.rs",
+  "find": "WHERE device_grants.device_id = {device_id})",
+  "replace": "WHERE device_grants.device_id = device_grants.device_id AND {device_id} > 0)",
+  "why": "o reseed pega as sessões de outro Device"
+ },
+ {
+  "file": "src/actions/channel_roots.rs",
+  "find": "runs::dispatch(device.id).await?;",
+  "replace": "",
+  "why": "a troca não despacha a Run em fila"
+ }
+]

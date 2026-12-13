@@ -1,0 +1,10 @@
+FAIL
+defeito plantado: o corte não para as outras Runs Running (src/actions/budgets.rs: "stop_running_of_the_window(agent_id, run.id).await?;" -> "")
+comando: DATABASE_URL=postgres://postgres@127.0.0.1/regents_chroot_test CARGO_INCREMENTAL=0 cargo test -q --test app -- --exact run_events::the_agent_cut_stops_its_other_running_run_of_the_window run_events::the_grant_cut_stops_the_running_runs_of_every_agent_of_the_grant run_events::a_run_of_the_previous_window_keeps_running
+exit: 101
+
+run_events::the_grant_cut_stops_the_running_runs_of_every_agent_of_the_grant --- FAILED
+run_events::the_agent_cut_stops_its_other_running_run_of_the_window --- FAILED
+thread 'run_events::the_grant_cut_stops_the_running_runs_of_every_agent_of_the_grant' (983219) panicked at tests/app/run_events.rs:1210:22:
+thread 'run_events::the_agent_cut_stops_its_other_running_run_of_the_window' (983218) panicked at tests/app/run_events.rs:1210:22:
+test result: FAILED. 1 passed; 2 failed; 0 ignored; 0 measured; 989 filtered out; finished in 2.86s

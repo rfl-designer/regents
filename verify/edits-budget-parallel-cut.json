@@ -1,0 +1,14 @@
+[
+ {
+  "file": "src/actions/budgets.rs",
+  "find": "stop_running_of_the_window(agent_id, run.id).await?;",
+  "replace": "",
+  "why": "o corte não para as outras Runs Running"
+ },
+ {
+  "file": "src/actions/budgets.rs",
+  "find": "if exhaustion.scope == BudgetScope::Agent {",
+  "replace": "if true {",
+  "why": "o corte do grant pega só o Agent da Run"
+ }
+]
