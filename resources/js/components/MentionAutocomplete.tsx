@@ -91,7 +91,11 @@ export default function MentionAutocomplete({ matches, active, onPick }: Props) 
                             />
                             <span className="flex min-w-0 flex-col">
                                 <span className="flex min-w-0 items-center gap-2">
-                                    <span className="truncate font-medium">{option.agent.name}</span>
+                                    <span
+                                        className={`truncate font-medium ${option.agent.device === null ? 'text-muted' : ''}`}
+                                    >
+                                        {option.agent.name}
+                                    </span>
                                     <CliChip cli={option.agent.cli} />
                                 </span>
                                 {option.agent.is_maestro ? (

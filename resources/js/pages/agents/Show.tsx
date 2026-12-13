@@ -176,7 +176,7 @@ export default function Show({
                 {unboundMaestro && (
                     <div
                         role="status"
-                        className="flex flex-col gap-3 rounded-lg border border-l-4 border-line border-l-accent bg-canvas px-4 py-3 text-sm min-[821px]:flex-row min-[821px]:items-center"
+                        className="flex flex-col gap-3 rounded-r-lg border border-l-4 border-line border-l-accent bg-canvas px-4 py-3 text-sm min-[821px]:flex-row min-[821px]:items-center"
                     >
                         <p className="flex-1">
                             <span className="font-medium">{t('maestro.unbound_title')}</span>{' '}
