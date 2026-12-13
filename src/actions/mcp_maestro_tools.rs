@@ -4,7 +4,7 @@
 use laravel::model::Relation as _;
 use serde_json::{Value, json};
 
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 
 use crate::actions::agents::{self, AgentError, NewAgent};
 use crate::actions::audit_events::Actor;
@@ -588,16 +588,26 @@ async fn resolve(kind: Kind, raw: &str, reach: &MaestroReach) -> Result<Resolved
         }
         _ => {
             let handle = raw.trim_start_matches('@').to_lowercase();
-            let mut found = Vec::new();
-            for member in Member::query()
+            let members = Member::query()
                 .filter(Member::workspace_id.eq(reach.workspace_id) & Member::removed_at.is_null())
                 .order_by(Member::id)
                 .get()
+                .await?;
+            let user_ids: Vec<i64> = members.iter().map(|member| member.user_id).collect();
+            let users: HashMap<i64, User> = User::query()
+                .filter(User::id.is_in(&user_ids))
+                .get()
                 .await?
-            {
-                let user = User::find_or_fail(member.user_id).await?;
+                .into_iter()
+                .map(|user| (user.id, user))
+                .collect();
+            let mut found = Vec::new();
+            for member in members {
+                let Some(user) = users.get(&member.user_id) else {
+                    continue;
+                };
                 if Some(member.id) == id || handle_of(&user.name, &user.email, member.id) == handle {
-                    found.push((member, user));
+                    found.push((member, user.clone()));
                 }
             }
             match found.len() {

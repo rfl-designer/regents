@@ -332,6 +332,33 @@ async fn a_file_in_a_thread_follows_the_channel_that_holds_it(app: Application) 
     Ok(())
 }
 
+/// Scenario 9b: with no `channel`, the `Task` tools use the `Board` of the `Run` only while the origin `Member` is in
+/// its `Channel`.
+#[laravel::test]
+async fn the_board_of_the_run_needs_the_member_in_its_channel(app: Application) -> laravel::Result<()> {
+    let mut ana = live_maestro(&app, Asker::Ana).await?;
+    app.post(format!("{}/board", ana.world.channel_url(&ana.world.general)))
+        .acting_as(&ana.world.owner)
+        .json(json!({}))
+        .await
+        .assert_redirect();
+    let listed = ana.call("list_tasks", json!({})).await;
+    assert!(text(&listed).contains("## Backlog"), "{listed}");
+
+    app::actions::channels::leave_channel(&ana.world.member, &ana.world.general).await?;
+    refused(
+        &ana.call("list_tasks", json!({})).await,
+        "You are not in that conversation.",
+    );
+    refused(
+        &ana.call("create_task", json!({ "title": "Intrusa" })).await,
+        "You are not in that conversation.",
+    );
+    assert_eq!(Task::query().filter(Task::title.eq("Intrusa")).count().await?, 0);
+
+    Ok(())
+}
+
 /// Scenario 9a: the `channel` of the `Task` tools follows the participation of the `Member`, and a public `Channel`
 /// she is not in is read only.
 #[laravel::test]

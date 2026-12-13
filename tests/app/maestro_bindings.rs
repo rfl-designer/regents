@@ -201,6 +201,11 @@ async fn a_new_binding_renews_the_sessions_and_leaves_the_running_run_on_the_old
         "the Run ends on the old binding"
     );
 
+    app::actions::device_grants::revoke_grant(&world.owner, &world.grant).await?;
+    assert_eq!(Run::find_or_fail(running.id).await?.status, RunStatus::Stopped);
+    let still = Agent::find_or_fail(maestro.id).await?;
+    assert_eq!(still.device_grant_id, Some(new_grant.id), "the new binding stays");
+
     Ok(())
 }
 

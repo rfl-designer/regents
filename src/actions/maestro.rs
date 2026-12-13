@@ -22,12 +22,12 @@ Routine, confira se uma igual já existe.
 ou usar outro Agent.
 - Responda em frases curtas, na língua de quem pediu.";
 
-/// The reserved kit of the `Maestro`. Nobody picks or sees it as a kit: the screen draws the mark of Regents for the
-/// `maestro` shape, which only the `Maestro` has, so it never takes the kit of another `Agent`.
 /// The refusals of the screen: the `Maestro` stays for the life of the `Workspace`, in every `Channel`.
 pub const NOT_ARCHIVED: &str = "O maestro não pode ser arquivado.";
 pub const STAYS_IN_CHANNELS: &str = "O maestro não sai dos Channels.";
 
+/// The reserved kit of the `Maestro`. Nobody picks or sees it as a kit: the screen draws the mark of Regents for the
+/// `maestro` shape, which only the `Maestro` has, so it never takes the kit of another `Agent`.
 pub const MAESTRO_KIT: Kit = Kit {
     shape: AgentShape::Maestro,
     color: AgentColor::Pink,
@@ -36,7 +36,9 @@ pub const MAESTRO_KIT: Kit = Kit {
 
 #[derive(Debug, thiserror::Error)]
 pub enum MaestroError {
-    #[error("The workspace {workspace_name} (id {workspace_id}) already has an Agent named maestro (id {agent_id}).")]
+    #[error(
+        "The workspace {workspace_name} (id {workspace_id}) already has an Agent named maestro (id {agent_id}). Rename that Agent, then run the migration again."
+    )]
     NameTaken {
         workspace_id: i64,
         workspace_name: String,

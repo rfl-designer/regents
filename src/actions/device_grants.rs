@@ -215,7 +215,7 @@ pub(crate) async fn revoke_grants(
     let mut stopped = pause_agents(tx, &ids).await?;
     stopped.extend(unbind_maestros(tx, &ids).await?);
 
-    stop_for_revocation(&stopped).await
+    stop_for_revocation(&stopped, &ids).await
 }
 
 /// Runs inside the removal of `member`, after `remove_member` locked the `Workspace`.

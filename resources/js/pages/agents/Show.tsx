@@ -236,11 +236,8 @@ export default function Show({
                                         </span>
                                     )}
                                 </h2>
-                                {agent.is_maestro && <p className="text-sm">{t('maestro.about')}</p>}
-                                {/* The stored description of the `Maestro` is the same in every Workspace; the line above says it in words. */}
-                                {agent.description && !agent.is_maestro && (
-                                    <p className="text-sm break-words">{agent.description}</p>
-                                )}
+                                {agent.description && <p className="text-sm break-words">{agent.description}</p>}
+                                {agent.is_maestro && <p className="text-sm text-muted">{t('maestro.about')}</p>}
                                 <p className="text-sm text-muted">
                                     <CliChip cli={agent.cli} />{' '}
                                     {agent.model

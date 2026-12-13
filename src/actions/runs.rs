@@ -81,7 +81,15 @@ pub async fn enqueue(
         };
     }
     let waiting = waiting.lock_for_update().first().await?;
-    if let Some(run) = waiting {
+    if let Some(mut run) = waiting {
+        // Two `Member`s in one `Run`: a chain from it reaches the `Maestro` with no origin, so neither borrows the other's
+        // reach (Spec 4.3).
+        if run.origin_member_id.is_some() && run.origin_member_id != origin_member_id {
+            update!(run {
+                origin_member_id: None::<i64>,
+            })
+            .await?;
+        }
         add_trigger(tx, &run, trigger).await?;
 
         return Ok(None);
@@ -1377,12 +1385,13 @@ pub async fn interrupt_away() -> laravel::Result<()> {
     Ok(())
 }
 
-/// The `DeviceGrant` of these `Agent`s ended and the `Agent`s are paused. Every `Queued` or `Running` `Run` of theirs stops
-/// now, with no `stopping` step. The caller holds the lock of the `Device`. Returns the `Run`s that were `Running`: the
+/// These `DeviceGrant`s ended, and their `Agent`s are paused or without a `Device`. Every `Queued` or `Running` `Run` of
+/// those `Agent`s stops now, with no `stopping` step, and so does a `Run` that started on one of the `DeviceGrant`s for an
+/// `Agent` bound elsewhere since. The caller holds the lock of the `Device`. Returns the `Run`s that were `Running`: the
 /// daemon still has their processes.
-pub(crate) async fn stop_for_revocation(agent_ids: &[i64]) -> laravel::Result<Vec<Run>> {
+pub(crate) async fn stop_for_revocation(agent_ids: &[i64], grant_ids: &[i64]) -> laravel::Result<Vec<Run>> {
     let active = Run::query()
-        .filter(Run::agent_id.is_in(agent_ids) & Run::status.is_in(ACTIVE))
+        .filter((Run::agent_id.is_in(agent_ids) | Run::device_grant_id.is_in(grant_ids)) & Run::status.is_in(ACTIVE))
         .order_by(Run::id)
         .lock_for_update()
         .get()

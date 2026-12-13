@@ -42,7 +42,14 @@ async fn board_asked(run: &Run, agent: &Agent, arguments: &Value) -> Result<Opti
         .as_str()
         .map(str::trim)
         .filter(|name| !name.is_empty());
-    let (Some(reach), Some(asked)) = (maestro_reach::reach_of(run, agent).await?, asked) else {
+    let Some(reach) = maestro_reach::reach_of(run, agent).await? else {
+        return Ok(board_of(run, agent).await?);
+    };
+    let Some(asked) = asked else {
+        // The `Maestro` is in every `Channel`; the origin `Member` may not be in the one of the `Run`.
+        if !reach.participates(run.channel_id).await? {
+            return Err(Failure::Tool("You are not in that conversation.".to_owned()));
+        }
         return Ok(board_of(run, agent).await?);
     };
     let name = asked.strip_prefix('#').unwrap_or(asked);

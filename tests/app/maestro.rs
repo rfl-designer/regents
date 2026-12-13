@@ -166,7 +166,7 @@ async fn an_archived_agent_named_maestro_fails_the_migration_and_nothing_is_writ
     assert_eq!(
         error.to_string(),
         format!(
-            "The workspace {} (id {}) already has an Agent named maestro (id {}).",
+            "The workspace {} (id {}) already has an Agent named maestro (id {}). Rename that Agent, then run the migration again.",
             second.name, second.id, taken.id
         )
     );

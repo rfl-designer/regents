@@ -250,8 +250,13 @@ async fn an_ordinary_agent_keeps_one_session_and_merges_the_mentions(app: Applic
         .await
         .assert_status(201);
 
-    assert_eq!(runs_of(&nora).await?.len(), 1, "the second Mention merges");
+    let merged = runs_of(&nora).await?;
+    assert_eq!(merged.len(), 1, "the second Mention merges");
     assert_eq!(session_keys(&nora, world.general.id).await?, vec![0]);
+    assert_eq!(
+        merged[0].origin_member_id, None,
+        "a chain from a Run of two Members has no origin"
+    );
 
     Ok(())
 }
