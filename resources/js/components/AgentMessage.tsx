@@ -415,7 +415,7 @@ function AgentMessage({
     return (
         <li
             id={`message-${message.id}`}
-            className="group relative flex scroll-mt-10 gap-3 rounded-lg px-2 py-1.5 transition-colors lg:pointer-fine:not-data-[focused=true]:hover:bg-panel duration-500 data-[focused=true]:bg-accent/15 data-[focused=true]:ring-2 data-[focused=true]:ring-accent/50"
+            className="group relative flex scroll-mt-10 gap-3 rounded-lg px-2 py-1.5 transition-colors duration-150 ease-ui data-[focused=fading]:duration-500 lg:pointer-fine:not-data-[focused=true]:hover:bg-panel data-[focused=true]:bg-accent/15 data-[focused=true]:ring-2 data-[focused=true]:ring-accent/50"
         >
             <span className={author.archived ? 'shrink-0 grayscale opacity-60' : 'shrink-0'}>
                 <AgentAvatar kit={author.kit} size={32} ring={run ? ringOf(run) : 'idle'} agentId={author.agent_id} />

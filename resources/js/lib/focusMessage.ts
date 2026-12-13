@@ -6,7 +6,11 @@ export function focusMessage(id: number | string): boolean {
     }
     element.scrollIntoView({ block: 'center' });
     element.dataset.focused = 'true';
-    window.setTimeout(() => delete element.dataset.focused, 3000);
+    // "fading" gives the light a slow exit, apart from the fast hover of the row.
+    window.setTimeout(() => {
+        element.dataset.focused = 'fading';
+        window.setTimeout(() => delete element.dataset.focused, 500);
+    }, 3000);
 
     return true;
 }
