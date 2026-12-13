@@ -1,0 +1,11 @@
+# InteractivePlan Is a Fixed Column That Delivers a WikiPage
+
+Every **Board** has an **InteractivePlan** at position 0, before the Backlog, and no one can remove or move it; existing **Boards** get it too. It is the only fixed **Column**. Without it, each **Board** would set up its own grill **Column**, with an instruction and no whiteboard. It belongs to an **Agent** that whoever configures the **Board** chooses (an `Owner`, an `Admin` or the creator of the **Channel**), with no default: until someone chooses one, its **Tasks** wait. A **Task** enters it only when a **Member** puts it there, so a small fix goes straight to the Backlog. The interview runs on a whiteboard of decision nodes, inside the **Task**, in one **InterviewStyle** per **Task**. Wayfinder decision tickets are nodes of that whiteboard, never **Tasks** or tracker issues. The result is a **DecisionDocument** in the **Wiki** of the **Channel**, not a file in the repository, because the **Wiki** already keeps revisions and search, the next **Agents** already read it, and it works in a **Channel** with no repository. Only `grill-with-docs` writes to the repository: the glossary and ADRs on the branch of the **TaskWorktree**. With no repository, those changes go into a section of the **DecisionDocument**.
+
+## Considered Options
+
+- **The Maestro as the interviewer, or the Maestro as the default**: Every **Board** would work with no setup, but the **Maestro** acts on behalf of the origin **Member** (ADR 0016), and a **Board** could not use its own product **Agent**.
+- **Every Task starts in the InteractivePlan**: Every request would have a **DecisionDocument**, but every small fix would cost an interview and **Runs**.
+- **A wayfinder ticket as a child Task**: The **Board** would show progress, but it would fill up with **Tasks** that are not implementation work, and it would need a parent/child relation between **Tasks**.
+- **The DecisionDocument in the repository or in the Task**: The repository works only with a **Device** and a commit. The **Task** has no revisions and no search, and it mixes the request with the decisions.
+- **The glossary and ADRs in the Wiki**: The glossary would exist in two places that drift apart.
