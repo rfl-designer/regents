@@ -1318,8 +1318,8 @@ const ptBR = {
     'guide.grant_lead':
         'Um Device só serve um Workspace por um DeviceGrant. Você escolhe as pastas, o teto de AutonomyLevel e quem decide as ApprovalRequests.',
     'guide.no_roots': '{name} ainda não declarou nenhuma pasta. Rode nele:',
-    'guide.agent': 'Criar um Agent ou ligar o maestro',
-    'guide.agent_title': 'Crie um Agent ou ligue o maestro',
+    'guide.agent': 'Criar ou ligar um Agent',
+    'guide.agent_title': 'Crie ou ligue um Agent',
     'guide.agent_lead':
         'O Agent pertence ao Workspace, trabalha numa raiz fixa do DeviceGrant e usa uma CLI do inventário do Device.',
     'guide.invitation': 'Convidar um Member',
@@ -2656,8 +2656,8 @@ const en: Record<Key, string> = {
     'guide.grant_lead':
         'A Device only serves a Workspace through a DeviceGrant. You choose the folders, the ceiling of the AutonomyLevel and who decides the ApprovalRequests.',
     'guide.no_roots': '{name} did not declare any folder yet. Run on it:',
-    'guide.agent': 'Create an Agent or bind the maestro',
-    'guide.agent_title': 'Create an Agent or bind the maestro',
+    'guide.agent': 'Create or bind an Agent',
+    'guide.agent_title': 'Create or bind an Agent',
     'guide.agent_lead':
         'The Agent belongs to the Workspace, works in a fixed root of the DeviceGrant and uses a CLI from the inventory of the Device.',
     'guide.invitation': 'Invite a Member',
