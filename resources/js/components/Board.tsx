@@ -195,7 +195,7 @@ export function BoardLens({
                     <button
                         type="button"
                         onClick={() => setLining(true)}
-                        className="min-h-11 rounded-lg bg-accent px-4 text-sm font-semibold text-on-accent"
+                        className="min-h-11 rounded-lg bg-accent px-4 text-sm font-semibold text-on-accent press"
                     >
                         {t('board.build_line')}
                     </button>

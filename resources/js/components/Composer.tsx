@@ -273,7 +273,7 @@ export default function Composer({
                 />
                 <button
                     type="submit"
-                    className="min-h-11 rounded-lg bg-accent px-4 text-sm font-semibold text-on-accent disabled:bg-line disabled:text-muted"
+                    className="min-h-11 rounded-lg bg-accent px-4 text-sm font-semibold text-on-accent press disabled:bg-line disabled:text-muted"
                     disabled={files.busy || (text.trim() === '' && files.ids.length === 0)}
                 >
                     {files.busy ? t('composer.uploading_files') : t('composer.send')}

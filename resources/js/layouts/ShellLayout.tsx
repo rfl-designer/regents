@@ -1289,7 +1289,7 @@ function CreateChannel({ action, icon = false }: { action: string; icon?: boolea
                                 <button
                                     type="submit"
                                     disabled={processing}
-                                    className="min-h-11 rounded-lg bg-accent px-4 font-medium text-on-accent disabled:opacity-60"
+                                    className="min-h-11 rounded-lg bg-accent px-4 font-medium text-on-accent press disabled:opacity-60"
                                 >
                                     {t('common.create')}
                                 </button>

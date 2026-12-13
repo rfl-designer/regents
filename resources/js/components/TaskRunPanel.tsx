@@ -123,7 +123,7 @@ export default function TaskRunPanel({ message, author, runsUrl, onRun, onConver
                 <button
                     type="button"
                     onClick={onConversation}
-                    className="min-h-11 flex-1 rounded-lg bg-accent px-3 text-sm font-medium text-on-accent transition-colors duration-200 ease-ui hover:bg-accent/90"
+                    className="min-h-11 flex-1 rounded-lg bg-accent px-3 text-sm font-medium text-on-accent press hover:bg-accent/90"
                 >
                     {t('task.answer')}
                 </button>

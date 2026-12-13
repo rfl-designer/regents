@@ -16,7 +16,7 @@ export default function Show() {
                 <p className="text-muted">{t('workspace.no_channels')}</p>
                 <Link
                     href={`/workspaces/${shell.workspace.id}/channels`}
-                    className="flex min-h-11 items-center rounded-lg bg-accent px-4 font-medium text-on-accent"
+                    className="flex min-h-11 items-center rounded-lg bg-accent px-4 font-medium text-on-accent press"
                 >
                     {t('channels.browse')}
                 </Link>

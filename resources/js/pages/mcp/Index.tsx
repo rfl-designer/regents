@@ -234,7 +234,7 @@ function AddServer({ action }: { action: string }) {
                     <button
                         type="submit"
                         disabled={processing}
-                        className="min-h-11 self-start rounded-lg bg-accent px-4 text-sm font-semibold text-on-accent disabled:opacity-60"
+                        className="min-h-11 self-start rounded-lg bg-accent px-4 text-sm font-semibold text-on-accent press disabled:opacity-60"
                     >
                         {processing ? t('mcp.connecting') : t('mcp.add')}
                     </button>

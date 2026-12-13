@@ -39,7 +39,7 @@ type Props = {
 const button =
     'flex min-h-11 shrink-0 items-center rounded-lg border border-line px-4 text-sm font-medium hover:bg-canvas disabled:opacity-60';
 const primary =
-    'flex min-h-11 shrink-0 items-center rounded-lg bg-accent px-4 text-sm font-medium text-on-accent hover:opacity-90 disabled:opacity-60';
+    'flex min-h-11 shrink-0 items-center rounded-lg bg-accent px-4 text-sm font-medium text-on-accent press hover:opacity-90 disabled:opacity-60';
 
 export default function Show({
     timezone,

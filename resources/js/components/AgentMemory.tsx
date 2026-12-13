@@ -146,7 +146,7 @@ export default function AgentMemory({ memory, url, agentName }: { memory: Memory
                 <button
                     type="submit"
                     disabled={form.processing || over || !form.isDirty}
-                    className="flex min-h-11 items-center self-start rounded-lg bg-accent px-4 text-sm font-medium text-on-accent disabled:opacity-60"
+                    className="flex min-h-11 items-center self-start rounded-lg bg-accent px-4 text-sm font-medium text-on-accent press disabled:opacity-60"
                 >
                     {t('memory.save')}
                 </button>

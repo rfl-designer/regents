@@ -161,7 +161,7 @@ export default function MessageList({
                             type="button"
                             onClick={loadOlder}
                             disabled={http.processing}
-                            className="min-h-11 rounded-full bg-accent px-4 text-sm font-semibold text-on-accent shadow disabled:opacity-70"
+                            className="min-h-11 rounded-full bg-accent px-4 text-sm font-semibold text-on-accent press shadow disabled:opacity-70"
                         >
                             {http.processing ? t('messages.loading') : t('messages.more_than_50')}
                         </button>

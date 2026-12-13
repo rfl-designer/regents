@@ -7,7 +7,7 @@ import { NewAgentForm } from '@/components/NewAgentDrawer';
 import { NewGrant } from '@/components/NewGrant';
 import PairingNotice from '@/components/PairingNotice';
 import { useStreamEvent } from '@/hooks/useWorkspaceStream';
-import { closeOnBackdrop } from '@/lib/dialogs';
+import { closeOnBackdrop, ownClose } from '@/lib/dialogs';
 import { type Key, useI18n } from '@/lib/i18n';
 import {
     blockers,
@@ -49,7 +49,7 @@ const REQUIRED: Partial<Record<StepId, Key>> = {
 const PLATFORMS = { macos: 'macOS', linux: 'Linux' };
 
 const primary =
-    'flex min-h-11 items-center justify-center rounded-lg bg-accent px-4 text-sm font-medium text-on-accent disabled:opacity-60';
+    'flex min-h-11 items-center justify-center rounded-lg bg-accent px-4 text-sm font-medium text-on-accent press disabled:opacity-60';
 const secondary =
     'flex min-h-11 items-center justify-center rounded-lg border border-line px-4 text-sm font-medium hover:bg-canvas disabled:opacity-60';
 
@@ -123,7 +123,7 @@ export function GuideProvider({ showMain, children }: { showMain: () => void; ch
             <dialog
                 ref={dialog}
                 aria-labelledby="guide-title"
-                onClose={() => setAt(null)}
+                onClose={ownClose(() => setAt(null))}
                 {...closeOnBackdrop}
                 className={drawerClass}
             >
@@ -549,7 +549,7 @@ export function Checklist() {
     };
 
     return (
-        <details open className="group/guide mt-1 rounded-lg border border-line p-1">
+        <details open className="unfold group/guide mt-1 rounded-lg border border-line p-1">
             <summary className="flex min-h-11 cursor-pointer list-none items-center gap-2 rounded-lg px-2 hover:bg-canvas">
                 <span aria-hidden="true" className="text-xs text-muted group-open/guide:rotate-90">
                     {'▸'}

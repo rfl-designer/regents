@@ -55,7 +55,7 @@ export function InvitationForm({ base, canInviteAdmins }: { base: string; canInv
                     <button
                         type="submit"
                         disabled={processing}
-                        className={`${button} bg-accent text-on-accent disabled:opacity-60`}
+                        className={`${button} press bg-accent text-on-accent disabled:opacity-60`}
                     >
                         {t('invitations.create_link')}
                     </button>
