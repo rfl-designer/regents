@@ -20,6 +20,11 @@
   Why: with many steps (12 to 20), wrapped pills took four lines on a phone and the Task drawer became unusable.
   <!-- 2026-12-12, Task 4: "ainda está muito ruim em um board com muitas etapas"; picked "Trilho", then "compacto" -->
 
+- **In a reply of an `Agent`, the parts between two texts (reasoning, tools, plan) show as one summary line that opens on a click: "Pensou, leu 2 arquivos e fez 1 busca · 1 falhou · plano 3/5". The texts of the `Agent` stay in their order, between the groups. While the `Run` works, the line shows the current step. Never show one row per part, and never move the texts between the groups into a block.**
+  Why: the owner wants the most area to read, and wants to read what the `Agent` says without opening anything (inferred, confirmed by the owner).
+  Reference: `WorkGroup` in `resources/js/components/AgentMessage.tsx` and `groupParts` in `resources/js/lib/runs.ts`.
+  <!-- 2026-12-13, Task 20: picked "A-resumo" over Bloco único and Linha do tempo in the /prototype; rule approved with "A" -->
+
 ## Navigation
 
 - **The sidebar can collapse next to the Rail into a column of 56px with one icon per section (Search, Immediate attention, Channels, Direct messages, Agents; Wiki and Routines at the bottom). Hover, a click, Enter or → on an icon opens the section in a panel beside the column. The actions of a section go first in its panel ("Explorar canais" and "Criar canal" above the list of channels). The icons keep the order of the open sidebar.**
