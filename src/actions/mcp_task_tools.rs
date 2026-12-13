@@ -5,12 +5,14 @@ use laravel::model::{Relation as _, update};
 use serde_json::{Value, json};
 
 use crate::actions::boards::columns_of;
+use crate::actions::maestro_reach;
 use crate::actions::mcp_gateway::Failure;
 use crate::actions::messages::lock;
+use crate::actions::run_origin;
 use crate::actions::tasks::{self, of_thread, origin};
 use crate::models::{
-    Agent, AgentChannelParticipant, Board, BoardColumn, Channel, ColumnKind, Member, Message, Run, RunStatus, Signal,
-    Task,
+    Agent, AgentChannelParticipant, Board, BoardColumn, Channel, ColumnKind, ConversationKind, Member, Message, Run,
+    RunStatus, Signal, Task,
 };
 
 const TEXT_LIMIT: usize = 8_000;
@@ -33,6 +35,35 @@ async fn board_of(run: &Run, agent: &Agent) -> laravel::Result<Option<(Channel, 
     Ok(Some((Channel::find_or_fail(root_id).await?, board)))
 }
 
+/// The `Board` a call uses. Only the `Maestro` names a `channel` (Spec 4.3): a `Channel` where its origin `Member` is.
+/// Every other `Agent`, and the `Maestro` with no `channel`, uses the `Board` of the conversation of the `Run`.
+async fn board_asked(run: &Run, agent: &Agent, arguments: &Value) -> Result<Option<(Channel, Board)>, Failure> {
+    let asked = arguments["channel"]
+        .as_str()
+        .map(str::trim)
+        .filter(|name| !name.is_empty());
+    let (Some(reach), Some(asked)) = (maestro_reach::reach_of(run, agent).await?, asked) else {
+        return Ok(board_of(run, agent).await?);
+    };
+    let name = asked.strip_prefix('#').unwrap_or(asked);
+    let channel = Channel::query()
+        .filter(
+            Channel::workspace_id.eq(agent.workspace_id)
+                & Channel::kind.eq(ConversationKind::Channel)
+                & Channel::name.eq(name),
+        )
+        .first()
+        .await?
+        .filter(|channel| reach.read.contains(&channel.id))
+        .ok_or_else(|| Failure::Tool("There is no channel with that name.".to_owned()))?;
+    if !reach.participate.contains(&channel.id) {
+        return Err(Failure::Tool("You are not in that conversation.".to_owned()));
+    }
+    let board = Board::query().filter(Board::channel_id.eq(channel.id)).first().await?;
+
+    Ok(board.map(|board| (channel, board)))
+}
+
 /// The `Task` this `Run` works on: the `Run` is of the `Agent` of its `Column`, and the `Task` has not moved since.
 async fn own_task(run: &Run, agent: &Agent) -> laravel::Result<Option<(Task, BoardColumn)>> {
     let thread = Channel::find_or_fail(run.channel_id).await?;
@@ -43,36 +74,55 @@ async fn own_task(run: &Run, agent: &Agent) -> laravel::Result<Option<(Task, Boa
 }
 
 pub(crate) async fn definitions(run: &Run, agent: &Agent) -> laravel::Result<Vec<Value>> {
-    let Some((_, board)) = board_of(run, agent).await? else {
+    let board = board_of(run, agent).await?;
+    // The `Maestro` names the `channel` of another `Board`, so it has these tools in any conversation.
+    let maestro = agent.is_maestro;
+    if board.is_none() && !maestro {
         return Ok(Vec::new());
+    }
+    let passive: Vec<String> = match &board {
+        Some((_, board)) => columns_of(board.id)
+            .await?
+            .into_iter()
+            .filter(|column| column.kind == ColumnKind::Passive)
+            .map(|column| column.name)
+            .collect(),
+        None => Vec::new(),
     };
-    let columns = columns_of(board.id).await?;
-    let passive: Vec<&str> = columns
-        .iter()
-        .filter(|column| column.kind == ColumnKind::Passive)
-        .map(|column| column.name.as_str())
-        .collect();
+    let column = match passive.is_empty() {
+        true => "The name of a column where no agent starts on its own.".to_owned(),
+        false => format!("One of: {}.", passive.join(", ")),
+    };
+    let with_channel = |mut schema: Value| {
+        if maestro {
+            schema["properties"]["channel"] = json!({
+                "type": "string",
+                "description": "The #channel of the board, one the person who asked is in. Omit it for this channel.",
+            });
+        }
+        schema
+    };
     let mut tools = vec![
         json!({
             "name": "list_tasks",
             "description": "List the tasks of the board of this channel, column by column.",
-            "inputSchema": { "type": "object", "properties": {} },
+            "inputSchema": with_channel(json!({ "type": "object", "properties": {} })),
         }),
         json!({
             "name": "read_task",
             "description": "Read a task: its description, its column and the latest messages of its thread.",
-            "inputSchema": { "type": "object", "required": ["task"], "properties": {
+            "inputSchema": with_channel(json!({ "type": "object", "required": ["task"], "properties": {
                 "task": { "type": "integer" },
-            } },
+            } })),
         }),
         json!({
             "name": "create_task",
             "description": "Create a task for later, in a column where no agent starts on its own.",
-            "inputSchema": { "type": "object", "required": ["title"], "properties": {
+            "inputSchema": with_channel(json!({ "type": "object", "required": ["title"], "properties": {
                 "title": { "type": "string" },
                 "description": { "type": "string" },
-                "column": { "type": "string", "description": format!("One of: {}.", passive.join(", ")) },
-            } },
+                "column": { "type": "string", "description": column },
+            } })),
         }),
     ];
     if own_task(run, agent).await?.is_some() {
@@ -97,7 +147,7 @@ pub(crate) async fn definitions(run: &Run, agent: &Agent) -> laravel::Result<Vec
 
 pub(crate) async fn run(run: &Run, agent: &Agent, name: &str, arguments: &Value) -> Result<String, Failure> {
     let refused = |message: &str| Failure::Tool(message.to_owned());
-    let (root, board) = board_of(run, agent)
+    let (root, board) = board_asked(run, agent, arguments)
         .await?
         .ok_or_else(|| refused("This channel has no board."))?;
     let columns = columns_of(board.id).await?;
@@ -168,6 +218,11 @@ pub(crate) async fn run(run: &Run, agent: &Agent, name: &str, arguments: &Value)
                 return Err(refused("The text has an invalid character."));
             }
             let wanted = text("column");
+            // The `Maestro` creates the `Task` for its origin `Member`, who is then the one who put it there.
+            let moved_by = match agent.is_maestro {
+                true => run_origin::origin_member(run).await?.map(|member| member.id),
+                false => None,
+            };
             let id = db::transaction(async |tx| {
                 let root = lock(root.id).await?;
                 if !still_running(run.id).await? {
@@ -182,7 +237,7 @@ pub(crate) async fn run(run: &Run, agent: &Agent, name: &str, arguments: &Value)
                 };
 
                 Ok(Some(
-                    tasks::create_from_agent(tx, agent, &root, column, &title, &description)
+                    tasks::create_from_agent(tx, agent, &root, column, &title, &description, moved_by)
                         .await?
                         .id,
                 ))

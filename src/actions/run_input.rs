@@ -7,7 +7,7 @@ use crate::actions::channel_agents::{colleague_lines, colleagues};
 use crate::actions::routines;
 use crate::actions::runs::joined_text;
 use crate::actions::wiki::{self, Reach};
-use crate::actions::{agent_instructions, agent_memory, tasks};
+use crate::actions::{agent_instructions, agent_memory, maestro_reach, tasks};
 use crate::models::{
     Agent, AgentSession, Attachment, Channel, ColumnKind, ConversationKind, DirectInfo, Member, Message, Routine, Run,
     RunCause, RunStatus, RunTrigger,
@@ -215,7 +215,10 @@ pub async fn build(run: &Run, session: &AgentSession) -> laravel::Result<RunInpu
         if !others.is_empty() {
             text.push_str(&format!("{COLLEAGUES}\n\n{}\n\n", colleague_lines(&others)));
         }
-        let reach = Reach::of_agent(channel.workspace_id, run.agent_id).await?;
+        let reach = match maestro_reach::reach_of(run, &instructed).await? {
+            Some(maestro) => maestro.wiki_reach().await?,
+            None => Reach::of_agent(channel.workspace_id, run.agent_id).await?,
+        };
         let index = wiki::index(&reach, Some(root.id)).await?;
         if !index.is_empty() {
             let lines: Vec<String> = index.iter().map(wiki::Entry::line).collect();

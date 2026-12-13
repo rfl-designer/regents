@@ -121,7 +121,7 @@ async fn list(origin: Origin, run_id: i64) -> laravel::Result<Vec<Value>> {
     let Some((run, agent)) = live_run(origin, run_id).await? else {
         return Ok(Vec::new());
     };
-    let mut tools = mcp_tools::definitions(&agent).await?;
+    let mut tools = mcp_tools::definitions(&run, &agent).await?;
     tools.extend(mcp_task_tools::definitions(&run, &agent).await?);
     tools.extend(mcp_wiki_tools::definitions());
     let mut down = Vec::new();

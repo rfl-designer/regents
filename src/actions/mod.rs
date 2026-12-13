@@ -21,6 +21,7 @@ pub mod dnd_summary;
 pub mod do_not_disturb;
 pub mod invitations;
 pub mod maestro;
+pub mod maestro_reach;
 pub mod mcp_gateway;
 pub mod mcp_servers;
 mod mcp_task_tools;

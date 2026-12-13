@@ -3,6 +3,7 @@
 use serde_json::{Value, json};
 
 use crate::actions::agent_memory::{self, MEMORY_LIMIT, MemoryError};
+use crate::actions::maestro_reach;
 use crate::actions::mcp_gateway::Failure;
 use crate::actions::run_origin;
 use crate::actions::wiki::{self, Draft, Entry, Reach, WriteError, Writer};
@@ -65,7 +66,11 @@ pub(crate) async fn run(run: &Run, agent: &Agent, name: &str, arguments: &Value)
     if name.starts_with("memory_") {
         return memory(run, agent, name, arguments).await;
     }
-    let reach = Reach::of_agent(agent.workspace_id, agent.id).await?;
+    let maestro = maestro_reach::reach_of(run, agent).await?;
+    let reach = match &maestro {
+        Some(maestro) => maestro.wiki_reach().await?,
+        None => Reach::of_agent(agent.workspace_id, agent.id).await?,
+    };
     let root = Channel::find_or_fail(Channel::find_or_fail(run.channel_id).await?.root_id()).await?;
     let current = Some(root.id).filter(|id| reach.holds(Some(*id)));
     let private_here = current.is_some() && root.visibility == ChannelVisibility::Private;
@@ -149,6 +154,12 @@ pub(crate) async fn run(run: &Run, agent: &Agent, name: &str, arguments: &Value)
                 },
                 (scope, _) => scope,
             };
+            // The `Maestro` writes only in the `Workspace` or a `Channel` where its origin `Member` is (Spec 4.3).
+            if let (Some(maestro), Some(channel_id)) = (&maestro, scope.flatten())
+                && !maestro.participates(channel_id).await?
+            {
+                return Err(refused("You are not in that channel."));
+            }
             match wiki::write(
                 agent.workspace_id,
                 scope.flatten(),
