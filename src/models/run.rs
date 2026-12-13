@@ -149,6 +149,7 @@ impl RunStatus {
 #[serde(rename_all = "snake_case")]
 pub enum WaitReason {
     SessionBusy,
+    CapReached,
     DeviceOffline,
     RootBusy,
 }

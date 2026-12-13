@@ -113,6 +113,7 @@ async fn a_grant_for_a_member_removed_meanwhile_is_refused_after_waiting_for_the
                 &["/a/b".to_owned()],
                 AutonomyLevel::EditsAllowed,
                 true,
+                None,
             )
             .await
         });
@@ -155,7 +156,15 @@ async fn a_removal_and_a_grant_at_once_never_deadlock_and_leave_no_active_grant(
         let folders = ["/a/b".to_owned()];
         let (removed, created) = tokio::join!(
             remove_member(&owner, &target),
-            create_grant(&owner, &target, &device, &folders, AutonomyLevel::EditsAllowed, true)
+            create_grant(
+                &owner,
+                &target,
+                &device,
+                &folders,
+                AutonomyLevel::EditsAllowed,
+                true,
+                None
+            )
         );
         assert!(removed.is_ok(), "{removed:?}");
         assert!(matches!(created, Ok(_) | Err(GrantError::NotMember)), "{created:?}");

@@ -6,7 +6,7 @@ use serde_json::{Value, json};
 use crate::actions::agents::pause_agents;
 use crate::actions::approvals;
 use crate::actions::audit_events::{self, Actor, Subject};
-use crate::actions::runs::{stop_for_revocation, stop_in_daemons};
+use crate::actions::runs::{dispatch, stop_for_revocation, stop_in_daemons};
 use crate::models::{
     AuditAction, AuditSubject, AutonomyLevel, Device, DeviceGrant, DeviceState, Member, Run, User, Workspace,
 };
@@ -50,6 +50,7 @@ pub async fn create_grant(
     folders: &[String],
     autonomy_cap: AutonomyLevel,
     approvals_locked: bool,
+    run_cap: Option<i32>,
 ) -> Result<DeviceGrant, GrantError> {
     db::transaction(async |_| {
         lock_workspace(member.workspace_id).await?;
@@ -71,6 +72,7 @@ pub async fn create_grant(
             folders: Json(folders),
             autonomy_cap: autonomy_cap,
             approvals_locked: approvals_locked,
+            run_cap: run_cap,
         })
         .await?;
         audit_events::created(
@@ -97,8 +99,9 @@ pub async fn update_grant(
     grant: &DeviceGrant,
     autonomy_cap: AutonomyLevel,
     approvals_locked: bool,
+    run_cap: Option<i32>,
 ) -> laravel::Result<DeviceGrant> {
-    db::transaction(async |_| {
+    let updated = db::transaction(async |_| {
         let device = lock_device(grant.device_id).await?;
         let mut current = DeviceGrant::query()
             .filter(DeviceGrant::id.eq(grant.id) & DeviceGrant::revoked_at.is_null())
@@ -111,6 +114,7 @@ pub async fn update_grant(
         update!(current {
             autonomy_cap: autonomy_cap,
             approvals_locked: approvals_locked,
+            run_cap: run_cap,
         })
         .await?;
         audit_events::changed(
@@ -132,7 +136,10 @@ pub async fn update_grant(
 
         Ok(current)
     })
-    .await
+    .await?;
+    dispatch(updated.device_id).await?;
+
+    Ok(updated)
 }
 
 fn checked_folders(device: &Device, folders: &[String]) -> Result<Vec<String>, GrantError> {
@@ -250,6 +257,7 @@ pub(crate) fn grant_fields(grant: &DeviceGrant) -> Value {
         "folders": grant.folders.0,
         "autonomy_cap": grant.autonomy_cap,
         "approvals_locked": grant.approvals_locked,
+        "run_cap": grant.run_cap,
         "revoked": grant.revoked_at.is_some(),
     })
 }

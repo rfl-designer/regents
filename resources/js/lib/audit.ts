@@ -57,6 +57,7 @@ const FIELDS = new Map<string, Key>([
     ['folders', 'audit.field.folders'],
     ['autonomy_cap', 'audit.field.autonomy_cap'],
     ['approvals_locked', 'audit.field.approvals_locked'],
+    ['run_cap', 'audit.field.run_cap'],
     ['revoked', 'audit.field.revoked'],
     ['budget_tokens', 'audit.field.budget_tokens'],
     ['budget_window', 'audit.field.budget_window'],

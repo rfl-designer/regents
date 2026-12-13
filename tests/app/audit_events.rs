@@ -465,7 +465,9 @@ async fn a_device_grant_writes_its_creation_its_change_and_its_revocation(app: A
     assert_eq!(events[0].subject_name, device.name);
     assert_eq!(
         after(&events[0]),
-        Some(json!({ "folders": ["/r"], "autonomy_cap": "supervised", "approvals_locked": true, "revoked": false }))
+        Some(
+            json!({ "folders": ["/r"], "autonomy_cap": "supervised", "approvals_locked": true, "run_cap": null, "revoked": false })
+        )
     );
     assert_eq!(
         before(&events[1]),

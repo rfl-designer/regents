@@ -1038,6 +1038,11 @@ async fn start_runs(device_id: i64, release: bool) -> laravel::Result<Vec<Server
     } else {
         HashMap::new()
     };
+    let grant_of: HashMap<i64, i64> = owned.iter().map(|agent| (agent.id, agent.device_grant_id)).collect();
+    let mut running_per_grant: HashMap<i64, i32> = HashMap::new();
+    for run in &running {
+        *running_per_grant.entry(grant_of[&run.agent_id]).or_default() += 1;
+    }
     let mut sessions_blocked: HashSet<(i64, i64)> = running.iter().map(|run| (run.agent_id, run.channel_id)).collect();
     let mut roots_blocked: Vec<(Option<i64>, String)> = running
         .into_iter()
@@ -1064,11 +1069,20 @@ async fn start_runs(device_id: i64, release: bool) -> laravel::Result<Vec<Server
                 .any(|(class, root)| *class == task_id && overlaps(&agent.root, root))
         {
             Some(WaitReason::RootBusy)
+        } else if agent
+            .device_grant
+            .run_cap
+            .is_some_and(|cap| running_per_grant.get(&agent.device_grant_id).copied().unwrap_or(0) >= cap)
+        {
+            Some(WaitReason::CapReached)
         } else {
             None
         };
         sessions_blocked.insert((agent.id, run.channel_id));
         roots_blocked.push((task_id, agent.root.clone()));
+        if reason.is_none() {
+            *running_per_grant.entry(agent.device_grant_id).or_default() += 1;
+        }
 
         match reason {
             Some(reason) if run.wait_reason != Some(reason) => {

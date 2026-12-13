@@ -12,7 +12,7 @@ use laravel::testing::prelude::*;
 use regents_protocol::channel::{Autonomy, DaemonMessage, ServerMessage};
 use regents_protocol::run::{FinishResult, RunEvent, Tokens};
 use support::fake_daemon::FakeDaemon;
-use support::world::{World, runs_of, world};
+use support::world::{World, run_count, runs_of, world};
 
 async fn daemon_of(world: &World) -> FakeDaemon {
     let mut daemon = FakeDaemon::connect(&world.device, Presence::default());
@@ -232,6 +232,60 @@ async fn two_runs_of_one_session_wait_for_each_other(app: Application) -> larave
     assert_eq!(started, second.id);
     let second = reload(&second).await?;
     assert_eq!((second.status, second.wait_reason), (RunStatus::Running, None));
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn a_full_grant_holds_the_next_run(app: Application) -> laravel::Result<()> {
+    let world = world().await?;
+    let first = world.agent("revisor", "/r").await?;
+    let second = world.agent("lider", "/s").await?;
+    let mut grant = DeviceGrant::find_or_fail(world.grant.id).await?;
+    update!(grant { run_cap: Some(1) }).await?;
+    let mut daemon = daemon_of(&world).await;
+    world.say(&app, &world.general, "@revisor um").await.assert_status(201);
+    let (first_id, ..) = run_start(&mut daemon).await;
+
+    world.say(&app, &world.general, "@lider dois").await.assert_status(201);
+
+    let held = runs_of(&second).await?.remove(0);
+    assert_eq!(
+        (held.status, held.wait_reason),
+        (RunStatus::Queued, Some(WaitReason::CapReached))
+    );
+    assert_eq!(runs_of(&first).await?[0].status, RunStatus::Running);
+
+    finish(&daemon, first_id, 1).await;
+
+    assert_eq!(
+        daemon.recv().await,
+        Some(ServerMessage::Ack {
+            run_id: first_id,
+            sequence: 1
+        })
+    );
+    let (started, ..) = run_start(&mut daemon).await;
+    assert_eq!(started, held.id);
+    let held = reload(&held).await?;
+    assert_eq!((held.status, held.wait_reason), (RunStatus::Running, None));
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn an_empty_cap_holds_nothing(app: Application) -> laravel::Result<()> {
+    let world = world().await?;
+    world.agent("revisor", "/r").await?;
+    world.agent("lider", "/s").await?;
+    let mut daemon = daemon_of(&world).await;
+
+    world.say(&app, &world.general, "@revisor um").await.assert_status(201);
+    run_start(&mut daemon).await;
+    world.say(&app, &world.general, "@lider dois").await.assert_status(201);
+    run_start(&mut daemon).await;
+
+    assert_eq!(run_count(RunStatus::Running).await?, 2);
 
     Ok(())
 }

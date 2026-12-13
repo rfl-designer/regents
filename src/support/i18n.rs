@@ -311,6 +311,10 @@ pub static TEXTS: &[(&str, &str)] = &[
         "O teto vai de 1.000 a 1.000.000.000 tokens.",
         "The ceiling goes from 1,000 to 1,000,000,000 tokens.",
     ),
+    (
+        "O teto é um número inteiro a partir de 1.",
+        "The cap is a whole number from 1.",
+    ),
     ("Escolha a janela do Budget.", "Choose the window of the Budget."),
     ("Budget gravado.", "Budget saved."),
     ("Dê um nome à variável.", "Give the variable a name."),

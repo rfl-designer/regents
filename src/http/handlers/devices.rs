@@ -44,6 +44,7 @@ struct GrantCard {
     folders: Vec<String>,
     autonomy_cap: AutonomyLevel,
     approvals_locked: bool,
+    run_cap: Option<i32>,
     budget: Option<BudgetUsage>,
     agents: Vec<GrantAgent>,
 }
@@ -112,6 +113,7 @@ pub async fn index(current: CurrentMember) -> laravel::Result<Page> {
                     folders: grant.folders.0.clone(),
                     autonomy_cap: grant.autonomy_cap,
                     approvals_locked: grant.approvals_locked,
+                    run_cap: grant.run_cap,
                     budget: budgets.remove(&grant.id).flatten(),
                     agents: agents
                         .iter()
