@@ -260,3 +260,17 @@ async fn the_first_agent_of_the_guide_leads_to_the_general_channel(app: Applicat
 
     Ok(())
 }
+
+#[laravel::test]
+async fn the_maestro_counts_as_the_first_agent_once_it_has_a_device(app: Application) -> laravel::Result<()> {
+    let world = world().await?;
+    let unbound = guide(&app, &world, &world.owner).await;
+    assert!(unbound["agent"].is_null(), "an unbound maestro never runs");
+
+    world.bind_maestro().await?;
+    let bound = guide(&app, &world, &world.owner).await;
+    assert_eq!(bound["agent"]["name"], json!("maestro"));
+    assert!(steps(&bound, "done").contains(&"agent".to_owned()));
+
+    Ok(())
+}
