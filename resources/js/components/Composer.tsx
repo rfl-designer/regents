@@ -318,8 +318,8 @@ function UploadRow({ upload, onRemove }: { upload: Upload; onRemove: () => void 
                         className="mt-1 h-1.5 overflow-hidden rounded-full bg-line"
                     >
                         <div
-                            className="h-full bg-accent transition-[width] duration-200 ease-ui"
-                            style={{ width: `${percent}%` }}
+                            className="h-full origin-left bg-accent transition-transform duration-200 ease-ui"
+                            style={{ transform: `scaleX(${percent / 100})` }}
                         />
                     </div>
                 )}

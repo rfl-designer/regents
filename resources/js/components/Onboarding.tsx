@@ -563,8 +563,8 @@ export function Checklist() {
             </summary>
             <div aria-hidden="true" className="mx-2 my-1 h-1 overflow-hidden rounded-full bg-line">
                 <div
-                    className="h-full bg-accent transition-[width] duration-200 ease-ui"
-                    style={{ width: `${(done / total) * 100}%` }}
+                    className="h-full origin-left bg-accent transition-transform duration-200 ease-ui"
+                    style={{ transform: `scaleX(${done / total})` }}
                 />
             </div>
             <ol className="flex flex-col">
