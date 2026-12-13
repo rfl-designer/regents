@@ -151,3 +151,11 @@ export function AttentionIcon() {
         </Icon>
     );
 }
+
+export function ChevronIcon() {
+    return (
+        <Icon>
+            <path d="m6 4 4 4-4 4" />
+        </Icon>
+    );
+}
