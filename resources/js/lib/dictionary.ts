@@ -856,6 +856,8 @@ const ptBR = {
     'maestro.bind': 'Ligar a um Device',
     'maestro.rebind': 'Trocar o Device',
     'maestro.bind_title': 'Ligar o maestro a um Device',
+    'maestro.instructions_default': 'Voltar ao padrão',
+    'maestro.instructions_default_confirm': 'As instruções atuais serão trocadas pelo texto padrão.',
     'agent.archived_notice':
         '@{name} está arquivado. Ele sai das listas e dos convites, não recebe mais gatilhos, e as mensagens dele ficam.',
     'agent.archive': 'Arquivar',
@@ -2150,6 +2152,8 @@ const en: Record<Key, string> = {
     'maestro.bind': 'Bind to a Device',
     'maestro.rebind': 'Change the Device',
     'maestro.bind_title': 'Bind the maestro to a Device',
+    'maestro.instructions_default': 'Restore default',
+    'maestro.instructions_default_confirm': 'The current instructions will be replaced by the default text.',
     'agent.archived_notice':
         '@{name} is archived. It is out of the lists and invitations, gets no more triggers, and its messages stay.',
     'agent.archive': 'Archive',

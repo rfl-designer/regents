@@ -10,13 +10,20 @@ import type { Shell } from '@/types/shell';
 
 export type Instructions = { content: string; revision: number; limit: number };
 
-type Props = { instructions: Instructions; url: string; agentName: string; canEdit: boolean };
+type Props = {
+    instructions: Instructions;
+    url: string;
+    agentName: string;
+    canEdit: boolean;
+    /** Only for the `Maestro`: where "Voltar ao padrão" writes the default text as a new revision. */
+    defaultUrl?: string;
+};
 
 const button =
     'flex min-h-11 shrink-0 items-center rounded-lg border border-line px-4 text-sm font-medium hover:bg-canvas disabled:opacity-60';
 
 /** Who the `Agent` is and how it works. Every `Member` reads it; only an `Owner` or `Admin` writes it. */
-export default function AgentInstructions({ instructions, url, agentName, canEdit }: Props) {
+export default function AgentInstructions({ instructions, url, agentName, canEdit, defaultUrl }: Props) {
     const { t } = useI18n();
 
     return (
@@ -24,7 +31,7 @@ export default function AgentInstructions({ instructions, url, agentName, canEdi
             <h2 className="font-display text-base font-semibold">{t('instructions.title')}</h2>
             <p className="max-w-prose text-sm text-muted">{t('instructions.intro', { name: agentName })}</p>
             {canEdit ? (
-                <Editor instructions={instructions} url={url} />
+                <Editor instructions={instructions} url={url} defaultUrl={defaultUrl} />
             ) : instructions.content ? (
                 // A box of its own: the headings of the document are not sections of the page.
                 <div className="rounded-xl border border-line bg-panel p-4">
@@ -37,9 +44,10 @@ export default function AgentInstructions({ instructions, url, agentName, canEdi
     );
 }
 
-function Editor({ instructions, url }: { instructions: Instructions; url: string }) {
+function Editor({ instructions, url, defaultUrl }: { instructions: Instructions; url: string; defaultUrl?: string }) {
     const { t } = useI18n();
     const form = useForm({ content: instructions.content, base_revision: instructions.revision });
+    const restore = useForm({ base_revision: instructions.revision });
     const { shell } = usePage<{ shell: Shell }>().props;
     const draft = useDraft(`instructions-draft:${shell.member.id}:${url}`, form.data, form.isDirty, (saved) =>
         form.setData(saved),
@@ -58,6 +66,14 @@ function Editor({ instructions, url }: { instructions: Instructions; url: string
     const submit = (event: FormEvent) => {
         event.preventDefault();
         form.put(url, { preserveScroll: true, onSuccess: settle });
+    };
+    // The same revision check as a save: a change by someone else in the meantime refuses it.
+    const restoreDefault = () => {
+        if (!defaultUrl || !window.confirm(t('maestro.instructions_default_confirm'))) {
+            return;
+        }
+        restore.transform(() => ({ base_revision: form.data.base_revision }));
+        restore.post(defaultUrl, { preserveScroll: true, onSuccess: settle });
     };
 
     return (
@@ -112,13 +128,26 @@ function Editor({ instructions, url }: { instructions: Instructions; url: string
                 error={form.errors.content}
                 onChange={(content) => form.setData('content', content)}
             />
-            <button
-                type="submit"
-                disabled={form.processing || over || !form.isDirty}
-                className="flex min-h-11 items-center self-start rounded-lg bg-accent px-4 text-sm font-medium text-on-accent disabled:opacity-60"
-            >
-                {t('instructions.save')}
-            </button>
+            <div className="flex flex-wrap gap-2">
+                <button
+                    type="submit"
+                    disabled={form.processing || over || !form.isDirty}
+                    className="flex min-h-11 items-center self-start rounded-lg bg-accent px-4 text-sm font-medium text-on-accent disabled:opacity-60"
+                >
+                    {t('instructions.save')}
+                </button>
+                {defaultUrl && (
+                    <button
+                        type="button"
+                        onClick={restoreDefault}
+                        disabled={restore.processing || form.processing}
+                        className={button}
+                    >
+                        {t('maestro.instructions_default')}
+                    </button>
+                )}
+            </div>
+            {restore.errors.base_revision && <p className="text-sm text-danger">{restore.errors.base_revision}</p>}
         </form>
     );
 }

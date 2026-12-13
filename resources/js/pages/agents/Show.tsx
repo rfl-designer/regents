@@ -363,6 +363,11 @@ export default function Show({
                             url={`/workspaces/${shell.workspace.id}/agents/${agent.id}/instructions`}
                             agentName={agent.name}
                             canEdit={canEdit}
+                            defaultUrl={
+                                agent.is_maestro
+                                    ? `/workspaces/${shell.workspace.id}/agents/${agent.id}/instructions/default`
+                                    : undefined
+                            }
                         />
                         {memory && (
                             <AgentMemory
