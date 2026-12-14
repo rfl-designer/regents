@@ -1,0 +1,229 @@
+import { useState } from 'react';
+
+import PlanNodeCard from '@/components/PlanNodeCard';
+import { useI18n } from '@/lib/i18n';
+import { draftCount, onFrontier, orderNodes, planAction } from '@/lib/plan';
+import type { DecisionNode, Plan } from '@/types/board';
+
+/** The primary action shrinks and cuts its label; the secondary one never does (DESIGN.md, Interaction). */
+const primary =
+    'min-h-11 min-w-0 flex-1 truncate rounded-lg bg-accent px-4 text-sm font-semibold text-on-accent transition-[scale,opacity] duration-150 ease-ui enabled:active:scale-[0.98] disabled:opacity-50';
+const secondary =
+    'min-h-11 flex-none rounded-lg border border-line bg-panel px-4 text-sm font-semibold whitespace-nowrap text-ink transition-[scale] duration-150 ease-ui enabled:active:scale-[0.97]';
+
+type Props = {
+    plan: Plan;
+    planUrl: string;
+    onPlan: (plan: Plan) => void;
+    /** The InteractivePlan has no `Agent`: no `Run` starts, so the `Quadro` stays as it is. */
+    noAgent: boolean;
+};
+
+/**
+ * The `Quadro` as a list of cards in the order of the dependencies, with the fixed bar of what a `Member` does now:
+ * send the round, confirm or continue the end, or ask for the document again.
+ */
+export default function PlanBoard({ plan, planUrl, onPlan, noAgent }: Props) {
+    const { t } = useI18n();
+    const [error, setError] = useState<string | null>(null);
+    const { main, fog, outOfScope } = orderNodes(plan.nodes);
+    const open = plan.editable && plan.state === 'open';
+    const askable = plan.editable && (plan.state === 'open' || plan.state === 'closing');
+    const act = (url: string, method: 'POST' | 'DELETE', body?: Record<string, unknown>) =>
+        planAction(url, method, body).then((outcome) => {
+            if ('plan' in outcome) {
+                setError(null);
+                onPlan(outcome.plan);
+                return true;
+            }
+            setError(outcome.error);
+            return false;
+        });
+    const card = (node: DecisionNode, depth: number) => {
+        const frontier = onFrontier(node, plan.nodes);
+
+        return (
+            <PlanNodeCard
+                key={`${node.id}:${node.draft?.option ?? ''}:${node.draft?.text ?? ''}:${node.situation}`}
+                node={node}
+                answerable={open && frontier}
+                askable={askable && node.situation !== 'discarded'}
+                waiting={node.situation === 'open' && !frontier && node.kind !== 'research' && node.kind !== 'grilling'}
+                depth={depth}
+                planUrl={planUrl}
+                onPlan={(next) => {
+                    setError(null);
+                    onPlan(next);
+                }}
+                onError={setError}
+            />
+        );
+    };
+
+    return (
+        <div className="flex min-h-0 flex-1 flex-col">
+            <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-3 py-3">
+                {!plan.here && <p className="mb-3 text-sm text-muted">{t('plan.read_only')}</p>}
+                {plan.destination && (
+                    <section className="mb-3 rounded-xl bg-canvas px-3 py-2">
+                        <h4 className="text-xs font-semibold text-muted uppercase">{t('plan.destination')}</h4>
+                        <p className="text-sm whitespace-pre-wrap">{plan.destination}</p>
+                    </section>
+                )}
+                {plan.nodes.length === 0 && (
+                    <p className="py-8 text-center text-sm text-muted">
+                        {noAgent && plan.here ? t('plan.no_agent') : t('plan.empty')}
+                    </p>
+                )}
+                <ol className="flex flex-col gap-2">
+                    {main.map(({ node, depth }) => (
+                        <li key={node.id}>{card(node, depth)}</li>
+                    ))}
+                </ol>
+                {fog.length > 0 && (
+                    <section className="mt-4">
+                        <h4 className="mb-2 text-xs font-semibold text-muted uppercase">{t('plan.fog')}</h4>
+                        <ol className="flex flex-col gap-2">
+                            {fog.map((node) => (
+                                <li key={node.id}>{card(node, 0)}</li>
+                            ))}
+                        </ol>
+                    </section>
+                )}
+                {outOfScope.length > 0 && (
+                    <section className="mt-4">
+                        <h4 className="mb-2 text-xs font-semibold text-muted uppercase">{t('plan.out_of_scope')}</h4>
+                        <ol className="flex flex-col gap-2">
+                            {outOfScope.map((node) => (
+                                <li key={node.id}>{card(node, 0)}</li>
+                            ))}
+                        </ol>
+                    </section>
+                )}
+            </div>
+            <PlanBar plan={plan} planUrl={planUrl} error={error} act={act} />
+        </div>
+    );
+}
+
+/** The fixed bar at the bottom of the `Quadro`. */
+export function PlanBar({
+    plan,
+    planUrl,
+    error,
+    act,
+}: {
+    plan: Plan;
+    planUrl: string;
+    error: string | null;
+    act: (url: string, method: 'POST' | 'DELETE', body?: Record<string, unknown>) => Promise<boolean>;
+}) {
+    const { t } = useI18n();
+    const [continuing, setContinuing] = useState(false);
+    const [text, setText] = useState('');
+    const drafts = draftCount(plan);
+    const here = plan.editable || (plan.here && plan.state === 'confirmed');
+    if (!here && !error) {
+        return null;
+    }
+    const proceed = (
+        <button type="button" onClick={() => setContinuing(true)} className={secondary}>
+            {t('plan.continue')}
+        </button>
+    );
+
+    return (
+        <div className="flex shrink-0 flex-col gap-2 border-t border-line bg-panel px-3 pt-2 pb-[calc(8px+env(safe-area-inset-bottom))]">
+            {error && (
+                <p role="alert" className="text-sm text-danger">
+                    {error}
+                </p>
+            )}
+            {here && plan.state === 'open' && (
+                <button
+                    type="button"
+                    disabled={drafts === 0}
+                    onClick={() => void act(`${planUrl}/rounds`, 'POST')}
+                    title={t('plan.send', { count: drafts })}
+                    className={primary}
+                >
+                    {t('plan.send', { count: drafts })}
+                </button>
+            )}
+            {here && plan.state === 'closing' && (
+                <section aria-label={t('plan.closing_title')} className="flex flex-col gap-2">
+                    <h4 className="text-sm font-semibold">{t('plan.closing_title')}</h4>
+                    {plan.closing_summary && (
+                        <p className="max-h-32 overflow-y-auto text-sm whitespace-pre-wrap text-muted">
+                            {plan.closing_summary}
+                        </p>
+                    )}
+                    {!continuing && (
+                        <div className="flex items-center gap-2">
+                            <button
+                                type="button"
+                                onClick={() => void act(`${planUrl}/closing`, 'POST')}
+                                title={t('plan.confirm')}
+                                className={primary}
+                            >
+                                {t('plan.confirm')}
+                            </button>
+                            {proceed}
+                        </div>
+                    )}
+                </section>
+            )}
+            {here && plan.state === 'confirmed' && (
+                <section aria-label={t('plan.waiting_document')} className="flex flex-col gap-2">
+                    <h4 className="text-sm font-semibold">{t('plan.waiting_document')}</h4>
+                    {!continuing && (
+                        <div className="flex items-center gap-2">
+                            <button
+                                type="button"
+                                onClick={() => void act(`${planUrl}/document`, 'POST')}
+                                title={t('plan.request_document')}
+                                className={primary}
+                            >
+                                {t('plan.request_document')}
+                            </button>
+                            {proceed}
+                        </div>
+                    )}
+                </section>
+            )}
+            {continuing && (
+                <form
+                    className="flex flex-col gap-2"
+                    onSubmit={(event) => {
+                        event.preventDefault();
+                        void act(`${planUrl}/closing`, 'DELETE', { text: text.trim() || null }).then((done) => {
+                            if (done) {
+                                setContinuing(false);
+                                setText('');
+                            }
+                        });
+                    }}
+                >
+                    <textarea
+                        aria-label={t('plan.continue_placeholder')}
+                        placeholder={t('plan.continue_placeholder')}
+                        value={text}
+                        rows={2}
+                        maxLength={8000}
+                        autoFocus
+                        onChange={(event) => setText(event.target.value)}
+                        className="w-full rounded-lg border border-line bg-panel px-3 py-2 text-sm focus:border-accent focus:outline-none"
+                    />
+                    <div className="flex items-center gap-2">
+                        <button type="submit" title={t('plan.continue_send')} className={primary}>
+                            {t('plan.continue_send')}
+                        </button>
+                        <button type="button" onClick={() => setContinuing(false)} className={secondary}>
+                            {t('common.cancel')}
+                        </button>
+                    </div>
+                </form>
+            )}
+        </div>
+    );
+}

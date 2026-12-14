@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 
 import { useStreamEvent } from '@/hooks/useWorkspaceStream';
-import type { Plan } from '@/types/board';
+import type { DecisionNode, NodeKind, Plan } from '@/types/board';
 
 const headers = { Accept: 'application/json', 'Content-Type': 'application/json' };
 
@@ -53,4 +53,64 @@ export async function planAction(
     } catch {
         return { error: 'offline' };
     }
+}
+
+const ANSWERED_KINDS: NodeKind[] = ['question', 'prototype', 'task'];
+
+/** A node of the Fronteira: open, of a kind a `Member` answers, with every dependency settled. */
+export function onFrontier(node: DecisionNode, nodes: DecisionNode[]): boolean {
+    if (node.situation !== 'open' || !ANSWERED_KINDS.includes(node.kind)) {
+        return false;
+    }
+
+    return node.depends_on.every((id) => nodes.find((other) => other.id === id)?.situation === 'settled');
+}
+
+export function draftCount(plan: Plan): number {
+    return plan.nodes.filter((node) => node.draft !== null).length;
+}
+
+export type PlacedNode = { node: DecisionNode; depth: number };
+
+/** Dependencies first, the lower id on a tie: a node that waits for others never comes before them. */
+function topological(nodes: DecisionNode[]): DecisionNode[] {
+    const ids = new Set(nodes.map((node) => node.id));
+    const placed = new Set<number>();
+    const left = [...nodes].sort((a, b) => a.id - b.id);
+    const ordered: DecisionNode[] = [];
+    while (left.length > 0) {
+        const at = left.findIndex((node) => node.depends_on.every((id) => !ids.has(id) || placed.has(id)));
+        const [next] = left.splice(at === -1 ? 0 : at, 1);
+        ordered.push(next);
+        placed.add(next.id);
+    }
+
+    return ordered;
+}
+
+/**
+ * The `Quadro` as a list: in the order of the dependencies, each question of a `grilling` ticket right under it, and
+ * the fog and the nodes out of scope apart, at the end.
+ */
+export function orderNodes(nodes: DecisionNode[]): {
+    main: PlacedNode[];
+    fog: DecisionNode[];
+    outOfScope: DecisionNode[];
+} {
+    const byId = (a: DecisionNode, b: DecisionNode) => a.id - b.id;
+    const main = nodes.filter((node) => node.situation !== 'fog' && node.situation !== 'out_of_scope');
+    const mainIds = new Set(main.map((node) => node.id));
+    const isChild = (node: DecisionNode) => node.parent_id !== null && mainIds.has(node.parent_id);
+    const placed: PlacedNode[] = [];
+    for (const node of topological(main.filter((item) => !isChild(item)))) {
+        placed.push({ node, depth: 0 });
+        const children = main.filter((child) => child.parent_id === node.id);
+        placed.push(...topological(children).map((child) => ({ node: child, depth: 1 })));
+    }
+
+    return {
+        main: placed,
+        fog: nodes.filter((node) => node.situation === 'fog').sort(byId),
+        outOfScope: nodes.filter((node) => node.situation === 'out_of_scope').sort(byId),
+    };
 }

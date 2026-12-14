@@ -1,4 +1,4 @@
-import { router, useForm, usePage } from '@inertiajs/react';
+import { Link, router, useForm, usePage } from '@inertiajs/react';
 import { type FormEvent, type ReactNode, useEffect, useRef, useState } from 'react';
 
 import { Responsible, StateChip } from '@/components/Board';
@@ -8,6 +8,7 @@ import { MoreIcon } from '@/components/Icons';
 import MessageList from '@/components/MessageList';
 import type { MemberMention } from '@/components/MentionAutocomplete';
 import NotificationBell from '@/components/NotificationBell';
+import PlanBoard from '@/components/PlanBoard';
 import TaskRunPanel from '@/components/TaskRunPanel';
 import { drawerDialogClass, useDrawerMessages } from '@/components/ThreadDrawer';
 import { closeOnBackdrop, ownClose } from '@/lib/dialogs';
@@ -71,7 +72,9 @@ export default function TaskDrawer({ task, open, board, url, agents, members, on
     const latest = latestRun(messages);
     const live = latest?.run?.status === 'queued' || latest?.run?.status === 'running';
     // A blocked `Task` has its reason above the `Composer`, so it opens on the conversation.
-    const [tab, setTab] = useState<'run' | 'conversation'>(live && task.state !== 'blocked' ? 'run' : 'conversation');
+    const [tab, setTab] = useState<Tab>(
+        column?.kind === 'interactive_plan' ? 'plan' : live && task.state !== 'blocked' ? 'run' : 'conversation',
+    );
     const [seen, setSeen] = useState(messages.length);
     const [sheet, setSheet] = useState<Sheet | null>(null);
     const planUrl = `${url}/tasks/${task.id}/plan`;
@@ -84,11 +87,19 @@ export default function TaskDrawer({ task, open, board, url, agents, members, on
     const moving = useRef(false);
     // The tabs exist only on a phone, where the drawer fills the screen; a wider drawer keeps the conversation.
     const runTab = tab === 'run' && latest?.run && latest.author.type === 'agent';
-    const show = (next: 'run' | 'conversation') => {
+    const planTab = tab === 'plan' && plan !== null;
+    const [layer, setLayer] = useState(false);
+    const noAgent = column?.kind === 'interactive_plan' && !column.agent_id;
+    const hasRun = Boolean(latest?.run && latest.author.type === 'agent');
+    const tabs: Tab[] = [...(plan ? (['plan', 'conversation'] as const) : []), ...(hasRun ? (['run'] as const) : [])];
+    if (tabs.length > 0 && !tabs.includes('conversation')) {
+        tabs.push('conversation');
+    }
+    const show = (next: Tab) => {
         setSeen(messages.length);
         setTab(next);
     };
-    const unread = runTab ? messages.length - seen : 0;
+    const unread = runTab || planTab ? messages.length - seen : 0;
     const reviewing = column?.kind === 'review' && !task.paused;
     const pausable = task.paused || runsAgent(column?.kind);
     const rerun = runsAgent(column?.kind) && !task.paused && waitsForAPerson(task.state);
@@ -129,6 +140,20 @@ export default function TaskDrawer({ task, open, board, url, agents, members, on
                 >
                     {task.title}
                 </h2>
+                {plan?.wiki_page && (
+                    <Link
+                        href={`/workspaces/${shell.workspace.id}/wiki/${plan.wiki_page.id}`}
+                        title={plan.wiki_page.title}
+                        className={quiet}
+                    >
+                        {t('plan.decisions')}
+                    </Link>
+                )}
+                {plan && (
+                    <button type="button" onClick={() => setLayer(true)} className={`${quiet} max-[430px]:hidden`}>
+                        {t('plan.open')}
+                    </button>
+                )}
                 <NotificationBell url={threadUrl} initial={open.notification_level} />
                 <TaskMenu
                     task={task}
@@ -148,9 +173,9 @@ export default function TaskDrawer({ task, open, board, url, agents, members, on
                     <StepRail task={task} board={board} agents={agents} />
                 </div>
             </header>
-            {latest?.run && latest.author.type === 'agent' && (
+            {tabs.length > 0 && (
                 <div role="tablist" className="flex shrink-0 border-b border-line min-[431px]:hidden">
-                    {(['run', 'conversation'] as const).map((name) => (
+                    {tabs.map((name) => (
                         <button
                             key={name}
                             type="button"
@@ -159,7 +184,7 @@ export default function TaskDrawer({ task, open, board, url, agents, members, on
                             onClick={() => show(name)}
                             className={`flex min-h-11 flex-1 items-center justify-center gap-2 border-b-2 text-sm font-medium transition-colors duration-200 ease-ui ${tab === name ? 'border-accent text-ink' : 'border-transparent text-muted'}`}
                         >
-                            {t(name === 'run' ? 'task.tab_run' : 'task.tab_conversation')}
+                            {t(TAB_LABELS[name])}
                             {name === 'conversation' && unread > 0 && (
                                 <span
                                     aria-label={t('task.unread', { count: unread })}
@@ -183,7 +208,17 @@ export default function TaskDrawer({ task, open, board, url, agents, members, on
                     />
                 </div>
             )}
-            <div className={runTab ? 'contents max-[430px]:hidden' : 'contents'}>
+            {planTab && plan && (
+                <div role="tabpanel" className="flex min-h-0 flex-1 flex-col min-[431px]:hidden">
+                    <PlanBoard plan={plan} planUrl={planUrl} onPlan={setPlan} noAgent={noAgent} />
+                </div>
+            )}
+            {layer && plan && (
+                <PlanLayer title={task.title} onClose={() => setLayer(false)}>
+                    <PlanBoard plan={plan} planUrl={planUrl} onPlan={setPlan} noAgent={noAgent} />
+                </PlanLayer>
+            )}
+            <div className={runTab || planTab ? 'contents max-[430px]:hidden' : 'contents'}>
                 {/* First in the DOM so Tab reaches the decision before every message; shown below the conversation. */}
                 <div className="order-last flex shrink-0 flex-col">
                     {refusal && reviewing && (
@@ -323,6 +358,14 @@ export default function TaskDrawer({ task, open, board, url, agents, members, on
 }
 
 type Sheet = 'move' | 'description' | 'style';
+
+type Tab = 'plan' | 'run' | 'conversation';
+
+const TAB_LABELS: Record<Tab, Key> = {
+    plan: 'plan.tab',
+    run: 'task.tab_run',
+    conversation: 'task.tab_conversation',
+};
 
 const SHEET_TITLES: Record<Sheet, Key> = {
     move: 'task.move_to',
@@ -492,6 +535,32 @@ function TaskMenu({
 }
 
 /** A sheet over the bottom of the drawer: a nested `<dialog>`, so `Esc` and a click outside close only the sheet. */
+/** The `Quadro` over the whole screen on a desktop. It closes only itself, never the drawer under it. */
+function PlanLayer({ title, onClose, children }: { title: string; onClose: () => void; children: ReactNode }) {
+    const { t } = useI18n();
+    const dialog = useRef<HTMLDialogElement>(null);
+    useEffect(() => dialog.current?.showModal(), []);
+
+    return (
+        <dialog
+            ref={dialog}
+            aria-label={`${t('plan.tab')}: ${title}`}
+            onClose={ownClose(onClose)}
+            className="fixed inset-0 m-0 h-dvh max-h-none w-screen max-w-none flex-col bg-panel text-ink backdrop:bg-black/45 open:flex"
+        >
+            <div className="flex shrink-0 items-center border-b border-line py-1.5 pr-2 pl-4">
+                <h3 className="min-w-0 flex-1 truncate font-display text-base font-semibold">
+                    {t('plan.tab')} · {title}
+                </h3>
+                <button type="button" onClick={() => dialog.current?.close()} className={quiet}>
+                    {t('common.close')}
+                </button>
+            </div>
+            <div className="mx-auto flex min-h-0 w-full max-w-3xl flex-1 flex-col">{children}</div>
+        </dialog>
+    );
+}
+
 function TaskSheet({ title, onClose, children }: { title: string; onClose: () => void; children: ReactNode }) {
     const { t } = useI18n();
     const dialog = useRef<HTMLDialogElement>(null);
