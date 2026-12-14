@@ -3,7 +3,7 @@ import { useState } from 'react';
 import { CheckIcon, ChevronIcon } from '@/components/Icons';
 
 import { type Key, useI18n } from '@/lib/i18n';
-import { holdUnsaved, planAction, trackDraft } from '@/lib/plan';
+import { holdUnsaved, planAction, trackDraft, writing } from '@/lib/plan';
 import type { DecisionNode, NodeKind, Plan } from '@/types/board';
 
 export const KIND_LABELS: Record<NodeKind, Key> = {
@@ -81,26 +81,28 @@ export default function PlanNodeCard({
             return false;
         });
     const saveDraft = (nextOption: string | null, nextText: string): Promise<boolean> => {
-        holdUnsaved(node.id, null);
-        if (nextOption === null && nextText.trim() === '' && !node.draft) {
+        holdUnsaved(planUrl, node.id, null);
+        const clear = nextOption === null && nextText.trim() === '';
+        if (clear && !node.draft && !writing(node.id)) {
             return Promise.resolve(true);
         }
-        const write =
-            nextOption === null && nextText.trim() === ''
-                ? planAction(`${nodeUrl}/draft`, 'DELETE')
-                : planAction(`${nodeUrl}/draft`, 'PUT', { option: nextOption, text: nextText.trim() || null });
 
         return trackDraft(
+            planUrl,
             node.id,
-            write.then((outcome) => {
-                if ('plan' in outcome) {
-                    setFailed(null);
-                    onPlan(outcome.plan);
-                    return true;
-                }
-                setFailed(outcome.error);
-                return false;
-            }),
+            () =>
+                (clear
+                    ? planAction(`${nodeUrl}/draft`, 'DELETE')
+                    : planAction(`${nodeUrl}/draft`, 'PUT', { option: nextOption, text: nextText.trim() || null })
+                ).then((outcome) => {
+                    if ('plan' in outcome) {
+                        setFailed(null);
+                        onPlan(outcome.plan);
+                        return true;
+                    }
+                    setFailed(outcome.error);
+                    return false;
+                }),
             () => saveDraft(nextOption, nextText),
         );
     };
@@ -236,6 +238,7 @@ export default function PlanNodeCard({
                             const typed = event.target.value;
                             setText(typed);
                             holdUnsaved(
+                                planUrl,
                                 node.id,
                                 typed.trim() !== (node.draft?.text ?? '') ? () => saveDraft(option, typed) : null,
                             );

@@ -163,33 +163,38 @@ async fn reply(run: &Run, task: &Task, plan: &InteractivePlan, arguments: &Value
         .filter(|message| message.member_id.is_some())
         .filter(|message| message.decision_node_id.is_some_and(|id| nodes.contains(&id)))
         .ok_or_else(|| refused("This Quadro has no doubt with that id."))?;
-    if doubt.doubt_answered_at.is_some() {
-        return Err(refused("This doubt already has an answer."));
-    }
     let thread = Channel::find_or_fail(task.channel_id).await?;
-    let answer_id = match publish_from_agent(run.id, PublishTarget::Conversation(&thread), &text, &[]).await? {
-        Ok(id) => id,
-        Err(AgentPostRefused::Gone | AgentPostRefused::InvalidAttachments) => {
-            return Err(refused("This Run can no longer use tools."));
-        }
-    };
+    // The check, the answer and the mark commit together: a failed call leaves no answer and no repeated one.
     db::transaction(async |_| {
-        let mut answer = Message::find_or_fail(answer_id).await?;
-        update!(answer {
-            decision_node_id: doubt.decision_node_id
-        })
-        .await?;
+        lock(thread.root_id()).await?;
+        lock(thread.id).await?;
         let mut doubt = Message::query()
             .filter(Message::id.eq(doubt.id))
             .lock_for_update()
             .first_or_fail()
             .await?;
+        if doubt.doubt_answered_at.is_some() {
+            return Ok(Err(refused("This doubt already has an answer.")));
+        }
+        let answer_id = match publish_from_agent(run.id, PublishTarget::Conversation(&thread), &text, &[]).await? {
+            Ok(id) => id,
+            Err(AgentPostRefused::Gone | AgentPostRefused::InvalidAttachments) => {
+                return Ok(Err(refused("This Run can no longer use tools.")));
+            }
+        };
+        let mut answer = Message::find_or_fail(answer_id).await?;
+        update!(answer {
+            decision_node_id: doubt.decision_node_id
+        })
+        .await?;
         update!(doubt {
             doubt_answered_at: Some(laravel::now())
         })
-        .await
+        .await?;
+
+        Ok(Ok(()))
     })
-    .await?;
+    .await??;
     tasks::publish_thread(task.channel_id).await?;
 
     Ok("Answered. The answer is in the thread, under the node.".to_owned())
@@ -246,6 +251,10 @@ async fn propose_close(run: &Run, agent: &Agent, task: &Task, arguments: &Value)
 }
 
 /// The title of a new DecisionDocument: no `[` or `]`, at most 120 characters with the suffix of the `attempt`.
+fn changed_meanwhile() -> Failure {
+    Failure::Tool("The Quadro changed while the page was written: read it again.".to_owned())
+}
+
 fn document_title(task: &Task, attempt: u32) -> String {
     let base = format!("Task {} · Decisões: {}", task.id, task.title.replace(['[', ']'], ""));
     let base = base.split_whitespace().collect::<Vec<_>>().join(" ");
@@ -284,65 +293,60 @@ async fn write_document(
         task.id,
         plan.style.label()
     );
-    let current = match plan.wiki_page_id {
-        Some(id) => WikiPage::find(id).await?,
-        None => None,
-    };
-    let page = match current {
-        Some(page) => {
-            let draft = wiki::Draft {
-                title: &page.title,
-                summary: &page.summary,
-                content,
-            };
-            wiki::revise(page.id, &draft, page.revision, Writer::Agent(agent.id))
-                .await?
-                .map_err(refused)?
-        }
-        None => {
-            let root_id = Channel::find_or_fail(task.channel_id).await?.root_id();
-            let mut attempt = 1;
-            loop {
-                let title = document_title(task, attempt);
-                let draft = wiki::Draft {
-                    title: &title,
-                    summary: &summary,
-                    content,
-                };
-                match wiki::write(agent.workspace_id, Some(root_id), &draft, None, Writer::Agent(agent.id)).await? {
-                    Ok(page) => break page,
-                    Err(WriteError::Conflict(_)) if attempt < 100 => attempt += 1,
-                    Err(error) => return Err(refused(error)),
-                }
-            }
-        }
-    };
     let root_id = Channel::find_or_fail(task.channel_id).await?.root_id();
-    let linked = db::transaction(async |_| {
+    // The checks, the page and its link commit together: a refused call writes no page.
+    let page = db::transaction(async |_| {
         lock(root_id).await?;
         lock(task.channel_id).await?;
         let Some(mut now) = of_task(task.id).await? else {
-            return Ok(false);
+            return Ok(Err(changed_meanwhile()));
         };
-        // The page was written outside the locks: link it only to the same confirmation of the same entry.
         let entry = Task::find_or_fail(task.id).await?.entry;
         if now.state != PlanState::Confirmed || now.confirmed_at != plan.confirmed_at || entry != task.entry {
-            return Ok(false);
+            return Ok(Err(changed_meanwhile()));
         }
+        let current = match now.wiki_page_id {
+            Some(id) => WikiPage::find(id).await?,
+            None => None,
+        };
+        let page = match current {
+            Some(page) => {
+                let draft = wiki::Draft {
+                    title: &page.title,
+                    summary: &page.summary,
+                    content,
+                };
+                match wiki::revise(page.id, &draft, page.revision, Writer::Agent(agent.id)).await? {
+                    Ok(page) => page,
+                    Err(error) => return Ok(Err(refused(error))),
+                }
+            }
+            None => {
+                let mut attempt = 1;
+                loop {
+                    let title = document_title(task, attempt);
+                    let draft = wiki::Draft {
+                        title: &title,
+                        summary: &summary,
+                        content,
+                    };
+                    match wiki::write(agent.workspace_id, Some(root_id), &draft, None, Writer::Agent(agent.id)).await? {
+                        Ok(page) => break page,
+                        Err(WriteError::Conflict(_)) if attempt < 100 => attempt += 1,
+                        Err(error) => return Ok(Err(refused(error))),
+                    }
+                }
+            }
+        };
         update!(now {
             wiki_page_id: Some(page.id),
             document_at: Some(laravel::now()),
         })
         .await?;
 
-        Ok(true)
+        Ok(Ok(page))
     })
-    .await?;
-    if !linked {
-        return Err(Failure::Tool(
-            "The Quadro changed while the page was written: read it again.".to_owned(),
-        ));
-    }
+    .await??;
     tasks::publish_thread(task.channel_id).await?;
 
     Ok(format!(
@@ -747,7 +751,8 @@ fn changed(before: &Draft, item: &Item, run_id: i64) -> Result<Draft, String> {
         after.situation = NodeSituation::Settled;
         after.resolved_run_id = Some(run_id);
     }
-    if after.options != before.options || after.situation != before.situation {
+    // A draft answers the question the Member read: new options or a new question need a new answer. A title is a label.
+    if after.options != before.options || after.situation != before.situation || after.question != before.question {
         after.clear_draft = true;
     }
 

@@ -126,40 +126,63 @@ export function toAnswer(plan: Plan): DecisionNode[] {
         .filter((node) => onFrontier(node, plan.nodes) && node.draft === null && node.answered_round === null);
 }
 
-/** Draft writes still on the way, and texts typed but not saved yet: a round waits for all of them. */
-const inFlight = new Set<Promise<boolean>>();
-const unsaved = new Map<number, () => Promise<boolean>>();
+/**
+ * Draft writes still on the way and texts typed but not saved yet, each in the scope of its Quadro: a round waits for
+ * the ones of its own Quadro. The writes of one node go one after the other, so the last one the Member made wins.
+ */
+type Write = { scope: string; write: Promise<boolean> };
+type Save = { scope: string; save: () => Promise<boolean> };
+const lastWrite = new Map<number, Write>();
+const unsaved = new Map<number, Save>();
 
-/** A failed write stays pending as `retry` until a later save of the node replaces it, so no round goes without it. */
-export function trackDraft(nodeId: number, write: Promise<boolean>, retry: () => Promise<boolean>): Promise<boolean> {
-    inFlight.add(write);
+/** Starts the write after the one of the node on the way. If it fails and is still the last, `retry` stays pending. */
+export function trackDraft(
+    scope: string,
+    nodeId: number,
+    start: () => Promise<boolean>,
+    retry: () => Promise<boolean>,
+): Promise<boolean> {
+    const before = lastWrite.get(nodeId)?.write ?? Promise.resolve(true);
+    const write = before.then(start);
+    lastWrite.set(nodeId, { scope, write });
     void write.then((ok) => {
-        inFlight.delete(write);
+        if (lastWrite.get(nodeId)?.write !== write) {
+            return;
+        }
+        lastWrite.delete(nodeId);
         if (!ok && !unsaved.has(nodeId)) {
-            unsaved.set(nodeId, retry);
+            unsaved.set(nodeId, { scope, save: retry });
         }
     });
 
     return write;
 }
 
+/** A write of the node is on the way, so the server may hold a draft the screen does not show yet. */
+export function writing(nodeId: number): boolean {
+    return lastWrite.has(nodeId);
+}
+
 /** The save of a text typed on a node and not saved yet, or `null` once it is saved. */
-export function holdUnsaved(nodeId: number, save: (() => Promise<boolean>) | null): void {
+export function holdUnsaved(scope: string, nodeId: number, save: (() => Promise<boolean>) | null): void {
     if (save) {
-        unsaved.set(nodeId, save);
+        unsaved.set(nodeId, { scope, save });
     } else {
         unsaved.delete(nodeId);
     }
 }
 
 /**
- * Saves every typed text and waits for every draft write, so the round sends what the screen shows. `false` when a
- * save failed: the round must not go without it.
+ * Saves every typed text and waits for every draft write of the Quadro, so the round sends what the screen shows.
+ * `false` when a save failed: the round must not go without it.
  */
-export async function settleDrafts(): Promise<boolean> {
-    const saves = [...unsaved.values()];
-    unsaved.clear();
-    const results = await Promise.all([...saves.map((save) => save()), ...inFlight]);
+export async function settleDrafts(scope: string): Promise<boolean> {
+    const saves = [...unsaved].filter(([, held]) => held.scope === scope);
+    for (const [nodeId] of saves) {
+        unsaved.delete(nodeId);
+    }
+    const writes = [...lastWrite.values()].filter((held) => held.scope === scope).map((held) => held.write);
+    const results = await Promise.all([...saves.map(([, held]) => held.save()), ...writes]);
 
     return results.every(Boolean);
 }

@@ -909,6 +909,40 @@ async fn a_round_decides_the_questions_keeps_the_ticket_answers_and_starts_a_run
 }
 
 #[laravel::test]
+async fn a_new_wording_of_a_question_drops_its_draft(app: Application) -> laravel::Result<()> {
+    let mut interview = interview(&app, "grill_me").await?;
+    let (ok, text) = interview
+        .write(json!([question("a", json!([])), question("b", json!([]))]))
+        .await;
+    assert!(ok, "{text}");
+    let owner = interview.line.world.owner.clone();
+    let (a, b) = (interview.node("Pergunta a").await?, interview.node("Pergunta b").await?);
+    for node in [a.id, b.id] {
+        interview
+            .draft(&app, &owner, node, json!({ "option": "A" }))
+            .await
+            .assert_ok();
+    }
+
+    let (ok, text) = interview
+        .write(json!([
+            { "id": a.id, "question": "Outra pergunta?" },
+            { "id": b.id, "title": "Outro título" },
+        ]))
+        .await;
+    assert!(ok, "{text}");
+
+    assert_eq!(DecisionNode::find_or_fail(a.id).await?.draft_option, None);
+    assert_eq!(
+        DecisionNode::find_or_fail(b.id).await?.draft_option.as_deref(),
+        Some("A"),
+        "a new title keeps the draft"
+    );
+
+    Ok(())
+}
+
+#[laravel::test]
 async fn a_draft_with_a_key_the_agent_removed_refuses_the_whole_round(app: Application) -> laravel::Result<()> {
     let mut interview = interview(&app, "grill_me").await?;
     let (ok, text) = interview

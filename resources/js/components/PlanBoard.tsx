@@ -192,7 +192,7 @@ export function PlanBar({
     const drafts = draftCount(plan);
     const send = async () => {
         setSending(true);
-        if (!(await settleDrafts())) {
+        if (!(await settleDrafts(planUrl))) {
             setSending(false);
             document.querySelector<HTMLElement>('[data-node] [role="alert"]')?.scrollIntoView({ block: 'center' });
             return;

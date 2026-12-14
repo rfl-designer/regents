@@ -343,9 +343,17 @@ pub async fn add_interactive_plan_to_every_board() -> laravel::Result<()> {
                 continue;
             }
             let first = columns.first().map(|column| column.id);
+            let taken: Vec<String> = columns.iter().map(|column| column.name.to_lowercase()).collect();
+            let old_name = (1..)
+                .map(|at| match at {
+                    1 => format!("{INTERACTIVE_PLAN} (antiga)"),
+                    _ => format!("{INTERACTIVE_PLAN} (antiga {at})"),
+                })
+                .find(|name| !taken.contains(&name.to_lowercase()))
+                .expect("a free name");
             for mut column in columns {
                 let name = match column.name.to_lowercase() == INTERACTIVE_PLAN.to_lowercase() {
-                    true => format!("{INTERACTIVE_PLAN} (antiga)"),
+                    true => old_name.clone(),
                     false => column.name.clone(),
                 };
                 let position = column.position + 1;

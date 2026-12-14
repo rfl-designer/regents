@@ -1313,7 +1313,12 @@ async fn the_migration_puts_the_interactive_plan_first_in_every_board(_app: Appl
     })
     .await?;
     let mut ids = Vec::new();
-    for (position, name) in [(0, "Backlog"), (1, "InteractivePlan"), (2, "Done")] {
+    for (position, name) in [
+        (0, "Backlog"),
+        (1, "InteractivePlan"),
+        (2, "Done"),
+        (3, "InteractivePlan (antiga)"),
+    ] {
         let column = create!(BoardColumn {
             board_id: board.id,
             name: name,
@@ -1337,8 +1342,9 @@ async fn the_migration_puts_the_interactive_plan_first_in_every_board(_app: Appl
         [
             ("InteractivePlan", ColumnKind::InteractivePlan, 0),
             ("Backlog", ColumnKind::Passive, 1),
-            ("InteractivePlan (antiga)", ColumnKind::Passive, 2),
+            ("InteractivePlan (antiga 2)", ColumnKind::Passive, 2),
             ("Done", ColumnKind::Passive, 3),
+            ("InteractivePlan (antiga)", ColumnKind::Passive, 4),
         ]
     );
     assert_eq!(columns[0].next_column_id, Some(ids[0]));

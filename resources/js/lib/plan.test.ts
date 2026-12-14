@@ -1,42 +1,50 @@
 import { expect, test } from 'vite-plus/test';
 
-import { holdUnsaved, settleDrafts, trackDraft } from '@/lib/plan';
+import { holdUnsaved, settleDrafts, trackDraft, writing } from '@/lib/plan';
+
+const later = () => new Promise((resolve) => setTimeout(resolve, 0));
+
+/** A write the test finishes by hand. */
+function pending(order: string[], name: string) {
+    let finish = (_ok: boolean) => {};
+    const start = () =>
+        new Promise<boolean>((resolve) => {
+            order.push(`${name} started`);
+            finish = (ok) => {
+                order.push(`${name} ${ok ? 'saved' : 'failed'}`);
+                resolve(ok);
+            };
+        });
+
+    return { start, finish: (ok: boolean) => finish(ok) };
+}
 
 test('a round waits for the typed texts and for the draft writes on the way', async () => {
     const order: string[] = [];
-    let finish = () => {};
-    void trackDraft(
-        5,
-        new Promise<boolean>((resolve) => {
-            finish = () => {
-                order.push('radio saved');
-                resolve(true);
-            };
-        }),
-        async () => true,
-    );
-    holdUnsaved(7, async () => {
+    const radio = pending(order, 'radio');
+    void trackDraft('a', 5, radio.start, async () => true);
+    holdUnsaved('a', 7, async () => {
         order.push('text saved');
         return true;
     });
-    holdUnsaved(8, async () => {
+    holdUnsaved('a', 8, async () => {
         order.push('never');
         return true;
     });
-    holdUnsaved(8, null);
+    holdUnsaved('a', 8, null);
 
-    const settled = settleDrafts().then((ok) => order.push(ok ? 'round sent' : 'stopped'));
-    await new Promise((resolve) => setTimeout(resolve, 0));
-    expect(order).toEqual(['text saved']);
-    finish();
+    const settled = settleDrafts('a').then((ok) => order.push(ok ? 'round sent' : 'stopped'));
+    await later();
+    expect(order).toEqual(['text saved', 'radio started']);
+    radio.finish(true);
     await settled;
 
-    expect(order).toEqual(['text saved', 'radio saved', 'round sent']);
+    expect(order).toEqual(['text saved', 'radio started', 'radio saved', 'round sent']);
 });
 
 test('a failed draft save stops the round and the next round retries it', async () => {
     const saved: string[] = [];
-    void trackDraft(1, Promise.resolve(true), async () => true);
+    void trackDraft('retry', 1, async () => true, async () => true);
     let fails = true;
     const write = async () => {
         if (fails) {
@@ -45,29 +53,64 @@ test('a failed draft save stops the round and the next round retries it', async 
         saved.push('answer 2');
         return true;
     };
-    const save = (): Promise<boolean> => trackDraft(2, write(), save);
+    const save = (): Promise<boolean> => trackDraft('retry', 2, write, save);
     void save();
 
-    expect(await settleDrafts()).toBe(false);
-    expect(await settleDrafts()).toBe(false);
+    expect(await settleDrafts('retry')).toBe(false);
+    expect(await settleDrafts('retry')).toBe(false);
     fails = false;
-    expect(await settleDrafts()).toBe(true);
+    expect(await settleDrafts('retry')).toBe(true);
     expect(saved).toEqual(['answer 2']);
-    expect(await settleDrafts()).toBe(true);
+    expect(await settleDrafts('retry')).toBe(true);
 });
 
 test('a newer save of the node replaces the failed one', async () => {
     const saved: string[] = [];
-    void trackDraft(3, Promise.resolve(false), async () => {
+    void trackDraft('newer', 3, async () => false, async () => {
         saved.push('old');
         return true;
     });
-    await settleDrafts();
-    holdUnsaved(3, async () => {
+    await settleDrafts('newer');
+    holdUnsaved('newer', 3, async () => {
         saved.push('new');
         return true;
     });
 
-    expect(await settleDrafts()).toBe(true);
+    expect(await settleDrafts('newer')).toBe(true);
     expect(saved).toEqual(['new']);
+});
+
+test('the writes of one node go in order, so a clear made during a save wins', async () => {
+    const order: string[] = [];
+    const put = pending(order, 'option');
+    const clear = pending(order, 'clear');
+    void trackDraft('order', 4, put.start, async () => true);
+    expect(writing(4)).toBe(true);
+    void trackDraft('order', 4, clear.start, async () => true);
+
+    const settled = settleDrafts('order');
+    await later();
+    expect(order).toEqual(['option started']);
+    put.finish(true);
+    await later();
+    clear.finish(true);
+
+    expect(await settled).toBe(true);
+    expect(order).toEqual(['option started', 'option saved', 'clear started', 'clear saved']);
+    expect(writing(4)).toBe(false);
+});
+
+test('a failed draft of another Quadro does not hold the round', async () => {
+    const retried: string[] = [];
+    void trackDraft('a', 10, async () => false, async () => {
+        retried.push('a');
+        return false;
+    });
+    await later();
+    void trackDraft('b', 11, async () => true, async () => true);
+
+    expect(await settleDrafts('b')).toBe(true);
+    expect(retried).toEqual([]);
+    expect(await settleDrafts('a')).toBe(false);
+    expect(retried).toEqual(['a']);
 });
