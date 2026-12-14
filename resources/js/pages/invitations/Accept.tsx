@@ -1,5 +1,7 @@
 import { Form, Head, Link, usePage } from '@inertiajs/react';
 
+import { useId } from 'react';
+
 import AuthLayout from '@/layouts/AuthLayout';
 import { focusFirstInvalid } from '@/lib/formErrors';
 import { useI18n } from '@/lib/i18n';
@@ -17,18 +19,32 @@ function Field({
     hint,
     ...props
 }: React.ComponentProps<'input'> & { label: string; error?: string; hint?: string }) {
+    const note = useId();
+
     return (
-        <label className="flex flex-col gap-1.5 text-sm font-medium">
-            {label}
-            <input required aria-invalid={error ? true : undefined} className={input} {...props} />
+        <div className="flex flex-col gap-1.5 text-sm font-medium">
+            <label className="flex flex-col gap-1.5">
+                {label}
+                <input
+                    required
+                    aria-invalid={error ? true : undefined}
+                    aria-describedby={error || hint ? note : undefined}
+                    className={input}
+                    {...props}
+                />
+            </label>
             {error ? (
-                <span role="alert" className="font-normal text-danger">
+                <span id={note} role="alert" className="font-normal text-danger">
                     {error}
                 </span>
             ) : (
-                hint && <span className="font-normal text-muted">{hint}</span>
+                hint && (
+                    <span id={note} className="font-normal text-muted">
+                        {hint}
+                    </span>
+                )
             )}
-        </label>
+        </div>
     );
 }
 
@@ -108,7 +124,7 @@ export default function Accept({ workspace, role, signed_in, tailscale_login }: 
                         <button
                             type="submit"
                             disabled={processing}
-                            className="min-h-11 rounded-lg bg-accent px-4 font-medium text-on-accent press disabled:opacity-60"
+                            className="min-h-11 scroll-mb-4 rounded-lg bg-accent px-4 font-medium text-on-accent press disabled:opacity-60"
                         >
                             {signed_in ? t('invitation_accept.accept') : t('invitation_accept.create_and_accept')}
                         </button>

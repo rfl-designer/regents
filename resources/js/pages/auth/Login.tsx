@@ -77,7 +77,7 @@ export default function Login() {
                         <button
                             type="submit"
                             disabled={processing}
-                            className="min-h-11 rounded-lg bg-accent px-4 font-medium text-on-accent press disabled:opacity-60"
+                            className="min-h-11 scroll-mb-4 rounded-lg bg-accent px-4 font-medium text-on-accent press disabled:opacity-60"
                         >
                             {t('auth.sign_in')}
                         </button>

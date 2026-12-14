@@ -1,7 +1,8 @@
 import { router, useForm, usePage } from '@inertiajs/react';
-import { useState } from 'react';
+import { useId, useState } from 'react';
 
 import { Problem, fieldClass } from '@/components/AgentFormParts';
+import { focusFirstInvalid } from '@/lib/formErrors';
 import { useI18n } from '@/lib/i18n';
 
 /** `login`: what `tailscale serve` says of this connection. `linked`: what the `User` linked. `vouches`: they are equal. */
@@ -66,6 +67,7 @@ export function TailscaleCard({ tailscale }: { tailscale: Tailscale }) {
 export function PasswordCard({ vouched }: { vouched: boolean }) {
     const { t } = useI18n();
     const form = useForm({ current_password: '', password: '' });
+    const note = useId();
 
     return (
         <form
@@ -74,7 +76,10 @@ export function PasswordCard({ vouched }: { vouched: boolean }) {
                 form.put('/password', {
                     preserveScroll: true,
                     onSuccess: () => form.reset(),
-                    onError: () => form.reset('current_password'),
+                    onError: (errors) => {
+                        if (errors.current_password) form.reset('current_password');
+                        focusFirstInvalid(errors);
+                    },
                 });
             }}
             aria-labelledby="password-title"
@@ -92,36 +97,47 @@ export function PasswordCard({ vouched }: { vouched: boolean }) {
                     <input
                         type="password"
                         required
+                        name="current_password"
                         autoComplete="current-password"
                         value={form.data.current_password}
-                        onChange={(event) => form.setData('current_password', event.target.value)}
+                        onChange={(event) => {
+                            form.setData('current_password', event.target.value);
+                            form.clearErrors('current_password');
+                        }}
+                        aria-invalid={form.errors.current_password ? true : undefined}
                         className={fieldClass}
                     />
                     <Problem text={form.errors.current_password} />
                 </label>
             )}
-            <label className="flex flex-col gap-1 text-sm text-muted">
-                {t('account.new_password')}
-                <input
-                    type="password"
-                    required
-                    autoComplete="new-password"
-                    minLength={12}
-                    maxLength={128}
-                    value={form.data.password}
-                    onChange={(event) => {
-                        form.setData('password', event.target.value);
-                        form.clearErrors('password');
-                    }}
-                    aria-invalid={form.errors.password ? true : undefined}
-                    className={fieldClass}
-                />
+            <div className="flex flex-col gap-1 text-sm text-muted">
+                <label className="flex flex-col gap-1">
+                    {t('account.new_password')}
+                    <input
+                        type="password"
+                        name="password"
+                        required
+                        autoComplete="new-password"
+                        minLength={12}
+                        maxLength={128}
+                        value={form.data.password}
+                        onChange={(event) => {
+                            form.setData('password', event.target.value);
+                            form.clearErrors('password');
+                        }}
+                        aria-invalid={form.errors.password ? true : undefined}
+                        aria-describedby={note}
+                        className={fieldClass}
+                    />
+                </label>
                 {form.errors.password ? (
-                    <Problem text={form.errors.password} />
+                    <div id={note}>
+                        <Problem text={form.errors.password} />
+                    </div>
                 ) : (
-                    <span>{t('auth.password_hint')}</span>
+                    <span id={note}>{t('auth.password_hint')}</span>
                 )}
-            </label>
+            </div>
             <div className="flex items-center gap-3">
                 <button
                     type="submit"
