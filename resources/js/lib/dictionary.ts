@@ -642,6 +642,8 @@ const ptBR = {
     'approval.expires_in': 'expira em {time}',
 
     'thread.reply_placeholder': 'Responder nesta Thread…',
+    'thread.open_page': 'Abrir a Thread em página',
+    'thread.open_drawer': 'Voltar ao painel',
     'workspace.gone': 'Você não faz mais parte deste Workspace',
     'workspace.go_home': 'Ir para o início',
 
@@ -1987,6 +1989,8 @@ const en: Record<Key, string> = {
     'approval.expires_in': 'expires in {time}',
 
     'thread.reply_placeholder': 'Reply in this Thread…',
+    'thread.open_page': 'Open the Thread as a page',
+    'thread.open_drawer': 'Back to the panel',
     'workspace.gone': 'You are no longer part of this Workspace',
     'workspace.go_home': 'Go to the start',
 

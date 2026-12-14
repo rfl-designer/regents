@@ -102,6 +102,7 @@ export default function Show({
     const directAgent = channel.direct?.agent ?? null;
     const focus = useFocus();
     const lens = board !== null && queryParam(page.url, 'view') === 'board';
+    const threadPage = useThreadPage(conversation);
     const openedTask = task && board?.tasks.find((item) => item.id === task.id);
     const visit = (query: string, only: string[]) =>
         router.visit(`${url}${query}`, { only, preserveState: true, preserveScroll: true });
@@ -110,7 +111,11 @@ export default function Show({
     return (
         <>
             <Head title={directAgent ? `@${directAgent.name}` : (other?.name ?? channel.name)} />
-            <header className="flex min-h-14 flex-wrap items-center gap-2 border-b max-sm:flex-nowrap border-line px-2 min-[821px]:px-4 [@media(min-width:821px)_and_(max-height:500px)]:flex-nowrap">
+            {/* The `Thread` page has its own header: one title on the page. */}
+            <header
+                hidden={threadPage}
+                className="flex min-h-14 flex-wrap items-center gap-2 border-b max-sm:flex-nowrap border-line px-2 min-[821px]:px-4 [@media(min-width:821px)_and_(max-height:500px)]:flex-nowrap"
+            >
                 <BackToList className="flex min-h-11 items-center rounded-lg px-3 text-sm text-muted hover:text-ink min-[821px]:hidden" />
                 {directAgent ? (
                     <DirectAgentHeader agent={directAgent} />
@@ -302,7 +307,7 @@ export default function Show({
                     </div>
                 )}
             </header>
-            {board && !lens && (
+            {board && !lens && !threadPage && (
                 <BoardStrip
                     board={board}
                     agents={agents}
@@ -709,6 +714,11 @@ function useFocus(): string {
     return queryParam(usePage().url, 'message') ?? '';
 }
 
+/** Whether the open `Thread` fills the page (`?thread=<id>&view=thread`) in place of the drawer. */
+function useThreadPage(conversation: Conversation): boolean {
+    return conversation.thread !== null && queryParam(usePage().url, 'view') === 'thread';
+}
+
 function Messages({ conversation, agents }: { conversation: Conversation; agents: ChannelAgent[] }) {
     const { t } = useI18n();
     const focus = useFocus();
@@ -815,6 +825,16 @@ function Messages({ conversation, agents }: { conversation: Conversation; agents
             }),
         [channelUrl],
     );
+    const threadPage = useThreadPage(conversation);
+    const layThread = useCallback(
+        (page: boolean) =>
+            router.visit(`${channelUrl}?thread=${openParentId}${page ? '&view=thread' : ''}`, {
+                only: ['conversation'],
+                preserveState: true,
+                preserveScroll: true,
+            }),
+        [channelUrl, openParentId],
+    );
     const closeThread = useCallback(
         () =>
             router.visit(channelUrl, {
@@ -885,6 +905,31 @@ function Messages({ conversation, agents }: { conversation: Conversation; agents
         conversation.read_marker,
     );
 
+    const thread = conversation.thread && (
+        <ThreadDrawer
+            key={`${conversation.thread.parent.id}:${focus}`}
+            thread={conversation.thread}
+            rootUrl={channelUrl}
+            rootLabel={rootLabel(t, channel, other)}
+            closedNotice={other?.removed ? t('channel.gone', { name: other.name }) : null}
+            agents={agents}
+            members={conversation.members}
+            composer={
+                channel.is_participant
+                    ? threadComposer(t, channel, agents, conversation.thread.agent_ids, paused)
+                    : null
+            }
+            pausedNotice={directAgent && paused ? t('channel.agent_paused', { name: directAgent.name }) : null}
+            page={threadPage}
+            onPage={layThread}
+            onClose={closeThread}
+        />
+    );
+
+    if (threadPage) {
+        return thread;
+    }
+
     return (
         <>
             <MessageList
@@ -913,24 +958,7 @@ function Messages({ conversation, agents }: { conversation: Conversation; agents
                     ))}
                 </ul>
             )}
-            {conversation.thread && (
-                <ThreadDrawer
-                    key={`${conversation.thread.parent.id}:${focus}`}
-                    thread={conversation.thread}
-                    rootUrl={channelUrl}
-                    rootLabel={rootLabel(t, channel, other)}
-                    closedNotice={other?.removed ? t('channel.gone', { name: other.name }) : null}
-                    agents={agents}
-                    members={conversation.members}
-                    composer={
-                        channel.is_participant
-                            ? threadComposer(t, channel, agents, conversation.thread.agent_ids, paused)
-                            : null
-                    }
-                    pausedNotice={directAgent && paused ? t('channel.agent_paused', { name: directAgent.name }) : null}
-                    onClose={closeThread}
-                />
-            )}
+            {thread}
             {channel.is_participant &&
                 (other?.removed ? (
                     <p className="border-t border-line p-4 text-center text-sm text-muted">
