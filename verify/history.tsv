@@ -1677,3 +1677,5 @@ ts	id	event	commit	hash	note	result
 2026-12-14T10:55:48Z	plan-ui-drafts	sync	4e3c726	34e909c17faf847f	li sendDraft e usePlan em resources/js/lib/plan.ts: a fila ainda guarda a ordem por nó e por Quadro e refaz a falha; a propriedade segue igual	holds
 2026-12-14T11:04:02Z	plan-ui-drafts	run	b60ecb2	7fd6bd402ab33ae6	exit 0, 5.3 s	holds
 2026-12-14T11:04:08Z	plan-ui-drafts	sync	b60ecb2	7fd6bd402ab33ae6	li lockRound, roundLocked e useRoundLocked novos em resources/js/lib/plan.ts: a fila de rascunhos não mudou e a trava só impede respostas novas durante a rodada; a propriedade segue igual	holds
+2026-12-14T11:40:33Z	plan-ui-drafts	run	6521fb0	de194bcdb9e55676	exit 0, 6.1 s	holds
+2026-12-14T11:40:40Z	plan-ui-drafts	sync	6521fb0	de194bcdb9e55676	li planReads e usePlan em resources/js/lib/plan.ts: a fila de rascunhos não mudou, só a ordem das leituras do Quadro; a propriedade segue igual	holds
