@@ -21,6 +21,7 @@ hex = "0.4"
 imagesize = "0.14"
 laravel-rust = { version = "0.2", features = ["database-postgres", "redis", "sqs"] }
 mimalloc = "0.1"
+qrcode = { version = "0.14", default-features = false, features = ["svg"] }
 regents-protocol = { path = "protocol" }
 ring = "0.17"
 sentry = { version = "0.49", default-features = false, features = ["reqwest", "rustls", "tracing"] }

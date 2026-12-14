@@ -65,6 +65,13 @@ pub fn behind_tailscale() -> Application {
     configure().with_envs([("TAILSCALE_SERVE", "true")]).create()
 }
 
+/// The `database` driver of the instance: ending the sessions of a `User` deletes their rows.
+pub fn with_database_sessions() -> Application {
+    configure()
+        .with_envs([("SESSION_DRIVER", "database"), ("TAILSCALE_SERVE", "true")])
+        .create()
+}
+
 pub fn without_push_actions() -> Application {
     configure().with_envs([("FEATURE_PUSH_ACTIONS", "false")]).create()
 }

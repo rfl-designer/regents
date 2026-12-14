@@ -25,6 +25,7 @@ mod run;
 mod setup_token;
 mod task_worktree_removal;
 mod user;
+mod user_totp;
 mod wiki;
 mod workspace;
 
@@ -70,5 +71,6 @@ pub use run::{
 pub use setup_token::{SetupToken, SetupTokenFactory};
 pub use task_worktree_removal::TaskWorktreeRemoval;
 pub use user::{Locale, User, UserFactory};
+pub use user_totp::{UserTotp, UserTotpFactory};
 pub use wiki::{AgentMemory, AgentMemoryRevision, WikiPage, WikiPageRevision};
 pub use workspace::{OnboardingStep, Workspace, WorkspaceFactory, is_known_timezone};

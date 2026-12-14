@@ -52,5 +52,6 @@ pub mod setup;
 pub mod task_worktrees;
 pub mod tasks;
 pub mod threads;
+pub mod totp;
 pub mod wiki;
 pub mod workspaces;
