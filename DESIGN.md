@@ -37,6 +37,10 @@
 - **A place of the Workspace shows in one position only. When the collapsed sidebar shows Wiki, Routines and "Explorar canais", the Rail hides them.**
   Why: the same link in two places next to each other is noise (inferred, confirmed by the owner).
   <!-- 2026-12-12, Task 14: rule approved with "D" -->
+- **Each channel and `DirectMessage` in the sidebar shows a badge with the count of its unread `Message`s, also a channel at the "mentions" level (the default of a channel). The accent tone (`bg-accent`) is only for a conversation with a mention or a `DirectMessage`; the other channels use the neutral tone (`bg-line text-ink`). A muted conversation ("nothing") shows no badge. Over 99, the badge shows `99+`. In the collapsed sidebar, the icon of Channels counts only the mentions (no badge without one); the icon of Direct messages counts every unread `Message`.**
+  Why: the owner wants to see how much there is to read in each conversation, and the accent must call only for what is for the owner (inferred, confirmed by the owner). A count of every unread `Message` on the Channels icon is noise.
+  Reference: `unreadBadge`, `sumBadges` and `sumMentions` in `resources/js/lib/badges.ts`; `UnreadPill` and `IconBadge` in `resources/js/layouts/ShellLayout.tsx`.
+  <!-- 2026-12-14, Task 26: "o usuário ver uma badge com a quantidade de mensagem não lida no canal ou dm"; rule approved with "b" (Channels icon counts only mentions) -->
 
 ## Interaction
 
