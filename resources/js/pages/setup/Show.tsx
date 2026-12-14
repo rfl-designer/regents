@@ -59,7 +59,7 @@ export default function Show() {
                             name="password"
                             type="password"
                             autoComplete="new-password"
-                            minLength={8}
+                            minLength={12}
                             maxLength={128}
                             hint={t('auth.password_hint')}
                             error={errors.password}

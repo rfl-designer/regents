@@ -5,6 +5,7 @@ use app::actions::audit_trail::{self, Filters};
 use app::events::MembershipChanged;
 use app::models::{Device, DeviceState, Invitation, InvitationRole, User};
 use laravel::event;
+use laravel::http::Method;
 use laravel::testing::prelude::*;
 use serde_json::json;
 use support::world::{World, world};
@@ -95,6 +96,29 @@ async fn a_request_from_funnel_is_refused_on_every_route(app: Application) {
             .header("tailscale-funnel-request", "?1")
             .await
             .assert_status(403);
+    }
+}
+
+const FUNNEL: &str = "tailscale-funnel-request";
+
+#[laravel::test(app = app::testing::with_public_access)]
+async fn with_public_access_the_funnel_reaches_the_login_but_never_a_device_route(app: Application) {
+    app.get("/login").header(FUNNEL, "?1").await.assert_ok();
+
+    let device_routes = [
+        (Method::POST, "/api/device/pairings"),
+        (Method::POST, "/api/device/pairings/token"),
+        (Method::DELETE, "/api/device"),
+        (Method::GET, "/api/device/channel"),
+        (Method::GET, "/device/install.sh"),
+    ];
+    for (method, path) in device_routes {
+        app.request(method.clone(), path)
+            .header(FUNNEL, "?1")
+            .await
+            .assert_forbidden();
+        let status = app.request(method, path).await.status();
+        assert_ne!(status, 403, "{path} answers the Tailnet");
     }
 }
 
@@ -221,6 +245,24 @@ async fn accepting_an_invitation_links_the_login_only_when_the_box_is_marked(app
         .first_or_fail()
         .await?;
     assert_eq!(caio.tailscale_login, None);
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn a_new_password_has_at_least_12_characters(app: Application) -> laravel::Result<()> {
+    let ana = User::factory().create().await?;
+
+    app.put("/password")
+        .acting_as(&ana)
+        .json(json!({ "current_password": "password", "password": "onze-chars!" }))
+        .await
+        .assert_invalid_messages(&[("password", "A senha tem no mínimo 12 caracteres.")]);
+    app.put("/password")
+        .acting_as(&ana)
+        .json(json!({ "current_password": "password", "password": "doze-chars!!" }))
+        .await
+        .assert_valid(&["password"]);
 
     Ok(())
 }

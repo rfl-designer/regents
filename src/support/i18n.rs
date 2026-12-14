@@ -137,8 +137,8 @@ pub static TEXTS: &[(&str, &str)] = &[
     ("Informe um e-mail válido.", "Enter a valid email."),
     ("Informe a senha.", "Enter the password."),
     (
-        "A senha tem no mínimo 8 caracteres.",
-        "The password has at least 8 characters.",
+        "A senha tem no mínimo 12 caracteres.",
+        "The password has at least 12 characters.",
     ),
     (
         "A senha tem no máximo 128 caracteres.",

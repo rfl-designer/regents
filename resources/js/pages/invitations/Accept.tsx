@@ -65,7 +65,7 @@ export default function Accept({ workspace, role, signed_in, tailscale_login }: 
                                     name="password"
                                     type="password"
                                     autoComplete="new-password"
-                                    minLength={8}
+                                    minLength={12}
                                     maxLength={128}
                                     hint={t('auth.password_hint')}
                                     error={errors.password}

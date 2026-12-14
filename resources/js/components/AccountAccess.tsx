@@ -106,7 +106,7 @@ export function PasswordCard({ vouched }: { vouched: boolean }) {
                     type="password"
                     required
                     autoComplete="new-password"
-                    minLength={8}
+                    minLength={12}
                     maxLength={128}
                     value={form.data.password}
                     onChange={(event) => form.setData('password', event.target.value)}

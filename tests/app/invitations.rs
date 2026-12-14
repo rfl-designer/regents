@@ -179,6 +179,26 @@ async fn a_guest_accepts_with_new_details_and_is_logged_in_with_remember(app: Ap
 }
 
 #[laravel::test]
+async fn a_guest_password_of_11_characters_is_refused(app: Application) -> laravel::Result<()> {
+    let setup = setup().await?;
+    invitation_by(&setup.owner_member, InvitationRole::Member).await?;
+
+    app.post(URL)
+        .form([
+            ("name", "Bia"),
+            ("email", "bia@example.com"),
+            ("password", "onze-chars!"),
+        ])
+        .await
+        .assert_invalid_messages(&[("password", "A senha tem no mínimo 12 caracteres.")])
+        .assert_guest();
+    app.assert_database_missing("users", json!({ "email": "bia@example.com" }))
+        .await;
+
+    Ok(())
+}
+
+#[laravel::test]
 async fn a_logged_in_user_accepts_without_a_new_user(app: Application) -> laravel::Result<()> {
     let setup = setup().await?;
     invitation_by(&setup.owner_member, InvitationRole::Admin).await?;
