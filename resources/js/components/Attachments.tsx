@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { type ComponentProps, type ReactNode, useEffect, useRef, useState } from 'react';
 
 import { extensionLabel, formatSize, isPreviewable, previewSize } from '@/lib/attachments';
 import { useI18n } from '@/lib/i18n';
@@ -7,7 +7,7 @@ import type { AttachmentPayload } from '@/types/messages';
 /** The files of a `Message`: images with a preview that opens large, anything else (SVG too) as a download card. */
 export default function Attachments({ attachments }: { attachments: AttachmentPayload[] }) {
     const { t } = useI18n();
-    const [viewing, setViewing] = useState<AttachmentPayload | null>(null);
+    const gallery = useGallery();
     if (attachments.length === 0) {
         return null;
     }
@@ -17,26 +17,33 @@ export default function Attachments({ attachments }: { attachments: AttachmentPa
             {attachments.map((attachment) => (
                 <li key={attachment.id} className="max-w-full min-w-0">
                     {isPreviewable(attachment.content_type) ? (
-                        <ImagePreview attachment={attachment} onOpen={() => setViewing(attachment)} />
+                        <ImagePreview attachment={attachment} onOpen={gallery.open} />
                     ) : (
                         <FileCard attachment={attachment} />
                     )}
                 </li>
             ))}
-            {viewing && <Viewer attachment={viewing} onClose={() => setViewing(null)} />}
+            {gallery.viewer}
         </ul>
     );
 }
 
-function ImagePreview({ attachment, onOpen }: { attachment: AttachmentPayload; onOpen: () => void }) {
+function ImagePreview({
+    attachment,
+    onOpen,
+}: {
+    attachment: AttachmentPayload;
+    onOpen: (trigger: HTMLElement) => void;
+}) {
     const { t } = useI18n();
     const box = previewSize(attachment.width, attachment.height);
 
     return (
         <button
             type="button"
-            onClick={onOpen}
+            onClick={(event) => onOpen(event.currentTarget)}
             aria-label={t('attachments.open', { name: attachment.name })}
+            {...galleryData(attachment)}
             className="block max-w-full overflow-hidden rounded-lg border border-line bg-canvas"
         >
             <img
@@ -86,39 +93,159 @@ function FileIcon({ label }: { label: string }) {
     );
 }
 
-export function Viewer({ attachment, onClose }: { attachment: AttachmentPayload; onClose: () => void }) {
+export type GalleryImage = { url: string; name: string; size: number | null };
+
+/** Marks an image button as part of the gallery of its conversation. */
+export function galleryData(image: { url: string; name: string; size?: number | null }) {
+    return {
+        'data-gallery-src': image.url,
+        'data-gallery-name': image.name,
+        'data-gallery-size': image.size ?? undefined,
+    };
+}
+
+/**
+ * Every image of the conversation of `trigger`, in the order of the page, and the place of `trigger` in it. The
+ * conversation is the open dialog (drawer) that holds `trigger`, or else the page without its dialogs.
+ */
+export function conversationImages(trigger: HTMLElement): { images: GalleryImage[]; index: number } {
+    const dialog = trigger.closest('dialog');
+    const buttons = [...(dialog ?? document).querySelectorAll<HTMLElement>('[data-gallery-src]')].filter(
+        (button) => button.closest('dialog') === dialog,
+    );
+
+    return {
+        images: buttons.map(({ dataset }) => ({
+            url: dataset.gallerySrc ?? '',
+            name: dataset.galleryName ?? '',
+            size: dataset.gallerySize ? Number(dataset.gallerySize) : null,
+        })),
+        index: Math.max(0, buttons.indexOf(trigger)),
+    };
+}
+
+/** Opens the `Viewer` on the images of the conversation, from the image a click chose. */
+export function useGallery(): { open: (trigger: HTMLElement) => void; viewer: ReactNode } {
+    const [gallery, setGallery] = useState<ReturnType<typeof conversationImages> | null>(null);
+
+    return {
+        open: (trigger) => setGallery(conversationImages(trigger)),
+        viewer: gallery && <Viewer images={gallery.images} start={gallery.index} onClose={() => setGallery(null)} />,
+    };
+}
+
+const SWIPE = 50;
+
+/** One image at a time, large, with the previous and next image of the conversation: arrows, ← →, or a swipe. */
+export function Viewer({ images, start, onClose }: { images: GalleryImage[]; start: number; onClose: () => void }) {
     const { locale, t } = useI18n();
     const dialog = useRef<HTMLDialogElement>(null);
+    const swipe = useRef<{ x: number; moved: boolean } | null>(null);
+    const [index, setIndex] = useState(start);
     useEffect(() => dialog.current?.showModal(), []);
+    const image = images[index];
+    const go = (to: number) => to >= 0 && to < images.length && setIndex(to);
+    const several = images.length > 1;
 
     return (
         <dialog
             ref={dialog}
-            aria-label={attachment.name}
+            aria-label={image.name}
             onClose={onClose}
+            onKeyDown={(event) => {
+                if (event.key === 'ArrowRight') go(index + 1);
+                if (event.key === 'ArrowLeft') go(index - 1);
+            }}
+            onPointerDown={(event) => {
+                swipe.current = { x: event.clientX, moved: false };
+            }}
+            onPointerUp={(event) => {
+                const dx = event.clientX - (swipe.current?.x ?? event.clientX);
+                if (several && Math.abs(dx) > SWIPE && swipe.current) {
+                    swipe.current.moved = true;
+                    go(index + (dx < 0 ? 1 : -1));
+                }
+            }}
             // The dialog fills the screen, so a click on its own surface (not on the image) is a click outside.
-            onClick={(event) => event.target === event.currentTarget && event.currentTarget.close()}
-            className="m-auto size-full max-h-none max-w-none bg-transparent p-0 text-white backdrop:bg-black/80"
+            onClick={(event) => {
+                if (swipe.current?.moved) {
+                    swipe.current = null;
+                    return;
+                }
+                if (event.target === event.currentTarget || event.target === event.currentTarget.firstChild) {
+                    event.currentTarget.close();
+                }
+            }}
+            className="viewer m-auto size-full max-h-none max-w-none bg-transparent p-0 text-white backdrop:bg-black/85"
         >
-            <div className="flex size-full flex-col items-center justify-center gap-2 p-4">
+            <div
+                className={`flex size-full flex-col items-center justify-center gap-2 px-4 pt-16 pb-4 min-[640px]:px-16 ${several ? 'max-[639px]:pb-20' : ''}`}
+            >
                 <img
-                    src={attachment.url}
-                    alt={attachment.name}
-                    className="min-h-0 max-w-full flex-1 rounded-lg object-contain"
+                    key={image.url}
+                    src={image.url}
+                    alt={image.name}
+                    draggable={false}
+                    className="min-h-0 max-w-full flex-1 touch-pan-y rounded-lg object-contain select-none"
                 />
-                <p className="max-w-full truncate rounded-full bg-black/60 px-3 py-1 text-sm">
-                    {attachment.name} · {formatSize(attachment.size, locale)}
+                <p className="flex max-w-full items-baseline gap-2 rounded-full bg-black/60 px-3 py-1 text-sm">
+                    <span className="truncate">
+                        {image.name}
+                        {image.size !== null && ` · ${formatSize(image.size, locale)}`}
+                    </span>
+                    {several && (
+                        <span className="shrink-0 text-xs text-white/70 tabular-nums">
+                            {t('attachments.position', { n: index + 1, total: images.length })}
+                        </span>
+                    )}
                 </p>
             </div>
-            <button
-                type="button"
+            {several && (
+                <>
+                    <ViewerButton
+                        label={t('attachments.previous')}
+                        disabled={index === 0}
+                        onClick={() => go(index - 1)}
+                        className="left-3 max-[639px]:bottom-4 min-[640px]:top-1/2 min-[640px]:-translate-y-1/2"
+                    >
+                        ‹
+                    </ViewerButton>
+                    <ViewerButton
+                        label={t('attachments.next')}
+                        disabled={index === images.length - 1}
+                        onClick={() => go(index + 1)}
+                        className="right-3 max-[639px]:bottom-4 min-[640px]:top-1/2 min-[640px]:-translate-y-1/2"
+                    >
+                        ›
+                    </ViewerButton>
+                </>
+            )}
+            <ViewerButton
+                label={t('common.close')}
                 autoFocus
                 onClick={() => dialog.current?.close()}
-                aria-label={t('common.close')}
-                className="absolute top-3 right-3 flex size-11 items-center justify-center rounded-full bg-black/60 text-2xl text-white"
+                className="top-3 right-3"
             >
                 ×
-            </button>
+            </ViewerButton>
         </dialog>
+    );
+}
+
+function ViewerButton({
+    label,
+    className,
+    children,
+    ...rest
+}: { label: string; className: string; children: ReactNode } & Omit<ComponentProps<'button'>, 'aria-label'>) {
+    return (
+        <button
+            type="button"
+            aria-label={label}
+            {...rest}
+            className={`absolute flex size-11 items-center justify-center rounded-full bg-black/60 text-2xl text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white disabled:opacity-30 ${className}`}
+        >
+            {children}
+        </button>
     );
 }

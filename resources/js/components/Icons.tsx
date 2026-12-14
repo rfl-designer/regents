@@ -159,3 +159,19 @@ export function ChevronIcon() {
         </Icon>
     );
 }
+
+export function ExpandIcon() {
+    return (
+        <Icon>
+            <path d="M9.5 2.5h4v4M13.5 2.5 9 7M6.5 13.5h-4v-4M2.5 13.5 7 9" />
+        </Icon>
+    );
+}
+
+export function CollapseIcon() {
+    return (
+        <Icon>
+            <path d="M13.5 6.5h-4v-4M9.5 6.5 14 2M2.5 9.5h4v4M6.5 9.5 2 14" />
+        </Icon>
+    );
+}

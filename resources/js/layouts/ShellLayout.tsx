@@ -42,7 +42,7 @@ import type { ApprovalPayload } from '@/types/approvals';
 import type { DeviceState } from '@/types/devices';
 import type { MessagePayload } from '@/types/messages';
 import { mentionsHandle } from '@/lib/mentions';
-import { dotCount } from '@/lib/badges';
+import { dotCount, sumBadges, sumMentions, type UnreadBadge, unreadBadge } from '@/lib/badges';
 import { logoutHere, registerWorker, syncSubscription } from '@/lib/push';
 import type { AttentionItem as Item, DirectItem, NotificationLevel, Shell } from '@/types/shell';
 import { AttentionEntry, EnableNotifications } from '@/components/AttentionEntries';
@@ -553,13 +553,13 @@ function CollapsedColumn({
     const root = `/workspaces/${shell.workspace.id}`;
     const base = `${root}/channels`;
     const path = url.split('?')[0];
-    const channelMentions = shell.channels.reduce(
-        (sum, channel) => sum + (alerts(channel.notification_level) ? (mentions[channel.id] ?? 0) : 0),
-        0,
+    const channelBadge = sumMentions(
+        shell.channels.map((channel) =>
+            unreadBadge(channel.notification_level, unread[channel.id] ?? 0, mentions[channel.id] ?? 0),
+        ),
     );
-    const directUnread = directMessages.reduce(
-        (sum, item) => sum + (alerts(item.notification_level) ? (unread[item.id] ?? 0) : 0),
-        0,
+    const directBadge = sumBadges(
+        directMessages.map((item) => unreadBadge(item.notification_level, unread[item.id] ?? 0, 0, true)),
     );
     const inChannel = shell.channels.some((channel) => path === `${base}/${channel.id}`) || path === base;
     const inDirect = directMessages.some((item) => path === `${base}/${item.id}`);
@@ -613,8 +613,12 @@ function CollapsedColumn({
                     icon={<ChannelsIcon />}
                     current={inChannel}
                     badge={
-                        channelMentions > 0 && (
-                            <IconBadge count={channelMentions} tone="accent" label={t('shell.unread_mentions')} />
+                        channelBadge && (
+                            <IconBadge
+                                count={channelBadge.count}
+                                tone={channelBadge.tone}
+                                label={unreadLabel(t, channelBadge)}
+                            />
                         )
                     }
                 >
@@ -636,7 +640,13 @@ function CollapsedColumn({
                     icon={<InboxIcon />}
                     current={inDirect}
                     badge={
-                        directUnread > 0 && <IconBadge count={directUnread} tone="accent" label={t('shell.unread')} />
+                        directBadge && (
+                            <IconBadge
+                                count={directBadge.count}
+                                tone={directBadge.tone}
+                                label={unreadLabel(t, directBadge)}
+                            />
+                        )
                     }
                 >
                     <div className="flex flex-col gap-0.5 p-2">
@@ -689,15 +699,48 @@ function CollapsedColumn({
 }
 
 /** The count over an icon of the collapsed sidebar, in the place of the counts over the Workspaces of the Rail. */
-function IconBadge({ count, tone, label }: { count: number; tone: 'warn' | 'accent'; label: string }) {
+function IconBadge({ count, tone, label }: { count: number; tone: 'warn' | UnreadBadge['tone']; label: string }) {
     return (
         <span
-            className={`absolute -top-1 -right-1 flex h-5 min-w-5 items-center justify-center rounded-full px-1 font-sans text-xs font-semibold tabular-nums ${tone === 'warn' ? 'bg-(--warn-fg) text-canvas' : 'bg-accent text-on-accent'}`}
+            className={`absolute -top-1 -right-1 flex h-5 min-w-5 items-center justify-center rounded-full px-1 font-sans text-xs font-semibold tabular-nums ${badgeTone[tone]}`}
         >
-            {dotCount(count)}
+            <span aria-hidden="true">{dotCount(count)}</span>
             <span className="sr-only">{label}</span>
         </span>
     );
+}
+
+const badgeTone = {
+    warn: 'bg-(--warn-fg) text-canvas',
+    accent: 'bg-accent text-on-accent',
+    quiet: 'bg-line text-ink',
+};
+
+/** The unread count at the end of the row of a conversation in the sidebar. */
+function UnreadPill({ badge }: { badge: UnreadBadge | null }) {
+    const { t } = useI18n();
+    if (!badge) {
+        return null;
+    }
+
+    return (
+        <span
+            className={`ml-auto flex h-5 min-w-5 shrink-0 items-center justify-center rounded-full px-1.5 text-xs font-semibold tabular-nums ${badgeTone[badge.tone]}`}
+        >
+            <span aria-hidden="true">{dotCount(badge.count)}</span>
+            <span className="sr-only">{unreadLabel(t, badge)}</span>
+        </span>
+    );
+}
+
+function unreadLabel(t: ReturnType<typeof useI18n>['t'], badge: UnreadBadge): string {
+    const mentions = t('shell.mention_count', { count: badge.mentions });
+    if (badge.count === badge.mentions) {
+        return mentions;
+    }
+    const unread = t('shell.unread_count', { count: badge.count });
+
+    return badge.mentions > 0 ? `${unread}, ${mentions}` : unread;
 }
 
 function SidebarToggle({ label, onClick }: { label: string; onClick: () => void }) {
@@ -733,7 +776,7 @@ function ChannelRows({ data }: { data: SidebarData }) {
                             aria-current={url === href ? 'page' : undefined}
                             className="flex min-h-11 min-w-0 flex-1 items-center gap-2 rounded-lg px-3 text-muted hover:text-ink aria-[current=page]:font-medium aria-[current=page]:text-ink"
                         >
-                            <span aria-hidden="true" className="w-4 text-center font-mono">
+                            <span aria-hidden="true" className="w-4 shrink-0 text-center font-mono">
                                 {channel.visibility === 'private' ? <LockIcon /> : '#'}
                             </span>
                             <span
@@ -748,12 +791,13 @@ function ChannelRows({ data }: { data: SidebarData }) {
                                     {shell.channel_mute && <MutedMark />}
                                 </>
                             )}
-                            {alerts(channel.notification_level) && mentions[channel.id] > 0 && (
-                                <span className="ml-auto rounded-full bg-accent px-2 text-xs font-semibold text-on-accent">
-                                    {mentions[channel.id]}
-                                    <span className="sr-only">{t('shell.unread_mentions')}</span>
-                                </span>
-                            )}
+                            <UnreadPill
+                                badge={unreadBadge(
+                                    channel.notification_level,
+                                    unread[channel.id] ?? 0,
+                                    mentions[channel.id] ?? 0,
+                                )}
+                            />
                         </Link>
                         {shell.channel_mute && (
                             <MuteMenu
@@ -815,12 +859,7 @@ function DirectRows({ data }: { data: SidebarData }) {
                                     {shell.channel_mute && <MutedMark />}
                                 </>
                             )}
-                            {alerts(item.notification_level) && unread[item.id] > 0 && (
-                                <span className="ml-auto rounded-full bg-accent px-2 text-xs font-semibold text-on-accent">
-                                    {unread[item.id]}
-                                    <span className="sr-only">{t('shell.unread')}</span>
-                                </span>
-                            )}
+                            <UnreadPill badge={unreadBadge(item.notification_level, unread[item.id] ?? 0, 0, true)} />
                         </Link>
                         {shell.channel_mute && (
                             <MuteMenu

@@ -160,6 +160,8 @@ pub async fn show(
             backlinks => wiki::backlinks(&reach, &page).await?,
             revisions => wiki::revisions(&page).await?,
             from => from.map(|channel| json!({ "id": channel.id, "name": channel.name, "visibility": channel.visibility })),
+            pages => wiki::list(&reach, None).await?,
+            scopes => scopes(&reach).await?,
         },
     ))
 }

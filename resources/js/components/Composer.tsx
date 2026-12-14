@@ -249,28 +249,38 @@ export default function Composer({
                     </>
                 )}
                 {selected && <MentionAutocomplete matches={matches} active={matches.indexOf(selected)} onPick={pick} />}
-                <textarea
-                    ref={field}
-                    value={text}
-                    onChange={(event) => {
-                        setCursor(event.target.selectionStart);
-                        setActive(0);
-                        change(event.target.value);
-                    }}
-                    onSelect={(event) => setCursor(event.currentTarget.selectionStart)}
-                    onKeyDown={keyDown}
-                    onPaste={paste}
-                    role="combobox"
-                    aria-expanded={selected !== undefined}
-                    aria-controls={selected ? MENTION_LIST_ID : undefined}
-                    aria-autocomplete="list"
-                    aria-activedescendant={selected ? optionId(selected) : undefined}
-                    rows={1}
-                    maxLength={40_000}
-                    aria-label={placeholder}
-                    placeholder={placeholder}
-                    className="field-sizing-content max-h-48 min-h-11 flex-1 resize-none rounded-lg border border-line bg-panel px-3 py-2.5 text-sm outline-none focus:border-accent"
-                />
+                <div className="relative flex min-w-0 flex-1">
+                    <textarea
+                        ref={field}
+                        value={text}
+                        onChange={(event) => {
+                            setCursor(event.target.selectionStart);
+                            setActive(0);
+                            change(event.target.value);
+                        }}
+                        onSelect={(event) => setCursor(event.currentTarget.selectionStart)}
+                        onKeyDown={keyDown}
+                        onPaste={paste}
+                        role="combobox"
+                        aria-expanded={selected !== undefined}
+                        aria-controls={selected ? MENTION_LIST_ID : undefined}
+                        aria-autocomplete="list"
+                        aria-activedescendant={selected ? optionId(selected) : undefined}
+                        rows={1}
+                        maxLength={40_000}
+                        aria-label={placeholder}
+                        className="field-sizing-content max-h-48 min-h-11 w-full resize-none rounded-lg border border-line bg-panel px-3 py-2.5 text-sm outline-none focus:border-accent"
+                    />
+                    {/* Chrome cuts a long `placeholder` of a `textarea` without "…"; this line shows it. */}
+                    {text === '' && (
+                        <span
+                            aria-hidden
+                            className="pointer-events-none absolute inset-x-px top-px truncate px-3 py-2.5 text-sm text-ink/50 pointer-coarse:text-[max(16px,1em)]"
+                        >
+                            {placeholder}
+                        </span>
+                    )}
+                </div>
                 <button
                     type="submit"
                     className="min-h-11 rounded-lg bg-accent px-4 text-sm font-semibold text-on-accent press disabled:bg-line disabled:text-muted"
