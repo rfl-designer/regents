@@ -1,0 +1,255 @@
+import '@xyflow/react/dist/style.css';
+
+import dagre from '@dagrejs/dagre';
+import {
+    Background,
+    Controls,
+    type Edge,
+    Handle,
+    MarkerType,
+    type Node,
+    type NodeProps,
+    Position,
+    ReactFlow,
+} from '@xyflow/react';
+import { useState } from 'react';
+
+import { PlanBar, usePlanActions } from '@/components/PlanBoard';
+import PlanNodeCard from '@/components/PlanNodeCard';
+import { useI18n } from '@/lib/i18n';
+import { onFrontier } from '@/lib/plan';
+import type { DecisionNode, Plan } from '@/types/board';
+
+const WIDTH = 240;
+const HEIGHT = 96;
+const GAP = 24;
+
+type CardData = { node: DecisionNode; frontier: boolean };
+type AreaData = { label: string };
+type DestinationData = { text: string; label: string };
+type CanvasNode = Node<CardData, 'card'> | Node<AreaData, 'area'> | Node<DestinationData, 'destination'>;
+
+const SITUATION_CLASS: Record<DecisionNode['situation'], string> = {
+    open: 'border-line bg-panel',
+    settled: 'border-accent/40 bg-accent/10',
+    fog: 'border-dashed border-line bg-canvas text-muted',
+    out_of_scope: 'border-line bg-canvas text-muted',
+    discarded: 'border-line bg-panel opacity-50',
+};
+
+/**
+ * The `Quadro` as a graph: one card per node in layers from the dependencies (top to bottom), an edge from each
+ * dependency to the node that waits for it, a dashed edge from a `grilling` ticket to each of its questions. The
+ * destination of the `wayfinder` sits on top; the fog and the nodes out of scope are two areas on the right.
+ */
+export function canvasGraph(plan: Plan, labels: { fog: string; outOfScope: string; destination: string }) {
+    const main = plan.nodes.filter((node) => node.situation !== 'fog' && node.situation !== 'out_of_scope');
+    const graph = new dagre.graphlib.Graph();
+    graph.setGraph({ rankdir: 'TB', nodesep: 32, ranksep: 56 });
+    graph.setDefaultEdgeLabel(() => ({}));
+    const ids = new Set(plan.nodes.map((node) => node.id));
+    for (const node of main) {
+        graph.setNode(String(node.id), { width: WIDTH, height: HEIGHT });
+    }
+    const edges: Edge[] = [];
+    for (const node of plan.nodes) {
+        for (const dependency of node.depends_on.filter((id) => ids.has(id))) {
+            edges.push({
+                id: `dependency-${dependency}-${node.id}`,
+                source: String(dependency),
+                target: String(node.id),
+                markerEnd: { type: MarkerType.ArrowClosed },
+            });
+            if (graph.hasNode(String(dependency)) && graph.hasNode(String(node.id))) {
+                graph.setEdge(String(dependency), String(node.id));
+            }
+        }
+        if (node.parent_id !== null && ids.has(node.parent_id)) {
+            edges.push({
+                id: `parent-${node.parent_id}-${node.id}`,
+                source: String(node.parent_id),
+                target: String(node.id),
+                style: { strokeDasharray: '6 4' },
+            });
+            if (graph.hasNode(String(node.parent_id)) && graph.hasNode(String(node.id))) {
+                graph.setEdge(String(node.parent_id), String(node.id));
+            }
+        }
+    }
+    dagre.layout(graph);
+
+    const card = (node: DecisionNode, x: number, y: number): CanvasNode => {
+        const frontier = onFrontier(node, plan.nodes);
+        return {
+            id: String(node.id),
+            type: 'card',
+            position: { x, y },
+            data: { node, frontier },
+            className: frontier ? 'plan-frontier' : undefined,
+            draggable: false,
+            connectable: false,
+        };
+    };
+    const nodes: CanvasNode[] = main.map((node) => {
+        const at = graph.node(String(node.id));
+        return card(node, at.x - WIDTH / 2, at.y - HEIGHT / 2);
+    });
+    const right = Math.max(0, ...nodes.map((node) => node.position.x + WIDTH)) + 96;
+    const areas: [string, string, DecisionNode[]][] = [
+        ['fog', labels.fog, plan.nodes.filter((node) => node.situation === 'fog')],
+        ['out_of_scope', labels.outOfScope, plan.nodes.filter((node) => node.situation === 'out_of_scope')],
+    ];
+    let column = right;
+    for (const [key, label, members] of areas) {
+        if (members.length === 0) {
+            continue;
+        }
+        nodes.push({
+            id: `area-${key}`,
+            type: 'area',
+            position: { x: column, y: -48 },
+            data: { label },
+            draggable: false,
+            selectable: false,
+        });
+        members
+            .sort((a, b) => a.id - b.id)
+            .forEach((node, index) => nodes.push(card(node, column, index * (HEIGHT + GAP))));
+        column += WIDTH + 48;
+    }
+    if (plan.destination) {
+        const width = Math.max(WIDTH, right - 96);
+        nodes.push({
+            id: 'destination',
+            type: 'destination',
+            position: { x: 0, y: -HEIGHT - 72 },
+            data: { text: plan.destination, label: labels.destination },
+            style: { width },
+            draggable: false,
+            selectable: false,
+        });
+    }
+
+    return { nodes, edges };
+}
+
+function CardNode({ data }: NodeProps<Node<CardData, 'card'>>) {
+    const { node, frontier } = data;
+
+    return (
+        <div
+            style={{ width: WIDTH, height: HEIGHT }}
+            className={`flex cursor-pointer flex-col overflow-hidden rounded-xl border px-3 py-2 text-left text-ink shadow-sm ${SITUATION_CLASS[node.situation]} ${frontier ? 'border-2 border-accent ring-2 ring-accent/30' : ''}`}
+        >
+            <Handle type="target" position={Position.Top} className="opacity-0" isConnectable={false} />
+            <span className="text-[11px] text-muted">{node.kind}</span>
+            <span
+                className={`line-clamp-2 text-sm font-semibold ${node.situation === 'discarded' ? 'line-through' : ''}`}
+            >
+                {node.title}
+            </span>
+            {node.draft && <span className="mt-auto text-[11px] text-accent">●</span>}
+            <Handle type="source" position={Position.Bottom} className="opacity-0" isConnectable={false} />
+        </div>
+    );
+}
+
+function AreaNode({ data }: NodeProps<Node<AreaData, 'area'>>) {
+    return <span className="text-xs font-semibold text-muted uppercase">{data.label}</span>;
+}
+
+function DestinationNode({ data }: NodeProps<Node<DestinationData, 'destination'>>) {
+    return (
+        <div className="rounded-xl bg-canvas px-3 py-2 text-ink">
+            <span className="block text-xs font-semibold text-muted uppercase">{data.label}</span>
+            <span className="line-clamp-2 text-sm">{data.text}</span>
+        </div>
+    );
+}
+
+const nodeTypes = { card: CardNode, area: AreaNode, destination: DestinationNode };
+
+type Props = {
+    plan: Plan;
+    planUrl: string;
+    onPlan: (plan: Plan) => void;
+    noAgent: boolean;
+};
+
+/** The `Quadro` on a desktop: a canvas with pan and zoom, the card of the clicked node beside it, and the fixed bar. */
+export default function PlanCanvas({ plan, planUrl, onPlan, noAgent }: Props) {
+    const { t } = useI18n();
+    const [selected, setSelected] = useState<number | null>(null);
+    const { error, setError, act } = usePlanActions(onPlan);
+    const { nodes, edges } = canvasGraph(plan, {
+        fog: t('plan.fog'),
+        outOfScope: t('plan.out_of_scope'),
+        destination: t('plan.destination'),
+    });
+    const node = plan.nodes.find((item) => item.id === selected);
+    const open = plan.editable && plan.state === 'open';
+    const frontier = node ? onFrontier(node, plan.nodes) : false;
+
+    return (
+        <div className="flex min-h-0 flex-1 flex-col">
+            <div className="flex min-h-0 flex-1">
+                <div className="relative min-w-0 flex-1">
+                    {plan.nodes.length === 0 && (
+                        <p className="absolute inset-x-0 top-8 z-10 text-center text-sm text-muted">
+                            {noAgent && plan.here ? t('plan.no_agent') : t('plan.empty')}
+                        </p>
+                    )}
+                    <ReactFlow
+                        nodes={nodes}
+                        edges={edges}
+                        nodeTypes={nodeTypes}
+                        nodesDraggable={false}
+                        nodesConnectable={false}
+                        elementsSelectable
+                        onNodeClick={(_, clicked) => clicked.type === 'card' && setSelected(Number(clicked.id))}
+                        onPaneClick={() => setSelected(null)}
+                        fitView
+                        minZoom={0.2}
+                        proOptions={{ hideAttribution: true }}
+                    >
+                        <Background gap={24} />
+                        <Controls showInteractive={false} />
+                    </ReactFlow>
+                </div>
+                {node && (
+                    <aside
+                        aria-label={node.title}
+                        className="flex w-[min(26rem,40vw)] shrink-0 flex-col gap-2 overflow-y-auto border-l border-line p-3"
+                    >
+                        <button
+                            type="button"
+                            onClick={() => setSelected(null)}
+                            className="ml-auto min-h-11 rounded-lg px-3 text-sm text-muted pointer-fine:hover:bg-ink/5"
+                        >
+                            {t('common.close')}
+                        </button>
+                        <PlanNodeCard
+                            key={`${node.id}:${node.draft?.option ?? ''}:${node.draft?.text ?? ''}:${node.situation}`}
+                            node={node}
+                            answerable={open && frontier}
+                            askable={
+                                plan.editable &&
+                                (plan.state === 'open' || plan.state === 'closing') &&
+                                node.situation !== 'discarded'
+                            }
+                            waiting={node.situation === 'open' && !frontier}
+                            depth={0}
+                            planUrl={planUrl}
+                            onPlan={(next) => {
+                                setError(null);
+                                onPlan(next);
+                            }}
+                            onError={setError}
+                        />
+                    </aside>
+                )}
+            </div>
+            <PlanBar plan={plan} planUrl={planUrl} error={error} act={act} />
+        </div>
+    );
+}

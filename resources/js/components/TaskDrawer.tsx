@@ -9,6 +9,7 @@ import MessageList from '@/components/MessageList';
 import type { MemberMention } from '@/components/MentionAutocomplete';
 import NotificationBell from '@/components/NotificationBell';
 import PlanBoard from '@/components/PlanBoard';
+import PlanCanvas from '@/components/PlanCanvas';
 import TaskRunPanel from '@/components/TaskRunPanel';
 import { drawerDialogClass, useDrawerMessages } from '@/components/ThreadDrawer';
 import { closeOnBackdrop, ownClose } from '@/lib/dialogs';
@@ -215,7 +216,7 @@ export default function TaskDrawer({ task, open, board, url, agents, members, on
             )}
             {layer && plan && (
                 <PlanLayer title={task.title} onClose={() => setLayer(false)}>
-                    <PlanBoard plan={plan} planUrl={planUrl} onPlan={setPlan} noAgent={noAgent} />
+                    <PlanCanvas plan={plan} planUrl={planUrl} onPlan={setPlan} noAgent={noAgent} />
                 </PlanLayer>
             )}
             <div className={runTab || planTab ? 'contents max-[430px]:hidden' : 'contents'}>
@@ -556,7 +557,7 @@ function PlanLayer({ title, onClose, children }: { title: string; onClose: () =>
                     {t('common.close')}
                 </button>
             </div>
-            <div className="mx-auto flex min-h-0 w-full max-w-3xl flex-1 flex-col">{children}</div>
+            <div className="flex min-h-0 w-full flex-1 flex-col">{children}</div>
         </dialog>
     );
 }

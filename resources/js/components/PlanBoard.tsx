@@ -25,20 +25,10 @@ type Props = {
  */
 export default function PlanBoard({ plan, planUrl, onPlan, noAgent }: Props) {
     const { t } = useI18n();
-    const [error, setError] = useState<string | null>(null);
+    const { error, setError, act } = usePlanActions(onPlan);
     const { main, fog, outOfScope } = orderNodes(plan.nodes);
     const open = plan.editable && plan.state === 'open';
     const askable = plan.editable && (plan.state === 'open' || plan.state === 'closing');
-    const act = (url: string, method: 'POST' | 'DELETE', body?: Record<string, unknown>) =>
-        planAction(url, method, body).then((outcome) => {
-            if ('plan' in outcome) {
-                setError(null);
-                onPlan(outcome.plan);
-                return true;
-            }
-            setError(outcome.error);
-            return false;
-        });
     const card = (node: DecisionNode, depth: number) => {
         const frontier = onFrontier(node, plan.nodes);
 
@@ -104,6 +94,23 @@ export default function PlanBoard({ plan, planUrl, onPlan, noAgent }: Props) {
             <PlanBar plan={plan} planUrl={planUrl} error={error} act={act} />
         </div>
     );
+}
+
+/** An action of the bar: the new `Quadro`, or the refusal shown above the bar. */
+export function usePlanActions(onPlan: (plan: Plan) => void) {
+    const [error, setError] = useState<string | null>(null);
+    const act = (url: string, method: 'POST' | 'DELETE', body?: Record<string, unknown>) =>
+        planAction(url, method, body).then((outcome) => {
+            if ('plan' in outcome) {
+                setError(null);
+                onPlan(outcome.plan);
+                return true;
+            }
+            setError(outcome.error);
+            return false;
+        });
+
+    return { error, setError, act };
 }
 
 /** The fixed bar at the bottom of the `Quadro`. */
