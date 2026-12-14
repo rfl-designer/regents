@@ -447,6 +447,14 @@ pub static TEXTS: &[(&str, &str)] = &[
         "The answer is not valid for this node: choose one of its options or write 1 to 8,000 characters.",
     ),
     ("Não há rascunho para enviar.", "There is no draft to send."),
+    (
+        "O Agent já tem um Run na fila ou trabalhando nesta Task. Espere o fim dele.",
+        "The Agent already has a Run queued or working on this Task. Wait until it ends.",
+    ),
+    (
+        "O texto tem até 8000 caracteres.",
+        "The text takes up to 8000 characters.",
+    ),
     ("Escreva a Dúvida.", "Write the question."),
     (
         "A Dúvida tem até 8000 caracteres.",

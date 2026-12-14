@@ -54,6 +54,8 @@ pub mod onboardings;
 pub mod paired_devices;
 pub mod pairing_requests;
 pub mod passwords;
+pub mod plan_closings;
+pub mod plan_documents;
 pub mod plan_doubts;
 pub mod plan_drafts;
 pub mod plan_rounds;

@@ -12,15 +12,18 @@ use crate::actions::interactive_plans::{Names, dependencies_of, node_json, nodes
 use crate::actions::mcp_gateway::Failure;
 use crate::actions::messages::{AgentPostRefused, PublishTarget, lock, publish_from_agent};
 use crate::actions::tasks::{self, of_thread};
+use crate::actions::wiki::{self, WriteError, Writer};
 use crate::models::{
     Agent, Channel, ColumnKind, DecisionNode, DecisionNodeDependency, InteractivePlan, InterviewStyle, Message,
-    NodeKind, NodeOption, NodeSituation, PlanState, Run, RunStatus, Task,
+    NodeKind, NodeOption, NodeSituation, PlanState, Run, RunStatus, Task, WikiPage,
 };
 
 const TEXT_LIMIT: usize = 8_000;
 const TITLE_LIMIT: usize = 120;
 const DESTINATION_LIMIT: usize = 2_000;
 const NODES_PER_CALL: usize = 30;
+const SUMMARY_LIMIT: usize = 2_000;
+const WIKI_TITLE_LIMIT: usize = 120;
 const OPTION_KEYS: [&str; 5] = ["A", "B", "C", "D", "E"];
 
 /// The `Quadro` this `Run` works on: the `Run` is of the `Agent` of the InteractivePlan, and the `Task` has not left.
@@ -77,6 +80,20 @@ pub(crate) async fn definitions(run: &Run, agent: &Agent) -> laravel::Result<Vec
             "inputSchema": { "type": "object", "properties": {} },
         }),
         json!({
+            "name": "plan_propose_close",
+            "description": "Propose the end of the interview, when no node is open or in fog. A person confirms it.",
+            "inputSchema": { "type": "object", "required": ["summary"], "properties": {
+                "summary": { "type": "string", "maxLength": SUMMARY_LIMIT, "description": "What was decided, in short." },
+            } },
+        }),
+        json!({
+            "name": "plan_write_document",
+            "description": "After a person confirms the end, write the DecisionDocument: a wiki page of this channel, in Markdown. A new call writes a new revision of the same page.",
+            "inputSchema": { "type": "object", "required": ["content"], "properties": {
+                "content": { "type": "string", "description": "Markdown, up to 100 KB." },
+            } },
+        }),
+        json!({
             "name": "plan_reply",
             "description": "Answer a doubt of a person on a node. The answer goes to the thread, under the node.",
             "inputSchema": { "type": "object", "required": ["doubt", "text"], "properties": {
@@ -101,6 +118,8 @@ pub(crate) async fn run(run: &Run, agent: &Agent, name: &str, arguments: &Value)
         "plan_read" => read(&plan).await,
         "plan_write_nodes" => write_nodes(run, agent, &task, arguments).await,
         "plan_reply" => reply(run, &task, &plan, arguments).await,
+        "plan_propose_close" => propose_close(run, agent, &task, arguments).await,
+        "plan_write_document" => write_document(agent, &task, &plan, arguments).await,
         _ => Err(Failure::Tool("There is no tool with that name.".to_owned())),
     }
 }
@@ -174,6 +193,150 @@ async fn reply(run: &Run, task: &Task, plan: &InteractivePlan, arguments: &Value
     tasks::publish_thread(task.channel_id).await?;
 
     Ok("Answered. The answer is in the thread, under the node.".to_owned())
+}
+
+/// `closing` with a short summary, when no node is `open` or `fog` anywhere on the `Quadro`.
+async fn propose_close(run: &Run, agent: &Agent, task: &Task, arguments: &Value) -> Result<String, Failure> {
+    let summary = arguments["summary"].as_str().unwrap_or_default().trim().to_owned();
+    if summary.is_empty() || summary.chars().count() > SUMMARY_LIMIT || summary.contains('\0') {
+        return Err(Failure::Tool("`summary` needs 1 to 2000 characters.".to_owned()));
+    }
+    let root_id = Channel::find_or_fail(task.channel_id).await?.root_id();
+    let outcome = db::transaction(async |_| {
+        lock(root_id).await?;
+        lock(task.channel_id).await?;
+        let Some((_, mut plan)) = own_plan(run, agent).await? else {
+            return Ok(Err(Failure::Tool("This run has no Quadro of its own.".to_owned())));
+        };
+        if plan.state != PlanState::Open {
+            return Ok(Err(unavailable(&plan, "plan_propose_close")));
+        }
+        let waiting: Vec<String> = nodes_of(plan.id)
+            .await?
+            .into_iter()
+            .filter(|node| matches!(node.situation, NodeSituation::Open | NodeSituation::Fog))
+            .map(|node| {
+                format!(
+                    "\"{}\" (node {}, {})",
+                    node.title,
+                    node.id,
+                    situation_key(node.situation)
+                )
+            })
+            .collect();
+        if !waiting.is_empty() {
+            return Ok(Err(Failure::Tool(format!(
+                "These nodes are still open or in fog: {}. Settle, discard or put them out of scope first.",
+                waiting.join(", ")
+            ))));
+        }
+        update!(plan {
+            state: PlanState::Closing,
+            closing_summary: Some(summary.clone()),
+        })
+        .await?;
+
+        Ok(Ok(()))
+    })
+    .await?;
+    outcome?;
+    tasks::publish_thread(task.channel_id).await?;
+
+    Ok("Proposed. A person confirms the end; then write the DecisionDocument.".to_owned())
+}
+
+/// The title of a new DecisionDocument: no `[` or `]`, at most 120 characters with the suffix of the `attempt`.
+fn document_title(task: &Task, attempt: u32) -> String {
+    let base = format!("Task {} · Decisões: {}", task.id, task.title.replace(['[', ']'], ""));
+    let base = base.split_whitespace().collect::<Vec<_>>().join(" ");
+    let suffix = match attempt {
+        1 => String::new(),
+        n => format!(" ({n})"),
+    };
+    let room = WIKI_TITLE_LIMIT - suffix.chars().count();
+    if base.chars().count() <= room {
+        return format!("{base}{suffix}");
+    }
+    let cut: String = base.chars().take(room - 1).collect();
+
+    format!("{}…{suffix}", cut.trim_end())
+}
+
+/// Creates the DecisionDocument in the `Channel` of the `Task`, or writes a new revision of the page it already has.
+async fn write_document(
+    agent: &Agent,
+    task: &Task,
+    plan: &InteractivePlan,
+    arguments: &Value,
+) -> Result<String, Failure> {
+    if plan.state != PlanState::Confirmed {
+        return Err(unavailable(plan, "plan_write_document"));
+    }
+    let content = arguments["content"].as_str().unwrap_or_default();
+    let refused = |error: WriteError| {
+        Failure::Tool(match error {
+            WriteError::Invalid(reason) => reason.to_owned(),
+            WriteError::Conflict(_) | WriteError::Taken => "The page changed meanwhile: call again.".to_owned(),
+        })
+    };
+    let summary = format!(
+        "Decisões do InteractivePlan da Task {} ({})",
+        task.id,
+        plan.style.label()
+    );
+    let current = match plan.wiki_page_id {
+        Some(id) => WikiPage::find(id).await?,
+        None => None,
+    };
+    let page = match current {
+        Some(page) => {
+            let draft = wiki::Draft {
+                title: &page.title,
+                summary: &page.summary,
+                content,
+            };
+            wiki::revise(page.id, &draft, page.revision, Writer::Agent(agent.id))
+                .await?
+                .map_err(refused)?
+        }
+        None => {
+            let root_id = Channel::find_or_fail(task.channel_id).await?.root_id();
+            let mut attempt = 1;
+            loop {
+                let title = document_title(task, attempt);
+                let draft = wiki::Draft {
+                    title: &title,
+                    summary: &summary,
+                    content,
+                };
+                match wiki::write(agent.workspace_id, Some(root_id), &draft, None, Writer::Agent(agent.id)).await? {
+                    Ok(page) => break page,
+                    Err(WriteError::Conflict(_)) if attempt < 100 => attempt += 1,
+                    Err(error) => return Err(refused(error)),
+                }
+            }
+        }
+    };
+    let root_id = Channel::find_or_fail(task.channel_id).await?.root_id();
+    db::transaction(async |_| {
+        lock(root_id).await?;
+        lock(task.channel_id).await?;
+        let Some(mut plan) = of_task(task.id).await? else {
+            return Ok(());
+        };
+        update!(plan {
+            wiki_page_id: Some(page.id),
+            document_at: Some(laravel::now()),
+        })
+        .await
+    })
+    .await?;
+    tasks::publish_thread(task.channel_id).await?;
+
+    Ok(format!(
+        "Saved the DecisionDocument: [[{}]]. Now call complete_task.",
+        page.title
+    ))
 }
 
 #[derive(Clone, Debug, Deserialize, PartialEq, Eq, Hash)]

@@ -23,7 +23,7 @@ use crate::http::handlers::{do_not_disturb, do_not_disturb_schedules, notificati
 use crate::http::handlers::{invitation_acceptances, invitations};
 use crate::http::handlers::{mcp_server_checks, mcp_server_tools, mcp_servers};
 use crate::http::handlers::{onboardings, pairing_requests, passwords, tailscale_links};
-use crate::http::handlers::{plan_doubts, plan_drafts, plan_rounds};
+use crate::http::handlers::{plan_closings, plan_documents, plan_doubts, plan_drafts, plan_rounds};
 use crate::http::handlers::{push_keys, push_subscriptions, read_markers, unread_marks};
 use crate::http::handlers::{routine_firings, routine_pauses, routine_schedules, routines, searches};
 
@@ -261,6 +261,18 @@ pub fn routes(route: &mut Router) {
         route.post(
             "/workspaces/{workspace}/channels/{channel}/tasks/{task}/plan/rounds",
             plan_rounds::store,
+        );
+        route.post(
+            "/workspaces/{workspace}/channels/{channel}/tasks/{task}/plan/closing",
+            plan_closings::store,
+        );
+        route.delete(
+            "/workspaces/{workspace}/channels/{channel}/tasks/{task}/plan/closing",
+            plan_closings::destroy,
+        );
+        route.post(
+            "/workspaces/{workspace}/channels/{channel}/tasks/{task}/plan/document",
+            plan_documents::store,
         );
         route.get("/workspaces/{workspace}/channels/{channel}/messages", messages::index);
         route.post("/workspaces/{workspace}/channels/{channel}/messages", messages::store);

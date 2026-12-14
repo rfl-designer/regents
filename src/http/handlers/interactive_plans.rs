@@ -38,7 +38,9 @@ pub async fn respond(task: &Task, outcome: Result<(), PlanError>) -> laravel::Re
     let status = match outcome {
         Ok(()) => return Ok(Json(payload(task).await?.or_abort(404)?).into_response()),
         Err(PlanError::Database(error)) => return Err(error),
-        Err(PlanError::NotHere | PlanError::WrongState | PlanError::NotOnFrontier) => StatusCode::CONFLICT,
+        Err(PlanError::NotHere | PlanError::WrongState | PlanError::NotOnFrontier | PlanError::RunOnTheWay) => {
+            StatusCode::CONFLICT
+        }
         Err(PlanError::BadAnswer | PlanError::NothingToSend) => StatusCode::UNPROCESSABLE_ENTITY,
     };
     let message = outcome.expect_err("a refusal").to_string();

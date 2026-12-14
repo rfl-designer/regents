@@ -11,7 +11,7 @@ use crate::actions::messages::{lock, publish_plan_message};
 use crate::actions::tasks::{self, post_member_notice};
 use crate::models::{
     Agent, BoardColumn, Channel, ColumnKind, DecisionNode, DecisionNodeDependency, InteractivePlan, InterviewStyle,
-    Member, Message, NodeSituation, Notice, PlanState, Task, User, WikiPage,
+    Member, Message, NodeSituation, Notice, PlanState, Run, RunStatus, Task, User, WikiPage,
 };
 
 #[derive(Debug, thiserror::Error)]
@@ -26,6 +26,8 @@ pub enum PlanError {
     BadAnswer,
     #[error("Não há rascunho para enviar.")]
     NothingToSend,
+    #[error("O Agent já tem um Run na fila ou trabalhando nesta Task. Espere o fim dele.")]
+    RunOnTheWay,
     #[error("{0}")]
     Database(laravel::Error),
 }
@@ -334,6 +336,112 @@ pub async fn ask_doubt(member: &Member, task: &Task, node_id: i64, text: &str) -
     Ok(())
 }
 
+/// The `Quadro` leaves with the `Task` when the `Handoff` of `complete_task` takes it out of the InteractivePlan.
+pub(crate) async fn close(task_id: i64) -> laravel::Result<()> {
+    if let Some(mut plan) = of_task(task_id).await? {
+        update!(plan {
+            state: PlanState::Closed
+        })
+        .await?;
+    }
+
+    Ok(())
+}
+
+/// The end is confirmed and the DecisionDocument was written after the last confirmation: `complete_task` may go.
+pub(crate) async fn documented(task: &Task) -> laravel::Result<bool> {
+    Ok(of_task(task.id).await?.is_some_and(|plan| {
+        plan.state == PlanState::Confirmed
+            && matches!((plan.document_at, plan.confirmed_at), (Some(document), Some(confirmed)) if document > confirmed)
+    }))
+}
+
+/// A `Run` of the `Agent` of the `Column` that is queued or working in the thread of the `Task`.
+async fn run_on_the_way(task: &Task) -> laravel::Result<bool> {
+    let column = BoardColumn::find_or_fail(task.column_id).await?;
+    let Some(agent_id) = column.agent_id else {
+        return Ok(false);
+    };
+
+    Run::query()
+        .filter(
+            Run::channel_id.eq(task.channel_id)
+                & Run::agent_id.eq(agent_id)
+                & Run::status.is_in([RunStatus::Queued, RunStatus::Running]),
+        )
+        .exists()
+        .await
+}
+
+/// Changes the state of the `Quadro` with a `Message` of `member` that starts the `Run` of the `Column`.
+async fn with_message(
+    member: &Member,
+    task: &Task,
+    change: impl AsyncFnOnce(InteractivePlan) -> laravel::Result<Result<String, PlanError>>,
+) -> Result<(), PlanError> {
+    let thread = Channel::find_or_fail(task.channel_id).await?;
+    publish_plan_message(member, &thread, None, async |_| match here(task.id).await {
+        Ok((_, plan)) => change(plan).await,
+        Err(refusal) => Ok(Err(refusal)),
+    })
+    .await??;
+    tasks::publish_thread(task.channel_id).await?;
+
+    Ok(())
+}
+
+/// "Confirmar fim": the `Agent` writes the DecisionDocument in the `Run` this starts.
+pub async fn confirm_close(member: &Member, task: &Task) -> Result<(), PlanError> {
+    with_message(member, task, async |mut plan| {
+        if plan.state != PlanState::Closing {
+            return Ok(Err(PlanError::WrongState));
+        }
+        update!(plan {
+            state: PlanState::Confirmed,
+            confirmed_at: Some(laravel::now()),
+        })
+        .await?;
+
+        Ok(Ok("Fim confirmado".to_owned()))
+    })
+    .await
+}
+
+/// "Continuar entrevista": the `Quadro` opens again. Refused while a `Run` may still write the DecisionDocument.
+pub async fn continue_interview(member: &Member, task: &Task, text: Option<&str>) -> Result<(), PlanError> {
+    let text = text.map(str::trim).filter(|text| !text.is_empty()).map(str::to_owned);
+    with_message(member, task, async |mut plan| {
+        match plan.state {
+            PlanState::Closing => {}
+            PlanState::Confirmed if !run_on_the_way(task).await? => {}
+            PlanState::Confirmed => return Ok(Err(PlanError::RunOnTheWay)),
+            _ => return Ok(Err(PlanError::WrongState)),
+        }
+        update!(plan { state: PlanState::Open }).await?;
+
+        Ok(Ok(match &text {
+            Some(text) => format!("Continuar entrevista\n\n{text}"),
+            None => "Continuar entrevista".to_owned(),
+        }))
+    })
+    .await
+}
+
+/// "Pedir o documento de novo", when the `Run` after the confirmation ended without it.
+pub async fn request_document(member: &Member, task: &Task) -> Result<(), PlanError> {
+    with_message(member, task, async |plan| {
+        if plan.state != PlanState::Confirmed {
+            return Ok(Err(PlanError::WrongState));
+        }
+        if run_on_the_way(task).await? {
+            return Ok(Err(PlanError::RunOnTheWay));
+        }
+
+        Ok(Ok("Grave o DecisionDocument".to_owned()))
+    })
+    .await
+}
+
 /// The `Dúvida`s of each node and their answers, in the order of the thread.
 async fn doubts_of(plan_id: i64) -> laravel::Result<HashMap<i64, Vec<Value>>> {
     let ids: Vec<i64> = nodes_of(plan_id).await?.iter().map(|node| node.id).collect();
@@ -441,6 +549,7 @@ pub async fn payload(task: &Task) -> laravel::Result<Option<Value>> {
         "editable": here && matches!(plan.state, PlanState::Open | PlanState::Closing),
         "here": here,
         "wiki_page": wiki_page,
+        "closing_summary": plan.closing_summary,
         "nodes": listed,
     })))
 }

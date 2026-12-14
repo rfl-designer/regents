@@ -422,6 +422,9 @@ pub(crate) async fn finish(
     };
 
     let to = column_of(task.board_id, destination).await?;
+    if column.kind == ColumnKind::InteractivePlan && run.signal == Some(Signal::Complete) {
+        interactive_plans::close(task.id).await?;
+    }
     let agent = Agent::find_or_fail(run.agent_id).await?;
     let note = run.signal_note.as_deref().unwrap_or_default().trim().to_owned();
     let notice = match run.signal {

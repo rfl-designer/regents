@@ -1,6 +1,7 @@
+use app::actions::wiki::{self, Writer};
 use app::models::{
     DecisionNode, DecisionNodeDependency, InteractivePlan, InterviewStyle, Member, Message, NodeKind, NodeSituation,
-    PlanState, Run, Task, User,
+    PlanState, Run, Task, User, WikiPage,
 };
 use laravel::model::{create, update};
 use laravel::testing::TestResponse;
@@ -1051,6 +1052,363 @@ async fn the_actions_on_the_quadro_answer_404_outside_the_channel_and_409_outsid
     let refused: Value = interview.doubt(&app, a, "Ainda vale?").await.assert_status(409).json();
     assert_eq!(refused["message"], "A Task não está no InteractivePlan.");
     interview.send(&app).await.assert_status(409);
+
+    Ok(())
+}
+
+impl Interview {
+    async fn set_state(&self, state: PlanState) -> laravel::Result<()> {
+        let mut plan = self.plan().await?;
+        update!(plan {
+            state: state,
+            confirmed_at: Some(laravel::now()),
+        })
+        .await
+    }
+
+    async fn tool(&mut self, name: &str, arguments: Value) -> (bool, String) {
+        call(&mut self.daemon, self.run_id, name, arguments).await
+    }
+}
+
+#[laravel::test]
+async fn the_agent_proposes_the_end_only_with_no_open_or_fog_node(app: Application) -> laravel::Result<()> {
+    let mut interview = interview(&app, "grill_me").await?;
+    let (ok, text) = interview
+        .write(json!([question("a", json!([])), question("b", json!(["a"]))]))
+        .await;
+    assert!(ok, "{text}");
+
+    let (ok, text) = interview
+        .tool("plan_propose_close", json!({ "summary": "Tudo decidido." }))
+        .await;
+    assert!(!ok, "{text}");
+    assert!(
+        text.contains("\"Pergunta b\"") && text.contains("\"Pergunta a\""),
+        "{text}"
+    );
+    assert_eq!(interview.plan().await?.state, PlanState::Open);
+
+    let mut a = interview.node("Pergunta a").await?;
+    update!(a {
+        situation: NodeSituation::Settled
+    })
+    .await?;
+    let b = interview.node("Pergunta b").await?.id;
+    let (ok, text) = interview.write(json!([{ "id": b, "situation": "out_of_scope" }])).await;
+    assert!(ok, "{text}");
+    let (ok, text) = interview
+        .tool("plan_propose_close", json!({ "summary": "Tudo decidido." }))
+        .await;
+    assert!(ok, "{text}");
+    let plan = interview.plan().await?;
+    assert_eq!(
+        (plan.state, plan.closing_summary.as_deref()),
+        (PlanState::Closing, Some("Tudo decidido."))
+    );
+    let (ok, text) = interview
+        .tool("plan_propose_close", json!({ "summary": "De novo." }))
+        .await;
+    assert!(!ok && text.contains("The plan is closing"), "{text}");
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn a_member_confirms_the_end_and_continues_only_when_no_run_is_on_the_way(
+    app: Application,
+) -> laravel::Result<()> {
+    let interview = interview(&app, "grill_me").await?;
+    let owner = interview.line.world.owner.clone();
+    let closing = interview.at("/closing");
+
+    app.post(&closing)
+        .acting_as(&owner)
+        .json(json!({}))
+        .await
+        .assert_status(409);
+    interview.set_state(PlanState::Closing).await?;
+    app.delete(&closing)
+        .acting_as(&owner)
+        .json(json!({ "text": "Falta o logout." }))
+        .await
+        .assert_ok();
+    assert_eq!(interview.plan().await?.state, PlanState::Open);
+    let said = thread(&interview.task).await?;
+    assert!(
+        said.contains(&"Continuar entrevista\n\nFalta o logout.".to_owned()),
+        "{said:?}"
+    );
+
+    interview.set_state(PlanState::Closing).await?;
+    let body: Value = app
+        .post(&closing)
+        .acting_as(&owner)
+        .json(json!({}))
+        .await
+        .assert_ok()
+        .json();
+    assert_eq!(body["state"], json!("confirmed"));
+    assert!(interview.plan().await?.confirmed_at.is_some());
+    assert!(thread(&interview.task).await?.contains(&"Fim confirmado".to_owned()));
+
+    app.delete(&closing)
+        .acting_as(&owner)
+        .json(json!({}))
+        .await
+        .assert_status(409);
+    app.post(interview.at("/document"))
+        .acting_as(&owner)
+        .json(json!({}))
+        .await
+        .assert_status(409);
+    assert_eq!(interview.plan().await?.state, PlanState::Confirmed);
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn with_no_run_on_the_way_a_confirmed_quadro_continues_or_asks_the_document(
+    app: Application,
+) -> laravel::Result<()> {
+    let line = line(&app).await?;
+    let plan = plan_column().await?;
+    let task = create_in(&app, &line, plan.id, "Sem Agent", None).await?;
+    let mut quadro = plan_of(&task).await?.expect("a Quadro");
+    let owner = line.world.owner.clone();
+
+    app.post(plan_url(&line, &task, "/document"))
+        .acting_as(&owner)
+        .json(json!({}))
+        .await
+        .assert_status(409);
+    update!(quadro {
+        state: PlanState::Confirmed
+    })
+    .await?;
+    app.post(plan_url(&line, &task, "/document"))
+        .acting_as(&owner)
+        .json(json!({}))
+        .await
+        .assert_ok();
+    assert!(thread(&task).await?.contains(&"Grave o DecisionDocument".to_owned()));
+
+    app.delete(plan_url(&line, &task, "/closing"))
+        .acting_as(&owner)
+        .json(json!({}))
+        .await
+        .assert_ok();
+    assert_eq!(plan_of(&task).await?.expect("kept").state, PlanState::Open);
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn the_decision_document_is_a_wiki_page_of_the_channel_and_takes_new_revisions(
+    app: Application,
+) -> laravel::Result<()> {
+    let mut interview = interview(&app, "grill_with_docs").await?;
+    let mut task = fresh(&interview.task).await?;
+    update!(task {
+        title: "Entrar [x] rápido".to_owned()
+    })
+    .await?;
+    let (ok, text) = interview
+        .tool("plan_write_document", json!({ "content": "# Decisões" }))
+        .await;
+    assert!(!ok && text.contains("The plan is open"), "{text}");
+
+    let title = format!("Task {} · Decisões: Entrar x rápido", task.id);
+    let (workspace_id, general_id, member_id) = (
+        interview.line.world.workspace.id,
+        interview.line.world.general.id,
+        interview.line.world.member.id,
+    );
+    wiki::write(
+        workspace_id,
+        Some(general_id),
+        &wiki::Draft {
+            title: &title,
+            summary: "Uma página que já existe.",
+            content: "Outra.",
+        },
+        None,
+        Writer::Member(member_id),
+    )
+    .await?
+    .expect("the page");
+    interview.set_state(PlanState::Confirmed).await?;
+
+    let (ok, text) = interview
+        .tool(
+            "plan_write_document",
+            json!({ "content": "# Decisões\n\n- Link mágico." }),
+        )
+        .await;
+    assert!(ok, "{text}");
+    let page = WikiPage::find_or_fail(interview.plan().await?.wiki_page_id.expect("the page")).await?;
+    assert_eq!(page.title, format!("{title} (2)"));
+    assert_eq!(page.channel_id, Some(general_id));
+    assert_eq!(
+        page.summary,
+        format!("Decisões do InteractivePlan da Task {} (grill-with-docs)", task.id)
+    );
+    assert!(text.contains(&format!("[[{title} (2)]]")), "{text}");
+    let body: Value = app
+        .get(interview.at(""))
+        .acting_as(&interview.line.world.owner)
+        .await
+        .assert_ok()
+        .json();
+    assert_eq!(body["wiki_page"]["id"], json!(page.id));
+
+    let (ok, text) = interview
+        .tool(
+            "plan_write_document",
+            json!({ "content": "# Decisões\n\n- Link de 15 minutos." }),
+        )
+        .await;
+    assert!(ok, "{text}");
+    let again = WikiPage::find_or_fail(page.id).await?;
+    assert_eq!((again.revision, again.title), (2, page.title));
+    assert!(interview.plan().await?.document_at.is_some());
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn complete_task_waits_for_the_document_and_the_handoff_closes_the_quadro(
+    app: Application,
+) -> laravel::Result<()> {
+    let mut interview = interview(&app, "grill_me").await?;
+    let refused = |text: &str| text.contains("Grave o DecisionDocument antes");
+
+    let (ok, text) = interview.tool("complete_task", json!({})).await;
+    assert!(!ok && refused(&text), "{text}");
+    interview.set_state(PlanState::Closing).await?;
+    let (ok, text) = interview.tool("complete_task", json!({})).await;
+    assert!(!ok && refused(&text), "{text}");
+
+    let mut plan = interview.plan().await?;
+    let before = laravel::now();
+    update!(plan {
+        state: PlanState::Confirmed,
+        document_at: Some(before),
+    })
+    .await?;
+    let mut plan = interview.plan().await?;
+    update!(plan {
+        confirmed_at: Some(laravel::now())
+    })
+    .await?;
+    let (ok, text) = interview.tool("complete_task", json!({})).await;
+    assert!(!ok && refused(&text), "a document before the confirmation: {text}");
+
+    interview
+        .tool("plan_write_document", json!({ "content": "# Decisões" }))
+        .await;
+    let (ok, text) = interview.tool("complete_task", json!({ "summary": "Decidido." })).await;
+    assert!(ok, "{text}");
+    finish(&mut interview.daemon, interview.run_id, FinishResult::Completed).await;
+
+    assert_eq!(fresh(&interview.task).await?.column_id, interview.line.backlog);
+    assert_eq!(interview.plan().await?.state, PlanState::Closed);
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn a_paused_task_stays_and_its_quadro_stays_confirmed(app: Application) -> laravel::Result<()> {
+    let mut interview = interview(&app, "grill_me").await?;
+    interview.set_state(PlanState::Confirmed).await?;
+    let (ok, text) = interview
+        .tool("plan_write_document", json!({ "content": "# Decisões" }))
+        .await;
+    assert!(ok, "{text}");
+    let (ok, text) = interview.tool("complete_task", json!({})).await;
+    assert!(ok, "{text}");
+    post(
+        &app,
+        &interview.line.world,
+        &format!("tasks/{}/pause", interview.task.id),
+        json!({}),
+    )
+    .await;
+
+    finish(&mut interview.daemon, interview.run_id, FinishResult::Completed).await;
+
+    assert_eq!(fresh(&interview.task).await?.column_id, plan_column().await?.id);
+    assert_eq!(interview.plan().await?.state, PlanState::Confirmed);
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn reject_task_in_the_interactive_plan_keeps_the_state_of_the_quadro(app: Application) -> laravel::Result<()> {
+    let mut interview = interview(&app, "grill_me").await?;
+    let line = &interview.line;
+    let task = line.create(&app, line.backlog, "Rejeitar").await?;
+    let plan = plan_column().await?;
+    move_with(&app, line, &task, plan.id, None).await.assert_redirect();
+    let started = finish(&mut interview.daemon, interview.run_id, FinishResult::Completed)
+        .await
+        .expect("the Run of the second Task");
+    let mut quadro = plan_of(&task).await?.expect("a Quadro");
+    update!(quadro {
+        state: PlanState::Closing
+    })
+    .await?;
+
+    let (ok, text) = call(
+        &mut interview.daemon,
+        started.run_id,
+        "reject_task",
+        json!({ "reason": "Não é para planejar." }),
+    )
+    .await;
+    assert!(ok, "{text}");
+    finish(&mut interview.daemon, started.run_id, FinishResult::Completed).await;
+
+    assert_eq!(fresh(&task).await?.column_id, interview.line.backlog);
+    assert_eq!(plan_of(&task).await?.expect("kept").state, PlanState::Closing);
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn the_end_routes_answer_404_outside_the_channel_and_409_outside_the_plan(
+    app: Application,
+) -> laravel::Result<()> {
+    let interview = interview(&app, "grill_me").await?;
+    let (_, outside) = interview.line.world.other_members().await?;
+    for (method, rest) in [("post", "/closing"), ("delete", "/closing"), ("post", "/document")] {
+        let url = interview.at(rest);
+        let request = match method {
+            "post" => app.post(url),
+            _ => app.delete(url),
+        };
+        request.acting_as(&outside).json(json!({})).await.assert_not_found();
+    }
+
+    move_with(&app, &interview.line, &interview.task, interview.line.backlog, None)
+        .await
+        .assert_redirect();
+    let owner = &interview.line.world.owner;
+    app.post(interview.at("/closing"))
+        .acting_as(owner)
+        .json(json!({}))
+        .await
+        .assert_status(409);
+    app.delete(interview.at("/closing"))
+        .acting_as(owner)
+        .json(json!({}))
+        .await
+        .assert_status(409);
+    app.post(interview.at("/document"))
+        .acting_as(owner)
+        .json(json!({}))
+        .await
+        .assert_status(409);
 
     Ok(())
 }

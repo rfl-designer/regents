@@ -5,6 +5,7 @@ use laravel::model::{Relation as _, update};
 use serde_json::{Value, json};
 
 use crate::actions::boards::columns_of;
+use crate::actions::interactive_plans;
 use crate::actions::maestro_reach;
 use crate::actions::mcp_gateway::Failure;
 use crate::actions::messages::lock;
@@ -255,6 +256,12 @@ pub(crate) async fn run(run: &Run, agent: &Agent, name: &str, arguments: &Value)
             Ok(format!("Created task {id}."))
         }
         "complete_task" => {
+            if let Some((task, column)) = own_task(run, agent).await?
+                && column.kind == ColumnKind::InteractivePlan
+                && !interactive_plans::documented(&task).await?
+            {
+                return Err(refused("Grave o DecisionDocument antes"));
+            }
             signal(run, agent, Signal::Complete, text("summary")).await?;
 
             Ok("Registered. The task moves when you finish this run.".to_owned())

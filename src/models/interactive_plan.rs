@@ -19,6 +19,8 @@ pub struct InteractivePlan {
     pub wiki_page_id: Option<i64>,
     pub confirmed_at: Option<Timestamp>,
     pub document_at: Option<Timestamp>,
+    /// What the `Agent` wrote when it proposed the end.
+    pub closing_summary: Option<String>,
     pub created_at: Timestamp,
     pub updated_at: Timestamp,
 }
