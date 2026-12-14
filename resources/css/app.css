@@ -502,3 +502,9 @@
         }
     }
 }
+
+/* The zoom buttons of the `Quadro` canvas: a finger on a tablet needs 44px, not the 26px of React Flow. */
+.plan-controls .react-flow__controls-button {
+    width: 2.75rem;
+    height: 2.75rem;
+}

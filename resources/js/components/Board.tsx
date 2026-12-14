@@ -234,7 +234,7 @@ export function BoardLens({
                                                 <button
                                                     type="button"
                                                     onClick={() => setEditing(column)}
-                                                    className="font-medium text-accent underline-offset-2 hover:underline"
+                                                    className="relative font-medium text-accent underline-offset-2 after:absolute after:-inset-x-1 after:-inset-y-3.5 hover:underline"
                                                 >
                                                     {t('board.choose_agent')}
                                                 </button>

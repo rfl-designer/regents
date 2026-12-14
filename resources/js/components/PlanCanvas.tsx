@@ -64,6 +64,8 @@ export function canvasGraph(plan: Plan, labels: { fog: string; outOfScope: strin
                 source: String(dependency),
                 target: String(node.id),
                 markerEnd: { type: MarkerType.ArrowClosed },
+                selectable: false,
+                focusable: false,
             });
             if (graph.hasNode(String(dependency)) && graph.hasNode(String(node.id))) {
                 graph.setEdge(String(dependency), String(node.id));
@@ -75,6 +77,8 @@ export function canvasGraph(plan: Plan, labels: { fog: string; outOfScope: strin
                 source: String(node.parent_id),
                 target: String(node.id),
                 style: { strokeDasharray: '6 4' },
+                selectable: false,
+                focusable: false,
             });
             if (graph.hasNode(String(node.parent_id)) && graph.hasNode(String(node.id))) {
                 graph.setEdge(String(node.parent_id), String(node.id));
@@ -114,6 +118,7 @@ export function canvasGraph(plan: Plan, labels: { fog: string; outOfScope: strin
             type: 'area',
             position: { x: column, y: -48 },
             data: { label },
+            className: 'pointer-events-none',
             draggable: false,
             selectable: false,
         });
@@ -130,6 +135,7 @@ export function canvasGraph(plan: Plan, labels: { fog: string; outOfScope: strin
             position: { x: 0, y: -HEIGHT - 72 },
             data: { text: plan.destination, label: labels.destination },
             style: { width },
+            className: 'pointer-events-none',
             draggable: false,
             selectable: false,
         });
@@ -148,13 +154,13 @@ function CardNode({ data, selected }: NodeProps<Node<CardData, 'card'>>) {
             className={`flex cursor-pointer flex-col overflow-hidden rounded-xl px-3 py-2 text-left text-ink shadow-sm ${frontier ? 'border-2 border-accent bg-panel ring-4 ring-accent/20' : `border ${SITUATION_CLASS[node.situation]}`} ${selected ? 'outline-2 outline-offset-2 outline-ink' : ''}`}
         >
             <Handle type="target" position={Position.Top} className="opacity-0" isConnectable={false} />
-            <span className="text-[11px] text-muted">{t(KIND_LABELS[node.kind])}</span>
+            <span className="text-xs text-muted">{t(KIND_LABELS[node.kind])}</span>
             <span
                 className={`line-clamp-2 text-sm font-semibold ${node.situation === 'discarded' ? 'line-through' : ''}`}
             >
                 {node.title}
             </span>
-            {node.draft && <span className="mt-auto text-[11px] text-accent">●</span>}
+            {node.draft && <span className="mt-auto text-xs text-accent">●</span>}
             <Handle type="source" position={Position.Bottom} className="opacity-0" isConnectable={false} />
         </div>
     );
@@ -229,7 +235,7 @@ export default function PlanCanvas({ plan, planUrl, onPlan, noAgent }: Props) {
                         proOptions={{ hideAttribution: true }}
                     >
                         <Background gap={24} />
-                        <Controls showInteractive={false} />
+                        <Controls showInteractive={false} className="plan-controls" />
                         {plan.nodes.length >= MINIMAP_FROM && <MiniMap pannable zoomable ariaLabel={null} />}
                         {waiting.length > 0 && (
                             <Panel position="top-right">

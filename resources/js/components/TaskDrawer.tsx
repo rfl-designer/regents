@@ -591,7 +591,7 @@ function PlanLayer({
                             type="button"
                             aria-pressed={view === name}
                             onClick={() => choose(name)}
-                            className={`min-h-10 rounded-md px-3 text-sm font-medium transition-colors duration-150 ease-ui ${view === name ? 'bg-panel text-ink shadow-sm' : 'text-muted pointer-fine:hover:text-ink'}`}
+                            className={`min-h-11 rounded-md px-3 text-sm font-medium transition-colors duration-150 ease-ui ${view === name ? 'bg-panel text-ink shadow-sm' : 'text-muted pointer-fine:hover:text-ink'}`}
                         >
                             {t(name === 'graph' ? 'plan.view_graph' : 'plan.view_list')}
                         </button>
