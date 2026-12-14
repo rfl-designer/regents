@@ -1679,3 +1679,5 @@ ts	id	event	commit	hash	note	result
 2026-12-14T11:04:08Z	plan-ui-drafts	sync	b60ecb2	7fd6bd402ab33ae6	li lockRound, roundLocked e useRoundLocked novos em resources/js/lib/plan.ts: a fila de rascunhos não mudou e a trava só impede respostas novas durante a rodada; a propriedade segue igual	holds
 2026-12-14T11:40:33Z	plan-ui-drafts	run	6521fb0	de194bcdb9e55676	exit 0, 6.1 s	holds
 2026-12-14T11:40:40Z	plan-ui-drafts	sync	6521fb0	de194bcdb9e55676	li planReads e usePlan em resources/js/lib/plan.ts: a fila de rascunhos não mudou, só a ordem das leituras do Quadro; a propriedade segue igual	holds
+2026-12-14T11:42:11Z	waived-resources-js-components-wikitree-tsx	waive	48f884b		veio da main no merge b1e47a8 (design da Wiki); fora do Quadro, esta Task não mudou o arquivo	waived
+2026-12-14T11:42:12Z	waived-resources-js-lib-markdown-ts	waive	48f884b		veio da main no merge b1e47a8 (markdown das mensagens); fora do Quadro, esta Task não mudou o arquivo	waived
