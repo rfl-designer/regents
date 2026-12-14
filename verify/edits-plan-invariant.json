@@ -1,0 +1,14 @@
+[
+    {
+        "file": "src/actions/mcp_plan_tools.rs",
+        "find": "                Mark::OnPath => return Some(&nodes[target]),",
+        "replace": "                Mark::OnPath => {}",
+        "why": "aceita ciclo de dependências"
+    },
+    {
+        "file": "src/actions/mcp_plan_tools.rs",
+        "find": "        if tickets > 1 {",
+        "replace": "        if tickets > 2 {",
+        "why": "o wayfinder resolve dois tickets num Run"
+    }
+]

@@ -1618,3 +1618,34 @@ async fn every_reachable_state_of_a_session_gets_what_the_table_says(app: Applic
 
     Ok(())
 }
+
+#[laravel::test]
+async fn the_run_of_the_interactive_plan_reads_the_protocol_of_its_style(app: Application) -> laravel::Result<()> {
+    use crate::boards::{line, plan_column, start_of, url};
+
+    let line = line(&app).await?;
+    let plan = plan_column().await?;
+    app.put(url(&line.world, &format!("columns/{}", plan.id)))
+        .acting_as(&line.world.owner)
+        .json(json!({ "name": "InteractivePlan", "kind": "interactive_plan", "agent_id": line.qa.id, "instruction": "Entreviste o Member.", "next_column_id": line.backlog }))
+        .await
+        .assert_redirect();
+    let mut daemon = line.daemon().await;
+
+    line.create(&app, plan.id, "Planejar").await?;
+    let input = start_of(&mut daemon).await.input;
+    let (protocol, stage) = input.split_once("## Your stage: InteractivePlan").expect("the stage");
+    assert!(protocol.contains("## Interview protocol: grill_with_docs"), "{input}");
+    assert!(
+        protocol.contains("Based on the skills of mattpocock/skills (MIT License)."),
+        "{input}"
+    );
+    assert!(stage.contains("Entreviste o Member."));
+
+    line.create(&app, line.build, "Implementar").await?;
+    let input = start_of(&mut daemon).await.input;
+    assert!(input.contains("## Your stage: Implementação"), "{input}");
+    assert!(!input.contains("## Interview protocol"), "{input}");
+
+    Ok(())
+}

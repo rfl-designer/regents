@@ -1,0 +1,20 @@
+[
+    {
+        "file": "src/actions/interactive_plans.rs",
+        "find": "(Some(document), Some(confirmed)) if document > confirmed)",
+        "replace": "(Some(_), Some(_)))",
+        "why": "um documento antigo libera o complete_task"
+    },
+    {
+        "file": "src/actions/interactive_plans.rs",
+        "find": "        if run_on_the_way(task).await? {\n            return Ok(Err(PlanError::RunOnTheWay));\n        }\n\n        Ok(Ok(\"Grave o DecisionDocument\".to_owned()))",
+        "replace": "        if !run_on_the_way(task).await? {\n            return Ok(Err(PlanError::RunOnTheWay));\n        }\n\n        Ok(Ok(\"Grave o DecisionDocument\".to_owned()))",
+        "why": "Pedir o documento some sem Run na fila"
+    },
+    {
+        "file": "src/actions/interactive_plans.rs",
+        "find": "            && plan.wiki_page_id.is_some()\n",
+        "replace": "",
+        "why": "um DecisionDocument apagado libera o complete_task"
+    }
+]

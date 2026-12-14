@@ -1,0 +1,14 @@
+[
+    {
+        "file": "src/actions/interactive_plans.rs",
+        "find": "    if node.situation != NodeSituation::Open || !node.kind.takes_answer() {",
+        "replace": "    if node.situation != NodeSituation::Open {",
+        "why": "rascunho em research ou grilling"
+    },
+    {
+        "file": "src/actions/interactive_plans.rs",
+        "find": "        .filter(DecisionNode::id.is_in(&waiting) & DecisionNode::situation.ne(NodeSituation::Settled))",
+        "replace": "        .filter(DecisionNode::id.is_in(&waiting) & DecisionNode::situation.eq(NodeSituation::Fog))",
+        "why": "rascunho em nó fora da Fronteira"
+    }
+]

@@ -9,6 +9,7 @@ use crate::actions::tasks::publish;
 use crate::models::{AgentChannelParticipant, Board, BoardColumn, Channel, ColumnKind, RunCause, Task};
 
 const COLUMN_LIMIT: u64 = 20;
+const INTERACTIVE_PLAN: &str = "InteractivePlan";
 
 #[derive(Debug, thiserror::Error)]
 pub enum BoardError {
@@ -26,6 +27,8 @@ pub enum BoardError {
     TooManyColumns,
     #[error("A esteira pronta é para um Board que ainda não tem essas colunas.")]
     LineTaken,
+    #[error("O InteractivePlan é fixo: ele fica na primeira posição, com este nome e este tipo.")]
+    FixedColumn,
     #[error("{0}")]
     Database(laravel::Error),
 }
@@ -49,7 +52,7 @@ pub struct ColumnInput {
     pub after_column_id: Option<i64>,
 }
 
-/// The `Board` of `channel`, created with Backlog and Done by the first call.
+/// The `Board` of `channel`, created with InteractivePlan, Backlog and Done by the first call.
 pub async fn create_board(channel: &Channel) -> laravel::Result<Board> {
     db::transaction(async |_| {
         let channel = lock(channel.id).await?;
@@ -57,15 +60,28 @@ pub async fn create_board(channel: &Channel) -> laravel::Result<Board> {
             return Ok(board);
         }
         let board = create!(Board { channel_id: channel.id }).await?;
-        for (position, name) in [(0, "Backlog"), (1, "Done")] {
-            create!(BoardColumn {
+        let mut plan = create!(BoardColumn {
+            board_id: board.id,
+            name: INTERACTIVE_PLAN,
+            kind: ColumnKind::InteractivePlan,
+            position: 0,
+        })
+        .await?;
+        let mut backlog = None;
+        for (position, name) in [(1, "Backlog"), (2, "Done")] {
+            let column = create!(BoardColumn {
                 board_id: board.id,
                 name: name,
                 kind: ColumnKind::Passive,
                 position: position,
             })
             .await?;
+            backlog.get_or_insert(column.id);
         }
+        update!(plan {
+            next_column_id: backlog
+        })
+        .await?;
         publish(&channel).await?;
 
         Ok(board)
@@ -95,39 +111,55 @@ pub async fn save_column(
         let mut columns = columns_of(board.id).await?;
         let own_id = current.map(|column| column.id);
         let name = input.name.trim().to_owned();
+        let plan_id = columns
+            .iter()
+            .find(|column| column.kind == ColumnKind::InteractivePlan)
+            .map(|column| column.id);
+        let fixed = match current {
+            Some(column) if column.kind == ColumnKind::InteractivePlan => {
+                name != column.name
+                    || input.kind != ColumnKind::InteractivePlan
+                    || input.position.is_some_and(|position| position != 0)
+            }
+            _ => input.kind == ColumnKind::InteractivePlan || (plan_id.is_some() && input.position == Some(0)),
+        };
+        if fixed {
+            return Ok(Err(BoardError::FixedColumn));
+        }
         if columns
             .iter()
             .any(|column| Some(column.id) != own_id && column.name.to_lowercase() == name.to_lowercase())
         {
             return Ok(Err(BoardError::NameTaken));
         }
-        let agent_id = match input.kind {
-            ColumnKind::Agent => match input.agent_id {
+        let agent_id = match (input.kind, input.agent_id) {
+            (ColumnKind::Passive | ColumnKind::Review, _) => None,
+            (ColumnKind::InteractivePlan, None) => None,
+            (ColumnKind::Agent | ColumnKind::InteractivePlan, Some(id))
+                if AgentChannelParticipant::query()
+                    .filter(
+                        AgentChannelParticipant::channel_id.eq(channel.id) & AgentChannelParticipant::agent_id.eq(id),
+                    )
+                    .exists()
+                    .await? =>
+            {
                 Some(id)
-                    if AgentChannelParticipant::query()
-                        .filter(
-                            AgentChannelParticipant::channel_id.eq(channel.id)
-                                & AgentChannelParticipant::agent_id.eq(id),
-                        )
-                        .exists()
-                        .await? =>
-                {
-                    Some(id)
-                }
-                _ => return Ok(Err(BoardError::AgentOutside)),
-            },
-            ColumnKind::Passive | ColumnKind::Review => None,
+            }
+            (ColumnKind::Agent | ColumnKind::InteractivePlan, _) => return Ok(Err(BoardError::AgentOutside)),
         };
         let next = match input.kind {
             ColumnKind::Passive => None,
-            ColumnKind::Agent | ColumnKind::Review => input.next_column_id,
+            _ => input.next_column_id,
         };
-        if next.is_some_and(|next| Some(next) == own_id || !columns.iter().any(|column| column.id == next)) {
+        // Only a `Member` puts a `Task` in the InteractivePlan, so no `Column` hands a `Task` to it.
+        if next.is_some_and(|next| {
+            Some(next) == own_id || Some(next) == plan_id || !columns.iter().any(|column| column.id == next)
+        }) {
             return Ok(Err(BoardError::BadDestination));
         }
         let instruction = input
             .instruction
-            .filter(|text| input.kind == ColumnKind::Agent && !text.trim().is_empty());
+            .filter(|text| input.kind.runs_agent() && !text.trim().is_empty());
 
         let mut column = match own_id {
             Some(id) => columns.remove(
@@ -136,7 +168,9 @@ pub async fn save_column(
                     .position(|column| column.id == id)
                     .expect("of this Board"),
             ),
-            None if columns.len() as u64 >= COLUMN_LIMIT => return Ok(Err(BoardError::TooManyColumns)),
+            None if columns.iter().filter(|column| Some(column.id) != plan_id).count() as u64 >= COLUMN_LIMIT => {
+                return Ok(Err(BoardError::TooManyColumns));
+            }
             None => {
                 create!(BoardColumn {
                     board_id: board.id,
@@ -172,7 +206,8 @@ pub async fn save_column(
             Some(_) => column.position,
             None => columns.len() as i32 - 1,
         };
-        let place = input.position.unwrap_or(default).clamp(0, columns.len() as i32) as usize;
+        let first = i32::from(plan_id.is_some_and(|id| Some(id) != own_id));
+        let place = input.position.unwrap_or(default).clamp(first, columns.len() as i32) as usize;
         if let Some(before) = columns
             .iter_mut()
             .find(|other| Some(other.id) == input.after_column_id && other.kind != ColumnKind::Passive)
@@ -206,10 +241,10 @@ pub async fn create_line(
         // Every refusal comes before the first write: a refusal commits the transaction.
         let channel = lock(channel.id).await?;
         let columns = columns_of(board.id).await?;
-        if columns
-            .iter()
-            .any(|column| column.kind != ColumnKind::Passive || [IMPLEMENT, REVIEW, APPROVAL].contains(&&*column.name))
-        {
+        if columns.iter().any(|column| {
+            !matches!(column.kind, ColumnKind::Passive | ColumnKind::InteractivePlan)
+                || [IMPLEMENT, REVIEW, APPROVAL].contains(&&*column.name)
+        }) {
             return Ok(Err(BoardError::LineTaken));
         }
         for agent_id in [implementer_id, reviewer_id] {
@@ -270,11 +305,20 @@ pub async fn create_line(
 pub async fn remove_column(channel: &Channel, column: &BoardColumn) -> Result<(), BoardError> {
     db::transaction(async |_| {
         let channel = lock(channel.id).await?;
+        if column.kind == ColumnKind::InteractivePlan {
+            return Ok(Err(BoardError::FixedColumn));
+        }
         if Task::query().filter(Task::column_id.eq(column.id)).exists().await? {
             return Ok(Err(BoardError::HasTasks));
         }
         let mut columns = columns_of(column.board_id).await?;
-        if columns.len() == 1 {
+        // The InteractivePlan never is the last `Column`: the last one removes the TaskWorktree on entry.
+        if columns
+            .iter()
+            .filter(|other| other.kind != ColumnKind::InteractivePlan)
+            .count()
+            == 1
+        {
             return Ok(Err(BoardError::LastColumn));
         }
         columns.retain(|other| other.id != column.id);
@@ -288,6 +332,50 @@ pub async fn remove_column(channel: &Channel, column: &BoardColumn) -> Result<()
         Ok(Ok(()))
     })
     .await?
+}
+
+/// Gives every `Board` without one the InteractivePlan at position 0, handing on to the `Column` that was first.
+pub async fn add_interactive_plan_to_every_board() -> laravel::Result<()> {
+    db::transaction(async |_| {
+        for board in Board::query().order_by(Board::id).get().await? {
+            let columns = columns_of(board.id).await?;
+            if columns.iter().any(|column| column.kind == ColumnKind::InteractivePlan) {
+                continue;
+            }
+            let first = columns.first().map(|column| column.id);
+            let taken: Vec<String> = columns.iter().map(|column| column.name.to_lowercase()).collect();
+            let old_name = (1..)
+                .map(|at| match at {
+                    1 => format!("{INTERACTIVE_PLAN} (antiga)"),
+                    _ => format!("{INTERACTIVE_PLAN} (antiga {at})"),
+                })
+                .find(|name| !taken.contains(&name.to_lowercase()))
+                .expect("a free name");
+            for mut column in columns {
+                let name = match column.name.to_lowercase() == INTERACTIVE_PLAN.to_lowercase() {
+                    true => old_name.clone(),
+                    false => column.name.clone(),
+                };
+                let position = column.position + 1;
+                update!(column {
+                    name: name,
+                    position: position
+                })
+                .await?;
+            }
+            create!(BoardColumn {
+                board_id: board.id,
+                name: INTERACTIVE_PLAN,
+                kind: ColumnKind::InteractivePlan,
+                position: 0,
+                next_column_id: first,
+            })
+            .await?;
+        }
+
+        Ok(())
+    })
+    .await
 }
 
 pub(crate) async fn columns_of(board_id: i64) -> laravel::Result<Vec<BoardColumn>> {

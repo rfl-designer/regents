@@ -435,6 +435,40 @@ pub static TEXTS: &[(&str, &str)] = &[
     ),
     ("Um Board tem no máximo 20 colunas.", "A Board has at most 20 columns."),
     (
+        "O InteractivePlan é fixo: ele fica na primeira posição, com este nome e este tipo.",
+        "The InteractivePlan is fixed: it stays first, with this name and this kind.",
+    ),
+    (
+        "Este nó não aceita resposta agora: ele não está na Fronteira da entrevista.",
+        "This node takes no answer now: it is not on the frontier of the interview.",
+    ),
+    (
+        "A resposta não vale para este nó: escolha uma opção dele ou escreva de 1 a 8.000 caracteres.",
+        "The answer is not valid for this node: choose one of its options or write 1 to 8,000 characters.",
+    ),
+    ("Não há rascunho para enviar.", "There is no draft to send."),
+    (
+        "O Agent já tem um Run na fila ou trabalhando nesta Task. Espere o fim dele.",
+        "The Agent already has a Run queued or working on this Task. Wait until it ends.",
+    ),
+    (
+        "O texto tem até 8000 caracteres.",
+        "The text takes up to 8000 characters.",
+    ),
+    ("Escreva a Dúvida.", "Write the question."),
+    (
+        "A Dúvida tem até 8000 caracteres.",
+        "The question takes up to 8000 characters.",
+    ),
+    (
+        "A Task não está no InteractivePlan.",
+        "The Task is not in the InteractivePlan.",
+    ),
+    (
+        "O Quadro não aceita esta ação agora.",
+        "The Quadro does not take this action now.",
+    ),
+    (
         "A esteira pronta é para um Board que ainda não tem essas colunas.",
         "The ready-made pipeline is for a Board that does not have these columns yet.",
     ),

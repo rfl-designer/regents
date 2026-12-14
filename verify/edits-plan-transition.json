@@ -1,0 +1,20 @@
+[
+    {
+        "file": "src/actions/mcp_plan_tools.rs",
+        "find": "            .filter(|node| matches!(node.situation, NodeSituation::Open | NodeSituation::Fog))\n            .map(|node| {",
+        "replace": "            .filter(|node| matches!(node.situation, NodeSituation::Fog))\n            .map(|node| {",
+        "why": "propõe o fim com nó open"
+    },
+    {
+        "file": "src/actions/interactive_plans.rs",
+        "find": "        if plan.state != PlanState::Closing {",
+        "replace": "        if plan.state == PlanState::Closed {",
+        "why": "confirma o fim fora de closing"
+    },
+    {
+        "file": "src/actions/interactive_plans.rs",
+        "find": "            PlanState::Confirmed if !run_on_the_way(task).await? => {}",
+        "replace": "            PlanState::Confirmed => {}",
+        "why": "continua com Run na fila"
+    }
+]

@@ -30,6 +30,7 @@ mod direct_messages;
 mod dnd_summary;
 mod features;
 mod i18n;
+mod interactive_plans;
 mod invitations;
 mod maestro;
 mod maestro_bindings;

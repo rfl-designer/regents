@@ -6,12 +6,13 @@ use crate::http::current_member::CurrentMember;
 use crate::http::handlers::boards::{board_of, boarded};
 use crate::http::handlers::channels;
 use crate::http::handlers::columns::column_of;
-use crate::models::{Channel, Task};
+use crate::models::{Channel, InterviewStyle, Task};
 
 #[laravel::input]
 #[validate(authenticated)]
 pub struct StoreTask {
     pub column_id: i64,
+    pub style: Option<InterviewStyle>,
     #[validate(required.message("Dê um título à Task."), max_length(200).message("O título tem até 200 caracteres."))]
     pub title: String,
     #[validate(max_length(8_000).message("A descrição tem até 8000 caracteres."))]
@@ -31,7 +32,15 @@ pub async fn store(
             .into());
     }
     let description = form.description.unwrap_or_default().replace('\0', "");
-    create_task(&current.member, &channel, &column, &form.title, &description).await?;
+    create_task(
+        &current.member,
+        &channel,
+        &column,
+        &form.title,
+        &description,
+        form.style,
+    )
+    .await?;
 
     Ok(channels::board_redirect(current.workspace.id, channel.id))
 }

@@ -1,32 +1,7 @@
-# made by 100x verify mutate
-# command: DATABASE_URL=postgres://postgres@127.0.0.1/regents_taskwt_test CARGO_INCREMENTAL=0 cargo test -q --test app -- task_worktrees::
-# defect: src/actions/task_worktrees.rs:89 edit: o daemon que conecta nunca ouve o pedido pendente
-# exit: 101
-# digest: efde1fe18627c96e
-FAIL  removal-request-liveness. a planted defect made the check fail at src/actions/task_worktrees.rs:89: edit: o daemon que conecta nunca ouve o pedido pendente (exit 101)
-warning: linker stderr: ld: __eh_frame section too large (max 16MB) to encode dwarf unwind offsets in compact unwind table, performance of exception handling might be affected
-  |
-  = note: `#[warn(linker_messages)]` on by default
+FAIL removal-request-liveness: defeito plantado à mão numa cópia descartável (git archive HEAD) e desfeito: o daemon que conecta nunca ouve o pedido pendente (src/actions/task_worktrees.rs)
+comando: CARGO_INCREMENTAL=0 cargo test -q --test app -- task_worktrees::
+exit: 101
 
-
-running 28 tests
-......................... 25/28
 task_worktrees::entering_the_last_column_asks_each_device_of_the_runs_and_the_offline_one_on_connect --- FAILED
-..
-failures:
-
----- task_worktrees::entering_the_last_column_asks_each_device_of_the_runs_and_the_offline_one_on_connect stdout ----
-
-thread 'task_worktrees::entering_the_last_column_asks_each_device_of_the_runs_and_the_offline_one_on_connect' (122073) panicked at tests/app/task_worktrees.rs:586:5:
-assertion `left == right` failed
-  left: None
- right: Some((5, 1))
-note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
-
-
-failures:
-    task_worktrees::entering_the_last_column_asks_each_device_of_the_runs_and_the_offline_one_on_connect
-
-test result: FAILED. 27 passed; 1 failed; 0 ignored; 0 measured; 926 filtered out; finished in 3.85s
-
-error: test failed, to rerun pass `--test app`
+thread 'task_worktrees::entering_the_last_column_asks_each_device_of_the_runs_and_the_offline_one_on_connect' (844000) panicked at tests/app/task_worktrees.rs:629:5:
+test result: FAILED. 29 passed; 1 failed; 0 ignored; 0 measured; 1061 filtered out; finished in 17.65s

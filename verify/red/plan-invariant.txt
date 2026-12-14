@@ -1,0 +1,9 @@
+FAIL plan-invariant: defeito plantado numa cópia descartável (git archive HEAD) e desfeito: aceita ciclo de dependências (src/actions/mcp_plan_tools.rs)
+comando: DATABASE_URL=postgres://postgres:password@127.0.0.1:55425/laravel_test REDIS_URL=redis://127.0.0.1:56425 CARGO_TARGET_DIR=/home/rafael/.cache/lumi-task25/verify-target cargo test -q --test app interactive_plans::
+
+interactive_plans::a_refused_write_saves_no_part_of_the_call --- FAILED
+failures:
+thread 'interactive_plans::a_refused_write_saves_no_part_of_the_call' (257186) panicked at tests/app/interactive_plans.rs:289:9:
+failures:
+    interactive_plans::a_refused_write_saves_no_part_of_the_call
+test result: FAILED. 27 passed; 1 failed; 0 ignored; 0 measured; 1063 filtered out; finished in 25.32s

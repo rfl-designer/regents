@@ -44,6 +44,10 @@ pub struct Message {
     pub deleted_at: Option<Timestamp>,
     /// The `Member` who deleted it: the author, or an `Owner` or `Admin` moderating.
     pub deleted_by: Option<i64>,
+    /// The node of a `Quadro` a `Dúvida`, or the answer to it, belongs to.
+    pub decision_node_id: Option<i64>,
+    /// When the `Agent` answered this `Dúvida`.
+    pub doubt_answered_at: Option<Timestamp>,
     pub created_at: Timestamp,
     pub updated_at: Timestamp,
 

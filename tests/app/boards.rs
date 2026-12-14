@@ -1,11 +1,12 @@
 use crate::support;
 
 use app::actions::agent_instructions;
+use app::actions::boards::{BoardError, ColumnInput, add_interactive_plan_to_every_board, remove_column, save_column};
 use app::actions::device_channel::Presence;
 use app::actions::direct_messages::{DirectTarget, open_direct_message};
 use app::actions::tasks::{TaskState, state_of};
 use app::models::{Agent, Board, BoardColumn, Channel, ColumnKind, Message, Run, RunCause, RunStatus, Task, User};
-use laravel::model::update;
+use laravel::model::{create, update};
 use laravel::testing::TestResponse;
 use laravel::testing::prelude::*;
 use regents_protocol::channel::{DaemonMessage, ServerMessage};
@@ -15,31 +16,31 @@ use support::fake_daemon::FakeDaemon;
 use support::world::{World, world};
 
 /// `general` with a `Board`: Backlog → Implementação (`dev`) → Revisão (`qa`) → Aprovação (a person) → Done.
-struct Line {
-    world: World,
-    dev: Agent,
-    qa: Agent,
-    backlog: i64,
-    build: i64,
-    check: i64,
-    approval: i64,
-    done: i64,
+pub(crate) struct Line {
+    pub world: World,
+    pub dev: Agent,
+    pub qa: Agent,
+    pub backlog: i64,
+    pub build: i64,
+    pub check: i64,
+    pub approval: i64,
+    pub done: i64,
 }
 
-struct Started {
-    run_id: i64,
-    input: String,
+pub(crate) struct Started {
+    pub run_id: i64,
+    pub input: String,
 }
 
-fn url(world: &World, rest: &str) -> String {
+pub(crate) fn url(world: &World, rest: &str) -> String {
     format!("{}/{rest}", world.channel_url(&world.general))
 }
 
-async fn post(app: &Application, world: &World, rest: &str, body: Value) -> TestResponse {
+pub(crate) async fn post(app: &Application, world: &World, rest: &str, body: Value) -> TestResponse {
     app.post(url(world, rest)).acting_as(&world.owner).json(body).await
 }
 
-async fn column(app: &Application, world: &World, body: Value) -> laravel::Result<i64> {
+pub(crate) async fn column(app: &Application, world: &World, body: Value) -> laravel::Result<i64> {
     let name = body["name"].as_str().expect("a name").to_owned();
     post(app, world, "columns", body).await.assert_redirect();
 
@@ -50,14 +51,14 @@ async fn column(app: &Application, world: &World, body: Value) -> laravel::Resul
         .id)
 }
 
-async fn named(name: &str) -> laravel::Result<BoardColumn> {
+pub(crate) async fn named(name: &str) -> laravel::Result<BoardColumn> {
     BoardColumn::query()
         .filter(BoardColumn::name.eq(name))
         .first_or_fail()
         .await
 }
 
-async fn line(app: &Application) -> laravel::Result<Line> {
+pub(crate) async fn line(app: &Application) -> laravel::Result<Line> {
     let world = world().await?;
     let dev = world.agent("dev", "/r/dev").await?;
     let qa = world.agent("qa", "/r/qa").await?;
@@ -72,13 +73,13 @@ async fn line(app: &Application) -> laravel::Result<Line> {
     let check = column(
         app,
         &world,
-        json!({ "name": "Revisão", "kind": "agent", "agent_id": qa.id, "instruction": "Confira o arquivo.", "next_column_id": approval, "position": 1 }),
+        json!({ "name": "Revisão", "kind": "agent", "agent_id": qa.id, "instruction": "Confira o arquivo.", "next_column_id": approval, "position": 2 }),
     )
     .await?;
     let build = column(
         app,
         &world,
-        json!({ "name": "Implementação", "kind": "agent", "agent_id": dev.id, "instruction": "Crie o arquivo.", "next_column_id": check, "position": 1 }),
+        json!({ "name": "Implementação", "kind": "agent", "agent_id": dev.id, "instruction": "Crie o arquivo.", "next_column_id": check, "position": 2 }),
     )
     .await?;
     let backlog = named("Backlog").await?.id;
@@ -96,7 +97,7 @@ async fn line(app: &Application) -> laravel::Result<Line> {
 }
 
 impl Line {
-    async fn daemon(&self) -> FakeDaemon {
+    pub(crate) async fn daemon(&self) -> FakeDaemon {
         let mut daemon = FakeDaemon::connect(&self.world.device, Presence::default());
         daemon.send(FakeDaemon::default_hello()).await;
         daemon.recv().await.expect("the server welcomes the daemon");
@@ -104,7 +105,7 @@ impl Line {
         daemon
     }
 
-    async fn create(&self, app: &Application, column_id: i64, title: &str) -> laravel::Result<Task> {
+    pub(crate) async fn create(&self, app: &Application, column_id: i64, title: &str) -> laravel::Result<Task> {
         post(
             app,
             &self.world,
@@ -117,7 +118,7 @@ impl Line {
         Task::query().filter(Task::title.eq(title)).first_or_fail().await
     }
 
-    async fn move_to(&self, app: &Application, task: &Task, column_id: i64) -> TestResponse {
+    pub(crate) async fn move_to(&self, app: &Application, task: &Task, column_id: i64) -> TestResponse {
         post(
             app,
             &self.world,
@@ -127,7 +128,7 @@ impl Line {
         .await
     }
 
-    async fn say(&self, app: &Application, task: &Task, body: &str) {
+    pub(crate) async fn say(&self, app: &Application, task: &Task, body: &str) {
         app.post(format!(
             "/workspaces/{}/channels/{}/messages",
             self.world.workspace.id, task.channel_id
@@ -139,7 +140,7 @@ impl Line {
     }
 }
 
-async fn start_of(daemon: &mut FakeDaemon) -> Started {
+pub(crate) async fn start_of(daemon: &mut FakeDaemon) -> Started {
     loop {
         match daemon.recv().await {
             Some(ServerMessage::RunStart { run_id, input, .. }) => return Started { run_id, input },
@@ -150,7 +151,7 @@ async fn start_of(daemon: &mut FakeDaemon) -> Started {
 }
 
 /// Calls a tool of the gateway as the CLI of the `Run` and returns the result.
-async fn tool(daemon: &mut FakeDaemon, run_id: i64, method: &str, params: Value) -> Value {
+pub(crate) async fn tool(daemon: &mut FakeDaemon, run_id: i64, method: &str, params: Value) -> Value {
     daemon
         .send(DaemonMessage::McpRequest {
             run_id,
@@ -168,7 +169,7 @@ async fn tool(daemon: &mut FakeDaemon, run_id: i64, method: &str, params: Value)
     }
 }
 
-async fn call(daemon: &mut FakeDaemon, run_id: i64, name: &str, arguments: Value) -> (bool, String) {
+pub(crate) async fn call(daemon: &mut FakeDaemon, run_id: i64, name: &str, arguments: Value) -> (bool, String) {
     let result = tool(
         daemon,
         run_id,
@@ -181,7 +182,7 @@ async fn call(daemon: &mut FakeDaemon, run_id: i64, name: &str, arguments: Value
     (result["isError"] != json!(true), text)
 }
 
-async fn names(daemon: &mut FakeDaemon, run_id: i64) -> Vec<String> {
+pub(crate) async fn names(daemon: &mut FakeDaemon, run_id: i64) -> Vec<String> {
     tool(daemon, run_id, "tools/list", json!({})).await["tools"]
         .as_array()
         .expect("a tool list")
@@ -191,7 +192,7 @@ async fn names(daemon: &mut FakeDaemon, run_id: i64) -> Vec<String> {
 }
 
 /// Ends the `Run` and waits until the server saved it. Returns the `run.start` that followed, if one did.
-async fn finish(daemon: &mut FakeDaemon, run_id: i64, result: FinishResult) -> Option<Started> {
+pub(crate) async fn finish(daemon: &mut FakeDaemon, run_id: i64, result: FinishResult) -> Option<Started> {
     let events = [
         RunEvent::PartOpened {
             index: 0,
@@ -242,11 +243,11 @@ async fn finish(daemon: &mut FakeDaemon, run_id: i64, result: FinishResult) -> O
     next
 }
 
-async fn fresh(task: &Task) -> laravel::Result<Task> {
+pub(crate) async fn fresh(task: &Task) -> laravel::Result<Task> {
     Task::find_or_fail(task.id).await
 }
 
-async fn state(task: &Task) -> laravel::Result<TaskState> {
+pub(crate) async fn state(task: &Task) -> laravel::Result<TaskState> {
     let task = fresh(task).await?;
     let board = Board::find_or_fail(task.board_id).await?;
 
@@ -258,7 +259,7 @@ async fn state(task: &Task) -> laravel::Result<TaskState> {
     .await
 }
 
-async fn thread(task: &Task) -> laravel::Result<Vec<String>> {
+pub(crate) async fn thread(task: &Task) -> laravel::Result<Vec<String>> {
     Ok(Message::query()
         .filter(Message::channel_id.eq(task.channel_id))
         .order_by(Message::sequence)
@@ -269,7 +270,7 @@ async fn thread(task: &Task) -> laravel::Result<Vec<String>> {
         .collect())
 }
 
-async fn runs_in(task: &Task) -> laravel::Result<Vec<Run>> {
+pub(crate) async fn runs_in(task: &Task) -> laravel::Result<Vec<Run>> {
     Run::query()
         .filter(Run::channel_id.eq(task.channel_id))
         .order_by(Run::id)
@@ -704,7 +705,10 @@ async fn a_column_needs_an_invited_agent_and_a_column_with_tasks_stays(app: Appl
         .into_iter()
         .map(|column| column.name)
         .collect();
-    assert_eq!(names, ["Backlog", "Implementação", "Revisão", "Aprovação"]);
+    assert_eq!(
+        names,
+        ["InteractivePlan", "Backlog", "Implementação", "Revisão", "Aprovação"]
+    );
 
     Ok(())
 }
@@ -771,7 +775,7 @@ async fn a_new_column_can_take_the_tasks_of_the_one_before_it(app: Application) 
     let publish = column(
         &app,
         &line.world,
-        json!({ "name": "Publicar", "kind": "review", "next_column_id": line.done, "position": 4, "after_column_id": line.approval }),
+        json!({ "name": "Publicar", "kind": "review", "next_column_id": line.done, "position": 5, "after_column_id": line.approval }),
     )
     .await?;
 
@@ -806,13 +810,23 @@ async fn the_ready_line_is_chained_and_only_for_a_board_without_one(app: Applica
     )
     .await
     .assert_invalid(&["agent_id"]);
-    assert_eq!(BoardColumn::query().count().await?, 2, "a refusal writes nothing");
+    assert_eq!(BoardColumn::query().count().await?, 3, "a refusal writes nothing");
     post(&app, &world, "board/line", body.clone()).await.assert_redirect();
 
     let columns = BoardColumn::query().order_by(BoardColumn::position).get().await?;
     let names: Vec<&str> = columns.iter().map(|column| column.name.as_str()).collect();
-    assert_eq!(names, ["Backlog", "Implementação", "Revisão", "Aprovação", "Done"]);
-    for pair in columns[1..].windows(2) {
+    assert_eq!(
+        names,
+        [
+            "InteractivePlan",
+            "Backlog",
+            "Implementação",
+            "Revisão",
+            "Aprovação",
+            "Done"
+        ]
+    );
+    for pair in columns[2..].windows(2) {
         assert_eq!(pair[0].next_column_id, Some(pair[1].id));
     }
     post(&app, &world, "board/line", body).await.assert_invalid(&["line"]);
@@ -943,6 +957,397 @@ async fn the_instructions_of_the_agent_come_before_the_task_and_the_stage(app: A
     assert!(input.contains(&after), "input: {input}");
     let (_, rest) = input.split_once("Crie o arquivo.").expect("the stage");
     assert!(rest.contains("## Other agents here\n\n"), "input: {input}");
+
+    Ok(())
+}
+
+pub(crate) async fn plan_column() -> laravel::Result<BoardColumn> {
+    BoardColumn::query()
+        .filter(BoardColumn::kind.eq(ColumnKind::InteractivePlan))
+        .first_or_fail()
+        .await
+}
+
+fn input(column: &BoardColumn) -> ColumnInput {
+    ColumnInput {
+        name: column.name.clone(),
+        kind: column.kind,
+        agent_id: column.agent_id,
+        instruction: column.instruction.clone(),
+        next_column_id: column.next_column_id,
+        position: None,
+        after_column_id: None,
+    }
+}
+
+async fn save(world: &World, current: Option<&BoardColumn>, input: ColumnInput) -> Result<(), BoardError> {
+    let board = Board::query().first_or_fail().await.map_err(BoardError::from)?;
+
+    save_column(&world.general, &board, current, input).await
+}
+
+#[laravel::test]
+async fn a_new_board_starts_with_the_interactive_plan_before_backlog_and_done(app: Application) -> laravel::Result<()> {
+    let world = world().await?;
+    post(&app, &world, "board", json!({})).await.assert_redirect();
+
+    let columns = BoardColumn::query().order_by(BoardColumn::position).get().await?;
+    let shape: Vec<(&str, ColumnKind, i32)> = columns
+        .iter()
+        .map(|column| (column.name.as_str(), column.kind, column.position))
+        .collect();
+    assert_eq!(
+        shape,
+        [
+            ("InteractivePlan", ColumnKind::InteractivePlan, 0),
+            ("Backlog", ColumnKind::Passive, 1),
+            ("Done", ColumnKind::Passive, 2),
+        ]
+    );
+    assert_eq!(columns[0].next_column_id, Some(columns[1].id));
+    assert_eq!(columns[0].agent_id, None);
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn the_interactive_plan_is_fixed_but_its_agent_instruction_and_destination_change(
+    app: Application,
+) -> laravel::Result<()> {
+    let line = line(&app).await?;
+    let plan = plan_column().await?;
+    let fixed = |result: Result<(), BoardError>| matches!(result, Err(BoardError::FixedColumn));
+
+    assert!(fixed(remove_column(&line.world.general, &plan).await));
+    assert!(fixed(
+        save(
+            &line.world,
+            Some(&plan),
+            ColumnInput {
+                name: "Entrevista".into(),
+                ..input(&plan)
+            }
+        )
+        .await
+    ));
+    assert!(fixed(
+        save(
+            &line.world,
+            Some(&plan),
+            ColumnInput {
+                position: Some(2),
+                ..input(&plan)
+            }
+        )
+        .await
+    ));
+    assert!(fixed(
+        save(
+            &line.world,
+            Some(&plan),
+            ColumnInput {
+                kind: ColumnKind::Agent,
+                agent_id: Some(line.dev.id),
+                ..input(&plan)
+            }
+        )
+        .await
+    ));
+    app.delete(url(&line.world, &format!("columns/{}", plan.id)))
+        .acting_as(&line.world.owner)
+        .await
+        .assert_invalid(&["name"]);
+
+    app.put(url(&line.world, &format!("columns/{}", plan.id)))
+        .acting_as(&line.world.owner)
+        .json(json!({ "name": "InteractivePlan", "kind": "interactive_plan", "agent_id": line.qa.id, "instruction": "Entreviste.", "next_column_id": line.build }))
+        .await
+        .assert_redirect();
+    let plan = plan_column().await?;
+    assert_eq!(
+        (
+            plan.agent_id,
+            plan.instruction.as_deref(),
+            plan.next_column_id,
+            plan.position
+        ),
+        (Some(line.qa.id), Some("Entreviste."), Some(line.build), 0)
+    );
+    assert!(
+        save(
+            &line.world,
+            Some(&plan),
+            ColumnInput {
+                agent_id: None,
+                ..input(&plan)
+            }
+        )
+        .await
+        .is_ok()
+    );
+    assert_eq!(
+        plan_column().await?.agent_id,
+        None,
+        "without an Agent the Column is valid"
+    );
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn no_other_column_takes_the_place_or_the_kind_of_the_interactive_plan(app: Application) -> laravel::Result<()> {
+    let line = line(&app).await?;
+    let plan = plan_column().await?;
+    let new = |name: &str, kind: ColumnKind| ColumnInput {
+        name: name.to_owned(),
+        kind,
+        agent_id: None,
+        instruction: None,
+        next_column_id: None,
+        position: None,
+        after_column_id: None,
+    };
+
+    assert!(matches!(
+        save(&line.world, None, new("Outra entrevista", ColumnKind::InteractivePlan)).await,
+        Err(BoardError::FixedColumn)
+    ));
+    assert!(matches!(
+        save(
+            &line.world,
+            None,
+            ColumnInput {
+                position: Some(0),
+                ..new("Primeira", ColumnKind::Passive)
+            }
+        )
+        .await,
+        Err(BoardError::FixedColumn)
+    ));
+    let backlog = BoardColumn::find_or_fail(line.backlog).await?;
+    assert!(matches!(
+        save(
+            &line.world,
+            Some(&backlog),
+            ColumnInput {
+                position: Some(0),
+                ..input(&backlog)
+            }
+        )
+        .await,
+        Err(BoardError::FixedColumn)
+    ));
+    assert!(matches!(
+        save(
+            &line.world,
+            None,
+            ColumnInput {
+                next_column_id: Some(plan.id),
+                ..new("Volta", ColumnKind::Review)
+            }
+        )
+        .await,
+        Err(BoardError::BadDestination)
+    ));
+    assert_eq!(BoardColumn::query().count().await?, 6, "a refusal writes nothing");
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn the_interactive_plan_does_not_count_for_the_column_limit(app: Application) -> laravel::Result<()> {
+    let world = world().await?;
+    post(&app, &world, "board", json!({})).await.assert_redirect();
+    for index in 0..18 {
+        save(
+            &world,
+            None,
+            ColumnInput {
+                name: format!("Coluna {index}"),
+                kind: ColumnKind::Passive,
+                agent_id: None,
+                instruction: None,
+                next_column_id: None,
+                position: None,
+                after_column_id: None,
+            },
+        )
+        .await
+        .map_err(|error| laravel::Error::msg(error.to_string()))?;
+    }
+    assert_eq!(
+        BoardColumn::query().count().await?,
+        21,
+        "20 Columns and the InteractivePlan"
+    );
+
+    let refused = save(
+        &world,
+        None,
+        ColumnInput {
+            name: "A 21ª".to_owned(),
+            kind: ColumnKind::Passive,
+            agent_id: None,
+            instruction: None,
+            next_column_id: None,
+            position: None,
+            after_column_id: None,
+        },
+    )
+    .await;
+    assert!(matches!(refused, Err(BoardError::TooManyColumns)));
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn the_interactive_plan_is_never_the_last_column(app: Application) -> laravel::Result<()> {
+    let world = world().await?;
+    post(&app, &world, "board", json!({})).await.assert_redirect();
+    let done = named("Done").await?;
+    assert!(remove_column(&world.general, &done).await.is_ok());
+
+    let backlog = named("Backlog").await?;
+    assert!(matches!(
+        remove_column(&world.general, &backlog).await,
+        Err(BoardError::LastColumn)
+    ));
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn a_task_moved_to_the_interactive_plan_starts_the_run_of_its_agent(app: Application) -> laravel::Result<()> {
+    let line = line(&app).await?;
+    let plan = plan_column().await?;
+    let task = line.create(&app, line.backlog, "Entrevista").await?;
+
+    line.move_to(&app, &task, plan.id).await.assert_redirect();
+    assert!(runs_in(&task).await?.is_empty(), "no Agent, no Run");
+    assert_eq!(state(&task).await?, TaskState::NotStarted);
+
+    line.move_to(&app, &task, line.backlog).await.assert_redirect();
+    app.put(url(&line.world, &format!("columns/{}", plan.id)))
+        .acting_as(&line.world.owner)
+        .json(json!({ "name": "InteractivePlan", "kind": "interactive_plan", "agent_id": line.qa.id, "instruction": "Entreviste o Member.", "next_column_id": line.backlog }))
+        .await
+        .assert_redirect();
+    let mut daemon = line.daemon().await;
+    line.move_to(&app, &task, plan.id).await.assert_redirect();
+
+    let started = start_of(&mut daemon).await;
+    assert_eq!(Run::find_or_fail(started.run_id).await?.agent_id, line.qa.id);
+    assert!(
+        started.input.contains("## Your stage: InteractivePlan"),
+        "{}",
+        started.input
+    );
+    assert!(started.input.contains("Entreviste o Member."), "{}", started.input);
+    assert!(
+        names(&mut daemon, started.run_id)
+            .await
+            .contains(&"complete_task".to_owned())
+    );
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn one_more_round_starts_the_agent_of_the_interactive_plan(app: Application) -> laravel::Result<()> {
+    let line = line(&app).await?;
+    let plan = plan_column().await?;
+    let task = line.create(&app, plan.id, "Sem Agent ainda").await?;
+    assert_eq!(state(&task).await?, TaskState::NotStarted);
+
+    app.put(url(&line.world, &format!("columns/{}", plan.id)))
+        .acting_as(&line.world.owner)
+        .json(json!({ "name": "InteractivePlan", "kind": "interactive_plan", "agent_id": line.qa.id, "next_column_id": line.backlog }))
+        .await
+        .assert_redirect();
+    assert!(
+        runs_in(&task).await?.is_empty(),
+        "choosing the Agent starts nothing by itself"
+    );
+
+    let mut daemon = line.daemon().await;
+    let pause = url(&line.world, &format!("tasks/{}/pause", task.id));
+    app.delete(&pause).acting_as(&line.world.owner).await.assert_redirect();
+    let first = start_of(&mut daemon).await;
+    finish(&mut daemon, first.run_id, FinishResult::Failed).await;
+    assert_eq!(state(&task).await?, TaskState::Failed);
+
+    app.delete(&pause).acting_as(&line.world.owner).await.assert_redirect();
+    assert_eq!(runs_in(&task).await?.len(), 2);
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn an_agent_does_not_create_a_task_in_the_interactive_plan(app: Application) -> laravel::Result<()> {
+    let line = line(&app).await?;
+    let mut daemon = line.daemon().await;
+    line.world
+        .say(&app, &line.world.general, "@qa crie uma Task")
+        .await
+        .assert_status(201);
+    let run = start_of(&mut daemon).await;
+
+    let (ok, text) = call(
+        &mut daemon,
+        run.run_id,
+        "create_task",
+        json!({ "title": "x", "column": "InteractivePlan" }),
+    )
+    .await;
+    assert!(!ok, "{text}");
+    assert_eq!(Task::query().count().await?, 0);
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn the_migration_puts_the_interactive_plan_first_in_every_board(_app: Application) -> laravel::Result<()> {
+    let world = world().await?;
+    let board = create!(Board {
+        channel_id: world.general.id
+    })
+    .await?;
+    let mut ids = Vec::new();
+    for (position, name) in [
+        (0, "Backlog"),
+        (1, "InteractivePlan"),
+        (2, "Done"),
+        (3, "InteractivePlan (antiga)"),
+    ] {
+        let column = create!(BoardColumn {
+            board_id: board.id,
+            name: name,
+            kind: ColumnKind::Passive,
+            position: position,
+        })
+        .await?;
+        ids.push(column.id);
+    }
+
+    add_interactive_plan_to_every_board().await?;
+    add_interactive_plan_to_every_board().await?;
+
+    let columns = BoardColumn::query().order_by(BoardColumn::position).get().await?;
+    let shape: Vec<(&str, ColumnKind, i32)> = columns
+        .iter()
+        .map(|column| (column.name.as_str(), column.kind, column.position))
+        .collect();
+    assert_eq!(
+        shape,
+        [
+            ("InteractivePlan", ColumnKind::InteractivePlan, 0),
+            ("Backlog", ColumnKind::Passive, 1),
+            ("InteractivePlan (antiga 2)", ColumnKind::Passive, 2),
+            ("Done", ColumnKind::Passive, 3),
+            ("InteractivePlan (antiga)", ColumnKind::Passive, 4),
+        ]
+    );
+    assert_eq!(columns[0].next_column_id, Some(ids[0]));
 
     Ok(())
 }

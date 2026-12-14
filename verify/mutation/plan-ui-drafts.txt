@@ -1,0 +1,6 @@
+comando: npx vp test run resources/js/lib/plan.test.ts
+killed  resources/js/lib/plan.ts  uma falha de rascunho não para a rodada
+killed  resources/js/lib/plan.ts  a rodada não espera as escritas no caminho
+killed  resources/js/lib/plan.ts  um texto que falhou trava todas as rodadas seguintes
+
+3 de 3 defeitos válidos pegos (3 plantados). Rodado à mão: o 100x verify mutate falha ao copiar .claude/skills/100x (link simbólico de pasta).

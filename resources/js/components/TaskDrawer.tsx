@@ -1,19 +1,30 @@
-import { router, useForm, usePage } from '@inertiajs/react';
+import { Link, router, useForm, usePage } from '@inertiajs/react';
 import { type FormEvent, type ReactNode, useEffect, useRef, useState } from 'react';
 
 import { Responsible, StateChip } from '@/components/Board';
+import { StyleSelect } from '@/components/BoardForms';
 import Composer, { readDraft, writeDraft } from '@/components/Composer';
 import { MoreIcon } from '@/components/Icons';
 import MessageList from '@/components/MessageList';
 import type { MemberMention } from '@/components/MentionAutocomplete';
 import NotificationBell from '@/components/NotificationBell';
+import PlanBoard from '@/components/PlanBoard';
+import PlanCanvas from '@/components/PlanCanvas';
 import TaskRunPanel from '@/components/TaskRunPanel';
 import { drawerDialogClass, useDrawerMessages } from '@/components/ThreadDrawer';
 import { closeOnBackdrop, ownClose } from '@/lib/dialogs';
 import { type Key, useI18n } from '@/lib/i18n';
+import { planAction, toAnswer, usePlan } from '@/lib/plan';
 import { latestRun } from '@/lib/runs';
 import type { ChannelAgent } from '@/types/agents';
-import { type Board, type BoardTask, type OpenTask, waitsForAPerson } from '@/types/board';
+import {
+    type Board,
+    type BoardTask,
+    type InterviewStyle,
+    type OpenTask,
+    runsAgent,
+    waitsForAPerson,
+} from '@/types/board';
 import type { Shell } from '@/types/shell';
 
 const quiet =
@@ -58,24 +69,62 @@ export default function TaskDrawer({ task, open, board, url, agents, members, on
         mine: (message) => message.channel_id === open.thread_id,
     });
     const column = board.columns.find((item) => item.id === task.column_id);
-    const agent = column?.kind === 'agent' ? agents.find((item) => item.id === column.agent_id) : undefined;
+    const agent = runsAgent(column?.kind) ? agents.find((item) => item.id === column?.agent_id) : undefined;
     const latest = latestRun(messages);
     const live = latest?.run?.status === 'queued' || latest?.run?.status === 'running';
     // A blocked `Task` has its reason above the `Composer`, so it opens on the conversation.
-    const [tab, setTab] = useState<'run' | 'conversation'>(live && task.state !== 'blocked' ? 'run' : 'conversation');
+    const [tab, setTab] = useState<Tab>(
+        column?.kind === 'interactive_plan' ? 'plan' : live && task.state !== 'blocked' ? 'run' : 'conversation',
+    );
     const [seen, setSeen] = useState(messages.length);
-    const [sheet, setSheet] = useState<'move' | 'description' | null>(null);
+    const [sheet, setSheet] = useState<Sheet | null>(null);
+    const planUrl = `${url}/tasks/${task.id}/plan`;
+    const {
+        plan,
+        setPlan,
+        reload,
+        failed: planFailed,
+    } = usePlan(planUrl, column?.kind === 'interactive_plan' || task.path.some(isPlanColumn(board)));
+    const [style, setStyle] = useState<InterviewStyle>('grill_with_docs');
+    const [styleError, setStyleError] = useState<string | null>(null);
     const moving = useRef(false);
     // The tabs exist only on a phone, where the drawer fills the screen; a wider drawer keeps the conversation.
     const runTab = tab === 'run' && latest?.run && latest.author.type === 'agent';
-    const show = (next: 'run' | 'conversation') => {
+    const planTab = tab === 'plan' && plan !== null;
+    const [layer, setLayer] = useState(false);
+    // A wide screen opens the Quadro once when it asks something of the Member; a phone opens on its tab.
+    const offered = useRef(false);
+    useEffect(() => {
+        if (offered.current || !plan?.editable || (toAnswer(plan).length === 0 && plan.state !== 'closing')) {
+            return;
+        }
+        offered.current = true;
+        if (window.matchMedia('(min-width: 431px)').matches) {
+            setLayer(true);
+        }
+    }, [plan]);
+    const noAgent = column?.kind === 'interactive_plan' && !column.agent_id;
+    const stale = planFailed && plan && (
+        <div role="alert" className={`${warnLine} flex-wrap`}>
+            <p className="min-w-0 flex-1 basis-48 py-1 text-sm">{t('plan.stale')}</p>
+            <button type="button" onClick={() => void reload()} className={quiet}>
+                {t('common.try_again')}
+            </button>
+        </div>
+    );
+    const hasRun = Boolean(latest?.run && latest.author.type === 'agent');
+    const tabs: Tab[] = [...(plan ? (['plan', 'conversation'] as const) : []), ...(hasRun ? (['run'] as const) : [])];
+    if (tabs.length > 0 && !tabs.includes('conversation')) {
+        tabs.push('conversation');
+    }
+    const show = (next: Tab) => {
         setSeen(messages.length);
         setTab(next);
     };
-    const unread = runTab ? messages.length - seen : 0;
+    const unread = runTab || planTab ? messages.length - seen : 0;
     const reviewing = column?.kind === 'review' && !task.paused;
-    const pausable = task.paused || column?.kind === 'agent';
-    const rerun = column?.kind === 'agent' && !task.paused && waitsForAPerson(task.state);
+    const pausable = task.paused || runsAgent(column?.kind);
+    const rerun = runsAgent(column?.kind) && !task.paused && waitsForAPerson(task.state);
     const reason = REASONS[task.state];
 
     const composer = (
@@ -113,8 +162,34 @@ export default function TaskDrawer({ task, open, board, url, agents, members, on
                 >
                     {task.title}
                 </h2>
+                {plan?.wiki_page && (
+                    <Link
+                        href={`/workspaces/${shell.workspace.id}/wiki/${plan.wiki_page.id}`}
+                        title={plan.wiki_page.title}
+                        className={quiet}
+                    >
+                        {t('plan.decisions')}
+                    </Link>
+                )}
+                {plan && (
+                    <button type="button" onClick={() => setLayer(true)} className={`${quiet} max-[430px]:hidden`}>
+                        {t('plan.open')}
+                    </button>
+                )}
+                {!plan && planFailed && (
+                    <button type="button" onClick={() => void reload()} className={quiet}>
+                        {t('plan.load_failed')}
+                    </button>
+                )}
                 <NotificationBell url={threadUrl} initial={open.notification_level} />
-                <TaskMenu task={task} board={board} url={url} pausable={pausable} onSheet={setSheet} />
+                <TaskMenu
+                    task={task}
+                    board={board}
+                    url={url}
+                    pausable={pausable}
+                    styleChangeable={plan?.here === true && plan.state === 'open'}
+                    onSheet={setSheet}
+                />
                 <button type="button" onClick={() => dialog.current?.close()} className={quiet}>
                     {t('common.close')}
                 </button>
@@ -125,18 +200,34 @@ export default function TaskDrawer({ task, open, board, url, agents, members, on
                     <StepRail task={task} board={board} agents={agents} />
                 </div>
             </header>
-            {latest?.run && latest.author.type === 'agent' && (
-                <div role="tablist" className="flex shrink-0 border-b border-line min-[431px]:hidden">
-                    {(['run', 'conversation'] as const).map((name) => (
+            {tabs.length > 0 && (
+                <div
+                    role="tablist"
+                    onKeyDown={(event) => {
+                        const step = { ArrowRight: 1, ArrowLeft: -1 }[event.key];
+                        if (!step) {
+                            return;
+                        }
+                        event.preventDefault();
+                        const next = tabs[(tabs.indexOf(tab) + step + tabs.length) % tabs.length];
+                        show(next);
+                        document.getElementById(`task-tab-${next}`)?.focus();
+                    }}
+                    className="flex shrink-0 border-b border-line min-[431px]:hidden"
+                >
+                    {tabs.map((name) => (
                         <button
                             key={name}
+                            id={`task-tab-${name}`}
                             type="button"
                             role="tab"
                             aria-selected={tab === name}
+                            aria-controls={`task-panel-${name}`}
+                            tabIndex={tab === name ? 0 : -1}
                             onClick={() => show(name)}
                             className={`flex min-h-11 flex-1 items-center justify-center gap-2 border-b-2 text-sm font-medium transition-colors duration-200 ease-ui ${tab === name ? 'border-accent text-ink' : 'border-transparent text-muted'}`}
                         >
-                            {t(name === 'run' ? 'task.tab_run' : 'task.tab_conversation')}
+                            {t(TAB_LABELS[name])}
                             {name === 'conversation' && unread > 0 && (
                                 <span
                                     aria-label={t('task.unread', { count: unread })}
@@ -150,7 +241,12 @@ export default function TaskDrawer({ task, open, board, url, agents, members, on
                 </div>
             )}
             {runTab && latest.run && latest.author.type === 'agent' && (
-                <div role="tabpanel" className="flex min-h-0 flex-1 flex-col min-[431px]:hidden">
+                <div
+                    id="task-panel-run"
+                    aria-labelledby="task-tab-run"
+                    role="tabpanel"
+                    className="flex min-h-0 flex-1 flex-col min-[431px]:hidden"
+                >
                     <TaskRunPanel
                         message={{ ...latest, run: latest.run }}
                         author={latest.author}
@@ -160,7 +256,45 @@ export default function TaskDrawer({ task, open, board, url, agents, members, on
                     />
                 </div>
             )}
-            <div className={runTab ? 'contents max-[430px]:hidden' : 'contents'}>
+            {planTab && plan && (
+                <div
+                    id="task-panel-plan"
+                    aria-labelledby="task-tab-plan"
+                    role="tabpanel"
+                    className="flex min-h-0 flex-1 flex-col min-[431px]:hidden"
+                >
+                    {stale}
+                    <PlanBoard plan={plan} planUrl={planUrl} onPlan={setPlan} noAgent={noAgent} />
+                </div>
+            )}
+            {layer && plan && (
+                <PlanLayer title={task.title} onClose={() => setLayer(false)}>
+                    {(view, crowded) => (
+                        <>
+                            {stale}
+                            {view === 'list' ? (
+                                <div className="mx-auto flex min-h-0 w-full max-w-3xl flex-1 flex-col">
+                                    <PlanBoard plan={plan} planUrl={planUrl} onPlan={setPlan} noAgent={noAgent} />
+                                </div>
+                            ) : (
+                                <PlanCanvas
+                                    plan={plan}
+                                    planUrl={planUrl}
+                                    onPlan={setPlan}
+                                    noAgent={noAgent}
+                                    onCrowded={crowded}
+                                />
+                            )}
+                        </>
+                    )}
+                </PlanLayer>
+            )}
+            <div
+                id="task-panel-conversation"
+                role={tabs.length > 0 ? 'tabpanel' : undefined}
+                aria-labelledby={tabs.length > 0 ? 'task-tab-conversation' : undefined}
+                className={runTab || planTab ? 'contents max-[430px]:hidden' : 'contents'}
+            >
                 {/* First in the DOM so Tab reaches the decision before every message; shown below the conversation. */}
                 <div className="order-last flex shrink-0 flex-col">
                     {refusal && reviewing && (
@@ -230,23 +364,54 @@ export default function TaskDrawer({ task, open, board, url, agents, members, on
                 />
             </div>
             {sheet && (
-                <TaskSheet
-                    title={t(sheet === 'move' ? 'task.move_to' : 'task.description')}
-                    onClose={() => setSheet(null)}
-                >
-                    {sheet === 'move' ? (
+                <TaskSheet title={t(SHEET_TITLES[sheet])} onClose={() => setSheet(null)}>
+                    {sheet === 'style' && plan ? (
+                        <form
+                            className="mx-1 mb-1 flex flex-col gap-3"
+                            onSubmit={(event) => {
+                                event.preventDefault();
+                                void planAction(planUrl, 'PUT', { style }).then((outcome) => {
+                                    if ('plan' in outcome) {
+                                        setPlan(outcome.plan);
+                                        setSheet(null);
+                                    } else {
+                                        setStyleError(outcome.error);
+                                    }
+                                });
+                            }}
+                        >
+                            <StyleSelect value={style} onChange={setStyle} />
+                            <p className="text-xs text-muted">{t('task.change_style_hint')}</p>
+                            {styleError && (
+                                <p role="alert" className="text-sm text-danger">
+                                    {styleError}
+                                </p>
+                            )}
+                            <button
+                                type="submit"
+                                disabled={style === plan.style}
+                                className="min-h-11 rounded-lg bg-accent px-4 text-sm font-semibold text-on-accent disabled:opacity-50"
+                            >
+                                {t('common.save')}
+                            </button>
+                        </form>
+                    ) : sheet === 'move' ? (
                         <StepList
                             task={task}
                             board={board}
                             agents={agents}
+                            style={style}
+                            onStyle={setStyle}
                             onPick={(id) => {
                                 if (moving.current) {
                                     return;
                                 }
                                 moving.current = true;
+                                const toPlan =
+                                    board.columns.find((item) => item.id === id)?.kind === 'interactive_plan';
                                 router.post(
                                     `${url}/tasks/${task.id}/moves`,
-                                    { column_id: id },
+                                    toPlan ? { column_id: id, style } : { column_id: id },
                                     {
                                         preserveScroll: true,
                                         onFinish: () => {
@@ -267,6 +432,25 @@ export default function TaskDrawer({ task, open, board, url, agents, members, on
         </dialog>
     );
 }
+
+type Sheet = 'move' | 'description' | 'style';
+
+type Tab = 'plan' | 'run' | 'conversation';
+
+const TAB_LABELS: Record<Tab, Key> = {
+    plan: 'plan.tab',
+    run: 'task.tab_run',
+    conversation: 'task.tab_conversation',
+};
+
+const SHEET_TITLES: Record<Sheet, Key> = {
+    move: 'task.move_to',
+    description: 'task.description',
+    style: 'task.change_style',
+};
+
+const isPlanColumn = (board: Board) => (id: number) =>
+    board.columns.find((item) => item.id === id)?.kind === 'interactive_plan';
 
 /** The reasons that ask a person to move the `Task`. */
 const MOVE_REASONS: BoardTask['state'][] = ['no_signal', 'no_destination', 'held', 'limit'];
@@ -351,13 +535,15 @@ function TaskMenu({
     board,
     url,
     pausable,
+    styleChangeable,
     onSheet,
 }: {
     task: BoardTask;
     board: Board;
     url: string;
     pausable: boolean;
-    onSheet: (sheet: 'move' | 'description') => void;
+    styleChangeable: boolean;
+    onSheet: (sheet: Sheet) => void;
 }) {
     const { t } = useI18n();
     const id = `task-menu-${task.id}`;
@@ -398,6 +584,11 @@ function TaskMenu({
                         {t('task.description')}
                     </button>
                 )}
+                {styleChangeable && (
+                    <button type="button" onClick={() => run(() => onSheet('style'))} className={menuItem}>
+                        {t('task.change_style')}
+                    </button>
+                )}
                 {pausable && (
                     <button
                         type="button"
@@ -420,6 +611,76 @@ function TaskMenu({
 }
 
 /** A sheet over the bottom of the drawer: a nested `<dialog>`, so `Esc` and a click outside close only the sheet. */
+/** The `Quadro` over the whole screen on a desktop. It closes only itself, never the drawer under it. */
+type PlanView = 'graph' | 'list';
+const PLAN_VIEW_KEY = 'regents.plan.view';
+
+function PlanLayer({
+    title,
+    onClose,
+    children,
+}: {
+    title: string;
+    onClose: () => void;
+    children: (view: PlanView, crowded: (() => void) | undefined) => ReactNode;
+}) {
+    const { t } = useI18n();
+    const dialog = useRef<HTMLDialogElement>(null);
+    // With no saved choice, a short screen (a phone on its side) opens the list: the graph has no room there.
+    const [view, setView] = useState<PlanView>(() => {
+        const saved = localStorage.getItem(PLAN_VIEW_KEY);
+        if (saved === 'list' || saved === 'graph') {
+            return saved;
+        }
+        return window.matchMedia('(max-height: 500px)').matches ? 'list' : 'graph';
+    });
+    const saved = localStorage.getItem(PLAN_VIEW_KEY) !== null;
+    const choose = (next: PlanView) => {
+        setView(next);
+        localStorage.setItem(PLAN_VIEW_KEY, next);
+    };
+    // With no saved choice, a graph that does not read at this width opens as the list (a tablet, a big Quadro).
+    const crowded = saved ? undefined : () => setView('list');
+    // The canvas measures its box when it mounts: mount it only after `showModal()` gives the dialog a box.
+    const [shown, setShown] = useState(false);
+    useEffect(() => {
+        dialog.current?.showModal();
+        setShown(true);
+    }, []);
+
+    return (
+        <dialog
+            ref={dialog}
+            aria-label={`${t('plan.tab')}: ${title}`}
+            onClose={ownClose(onClose)}
+            className="fixed inset-0 m-0 h-dvh max-h-none w-screen max-w-none flex-col bg-panel text-ink backdrop:bg-black/45 open:flex"
+        >
+            <div className="flex shrink-0 items-center border-b border-line py-1.5 pr-2 pl-4">
+                <h3 className="min-w-0 flex-1 truncate font-display text-base font-semibold">
+                    {t('plan.tab')} · {title}
+                </h3>
+                <div role="group" aria-label={t('plan.tab')} className="mr-2 flex rounded-lg bg-ink/5 p-0.5">
+                    {(['graph', 'list'] as const).map((name) => (
+                        <button
+                            key={name}
+                            type="button"
+                            aria-pressed={view === name}
+                            onClick={() => choose(name)}
+                            className={`min-h-11 rounded-md px-3 text-sm font-medium transition-colors duration-150 ease-ui ${view === name ? 'bg-panel text-ink shadow-sm' : 'text-muted pointer-fine:hover:text-ink'}`}
+                        >
+                            {t(name === 'graph' ? 'plan.view_graph' : 'plan.view_list')}
+                        </button>
+                    ))}
+                </div>
+                <button type="button" onClick={() => dialog.current?.close()} className={quiet}>
+                    {t('common.close')}
+                </button>
+            </div>
+            <div className="flex min-h-0 w-full flex-1 flex-col">{shown && children(view, crowded)}</div>
+        </dialog>
+    );
+}
+
 function TaskSheet({ title, onClose, children }: { title: string; onClose: () => void; children: ReactNode }) {
     const { t } = useI18n();
     const dialog = useRef<HTMLDialogElement>(null);
@@ -449,13 +710,18 @@ function StepList({
     task,
     board,
     agents,
+    style,
+    onStyle,
     onPick,
 }: {
     task: BoardTask;
     board: Board;
     agents: ChannelAgent[];
+    style: InterviewStyle;
+    onStyle: (style: InterviewStyle) => void;
     onPick: (columnId: number) => void;
 }) {
+    const planHere = board.columns.some((item) => item.kind === 'interactive_plan' && item.id !== task.column_id);
     const { t } = useI18n();
     const list = useRef<HTMLOListElement>(null);
     const [picked, setPicked] = useState<number | null>(null);
@@ -476,6 +742,11 @@ function StepList({
     return (
         <>
             <p className="mx-1 mb-1.5 text-xs text-muted">{t('task.move_hint')}</p>
+            {planHere && (
+                <div className="mx-1 mb-2">
+                    <StyleSelect value={style} onChange={onStyle} />
+                </div>
+            )}
             <ol
                 ref={list}
                 aria-label={t('task.path')}
@@ -590,7 +861,7 @@ function ReviewActions({
                             {back.map((item) => (
                                 <option key={item.id} value={item.id}>
                                     {item.name}
-                                    {item.kind === 'agent' ? ` ${t('task.agent_suffix')}` : ''}
+                                    {runsAgent(item.kind) ? ` ${t('task.agent_suffix')}` : ''}
                                 </option>
                             ))}
                         </select>

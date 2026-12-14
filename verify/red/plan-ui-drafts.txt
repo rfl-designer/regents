@@ -1,0 +1,10 @@
+FAIL plan-ui-drafts: defeito plantado numa cópia descartável (git archive HEAD) e desfeito: uma falha de rascunho não para a rodada (resources/js/lib/plan.ts)
+comando: npx vp test run resources/js/lib/plan.test.ts
+
+      Tests  1 failed | 1 passed (2)
+     37|     holdUnsaved(9, async () => false);
+     38|
+     39|     expect(await settleDrafts()).toBe(false);
+       |                                  ^
+     40|     expect(await settleDrafts()).toBe(true);
+     41| });

@@ -1,8 +1,9 @@
-use laravel::db::{self, Json};
+use laravel::db::{self, AnyTransaction, Json};
 use laravel::model::{create, update};
 use laravel::str::Uuid;
 
 use crate::actions::attachments;
+use crate::actions::interactive_plans::PlanError;
 use crate::actions::mentions::{self, mentioned_names};
 use crate::actions::message_pushes::schedule_pushes;
 use crate::actions::read_markers::unread_count;
@@ -153,79 +154,164 @@ async fn attempt(
             ))));
         }
 
-        let Some(mut claimed) = attachments::claim(member, attachment_ids).await? else {
+        let Some(claimed) = attachments::claim(member, attachment_ids).await? else {
             return Ok(Err(PublishError::InvalidAttachments));
         };
-        let sequence = conversation.last_sequence + 1;
-        update!(conversation {
-            last_sequence: sequence,
-            agent_chain: 0
-        })
-        .await?;
-        let mut message = create!(Message {
-            channel_id: conversation.id,
-            member_id: member.id,
-            sequence,
+        let written = Written {
+            member,
+            author,
             body,
             client_id,
-        })
-        .await?;
-        mentions::record(message.id, body).await?;
-        attachments::link(&mut message, &mut claimed).await?;
-        schedule_pushes(&message).await?;
-        let (member_id, channel_id, now) = (member.id, conversation.id, laravel::now());
-        db::query!(
-            tx,
-            "INSERT INTO read_markers (member_id, channel_id, last_read_sequence, updated_at)
-             VALUES ({member_id}, {channel_id}, {sequence}, {now})
-             ON CONFLICT (member_id, channel_id) DO UPDATE SET
-                 last_read_sequence = greatest(read_markers.last_read_sequence, excluded.last_read_sequence),
-                 updated_at = excluded.updated_at"
-        )
-        .insert()
-        .await?;
-
-        let mut payload = MessagePayload::new(&message, author.clone(), None, None, 0, reference);
-        payload.attachments = claimed.iter().map(Attachment::payload).collect();
-        let recipient_user_ids = recipient_user_ids(conversation.id).await?;
-        let created = MessageCreated {
-            workspace_id: conversation.workspace_id,
-            payload: payload.clone(),
-            recipient_user_ids: recipient_user_ids.clone(),
+            decision_node_id: None,
+            for_plan: false,
         };
-        let updated = match conversation.parent_message_id {
-            Some(_) => Some(ThreadUpdated {
-                workspace_id: conversation.workspace_id,
-                payload: summary(&conversation).await?,
-                recipient_user_ids,
-            }),
-            None => None,
-        };
-        // A word of a person in the `Thread` of a `Task` is an action: the `Handoff` count starts again.
-        tasks::acted(&conversation).await?;
-        let marker = ReadMarkerUpdated {
-            workspace_id: conversation.workspace_id,
-            user_id: member.user_id,
-            channel_id,
-            kind: conversation.kind,
-            sequence: Some(sequence),
-            message_id: Some(message.id),
-            unread_count: unread_count(member_id, channel_id).await?,
-        };
-        tx.after_commit(|| async move {
-            created.dispatch().await?;
-            if let Some(updated) = updated {
-                updated.dispatch().await?;
-            }
-            marker.dispatch().await
-        })
-        .await?;
-
-        let devices = enqueue_triggers(tx, &message, &root, &mut conversation).await?;
+        let (payload, devices) = record_member_message(tx, &root, &mut conversation, written, claimed).await?;
 
         Ok(Ok((Published::Created(payload), devices)))
     })
     .await?
+}
+
+/// A `Message` of `member` in the `Thread` of a `Task` that changes its `Quadro`, in one transaction with the locks of
+/// [`attempt`]. `change` returns the text of the `Message`; it checks everything before its first write, because its
+/// refusal still commits. The `Message` queues a `Run` only for the `Agent` of the `Column`: a name in an answer is text.
+pub(crate) async fn publish_plan_message(
+    member: &Member,
+    thread: &Channel,
+    decision_node_id: Option<i64>,
+    change: impl AsyncFnOnce(&mut AnyTransaction<'_>) -> laravel::Result<Result<String, PlanError>>,
+) -> laravel::Result<Result<(), PlanError>> {
+    let author = Author::member(member, &User::find_or_fail(member.user_id).await?.name);
+    let published = db::transaction(async |tx| {
+        let root = lock(thread.root_id()).await?;
+        let mut conversation = lock(thread.id).await?;
+        let body = match change(tx).await? {
+            Ok(body) => body,
+            Err(refusal) => return Ok(Err(refusal)),
+        };
+        let written = Written {
+            member,
+            author: &author,
+            body: &body,
+            client_id: laravel::str::uuid(),
+            decision_node_id,
+            for_plan: true,
+        };
+        let (_, devices) = record_member_message(tx, &root, &mut conversation, written, Vec::new()).await?;
+
+        Ok(Ok(devices))
+    })
+    .await?;
+    let devices = match published {
+        Ok(devices) => devices,
+        Err(refusal) => return Ok(Err(refusal)),
+    };
+    for device_id in devices {
+        if let Err(error) = dispatch(device_id).await {
+            tracing::error!(%error, device_id, "couldn't dispatch the Runs of the Device");
+        }
+    }
+
+    Ok(Ok(()))
+}
+
+/// What a `Member` writes in a conversation.
+struct Written<'a> {
+    member: &'a Member,
+    author: &'a Author,
+    body: &'a str,
+    client_id: Uuid,
+    decision_node_id: Option<i64>,
+    /// A change of the `Quadro`: it goes to the `Agent` of the `Column`, whatever names its text has.
+    for_plan: bool,
+}
+
+/// Saves the `Message` of a `Member` in `conversation`, which the caller holds locked after `root`, and queues the
+/// `Run`s it asks for. Returns its payload and the `Device`s to dispatch after the commit.
+async fn record_member_message(
+    tx: &mut AnyTransaction<'_>,
+    root: &Channel,
+    conversation: &mut Channel,
+    written: Written<'_>,
+    mut claimed: Vec<Attachment>,
+) -> laravel::Result<(MessagePayload, Vec<i64>)> {
+    let Written {
+        member,
+        author,
+        body,
+        client_id,
+        ..
+    } = written;
+    let reference = ConversationRef::of(conversation).await?;
+    let sequence = conversation.last_sequence + 1;
+    update!(conversation {
+        last_sequence: sequence,
+        agent_chain: 0
+    })
+    .await?;
+    let mut message = create!(Message {
+        channel_id: conversation.id,
+        member_id: member.id,
+        sequence,
+        body,
+        client_id,
+        decision_node_id: written.decision_node_id,
+    })
+    .await?;
+    mentions::record(message.id, body).await?;
+    attachments::link(&mut message, &mut claimed).await?;
+    schedule_pushes(&message).await?;
+    let (member_id, channel_id, now) = (member.id, conversation.id, laravel::now());
+    db::query!(
+        tx,
+        "INSERT INTO read_markers (member_id, channel_id, last_read_sequence, updated_at)
+         VALUES ({member_id}, {channel_id}, {sequence}, {now})
+         ON CONFLICT (member_id, channel_id) DO UPDATE SET
+             last_read_sequence = greatest(read_markers.last_read_sequence, excluded.last_read_sequence),
+             updated_at = excluded.updated_at"
+    )
+    .insert()
+    .await?;
+
+    let mut payload = MessagePayload::new(&message, author.clone(), None, None, 0, reference);
+    payload.attachments = claimed.iter().map(Attachment::payload).collect();
+    let recipient_user_ids = recipient_user_ids(conversation.id).await?;
+    let created = MessageCreated {
+        workspace_id: conversation.workspace_id,
+        payload: payload.clone(),
+        recipient_user_ids: recipient_user_ids.clone(),
+    };
+    let updated = match conversation.parent_message_id {
+        Some(_) => Some(ThreadUpdated {
+            workspace_id: conversation.workspace_id,
+            payload: summary(conversation).await?,
+            recipient_user_ids,
+        }),
+        None => None,
+    };
+    // A word of a person in the `Thread` of a `Task` is an action: the `Handoff` count starts again.
+    tasks::acted(conversation).await?;
+    let marker = ReadMarkerUpdated {
+        workspace_id: conversation.workspace_id,
+        user_id: member.user_id,
+        channel_id,
+        kind: conversation.kind,
+        sequence: Some(sequence),
+        message_id: Some(message.id),
+        unread_count: unread_count(member_id, channel_id).await?,
+    };
+    tx.after_commit(|| async move {
+        created.dispatch().await?;
+        if let Some(updated) = updated {
+            updated.dispatch().await?;
+        }
+        marker.dispatch().await
+    })
+    .await?;
+
+    let devices = enqueue_triggers(tx, &message, root, conversation, written.for_plan).await?;
+
+    Ok((payload, devices))
 }
 
 /// Why a `post_message` posted nothing.
@@ -407,6 +493,7 @@ async fn enqueue_triggers(
     message: &Message,
     root: &Channel,
     conversation: &mut Channel,
+    for_plan: bool,
 ) -> laravel::Result<Vec<i64>> {
     match (root.kind, root.direct_agent_id) {
         (ConversationKind::Direct, Some(agent_id)) => {
@@ -420,11 +507,15 @@ async fn enqueue_triggers(
         (ConversationKind::Direct, None) => Ok(Vec::new()),
         _ => {
             let available = available_agents(root.id).await?;
-            let mut chosen: Vec<&Agent> = mentioned_names(&message.body)
-                .iter()
-                .filter_map(|name| available.iter().find(|agent| agent.name == *name))
-                .collect();
+            let mut chosen: Vec<&Agent> = match for_plan {
+                true => Vec::new(),
+                false => mentioned_names(&message.body)
+                    .iter()
+                    .filter_map(|name| available.iter().find(|agent| agent.name == *name))
+                    .collect(),
+            };
             if chosen.is_empty()
+                && !for_plan
                 && let Some(parent_id) = conversation.parent_message_id
             {
                 let parent = Message::find_or_fail(parent_id).await?;

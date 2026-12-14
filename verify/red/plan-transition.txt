@@ -1,0 +1,12 @@
+FAIL plan-transition: defeito plantado numa cópia descartável (git archive HEAD) e desfeito: propõe o fim com nó open (src/actions/mcp_plan_tools.rs)
+comando: DATABASE_URL=postgres://postgres:password@127.0.0.1:55425/laravel_test REDIS_URL=redis://127.0.0.1:56425 CARGO_TARGET_DIR=/home/rafael/.cache/lumi-task25/verify-target cargo test -q --test app interactive_plans::
+
+interactive_plans::an_interview_goes_from_the_first_node_to_the_decision_document_and_the_next_column --- FAILED
+interactive_plans::the_agent_proposes_the_end_only_with_no_open_or_fog_node --- FAILED
+failures:
+thread 'interactive_plans::an_interview_goes_from_the_first_node_to_the_decision_document_and_the_next_column' (213914) panicked at tests/app/interactive_plans.rs:1441:5:
+thread 'interactive_plans::the_agent_proposes_the_end_only_with_no_open_or_fog_node' (214055) panicked at tests/app/interactive_plans.rs:1085:5:
+failures:
+    interactive_plans::an_interview_goes_from_the_first_node_to_the_decision_document_and_the_next_column
+    interactive_plans::the_agent_proposes_the_end_only_with_no_open_or_fog_node
+test result: FAILED. 26 passed; 2 failed; 0 ignored; 0 measured; 1063 filtered out; finished in 21.90s

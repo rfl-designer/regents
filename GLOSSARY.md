@@ -109,8 +109,24 @@ An optional Kanban board belonging to a single **Channel** (at most one per **Ch
 _Avoid_: Kanban, project board, pipeline
 
 **Column**:
-A workflow stage within a **Board** that holds **Tasks** and is one of three kinds: passive (no responsible party), owned by a single responsible **Agent** with a stage instruction, or a human review stage.
+A workflow stage within a **Board** that holds **Tasks** and is one of three kinds: passive (no responsible party), owned by a single responsible **Agent** with a stage instruction, or a human review stage; the **InteractivePlan** is the only one no one can remove or move.
 _Avoid_: Lane, list, stage, status bucket
+
+**InteractivePlan**:
+The fixed first **Column** of every **Board**, before the Backlog, owned by an **Agent** that whoever configures the **Board** chooses, where that **Agent** interviews **Members** about a **Task** on a whiteboard of decision nodes, in one **InterviewStyle**, until no decision is open; a **Task** enters it only when a **Member** puts it there, and leaves it with a **DecisionDocument**.
+_Avoid_: Grill column, planning board, discovery
+
+**InterviewStyle**:
+The way the **InteractivePlan** interviews for one **Task**: `wayfinder` (a map with a destination, fog and out-of-scope areas, whose typed decision nodes are resolved one per **Run**), `grill-me` (rounds of questions over a design tree), or `grill-with-docs` (the same rounds, which also change the glossary and the ADRs of the repository).
+_Avoid_: Mode, template, interview type
+
+**DecisionNode**:
+One decision on the whiteboard of a **Task** in the **InteractivePlan**, with its question, its options and the recommended one, the decisions it depends on, and, once settled, the answer and the **Member** who gave it; in the `wayfinder` **InterviewStyle**, it can also be a ticket of the map (research, prototype, grilling or task), a fog item or an out-of-scope item.
+_Avoid_: Card, question card, ticket, step
+
+**DecisionDocument**:
+The **WikiPage** of the **Channel**, linked to its **Task**, that lists every decision taken in the **InteractivePlan** interview of that **Task**.
+_Avoid_: Spec, plan, minutes, grill summary
 
 **Task**:
 A unit of work belonging to a **Board**, occupying exactly one **Column** at a time, with its own dedicated **Thread**.

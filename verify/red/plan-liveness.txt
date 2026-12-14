@@ -1,0 +1,9 @@
+FAIL plan-liveness: defeito plantado numa cópia descartável (git archive HEAD) e desfeito: um documento antigo libera o complete_task (src/actions/interactive_plans.rs)
+comando: DATABASE_URL=postgres://postgres:password@127.0.0.1:55425/laravel_test REDIS_URL=redis://127.0.0.1:56425 CARGO_TARGET_DIR=/home/rafael/.cache/lumi-task25/verify-target cargo test -q --test app interactive_plans::
+
+interactive_plans::complete_task_waits_for_the_document_and_the_handoff_closes_the_quadro --- FAILED
+failures:
+thread 'interactive_plans::complete_task_waits_for_the_document_and_the_handoff_closes_the_quadro' (262989) panicked at tests/app/interactive_plans.rs:1305:5:
+failures:
+    interactive_plans::complete_task_waits_for_the_document_and_the_handoff_closes_the_quadro
+test result: FAILED. 27 passed; 1 failed; 0 ignored; 0 measured; 1063 filtered out; finished in 26.20s
