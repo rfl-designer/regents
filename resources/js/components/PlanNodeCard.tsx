@@ -77,7 +77,19 @@ export default function PlanNodeCard({ node, answerable, askable, waiting, depth
                 <p className="mt-1 text-sm text-muted">{t('plan.discarded', { reason: node.reason })}</p>
             )}
 
-            {node.options.length > 0 && !answerable && (
+            {(node.answer_option || node.answer_text) && (
+                <p className="mt-2 rounded-lg bg-canvas px-2 py-1.5 text-sm">
+                    → {chosen ? `${chosen.key} (${chosen.label})` : ''}
+                    {chosen && node.answer_text ? '. ' : ''}
+                    {node.answer_text}
+                    {node.answered_by && node.answered_round !== null && (
+                        <span className="block text-xs text-muted">
+                            {t('plan.answered_by', { name: node.answered_by.name, round: node.answered_round })}
+                        </span>
+                    )}
+                </p>
+            )}
+            {node.options.length > 0 && !answerable && !settled && (
                 <ul className="mt-2 flex flex-col gap-1.5">
                     {node.options.map((item) => (
                         <li
@@ -92,6 +104,29 @@ export default function PlanNodeCard({ node, answerable, askable, waiting, depth
                         </li>
                     ))}
                 </ul>
+            )}
+            {node.options.length > 0 && settled && (
+                <details className="mt-1 text-sm">
+                    <summary className="flex min-h-11 cursor-pointer items-center text-muted">
+                        {t('plan.see_options')}
+                    </summary>
+                    <ul className="mt-2 flex flex-col gap-1.5">
+                        {node.options.map((item) => (
+                            <li
+                                key={item.key}
+                                className={`rounded-lg px-2 py-1 text-sm ${settled && item.key === node.answer_option ? 'bg-accent/10' : ''}`}
+                            >
+                                <span className="font-semibold">{item.key}.</span> {item.label}
+                                {item.key === node.recommended && (
+                                    <span className="ml-2 text-xs text-accent">{t('plan.recommended')}</span>
+                                )}
+                                {item.consequence && (
+                                    <span className="block text-xs text-muted">{item.consequence}</span>
+                                )}
+                            </li>
+                        ))}
+                    </ul>
+                </details>
             )}
 
             {answerable && (
@@ -161,18 +196,6 @@ export default function PlanNodeCard({ node, answerable, askable, waiting, depth
                 </fieldset>
             )}
 
-            {(node.answer_option || node.answer_text) && (
-                <p className="mt-2 rounded-lg bg-canvas px-2 py-1.5 text-sm">
-                    → {chosen ? `${chosen.key} (${chosen.label})` : ''}
-                    {chosen && node.answer_text ? '. ' : ''}
-                    {node.answer_text}
-                    {node.answered_by && node.answered_round !== null && (
-                        <span className="block text-xs text-muted">
-                            {t('plan.answered_by', { name: node.answered_by.name, round: node.answered_round })}
-                        </span>
-                    )}
-                </p>
-            )}
             {node.resolution && (
                 <p className="mt-2 text-sm">
                     <span className="font-semibold">{t('plan.resolution')}:</span> {node.resolution}

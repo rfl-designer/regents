@@ -104,6 +104,14 @@ test('the bar counts the drafts', () => {
     );
 
     expect(html).toContain('Enviar respostas (2)');
+    expect(html).toContain('Próxima pergunta (1)');
+});
+
+test('with no draft the bar asks for an answer and offers no send button', () => {
+    const html = render(plan([node(1)]));
+
+    expect(html).toContain('Escolha uma resposta para enviar');
+    expect(html).not.toContain('Enviar respostas');
 });
 
 test('the closing card confirms or continues, the confirmed card asks for the document', () => {

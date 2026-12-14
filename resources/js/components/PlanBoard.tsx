@@ -1,8 +1,8 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 
 import PlanNodeCard from '@/components/PlanNodeCard';
 import { useI18n } from '@/lib/i18n';
-import { draftCount, onFrontier, orderNodes, planAction } from '@/lib/plan';
+import { draftCount, onFrontier, orderNodes, planAction, toAnswer } from '@/lib/plan';
 import type { DecisionNode, Plan } from '@/types/board';
 
 /** The primary action shrinks and cuts its label; the secondary one never does (DESIGN.md, Interaction). */
@@ -29,6 +29,17 @@ export default function PlanBoard({ plan, planUrl, onPlan, noAgent }: Props) {
     const { main, fog, outOfScope } = orderNodes(plan.nodes);
     const open = plan.editable && plan.state === 'open';
     const askable = plan.editable && (plan.state === 'open' || plan.state === 'closing');
+    const list = useRef<HTMLDivElement>(null);
+    const last = useRef<number | null>(null);
+    const waiting = toAnswer(plan);
+    const nextQuestion = () => {
+        const after = waiting.findIndex((item) => item.id === last.current);
+        const next = waiting[(after + 1) % waiting.length];
+        last.current = next.id;
+        const article = list.current?.querySelector<HTMLElement>(`[data-node="${next.id}"]`);
+        article?.scrollIntoView({ block: 'start', behavior: 'smooth' });
+        article?.querySelector<HTMLElement>('input, textarea')?.focus({ preventScroll: true });
+    };
     const card = (node: DecisionNode, depth: number) => {
         const frontier = onFrontier(node, plan.nodes);
 
@@ -52,13 +63,22 @@ export default function PlanBoard({ plan, planUrl, onPlan, noAgent }: Props) {
 
     return (
         <div className="flex min-h-0 flex-1 flex-col">
-            <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-3 py-3">
+            <div ref={list} className="min-h-0 flex-1 scroll-pt-14 overflow-y-auto overscroll-contain px-3 py-3">
                 {!plan.here && <p className="mb-3 text-sm text-muted">{t('plan.read_only')}</p>}
-                {plan.destination && (
-                    <section className="mb-3 rounded-xl bg-canvas px-3 py-2">
-                        <h4 className="text-xs font-semibold text-muted uppercase">{t('plan.destination')}</h4>
-                        <p className="text-sm whitespace-pre-wrap">{plan.destination}</p>
-                    </section>
+                {(plan.destination || waiting.length > 0) && (
+                    <div className="mb-3 flex flex-wrap items-start gap-2">
+                        {plan.destination && (
+                            <section className="min-w-0 flex-1 basis-64 rounded-xl bg-canvas px-3 py-2">
+                                <h4 className="text-xs font-semibold text-muted uppercase">{t('plan.destination')}</h4>
+                                <p className="text-sm whitespace-pre-wrap">{plan.destination}</p>
+                            </section>
+                        )}
+                        {waiting.length > 0 && (
+                            <button type="button" onClick={nextQuestion} className={`${secondary} ml-auto`}>
+                                {t('plan.next_question')} ({waiting.length})
+                            </button>
+                        )}
+                    </div>
                 )}
                 {plan.nodes.length === 0 && (
                     <p className="py-8 text-center text-sm text-muted">
@@ -146,10 +166,14 @@ export function PlanBar({
                     {error}
                 </p>
             )}
-            {here && plan.state === 'open' && (
+            {here && plan.state === 'open' && drafts === 0 && (
+                <p className="flex min-h-11 items-center justify-center rounded-lg bg-ink/5 px-4 text-sm text-muted">
+                    {t('plan.pick_to_send')}
+                </p>
+            )}
+            {here && plan.state === 'open' && drafts > 0 && (
                 <button
                     type="button"
-                    disabled={drafts === 0}
                     onClick={() => void act(`${planUrl}/rounds`, 'POST')}
                     title={t('plan.send', { count: drafts })}
                     className={primary}

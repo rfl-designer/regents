@@ -28,11 +28,12 @@ const HEIGHT = 96;
 const GAP = 24;
 /** Below this many nodes the whole `Quadro` fits on the screen and a minimap only takes room. */
 const MINIMAP_FROM = 12;
+/** Below this zoom the title of a card is too small to read. */
+const READABLE = 0.75;
 
 type CardData = { node: DecisionNode; frontier: boolean };
 type AreaData = { label: string };
-type DestinationData = { text: string; label: string };
-type CanvasNode = Node<CardData, 'card'> | Node<AreaData, 'area'> | Node<DestinationData, 'destination'>;
+type CanvasNode = Node<CardData, 'card'> | Node<AreaData, 'area'>;
 
 const SITUATION_CLASS: Record<DecisionNode['situation'], string> = {
     open: 'border-line bg-panel',
@@ -44,10 +45,10 @@ const SITUATION_CLASS: Record<DecisionNode['situation'], string> = {
 
 /**
  * The `Quadro` as a graph: one card per node in layers from the dependencies (top to bottom), an edge from each
- * dependency to the node that waits for it, a dashed edge from a `grilling` ticket to each of its questions. The
- * destination of the `wayfinder` sits on top; the fog and the nodes out of scope are two areas on the right.
+ * dependency to the node that waits for it, a dashed edge from a `grilling` ticket to each of its questions. The fog
+ * and the nodes out of scope are two areas on the right.
  */
-export function canvasGraph(plan: Plan, labels: { fog: string; outOfScope: string; destination: string }) {
+export function canvasGraph(plan: Plan, labels: { fog: string; outOfScope: string }) {
     const main = plan.nodes.filter((node) => node.situation !== 'fog' && node.situation !== 'out_of_scope');
     const graph = new dagre.graphlib.Graph();
     graph.setGraph({ rankdir: 'TB', nodesep: 32, ranksep: 56 });
@@ -127,20 +128,6 @@ export function canvasGraph(plan: Plan, labels: { fog: string; outOfScope: strin
             .forEach((node, index) => nodes.push(card(node, column, index * (HEIGHT + GAP))));
         column += WIDTH + 48;
     }
-    if (plan.destination) {
-        const width = Math.max(WIDTH, right - 96);
-        nodes.push({
-            id: 'destination',
-            type: 'destination',
-            position: { x: 0, y: -HEIGHT - 72 },
-            data: { text: plan.destination, label: labels.destination },
-            style: { width },
-            className: 'pointer-events-none',
-            draggable: false,
-            selectable: false,
-        });
-    }
-
     return { nodes, edges };
 }
 
@@ -170,16 +157,7 @@ function AreaNode({ data }: NodeProps<Node<AreaData, 'area'>>) {
     return <span className="text-xs font-semibold text-muted uppercase">{data.label}</span>;
 }
 
-function DestinationNode({ data }: NodeProps<Node<DestinationData, 'destination'>>) {
-    return (
-        <div className="rounded-xl bg-canvas px-3 py-2 text-ink">
-            <span className="block text-xs font-semibold text-muted uppercase">{data.label}</span>
-            <span className="line-clamp-2 text-sm">{data.text}</span>
-        </div>
-    );
-}
-
-const nodeTypes = { card: CardNode, area: AreaNode, destination: DestinationNode };
+const nodeTypes = { card: CardNode, area: AreaNode };
 
 type Props = {
     plan: Plan;
@@ -197,12 +175,26 @@ export default function PlanCanvas({ plan, planUrl, onPlan, noAgent }: Props) {
     const { nodes, edges } = canvasGraph(plan, {
         fog: t('plan.fog'),
         outOfScope: t('plan.out_of_scope'),
-        destination: t('plan.destination'),
     });
     const node = plan.nodes.find((item) => item.id === selected);
     const open = plan.editable && plan.state === 'open';
     const frontier = node ? onFrontier(node, plan.nodes) : false;
     const waiting = toAnswer(plan);
+    // The whole `Quadro` when it still reads; past that, the nodes to answer at a zoom that reads. The fit button
+    // still shows the whole `Quadro`.
+    const opening = (instance: ReactFlowInstance<CanvasNode>) => {
+        setFlow(instance);
+        const frontier = plan.nodes.filter((item) => item.situation === 'open' && onFrontier(item, plan.nodes));
+        void instance.fitView({ maxZoom: 1 }).then(() => {
+            if (instance.getZoom() < READABLE && frontier.length > 0) {
+                void instance.fitView({
+                    nodes: frontier.map((item) => ({ id: String(item.id) })),
+                    minZoom: READABLE,
+                    maxZoom: 1,
+                });
+            }
+        });
+    };
 
     const nextQuestion = () => {
         const after = waiting.findIndex((item) => item.id === selected);
@@ -213,6 +205,12 @@ export default function PlanCanvas({ plan, planUrl, onPlan, noAgent }: Props) {
 
     return (
         <div className="flex min-h-0 flex-1 flex-col">
+            {plan.destination && (
+                <section className="shrink-0 border-b border-line bg-canvas px-4 py-2">
+                    <h4 className="text-xs font-semibold text-muted uppercase">{t('plan.destination')}</h4>
+                    <p className="line-clamp-2 text-sm">{plan.destination}</p>
+                </section>
+            )}
             <div className="flex min-h-0 flex-1">
                 <div className="relative min-w-0 flex-1">
                     {plan.nodes.length === 0 && (
@@ -229,8 +227,7 @@ export default function PlanCanvas({ plan, planUrl, onPlan, noAgent }: Props) {
                         elementsSelectable
                         onNodeClick={(_, clicked) => clicked.type === 'card' && setSelected(Number(clicked.id))}
                         onPaneClick={() => setSelected(null)}
-                        onInit={setFlow}
-                        fitView
+                        onInit={opening}
                         minZoom={0.2}
                         proOptions={{ hideAttribution: true }}
                     >

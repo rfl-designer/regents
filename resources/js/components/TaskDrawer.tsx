@@ -559,9 +559,14 @@ function PlanLayer({
 }) {
     const { t } = useI18n();
     const dialog = useRef<HTMLDialogElement>(null);
-    const [view, setView] = useState<PlanView>(() =>
-        localStorage.getItem(PLAN_VIEW_KEY) === 'list' ? 'list' : 'graph',
-    );
+    // With no saved choice, a short screen (a phone on its side) opens the list: the graph has no room there.
+    const [view, setView] = useState<PlanView>(() => {
+        const saved = localStorage.getItem(PLAN_VIEW_KEY);
+        if (saved === 'list' || saved === 'graph') {
+            return saved;
+        }
+        return window.matchMedia('(max-height: 500px)').matches ? 'list' : 'graph';
+    });
     const choose = (next: PlanView) => {
         setView(next);
         localStorage.setItem(PLAN_VIEW_KEY, next);

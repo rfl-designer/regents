@@ -31,7 +31,7 @@ function node(id: number, rest: Partial<DecisionNode> = {}): DecisionNode {
     };
 }
 
-const labels = { fog: 'Neblina', outOfScope: 'Fora do escopo', destination: 'Destino' };
+const labels = { fog: 'Neblina', outOfScope: 'Fora do escopo' };
 
 function plan(nodes: DecisionNode[], destination: string | null = null): Plan {
     return {
@@ -73,14 +73,14 @@ test('one edge per dependency, a dashed one per parent, and the frontier marked'
     expect(y('3')).toBeLessThan(y('4'));
 });
 
-test('the destination sits on top, the fog and the nodes out of scope on the right', () => {
+test('the fog and the nodes out of scope sit on the right, the destination stays out of the graph', () => {
     const { nodes } = canvasGraph(
         plan([node(1), node(2, { situation: 'fog' }), node(3, { situation: 'out_of_scope' })], 'Uma Spec.'),
         labels,
     );
     const at = (id: string) => nodes.find((item) => item.id === id)?.position ?? { x: 0, y: 0 };
 
-    expect(at('destination').y).toBeLessThan(at('1').y);
+    expect(nodes.find((item) => item.id === 'destination')).toBeUndefined();
     expect(at('area-fog').x).toBeGreaterThan(at('1').x);
     expect(at('area-out_of_scope').x).toBeGreaterThan(at('area-fog').x);
     expect(at('2').x).toBe(at('area-fog').x);
