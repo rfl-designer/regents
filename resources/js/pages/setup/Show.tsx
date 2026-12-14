@@ -1,6 +1,7 @@
 import { Form, Head, usePage } from '@inertiajs/react';
 
 import AuthLayout from '@/layouts/AuthLayout';
+import { focusFirstInvalid } from '@/lib/formErrors';
 import { useI18n } from '@/lib/i18n';
 
 const input =
@@ -36,7 +37,14 @@ export default function Show() {
             <Head title={t('setup.title')} />
             <h1 className="font-display text-xl font-semibold">{t('setup.heading')}</h1>
             <p className="mt-2 mb-6 text-sm text-muted">{t('setup.intro')}</p>
-            <Form action={url} method="post" resetOnError={['password']} className="flex flex-col gap-4">
+            <Form
+                action={url}
+                method="post"
+                resetOnError={['password']}
+                options={{ preserveScroll: 'errors' }}
+                onError={focusFirstInvalid}
+                className="flex flex-col gap-4"
+            >
                 {({ errors, processing }) => (
                     <>
                         <Field

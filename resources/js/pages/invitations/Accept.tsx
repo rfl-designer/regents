@@ -1,6 +1,7 @@
 import { Form, Head, Link, usePage } from '@inertiajs/react';
 
 import AuthLayout from '@/layouts/AuthLayout';
+import { focusFirstInvalid } from '@/lib/formErrors';
 import { useI18n } from '@/lib/i18n';
 
 type Props = { workspace: string; role: 'admin' | 'member'; signed_in: boolean; tailscale_login: string | null };
@@ -40,7 +41,14 @@ export default function Accept({ workspace, role, signed_in, tailscale_login }: 
             <Head title={t('invitation_accept.title', { workspace })} />
             <h1 className="font-display text-xl font-semibold">{t('invitation_accept.heading', { workspace })}</h1>
             <p className="mt-2 mb-6 text-sm text-muted">{t('invitation_accept.intro', { role: ROLE_LABELS[role] })}</p>
-            <Form action={url} method="post" resetOnError={['password']} className="flex flex-col gap-4">
+            <Form
+                action={url}
+                method="post"
+                resetOnError={['password']}
+                options={{ preserveScroll: 'errors' }}
+                onError={focusFirstInvalid}
+                className="flex flex-col gap-4"
+            >
                 {({ errors, processing }) => (
                     <>
                         {!signed_in && (
