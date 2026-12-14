@@ -109,11 +109,18 @@ export function PasswordCard({ vouched }: { vouched: boolean }) {
                     minLength={12}
                     maxLength={128}
                     value={form.data.password}
-                    onChange={(event) => form.setData('password', event.target.value)}
+                    onChange={(event) => {
+                        form.setData('password', event.target.value);
+                        form.clearErrors('password');
+                    }}
+                    aria-invalid={form.errors.password ? true : undefined}
                     className={fieldClass}
                 />
-                <span>{t('auth.password_hint')}</span>
-                <Problem text={form.errors.password} />
+                {form.errors.password ? (
+                    <Problem text={form.errors.password} />
+                ) : (
+                    <span>{t('auth.password_hint')}</span>
+                )}
             </label>
             <div className="flex items-center gap-3">
                 <button
