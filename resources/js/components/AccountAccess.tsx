@@ -68,6 +68,7 @@ export function PasswordCard({ vouched }: { vouched: boolean }) {
     const { t } = useI18n();
     const form = useForm({ current_password: '', password: '' });
     const note = useId();
+    const currentNote = useId();
 
     return (
         <form
@@ -92,23 +93,28 @@ export function PasswordCard({ vouched }: { vouched: boolean }) {
             {vouched ? (
                 <p className="text-sm text-muted">{t('account.password_vouched')}</p>
             ) : (
-                <label className="flex flex-col gap-1 text-sm text-muted">
-                    {t('account.current_password')}
-                    <input
-                        type="password"
-                        required
-                        name="current_password"
-                        autoComplete="current-password"
-                        value={form.data.current_password}
-                        onChange={(event) => {
-                            form.setData('current_password', event.target.value);
-                            form.clearErrors('current_password');
-                        }}
-                        aria-invalid={form.errors.current_password ? true : undefined}
-                        className={fieldClass}
-                    />
-                    <Problem text={form.errors.current_password} />
-                </label>
+                <div className="flex flex-col gap-1 text-sm text-muted">
+                    <label className="flex flex-col gap-1">
+                        {t('account.current_password')}
+                        <input
+                            type="password"
+                            required
+                            name="current_password"
+                            autoComplete="current-password"
+                            value={form.data.current_password}
+                            onChange={(event) => {
+                                form.setData('current_password', event.target.value);
+                                form.clearErrors('current_password');
+                            }}
+                            aria-invalid={form.errors.current_password ? true : undefined}
+                            aria-describedby={form.errors.current_password ? currentNote : undefined}
+                            className={fieldClass}
+                        />
+                    </label>
+                    <div id={currentNote}>
+                        <Problem text={form.errors.current_password} />
+                    </div>
+                </div>
             )}
             <div className="flex flex-col gap-1 text-sm text-muted">
                 <label className="flex flex-col gap-1">
