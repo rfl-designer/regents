@@ -24,6 +24,13 @@
   Why: the owner wants the most area to read, and wants to read what the `Agent` says without opening anything (inferred, confirmed by the owner).
   Reference: `WorkGroup` in `resources/js/components/AgentMessage.tsx` and `groupParts` in `resources/js/lib/runs.ts`.
   <!-- 2026-12-13, Task 20: picked "A-resumo" over Bloco único and Linha do tempo in the /prototype; rule approved with "A" -->
+- **On a desktop (wider than 430px), a `Thread` opens in a panel at the bottom right: `max(50dvh, 26rem)` high and 32rem wide. The ⤢ button opens it as a page in place of the conversation (`?thread=<id>&view=thread`), with its own `h1`; ⤡ goes back to the panel and "Fechar" goes back to the conversation. On a phone the panel takes the full screen and the button is not there.**
+  Why: the owner wants to see the root conversation while the `Thread` is open, and the whole page to read a long `Thread`. Under 26rem the replies get no room to read.
+  Reference: `threadDialogClass` and the `page` prop in `resources/js/components/ThreadDrawer.tsx`; `useThreadPage` in `resources/js/pages/channels/Show.tsx`.
+  <!-- 2026-12-14, Task 47: "O usuário ver a thread com tamanho de 50% da vh no desktop e tem um botão para expandir ela, ele ver em uma página"; rules approved with "D" -->
+- **In a `Thread`, the parent `Message` takes at most 20% of the panel and 25% of the page; it scrolls inside its own area. The replies get the rest of the height.**
+  Why: in a panel of half the screen, 40% for the parent left room for one reply. The conversation gets the height (see the drawer rule above).
+  <!-- 2026-12-14, Task 47: rule approved with "D" -->
 
 ## Navigation
 
@@ -46,6 +53,9 @@
 - **Every modal and every drawer closes on a click outside it (on the backdrop). A layer inside it (image viewer, sheet, menu) closes only itself: a click outside that layer, its close button or `Esc` never close the modal under it. On a `<dialog>`, `onClose` ignores a `close` event that comes from a nested dialog (`event.target === event.currentTarget`).**
   Why: the owner did not give a reason. The owner asked for this on the Task drawer and approved it for all modals.
   <!-- 2026-12-12, Task 4: "clicar fora do modal tbm fecha o modal. fechar uma imagem em visualização não fecha o modal."; scope "todos os modais" approved with "grave as 3" -->
+- **A move between the panel of a `Thread` and its page is a navigation, with no animation. The panel uses the enter and exit of every drawer (`.drawer`: in from the right in 200ms, out in 150ms; only the fade with reduced motion).**
+  Why: a click on ⤢ or ⤡ is a choice of place, not an event to watch; one drawer motion for the whole app (inferred, confirmed by the owner).
+  <!-- 2026-12-14, Task 47: rule approved with "D" -->
 
 ## Form controls
 
