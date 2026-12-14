@@ -2,6 +2,7 @@ import { router, useHttp, usePage } from '@inertiajs/react';
 import { useCallback, useEffect, useRef, useState } from 'react';
 
 import Composer from '@/components/Composer';
+import { CollapseIcon, ExpandIcon } from '@/components/Icons';
 import MessageBody from '@/components/MessageBody';
 import MessageList from '@/components/MessageList';
 import type { MemberMention } from '@/components/MentionAutocomplete';
@@ -45,6 +46,10 @@ type Props = {
     composer: { mentions: boolean; hint: string | null } | null;
     /** Shown above the field while the `Agent` of a `DirectMessage` is paused. */
     pausedNotice: string | null;
+    /** Whether the `Thread` fills the page in place of the root conversation, instead of the drawer. */
+    page?: boolean;
+    /** Moves the `Thread` between the drawer and the page. */
+    onPage: (page: boolean) => void;
     onClose: () => void;
 };
 
@@ -172,7 +177,16 @@ export function useDrawerMessages({
 export const drawerDialogClass =
     'drawer m-0 h-dvh max-h-dvh outline-none w-full max-w-full flex-col overflow-hidden border border-line bg-panel p-0 text-ink shadow-lg backdrop:bg-black/40 open:flex min-[431px]:ml-auto min-[431px]:w-[min(32rem,100vw)] min-[431px]:border-y-0 min-[431px]:border-r-0 min-[431px]:[@media(max-height:500px)]:w-full';
 
-/** The drawer of a `Thread`: full screen up to 430 px, on the right above. Keyed by the parent `Message`. */
+// Half of the screen keeps the root conversation in sight; under 26rem the replies would get no room to read.
+const threadDialogClass =
+    'drawer m-0 h-dvh max-h-dvh outline-none w-full max-w-full flex-col overflow-hidden border border-line bg-panel p-0 text-ink shadow-lg backdrop:bg-black/40 open:flex min-[431px]:mt-auto min-[431px]:ml-auto min-[431px]:h-[max(50dvh,26rem)] min-[431px]:w-[min(32rem,100vw)] min-[431px]:rounded-tl-xl min-[431px]:border-r-0 min-[431px]:border-b-0 min-[431px]:[@media(max-height:500px)]:w-full min-[431px]:[@media(max-height:500px)]:rounded-none';
+
+const headerButton = 'flex min-h-11 items-center rounded-lg px-3 text-sm text-muted hover:text-ink';
+
+/**
+ * A `Thread`: a drawer at the bottom right, half of the screen high (full screen up to 430 px), or the whole page.
+ * Keyed by the parent `Message`.
+ */
 export default function ThreadDrawer({
     thread,
     rootUrl,
@@ -182,10 +196,14 @@ export default function ThreadDrawer({
     members,
     composer,
     pausedNotice,
+    page = false,
+    onPage,
     onClose,
 }: Props) {
     const { t } = useI18n();
     const { shell } = usePage<{ shell: Shell }>().props;
+    const Title = page ? 'h1' : 'h2';
+    const layoutLabel = t(page ? 'thread.open_drawer' : 'thread.open_page');
     const parentId = thread.parent.id;
     const threadUrl = thread.id === null ? '' : `/workspaces/${shell.workspace.id}/channels/${thread.id}`;
     const { dialog, positioned, messages, pending, send, retry, updateRun, readMarker } = useDrawerMessages({
@@ -208,20 +226,13 @@ export default function ThreadDrawer({
         }
     });
 
-    return (
-        <dialog
-            ref={dialog}
-            aria-labelledby="thread-title"
-            onClose={ownClose(onClose)}
-            {...closeOnBackdrop}
-            tabIndex={-1}
-            className={drawerDialogClass}
-        >
-            <header className="flex min-h-14 items-center gap-2 border-b border-line px-4">
+    const content = (
+        <>
+            <header className="flex min-h-14 shrink-0 items-center gap-1 border-b border-line px-4">
                 <div className="min-w-0 flex-1 leading-tight">
-                    <h2 id="thread-title" className="font-display text-lg font-semibold">
+                    <Title id="thread-title" className="font-display text-lg font-semibold">
                         Thread
-                    </h2>
+                    </Title>
                     <p className="truncate text-xs text-muted">{rootLabel}</p>
                 </div>
                 {thread.id !== null && thread.notification_level && (
@@ -232,13 +243,24 @@ export default function ThreadDrawer({
                 )}
                 <button
                     type="button"
-                    onClick={() => dialog.current?.close()}
-                    className="flex min-h-11 items-center rounded-lg px-3 text-sm text-muted hover:text-ink"
+                    onClick={() => onPage(!page)}
+                    aria-label={layoutLabel}
+                    title={layoutLabel}
+                    className={`${headerButton} min-w-11 justify-center max-[430px]:hidden`}
+                >
+                    {page ? <CollapseIcon /> : <ExpandIcon />}
+                </button>
+                <button
+                    type="button"
+                    onClick={() => (page ? onClose() : dialog.current?.close())}
+                    className={headerButton}
                 >
                     {t('common.close')}
                 </button>
             </header>
-            <div className="max-h-[40%] shrink-0 overflow-y-auto border-b border-line [@media(max-height:480px)]:max-h-[20%]">
+            <div
+                className={`${page ? 'max-h-[25%]' : 'max-h-[40%] min-[431px]:max-h-[20%]'} shrink-0 overflow-y-auto border-b border-line [@media(max-height:480px)]:max-h-[20%]`}
+            >
                 <ol className="p-2">
                     <ParentMessage message={thread.parent} />
                 </ol>
@@ -281,6 +303,23 @@ export default function ThreadDrawer({
                     </>
                 )
             )}
+        </>
+    );
+
+    return page ? (
+        <section aria-labelledby="thread-title" className="flex min-h-0 flex-1 flex-col">
+            {content}
+        </section>
+    ) : (
+        <dialog
+            ref={dialog}
+            aria-labelledby="thread-title"
+            onClose={ownClose(onClose)}
+            {...closeOnBackdrop}
+            tabIndex={-1}
+            className={threadDialogClass}
+        >
+            {content}
         </dialog>
     );
 }
