@@ -463,6 +463,12 @@ async fn a_refused_write_saves_no_part_of_the_call(app: Application) -> laravel:
         .refused(json!([{ "id": settled.id, "title": "Outra" }]), "settled")
         .await;
     interview
+        .refused(json!([{ "id": a.id, "kind": "task" }]), "the kind of node")
+        .await;
+    interview
+        .refused(json!([{ "id": a.id, "situation": "fog" }]), "from open to fog")
+        .await;
+    interview
         .refused(
             json!([question("novo", json!([])), { "id": a.id, "recommended": "E" }]),
             "Node 2: `recommended` E",
