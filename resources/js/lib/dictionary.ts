@@ -94,8 +94,7 @@ const ptBR = {
     'account.tailscale_link': 'Vincular {login}',
     'account.tailscale_unlink': 'Desfazer o vínculo',
     'totp.title': 'App autenticador',
-    'totp.intro':
-        'O app autenticador gera um código de 6 dígitos para a sua conta a cada 30 segundos.',
+    'totp.intro': 'O app autenticador gera um código de 6 dígitos para a sua conta a cada 30 segundos.',
     'totp.absent': 'Nenhum app autenticador cadastrado.',
     'totp.active': 'App autenticador ativo.',
     'totp.enroll': 'Cadastrar app autenticador',
@@ -1537,8 +1536,7 @@ const en: Record<Key, string> = {
     'account.tailscale_link': 'Link {login}',
     'account.tailscale_unlink': 'Remove the link',
     'totp.title': 'Authenticator app',
-    'totp.intro':
-        'The authenticator app makes a 6-digit code for your account every 30 seconds.',
+    'totp.intro': 'The authenticator app makes a 6-digit code for your account every 30 seconds.',
     'totp.absent': 'No authenticator app set up.',
     'totp.active': 'Authenticator app active.',
     'totp.enroll': 'Set up an authenticator app',
