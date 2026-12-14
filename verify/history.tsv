@@ -1649,3 +1649,28 @@ ts	id	event	commit	hash	note	result
 2026-12-14T09:13:55Z	gateway-call	sync	3cef985	37b0c944bf706b43	Task 25 mudou o código coberto (Column fixa, tools do Quadro, camadas do Quadro); li a mudança e o comando passou no banco do worktree	holds
 2026-12-14T09:13:55Z	dialog-layers	sync	3cef985	749f488c9c9b26d6	Task 25 mudou o código coberto (Column fixa, tools do Quadro, camadas do Quadro); li a mudança e o comando passou no banco do worktree	holds
 2026-12-14T09:13:56Z	tools-precondition	sync	3cef985	359d588d66eee784	Task 25 mudou o código coberto (Column fixa, tools do Quadro, camadas do Quadro); li a mudança e o comando passou no banco do worktree	holds
+2026-12-14T10:42:29Z	native-tools	run	87653ec	8f22d5dbde3f5ebb	exit 0, 269.3 s	holds
+2026-12-14T10:46:59Z	handoff-flow	run	87653ec	a4c8cb037d89ed85	exit 0, 20.2 s	holds
+2026-12-14T10:47:20Z	board-permissions	run	87653ec	ee94307d225c4aae	exit 0, 19.1 s	holds
+2026-12-14T10:47:39Z	wiki-precondition	run	87653ec	d8dad1e87122ebc4	exit 0, 12.9 s	holds
+2026-12-14T10:47:53Z	wiki-invariant	run	87653ec	f59bc2c4f1eaf0c4	exit 0, 6.8 s	holds
+2026-12-14T10:48:00Z	plan-state	run	87653ec	c1cdda2a306348f0	exit 0, 23.2 s	holds
+2026-12-14T10:48:24Z	plan-transition	run	87653ec	c1cdda2a306348f0	exit 0, 20.7 s	holds
+2026-12-14T10:48:46Z	plan-precondition	run	87653ec	c1cdda2a306348f0	exit 0, 22.3 s	holds
+2026-12-14T10:49:09Z	plan-postcondition	run	87653ec	c1cdda2a306348f0	exit 0, 23.5 s	holds
+2026-12-14T10:49:33Z	plan-invariant	run	87653ec	c1cdda2a306348f0	exit 0, 23.2 s	holds
+2026-12-14T10:49:56Z	plan-liveness	run	87653ec	c1cdda2a306348f0	exit 0, 26.3 s	holds
+2026-12-14T10:50:24Z	plan-ui-drafts	run	87653ec	c5cc1eb17cf224a3	exit 0, 5.8 s	holds
+2026-12-14T10:50:34Z	native-tools	sync	87653ec	8f22d5dbde3f5ebb	Round 1-2 da revisão: fila de rascunhos por nó e Quadro, rodada só ao Agent da Column, documento e Dúvida numa transação, merge de main na Wiki; li a mudança e a linha passou	holds
+2026-12-14T10:50:34Z	handoff-flow	sync	87653ec	a4c8cb037d89ed85	Round 1-2 da revisão: fila de rascunhos por nó e Quadro, rodada só ao Agent da Column, documento e Dúvida numa transação, merge de main na Wiki; li a mudança e a linha passou	holds
+2026-12-14T10:50:35Z	board-permissions	sync	87653ec	ee94307d225c4aae	Round 1-2 da revisão: fila de rascunhos por nó e Quadro, rodada só ao Agent da Column, documento e Dúvida numa transação, merge de main na Wiki; li a mudança e a linha passou	holds
+2026-12-14T10:50:36Z	wiki-precondition	sync	87653ec	d8dad1e87122ebc4	Round 1-2 da revisão: fila de rascunhos por nó e Quadro, rodada só ao Agent da Column, documento e Dúvida numa transação, merge de main na Wiki; li a mudança e a linha passou	holds
+2026-12-14T10:50:36Z	wiki-invariant	sync	87653ec	f59bc2c4f1eaf0c4	Round 1-2 da revisão: fila de rascunhos por nó e Quadro, rodada só ao Agent da Column, documento e Dúvida numa transação, merge de main na Wiki; li a mudança e a linha passou	holds
+2026-12-14T10:50:37Z	plan-state	sync	87653ec	c1cdda2a306348f0	Round 1-2 da revisão: fila de rascunhos por nó e Quadro, rodada só ao Agent da Column, documento e Dúvida numa transação, merge de main na Wiki; li a mudança e a linha passou	holds
+2026-12-14T10:50:38Z	plan-transition	sync	87653ec	c1cdda2a306348f0	Round 1-2 da revisão: fila de rascunhos por nó e Quadro, rodada só ao Agent da Column, documento e Dúvida numa transação, merge de main na Wiki; li a mudança e a linha passou	holds
+2026-12-14T10:50:38Z	plan-precondition	sync	87653ec	c1cdda2a306348f0	Round 1-2 da revisão: fila de rascunhos por nó e Quadro, rodada só ao Agent da Column, documento e Dúvida numa transação, merge de main na Wiki; li a mudança e a linha passou	holds
+2026-12-14T10:50:39Z	plan-postcondition	sync	87653ec	c1cdda2a306348f0	Round 1-2 da revisão: fila de rascunhos por nó e Quadro, rodada só ao Agent da Column, documento e Dúvida numa transação, merge de main na Wiki; li a mudança e a linha passou	holds
+2026-12-14T10:50:39Z	plan-invariant	sync	87653ec	c1cdda2a306348f0	Round 1-2 da revisão: fila de rascunhos por nó e Quadro, rodada só ao Agent da Column, documento e Dúvida numa transação, merge de main na Wiki; li a mudança e a linha passou	holds
+2026-12-14T10:50:40Z	plan-liveness	sync	87653ec	c1cdda2a306348f0	Round 1-2 da revisão: fila de rascunhos por nó e Quadro, rodada só ao Agent da Column, documento e Dúvida numa transação, merge de main na Wiki; li a mudança e a linha passou	holds
+2026-12-14T10:50:41Z	plan-ui-drafts	sync	87653ec	c5cc1eb17cf224a3	Round 1-2 da revisão: fila de rascunhos por nó e Quadro, rodada só ao Agent da Column, documento e Dúvida numa transação, merge de main na Wiki; li a mudança e a linha passou	holds
+2026-12-14T10:55:37Z	plan-ui-drafts	run	878f4e9	34e909c17faf847f	exit 0, 4.6 s	holds
