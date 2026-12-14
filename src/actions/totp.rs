@@ -117,6 +117,15 @@ pub async fn remove(user: &User) -> laravel::Result<()> {
         .map(|_| ())
 }
 
+/// Only the `pending` row: an `active` one confirmed meanwhile stays.
+pub async fn cancel_pending(user: &User) -> laravel::Result<()> {
+    UserTotp::query()
+        .filter(UserTotp::user_id.eq(user.id) & UserTotp::confirmed_at.is_null())
+        .delete()
+        .await
+        .map(|_| ())
+}
+
 pub fn enrollment_of(email: &str, secret: &[u8]) -> Enrollment {
     let secret = totp::base32(secret);
     let uri = totp::otpauth_uri(email, &secret);

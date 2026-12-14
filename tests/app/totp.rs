@@ -50,10 +50,16 @@ async fn enrolling_shows_the_qr_code_and_keeps_the_secret_encrypted(app: Applica
         .equals("totp.enrollment.secret", row.secret.as_str())
         .has("totp.enrollment.uri")
         .has("totp.enrollment.qr_svg");
-    let uri = inertia.prop("totp.enrollment.uri").and_then(|uri| uri.as_str()).expect("a URI");
+    let uri = inertia
+        .prop("totp.enrollment.uri")
+        .and_then(|uri| uri.as_str())
+        .expect("a URI");
     assert!(uri.starts_with("otpauth://totp/Regents:"));
     assert!(uri.contains(&format!("secret={}", row.secret.as_str())));
-    let svg = inertia.prop("totp.enrollment.qr_svg").and_then(|svg| svg.as_str()).expect("an SVG");
+    let svg = inertia
+        .prop("totp.enrollment.qr_svg")
+        .and_then(|svg| svg.as_str())
+        .expect("an SVG");
     assert!(svg.contains("<svg"));
 
     let id = row.id;
@@ -134,7 +140,10 @@ async fn enrolling_again_over_an_active_totp_is_refused(app: Application) -> lar
         .acting_as(&world.owner)
         .await
         .assert_invalid_messages(&[("code", "O app autenticador já está cadastrado.")]);
-    assert_eq!(row_of(&world.owner).await?.expect("kept").secret.as_str(), active.secret.as_str());
+    assert_eq!(
+        row_of(&world.owner).await?.expect("kept").secret.as_str(),
+        active.secret.as_str()
+    );
 
     Ok(())
 }
@@ -185,12 +194,19 @@ async fn removing_needs_the_current_password_unless_the_linked_login_vouches(app
 async fn removing_ends_the_other_sessions_and_renews_the_remember_cookie_here(app: Application) -> laravel::Result<()> {
     let ana = User::factory().create().await?;
     active_totp(&ana).await?;
-    let sign_in = || app.post("/login").form([("email", ana.email.as_str()), ("password", "password")]);
+    let sign_in = || {
+        app.post("/login")
+            .form([("email", ana.email.as_str()), ("password", "password")])
+    };
     let here = sign_in().await;
     let other = sign_in().await;
     let remembered = app
         .post("/login")
-        .form([("email", ana.email.as_str()), ("password", "password"), ("remember", "1")])
+        .form([
+            ("email", ana.email.as_str()),
+            ("password", "password"),
+            ("remember", "1"),
+        ])
         .await;
     let old_cookie = remembered.cookie("remember_web").expect("a remember cookie");
     app.get("/workspaces/create")
@@ -240,7 +256,32 @@ async fn removing_leaves_the_totp_of_another_user(_app: Application) -> laravel:
 
     assert!(row_of(&ana).await?.is_none());
     assert!(totp::is_active_for(&bia).await?);
-    assert_eq!(UserTotpFactory::SECRET, row_of(&bia).await?.expect("kept").secret.as_str());
+    assert_eq!(
+        UserTotpFactory::SECRET,
+        row_of(&bia).await?.expect("kept").secret.as_str()
+    );
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn a_pending_enrollment_is_cancelled_without_the_password(app: Application) -> laravel::Result<()> {
+    let world = world().await?;
+    app.post("/totp").acting_as(&world.owner).await;
+
+    app.delete("/totp")
+        .acting_as(&world.owner)
+        .json(json!({}))
+        .await
+        .assert_redirect();
+
+    assert!(row_of(&world.owner).await?.is_none());
+    app.get(page_url(&world))
+        .acting_as(&world.owner)
+        .await
+        .assert_inertia()
+        .equals("totp.active", false)
+        .equals("totp.enrollment", serde_json::Value::Null);
 
     Ok(())
 }

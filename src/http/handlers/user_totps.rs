@@ -41,10 +41,14 @@ pub async fn update(
     Ok(Redirect::back())
 }
 
-/// The same rule as the change of password. The other browsers lose their sessions and remember cookies; this one signs
-/// in again with a new remember cookie.
+/// A `pending` TOTP is no factor yet: it goes without more. An `active` one asks the same as the change of password; the
+/// other browsers lose their sessions and remember cookies, and this one signs in again with a new remember cookie.
 pub async fn destroy(auth: Auth<User>, session: Session, form: ValidRequest<RemoveTotp>) -> laravel::Result<Redirect> {
     let user = auth.user().await?.or_abort(401)?;
+    if !totp::is_active_for(&user).await? {
+        totp::cancel_pending(&user).await?;
+        return Ok(Redirect::back());
+    }
     let vouched = login_of(form.request()).is_some_and(|login| user.tailscale_login == Some(login));
     if !vouched {
         rate_limit::attempt(&format!("password:{}", user.id), Limit::per_minute(5)).await??;

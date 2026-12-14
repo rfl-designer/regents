@@ -1,5 +1,5 @@
 import { router, useForm, usePage } from '@inertiajs/react';
-import { useState } from 'react';
+import { type ReactNode, useState } from 'react';
 
 import { Problem, fieldClass } from '@/components/AgentFormParts';
 import { useI18n } from '@/lib/i18n';
@@ -131,5 +131,193 @@ export function PasswordCard({ vouched }: { vouched: boolean }) {
                 )}
             </div>
         </form>
+    );
+}
+
+/** `enrollment`: only while the TOTP is `pending`, the one prop that carries the secret. */
+export type Enrollment = { secret: string; uri: string; qr_svg: string };
+export type Totp = { active: boolean; enrollment: Enrollment | null };
+
+/** The QR code, the secret as text and the field of the code. The page that holds it owns the form. */
+export function TotpEnrollment({
+    enrollment,
+    code,
+    onCode,
+    error,
+    processing,
+    onSubmit,
+    children,
+}: {
+    enrollment: Enrollment;
+    code: string;
+    onCode: (code: string) => void;
+    error: string | undefined;
+    processing: boolean;
+    onSubmit: () => void;
+    children?: ReactNode;
+}) {
+    const { t } = useI18n();
+    const [copied, setCopied] = useState(false);
+    const grouped = enrollment.secret.match(/.{1,4}/g)?.join(' ') ?? enrollment.secret;
+
+    return (
+        <form
+            onSubmit={(event) => {
+                event.preventDefault();
+                onSubmit();
+            }}
+            className="flex flex-col gap-4"
+        >
+            <p className="text-sm text-muted">{t('totp.scan')}</p>
+            <div className="flex flex-col gap-4 sm:flex-row sm:items-center">
+                <div
+                    role="img"
+                    aria-label={t('totp.qr_label')}
+                    className="size-48 shrink-0 self-center overflow-hidden rounded-lg border border-line bg-white p-2 sm:self-start [&>svg]:size-full"
+                    // The SVG comes from the server (crate `qrcode`), never from what a person typed.
+                    dangerouslySetInnerHTML={{ __html: enrollment.qr_svg }}
+                />
+                <div className="flex min-w-0 flex-col gap-2">
+                    <p className="text-sm text-muted">{t('totp.secret_hint')}</p>
+                    <code className="rounded-lg border border-line bg-canvas px-3 py-2 font-mono text-sm break-all text-ink select-all">
+                        {grouped}
+                    </code>
+                    <button
+                        type="button"
+                        onClick={() =>
+                            navigator.clipboard?.writeText(enrollment.secret).then(() => {
+                                setCopied(true);
+                                window.setTimeout(() => setCopied(false), 2000);
+                            })
+                        }
+                        className={`${button} border border-line hover:bg-canvas`}
+                    >
+                        {copied ? `✓ ${t('totp.copied')}` : t('totp.copy_secret')}
+                    </button>
+                </div>
+            </div>
+            <label className="flex flex-col gap-1 text-sm text-muted">
+                {t('totp.code')}
+                <input
+                    type="text"
+                    required
+                    inputMode="numeric"
+                    autoComplete="one-time-code"
+                    pattern="[0-9]{6}"
+                    maxLength={6}
+                    value={code}
+                    onChange={(event) => onCode(event.target.value.replace(/\D/g, ''))}
+                    className={`${fieldClass} max-w-48 font-mono tracking-[0.3em]`}
+                />
+                <Problem text={error} />
+            </label>
+            <div className="flex flex-wrap items-center gap-3">
+                <button
+                    type="submit"
+                    disabled={processing || code.length !== 6}
+                    aria-busy={processing}
+                    className={`${button} bg-accent text-on-accent hover:bg-accent/85 aria-busy:animate-pulse`}
+                >
+                    {t('totp.confirm')}
+                </button>
+                {children}
+            </div>
+        </form>
+    );
+}
+
+/** `vouched`: the linked Tailscale login opened this session, so removing asks no password. */
+export function TotpCard({ totp, vouched }: { totp: Totp; vouched: boolean }) {
+    const { t } = useI18n();
+    const { errors } = usePage<{ errors: Record<string, string> }>().props;
+    const confirm = useForm({ code: '' });
+    const removal = useForm({ current_password: '' });
+    const [busy, setBusy] = useState(false);
+    const visit = {
+        preserveScroll: true,
+        onStart: () => setBusy(true),
+        onFinish: () => setBusy(false),
+    };
+
+    return (
+        <section aria-labelledby="totp-title" className={card}>
+            <h2 id="totp-title" className="font-display text-base font-semibold">
+                {t('totp.title')}
+            </h2>
+            <p className="text-sm text-muted">{t('totp.intro')}</p>
+            {totp.active ? (
+                <form
+                    onSubmit={(event) => {
+                        event.preventDefault();
+                        removal.delete('/totp', {
+                            preserveScroll: true,
+                            onFinish: () => removal.reset('current_password'),
+                        });
+                    }}
+                    className="flex flex-col gap-4"
+                >
+                    <p className="flex items-center gap-2 text-sm">
+                        <span aria-hidden="true" className="size-2 rounded-full bg-accent" />
+                        {t('totp.active')}
+                    </p>
+                    <p className="text-sm text-muted">{vouched ? t('totp.remove_vouched') : t('totp.remove_intro')}</p>
+                    {!vouched && (
+                        <label className="flex flex-col gap-1 text-sm text-muted">
+                            {t('account.current_password')}
+                            <input
+                                type="password"
+                                required
+                                autoComplete="current-password"
+                                value={removal.data.current_password}
+                                onChange={(event) => removal.setData('current_password', event.target.value)}
+                                className={fieldClass}
+                            />
+                            <Problem text={removal.errors.current_password} />
+                        </label>
+                    )}
+                    <button
+                        type="submit"
+                        disabled={removal.processing}
+                        aria-busy={removal.processing}
+                        className={`${button} border border-line text-danger hover:bg-canvas aria-busy:animate-pulse`}
+                    >
+                        {t('totp.remove')}
+                    </button>
+                </form>
+            ) : totp.enrollment ? (
+                <TotpEnrollment
+                    enrollment={totp.enrollment}
+                    code={confirm.data.code}
+                    onCode={(code) => confirm.setData('code', code)}
+                    error={confirm.errors.code}
+                    processing={confirm.processing}
+                    onSubmit={() =>
+                        confirm.put('/totp', { preserveScroll: true, onFinish: () => confirm.reset('code') })
+                    }
+                >
+                    <button
+                        type="button"
+                        disabled={busy}
+                        onClick={() => router.delete('/totp', visit)}
+                        className={`${button} hover:bg-canvas`}
+                    >
+                        {t('totp.cancel')}
+                    </button>
+                </TotpEnrollment>
+            ) : (
+                <>
+                    <p className="text-sm">{t('totp.absent')}</p>
+                    <Problem text={errors.code} />
+                    <button
+                        type="button"
+                        disabled={busy}
+                        onClick={() => router.post('/totp', {}, visit)}
+                        className={`${button} bg-accent text-on-accent hover:bg-accent/85`}
+                    >
+                        {t('totp.enroll')}
+                    </button>
+                </>
+            )}
+        </section>
     );
 }

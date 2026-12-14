@@ -41,7 +41,10 @@ pub fn base32(bytes: &[u8]) -> String {
 pub fn from_base32(text: &str) -> Option<Vec<u8>> {
     let mut bytes = Vec::with_capacity(text.len() * 5 / 8);
     let (mut buffer, mut bits) = (0u32, 0u32);
-    for character in text.chars().filter(|character| !character.is_whitespace() && *character != '=') {
+    for character in text
+        .chars()
+        .filter(|character| !character.is_whitespace() && *character != '=')
+    {
         let value = ALPHABET
             .iter()
             .position(|letter| *letter as char == character.to_ascii_uppercase())?;
@@ -62,8 +65,12 @@ pub fn code_at(secret: &[u8], step: i64) -> String {
     let digest = hmac::sign(&key, &step.to_be_bytes());
     let digest = digest.as_ref();
     let offset = (digest[digest.len() - 1] & 0x0f) as usize;
-    let binary = u32::from_be_bytes([digest[offset], digest[offset + 1], digest[offset + 2], digest[offset + 3]])
-        & 0x7fff_ffff;
+    let binary = u32::from_be_bytes([
+        digest[offset],
+        digest[offset + 1],
+        digest[offset + 2],
+        digest[offset + 3],
+    ]) & 0x7fff_ffff;
 
     format!("{:0width$}", binary % 10u32.pow(DIGITS), width = DIGITS as usize)
 }
@@ -132,8 +139,14 @@ mod tests {
         let now = step_of(1_234_567_890);
 
         assert_eq!(matching_step(RFC_SECRET, &code_at(RFC_SECRET, now), now), Some(now));
-        assert_eq!(matching_step(RFC_SECRET, &code_at(RFC_SECRET, now - 1), now), Some(now - 1));
-        assert_eq!(matching_step(RFC_SECRET, &code_at(RFC_SECRET, now + 1), now), Some(now + 1));
+        assert_eq!(
+            matching_step(RFC_SECRET, &code_at(RFC_SECRET, now - 1), now),
+            Some(now - 1)
+        );
+        assert_eq!(
+            matching_step(RFC_SECRET, &code_at(RFC_SECRET, now + 1), now),
+            Some(now + 1)
+        );
         assert_eq!(matching_step(RFC_SECRET, &code_at(RFC_SECRET, now - 2), now), None);
         assert_eq!(matching_step(RFC_SECRET, "12345", now), None);
         assert_eq!(matching_step(RFC_SECRET, "abcdef", now), None);
