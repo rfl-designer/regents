@@ -1,5 +1,5 @@
 import { router, useForm, usePage } from '@inertiajs/react';
-import { type ReactNode, useState } from 'react';
+import { type ReactNode, useEffect, useRef, useState } from 'react';
 
 import { Problem, fieldClass } from '@/components/AgentFormParts';
 import { useI18n } from '@/lib/i18n';
@@ -158,7 +158,12 @@ export function TotpEnrollment({
 }) {
     const { t } = useI18n();
     const [copied, setCopied] = useState(false);
+    const field = useRef<HTMLInputElement>(null);
     const grouped = enrollment.secret.match(/.{1,4}/g)?.join(' ') ?? enrollment.secret;
+
+    useEffect(() => {
+        if (error) field.current?.focus();
+    }, [error]);
 
     return (
         <form
@@ -168,8 +173,8 @@ export function TotpEnrollment({
             }}
             className="flex flex-col gap-4"
         >
-            <p className="text-sm text-muted">{t('totp.scan')}</p>
-            <div className="flex flex-col gap-4 sm:flex-row sm:items-center">
+            <Step number={1}>{t('totp.scan')}</Step>
+            <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:pl-9">
                 <div
                     role="img"
                     aria-label={t('totp.qr_label')}
@@ -196,9 +201,11 @@ export function TotpEnrollment({
                     </button>
                 </div>
             </div>
-            <label className="flex flex-col gap-1 text-sm text-muted">
+            <Step number={2}>{t('totp.type_code')}</Step>
+            <label className="flex flex-col gap-1 text-sm text-muted sm:pl-9">
                 {t('totp.code')}
                 <input
+                    ref={field}
                     type="text"
                     required
                     inputMode="numeric"
@@ -211,7 +218,7 @@ export function TotpEnrollment({
                 />
                 <Problem text={error} />
             </label>
-            <div className="flex flex-wrap items-center gap-3">
+            <div className="flex flex-wrap items-center gap-3 sm:pl-9">
                 <button
                     type="submit"
                     disabled={processing || code.length !== 6}
@@ -223,6 +230,20 @@ export function TotpEnrollment({
                 {children}
             </div>
         </form>
+    );
+}
+
+function Step({ number, children }: { number: number; children: ReactNode }) {
+    return (
+        <p className="flex items-start gap-3 text-sm text-ink">
+            <span
+                aria-hidden="true"
+                className="flex size-6 shrink-0 items-center justify-center rounded-full bg-accent/15 text-xs font-semibold text-accent"
+            >
+                {number}
+            </span>
+            <span className="pt-0.5">{children}</span>
+        </p>
     );
 }
 
