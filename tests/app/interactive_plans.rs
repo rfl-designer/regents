@@ -1,6 +1,6 @@
 use app::models::{
-    DecisionNode, DecisionNodeDependency, InteractivePlan, InterviewStyle, Message, NodeKind, NodeSituation, PlanState,
-    Run, Task,
+    DecisionNode, DecisionNodeDependency, InteractivePlan, InterviewStyle, Member, Message, NodeKind, NodeSituation,
+    PlanState, Run, Task, User,
 };
 use laravel::model::{create, update};
 use laravel::testing::TestResponse;
@@ -8,7 +8,7 @@ use laravel::testing::prelude::*;
 use regents_protocol::run::FinishResult;
 use serde_json::{Value, json};
 
-use crate::boards::{Line, call, finish, fresh, line, names, plan_column, post, runs_in, start_of, url};
+use crate::boards::{Line, call, finish, fresh, line, names, plan_column, post, runs_in, start_of, thread, url};
 use crate::support::fake_daemon::FakeDaemon;
 
 async fn plan_of(task: &Task) -> laravel::Result<Option<InteractivePlan>> {
@@ -691,6 +691,366 @@ async fn a_new_open_node_reopens_a_closing_quadro_and_a_confirmed_one_refuses(ap
         .await;
     let (ok, _) = call(&mut interview.daemon, interview.run_id, "plan_read", json!({})).await;
     assert!(ok, "plan_read works in every state");
+
+    Ok(())
+}
+
+impl Interview {
+    fn at(&self, rest: &str) -> String {
+        plan_url(&self.line, &self.task, rest)
+    }
+
+    async fn draft(&self, app: &Application, as_user: &User, node_id: i64, body: Value) -> TestResponse {
+        app.put(self.at(&format!("/nodes/{node_id}/draft")))
+            .acting_as(as_user)
+            .json(body)
+            .await
+    }
+
+    async fn send(&self, app: &Application) -> TestResponse {
+        app.post(self.at("/rounds"))
+            .acting_as(&self.line.world.owner)
+            .json(json!({}))
+            .await
+    }
+
+    async fn doubt(&self, app: &Application, node_id: i64, text: &str) -> TestResponse {
+        app.post(self.at(&format!("/nodes/{node_id}/doubts")))
+            .acting_as(&self.line.world.owner)
+            .json(json!({ "text": text }))
+            .await
+    }
+}
+
+#[laravel::test]
+async fn a_draft_goes_only_on_a_node_of_the_frontier(app: Application) -> laravel::Result<()> {
+    let mut interview = interview(&app, "grill_me").await?;
+    let (ok, text) = interview
+        .write(json!([question("a", json!([])), question("b", json!(["a"]))]))
+        .await;
+    assert!(ok, "{text}");
+    let (a, b) = (
+        interview.node("Pergunta a").await?.id,
+        interview.node("Pergunta b").await?.id,
+    );
+    let owner = interview.line.world.owner.clone();
+
+    let body: Value = interview
+        .draft(&app, &owner, a, json!({ "option": "B", "text": "Com link mágico." }))
+        .await
+        .assert_ok()
+        .json();
+    let shown = &body["nodes"][0]["draft"];
+    assert_eq!(
+        (&shown["option"], &shown["text"]),
+        (&json!("B"), &json!("Com link mágico."))
+    );
+
+    interview
+        .draft(&app, &owner, b, json!({ "option": "A" }))
+        .await
+        .assert_status(409);
+    interview
+        .draft(&app, &owner, a, json!({ "option": "E" }))
+        .await
+        .assert_status(422);
+    interview.draft(&app, &owner, a, json!({})).await.assert_status(422);
+
+    let other = create_in(&app, &interview.line, interview.line.backlog, "Outra", None).await?;
+    let plan = create!(InteractivePlan {
+        task_id: other.id,
+        style: InterviewStyle::GrillMe,
+    })
+    .await?;
+    let foreign = create!(DecisionNode {
+        interactive_plan_id: plan.id,
+        kind: NodeKind::Question,
+        situation: NodeSituation::Open,
+        title: "De outra Task".to_owned(),
+        question: "?".to_owned(),
+    })
+    .await?;
+    interview
+        .draft(&app, &owner, foreign.id, json!({ "text": "Oi" }))
+        .await
+        .assert_not_found();
+
+    app.delete(interview.at(&format!("/nodes/{a}/draft")))
+        .acting_as(&owner)
+        .await
+        .assert_ok();
+    assert_eq!(DecisionNode::find_or_fail(a).await?.draft_member_id, None);
+
+    move_with(&app, &interview.line, &interview.task, interview.line.backlog, None)
+        .await
+        .assert_redirect();
+    interview
+        .draft(&app, &owner, a, json!({ "text": "Fora" }))
+        .await
+        .assert_status(409);
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn research_and_grilling_take_no_draft_and_the_last_member_wins(app: Application) -> laravel::Result<()> {
+    let mut interview = interview(&app, "wayfinder").await?;
+    let (ok, text) = interview
+        .write(json!([
+            ticket("r", "research"),
+            ticket("g", "grilling"),
+            ticket("t", "task")
+        ]))
+        .await;
+    assert!(ok, "{text}");
+    let owner = interview.line.world.owner.clone();
+    let (inside, _) = interview.line.world.other_members().await?;
+    for title in ["Ticket r", "Ticket g"] {
+        let id = interview.node(title).await?.id;
+        interview
+            .draft(&app, &owner, id, json!({ "text": "Eu faço." }))
+            .await
+            .assert_status(409);
+    }
+
+    let task = interview.node("Ticket t").await?.id;
+    interview
+        .draft(&app, &owner, task, json!({ "text": "Primeiro." }))
+        .await
+        .assert_ok();
+    interview
+        .draft(&app, &inside, task, json!({ "text": "Segundo." }))
+        .await
+        .assert_ok();
+
+    let node = DecisionNode::find_or_fail(task).await?;
+    let member = Member::query()
+        .filter(Member::user_id.eq(inside.id))
+        .first_or_fail()
+        .await?;
+    assert_eq!(
+        (node.draft_text.as_deref(), node.draft_member_id),
+        (Some("Segundo."), Some(member.id))
+    );
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn a_round_decides_the_questions_keeps_the_ticket_answers_and_starts_a_run(
+    app: Application,
+) -> laravel::Result<()> {
+    let mut interview = interview(&app, "wayfinder").await?;
+    let (ok, text) = interview
+        .write(json!([question("q", json!([])), ticket("t", "task")]))
+        .await;
+    assert!(ok, "{text}");
+    let owner = interview.line.world.owner.clone();
+    let (q, t) = (
+        interview.node("Pergunta q").await?.id,
+        interview.node("Ticket t").await?.id,
+    );
+    interview.send(&app).await.assert_status(422);
+    interview
+        .draft(&app, &owner, q, json!({ "option": "B" }))
+        .await
+        .assert_ok();
+    interview
+        .draft(&app, &owner, t, json!({ "text": "A conta existe." }))
+        .await
+        .assert_ok();
+    let runs = runs_in(&interview.task).await?.len();
+
+    let body: Value = interview.send(&app).await.assert_ok().json();
+    assert_eq!(body["round"], json!(1));
+
+    let question = DecisionNode::find_or_fail(q).await?;
+    assert_eq!(
+        (
+            question.situation,
+            question.answer_option.as_deref(),
+            question.answered_round
+        ),
+        (NodeSituation::Settled, Some("B"), Some(1))
+    );
+    assert_eq!(question.answered_by_member_id, Some(interview.line.world.member.id));
+    assert_eq!(question.draft_option, None);
+    let ticket = DecisionNode::find_or_fail(t).await?;
+    assert_eq!(
+        (ticket.situation, ticket.answer_text.as_deref()),
+        (NodeSituation::Open, Some("A conta existe."))
+    );
+    let said = thread(&interview.task).await?;
+    let last = said
+        .iter()
+        .find(|body| body.starts_with("Respostas"))
+        .expect("the message of the round");
+    assert!(last.starts_with("Respostas da rodada 1:"), "{last}");
+    assert!(last.contains("- Pergunta q → B (Link)"), "{last}");
+    assert!(last.contains("- Ticket t → A conta existe."), "{last}");
+    let after = runs_in(&interview.task).await?;
+    assert_eq!(after.len(), runs + 1, "the round queues a Run");
+    assert_eq!(after.last().expect("a Run").agent_id, interview.line.qa.id);
+    interview.send(&app).await.assert_status(422);
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn a_draft_with_a_key_the_agent_removed_refuses_the_whole_round(app: Application) -> laravel::Result<()> {
+    let mut interview = interview(&app, "grill_me").await?;
+    let (ok, text) = interview
+        .write(json!([question("a", json!([])), question("b", json!([]))]))
+        .await;
+    assert!(ok, "{text}");
+    let owner = interview.line.world.owner.clone();
+    let (a, b) = (interview.node("Pergunta a").await?, interview.node("Pergunta b").await?);
+    interview
+        .draft(&app, &owner, a.id, json!({ "option": "A" }))
+        .await
+        .assert_ok();
+    interview
+        .draft(&app, &owner, b.id, json!({ "option": "B" }))
+        .await
+        .assert_ok();
+    let mut b = DecisionNode::find_or_fail(b.id).await?;
+    let options = vec![b.options.0[0].clone()];
+    update!(b {
+        options: laravel::db::Json(options),
+        recommended: None,
+    })
+    .await?;
+
+    interview.send(&app).await.assert_status(422);
+
+    for node in [a.id, b.id] {
+        let node = DecisionNode::find_or_fail(node).await?;
+        assert_eq!((node.situation, node.answered_round), (NodeSituation::Open, None));
+    }
+    assert_eq!(interview.plan().await?.round, 0);
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn a_doubt_starts_a_run_and_the_agent_answers_it_under_the_node(app: Application) -> laravel::Result<()> {
+    let mut interview = interview(&app, "grill_me").await?;
+    let (ok, text) = interview
+        .write(json!([question("a", json!([])), question("b", json!([]))]))
+        .await;
+    assert!(ok, "{text}");
+    let (a, b) = (
+        interview.node("Pergunta a").await?.id,
+        interview.node("Pergunta b").await?.id,
+    );
+    let (ok, text) = interview
+        .write(json!([{ "id": b, "situation": "discarded", "reason": "Sem uso." }]))
+        .await;
+    assert!(ok, "{text}");
+    let runs = runs_in(&interview.task).await?.len();
+
+    interview.doubt(&app, a, "Link mágico expira?").await.assert_ok();
+    let doubt = Message::query()
+        .filter(Message::channel_id.eq(interview.task.channel_id) & Message::member_id.is_not_null())
+        .order_by(Message::sequence.desc())
+        .first_or_fail()
+        .await?;
+    assert_eq!(
+        (doubt.body.as_str(), doubt.decision_node_id),
+        ("Link mágico expira?", Some(a))
+    );
+    assert_eq!(
+        runs_in(&interview.task).await?.len(),
+        runs + 1,
+        "the doubt queues a Run"
+    );
+    assert_eq!(interview.node("Pergunta a").await?.situation, NodeSituation::Open);
+    interview.doubt(&app, b, "E esta?").await.assert_status(409);
+
+    let (ok, read) = call(&mut interview.daemon, interview.run_id, "plan_read", json!({})).await;
+    assert!(ok, "{read}");
+    let read: Value = serde_json::from_str(&read).expect("json");
+    assert_eq!(read["doubts"][0]["id"], json!(doubt.id));
+    assert_eq!(read["doubts"][0]["node_id"], json!(a));
+
+    let (ok, text) = call(
+        &mut interview.daemon,
+        interview.run_id,
+        "plan_reply",
+        json!({ "doubt": doubt.id, "text": "Expira em 15 minutos." }),
+    )
+    .await;
+    assert!(ok, "{text}");
+    let answer = Message::query()
+        .filter(Message::channel_id.eq(interview.task.channel_id) & Message::decision_node_id.eq(a))
+        .filter(Message::agent_id.eq(interview.line.qa.id))
+        .order_by(Message::sequence.desc())
+        .first_or_fail()
+        .await?;
+    assert_eq!(
+        (answer.body.as_str(), answer.decision_node_id),
+        ("Expira em 15 minutos.", Some(a))
+    );
+    assert!(Message::find_or_fail(doubt.id).await?.doubt_answered_at.is_some());
+    let (ok, text) = call(
+        &mut interview.daemon,
+        interview.run_id,
+        "plan_reply",
+        json!({ "doubt": doubt.id, "text": "De novo." }),
+    )
+    .await;
+    assert!(!ok && text.contains("already has an answer"), "{text}");
+
+    let body: Value = app
+        .get(interview.at(""))
+        .acting_as(&interview.line.world.owner)
+        .await
+        .assert_ok()
+        .json();
+    let doubts = &body["nodes"][0]["doubts"];
+    assert_eq!(doubts.as_array().map(Vec::len), Some(2));
+    assert_eq!(
+        (&doubts[0]["answered"], &doubts[1]["from_agent"]),
+        (&json!(true), &json!(true))
+    );
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn the_actions_on_the_quadro_answer_404_outside_the_channel_and_409_outside_the_plan(
+    app: Application,
+) -> laravel::Result<()> {
+    let mut interview = interview(&app, "grill_me").await?;
+    let (ok, text) = interview.write(json!([question("a", json!([]))])).await;
+    assert!(ok, "{text}");
+    let a = interview.node("Pergunta a").await?.id;
+    let (_, outside) = interview.line.world.other_members().await?;
+    let draft = interview.at(&format!("/nodes/{a}/draft"));
+
+    app.put(&draft)
+        .acting_as(&outside)
+        .json(json!({ "text": "x" }))
+        .await
+        .assert_not_found();
+    app.delete(&draft).acting_as(&outside).await.assert_not_found();
+    app.post(interview.at("/rounds"))
+        .acting_as(&outside)
+        .json(json!({}))
+        .await
+        .assert_not_found();
+    app.post(interview.at(&format!("/nodes/{a}/doubts")))
+        .acting_as(&outside)
+        .json(json!({ "text": "x" }))
+        .await
+        .assert_not_found();
+
+    move_with(&app, &interview.line, &interview.task, interview.line.backlog, None)
+        .await
+        .assert_redirect();
+    let refused: Value = interview.doubt(&app, a, "Ainda vale?").await.assert_status(409).json();
+    assert_eq!(refused["message"], "A Task não está no InteractivePlan.");
+    interview.send(&app).await.assert_status(409);
 
     Ok(())
 }

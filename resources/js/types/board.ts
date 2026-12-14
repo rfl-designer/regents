@@ -120,9 +120,10 @@ export type NodeDoubt = {
     id: number;
     text: string;
     author: string;
+    /** The `Dúvida` of a `Member` the `Agent` answered. */
     answered: boolean;
-    /** The answer of the `Agent`, under the `Dúvida`. */
-    reply_to: number | null;
+    /** An answer of the `Agent`: it follows the `Dúvida` it answers. */
+    from_agent: boolean;
 };
 
 export type DecisionNode = {

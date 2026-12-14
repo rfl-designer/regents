@@ -7,11 +7,11 @@ use laravel::db;
 use laravel::model::{create, update};
 use serde_json::{Value, json};
 
-use crate::actions::messages::lock;
+use crate::actions::messages::{lock, publish_plan_message};
 use crate::actions::tasks::{self, post_member_notice};
 use crate::models::{
-    BoardColumn, Channel, ColumnKind, DecisionNode, DecisionNodeDependency, InteractivePlan, InterviewStyle, Member,
-    Notice, PlanState, Task, User, WikiPage,
+    Agent, BoardColumn, Channel, ColumnKind, DecisionNode, DecisionNodeDependency, InteractivePlan, InterviewStyle,
+    Member, Message, NodeSituation, Notice, PlanState, Task, User, WikiPage,
 };
 
 #[derive(Debug, thiserror::Error)]
@@ -20,6 +20,12 @@ pub enum PlanError {
     NotHere,
     #[error("O Quadro não aceita esta ação agora.")]
     WrongState,
+    #[error("Este nó não aceita resposta agora: ele não está na Fronteira da entrevista.")]
+    NotOnFrontier,
+    #[error("A resposta não vale para este nó: escolha uma opção dele ou escreva de 1 a 8.000 caracteres.")]
+    BadAnswer,
+    #[error("Não há rascunho para enviar.")]
+    NothingToSend,
     #[error("{0}")]
     Database(laravel::Error),
 }
@@ -98,6 +104,300 @@ pub async fn change_style(member: &Member, task: &Task, style: InterviewStyle) -
     Ok(())
 }
 
+const ANSWER_LIMIT: usize = 8_000;
+
+/// The node `node_id` of the `Quadro` of the `Task`; `None` when it is of another `Quadro`.
+pub async fn node_of(task: &Task, node_id: i64) -> laravel::Result<Option<DecisionNode>> {
+    let Some(plan) = of_task(task.id).await? else {
+        return Ok(None);
+    };
+
+    Ok(DecisionNode::find(node_id)
+        .await?
+        .filter(|node| node.interactive_plan_id == plan.id))
+}
+
+/// A node of the Fronteira: `open`, of a kind a `Member` answers, with every dependency `settled`.
+async fn on_frontier(node: &DecisionNode) -> laravel::Result<bool> {
+    if node.situation != NodeSituation::Open || !node.kind.takes_answer() {
+        return Ok(false);
+    }
+    let waiting: Vec<i64> = DecisionNodeDependency::query()
+        .filter(DecisionNodeDependency::decision_node_id.eq(node.id))
+        .get()
+        .await?
+        .into_iter()
+        .map(|edge| edge.depends_on_id)
+        .collect();
+    if waiting.is_empty() {
+        return Ok(true);
+    }
+
+    Ok(!DecisionNode::query()
+        .filter(DecisionNode::id.is_in(&waiting) & DecisionNode::situation.ne(NodeSituation::Settled))
+        .exists()
+        .await?)
+}
+
+/// The answer as the node takes it: a key of its options, a text, or both.
+fn answer(
+    node: &DecisionNode,
+    option: Option<&str>,
+    text: Option<&str>,
+) -> Result<(Option<String>, Option<String>), PlanError> {
+    let text = text.map(str::trim).filter(|text| !text.is_empty());
+    if text.is_some_and(|text| text.chars().count() > ANSWER_LIMIT || text.contains('\0')) {
+        return Err(PlanError::BadAnswer);
+    }
+    if option.is_some_and(|key| !node.options.0.iter().any(|choice| choice.key == key)) {
+        return Err(PlanError::BadAnswer);
+    }
+    if option.is_none() && text.is_none() {
+        return Err(PlanError::BadAnswer);
+    }
+
+    Ok((option.map(str::to_owned), text.map(str::to_owned)))
+}
+
+/// Takes the locks of the `Task`, then runs `change` on its `Quadro` in the InteractivePlan and tells the `Board`.
+async fn on_plan(
+    task: &Task,
+    change: impl AsyncFnOnce(InteractivePlan) -> laravel::Result<Result<(), PlanError>>,
+) -> Result<(), PlanError> {
+    let root_id = Channel::find_or_fail(task.channel_id).await?.root_id();
+    db::transaction(async |_| {
+        lock(root_id).await?;
+        lock(task.channel_id).await?;
+        match here(task.id).await {
+            Ok((_, plan)) => change(plan).await,
+            Err(refusal) => Ok(Err(refusal)),
+        }
+    })
+    .await??;
+    tasks::publish_thread(task.channel_id).await?;
+
+    Ok(())
+}
+
+/// The draft of `member` on a node of the Fronteira. The last `Member` who writes replaces the draft before.
+pub async fn save_draft(
+    member: &Member,
+    task: &Task,
+    node_id: i64,
+    option: Option<String>,
+    text: Option<String>,
+) -> Result<(), PlanError> {
+    on_plan(task, async |plan| {
+        if plan.state != PlanState::Open {
+            return Ok(Err(PlanError::WrongState));
+        }
+        let mut node = DecisionNode::find_or_fail(node_id).await?;
+        if !on_frontier(&node).await? {
+            return Ok(Err(PlanError::NotOnFrontier));
+        }
+        let (option, text) = match answer(&node, option.as_deref(), text.as_deref()) {
+            Ok(answer) => answer,
+            Err(refusal) => return Ok(Err(refusal)),
+        };
+        update!(node {
+            draft_option: option,
+            draft_text: text,
+            draft_member_id: Some(member.id),
+        })
+        .await?;
+
+        Ok(Ok(()))
+    })
+    .await
+}
+
+pub async fn clear_draft(task: &Task, node_id: i64) -> Result<(), PlanError> {
+    on_plan(task, async |plan| {
+        if plan.state != PlanState::Open {
+            return Ok(Err(PlanError::WrongState));
+        }
+        let mut node = DecisionNode::find_or_fail(node_id).await?;
+        update!(node {
+            draft_option: None,
+            draft_text: None,
+            draft_member_id: None,
+        })
+        .await?;
+
+        Ok(Ok(()))
+    })
+    .await
+}
+
+/// Sends every draft as the answers of the next round: a `question` is decided, a `prototype` or a `task` keeps the
+/// answer and waits for the `Agent`. One invalid draft refuses the whole round. The `Message` starts the `Run`.
+pub async fn send_round(member: &Member, task: &Task) -> Result<(), PlanError> {
+    let thread = Channel::find_or_fail(task.channel_id).await?;
+    publish_plan_message(member, &thread, None, async |_| {
+        let mut plan = match here(task.id).await {
+            Ok((_, plan)) => plan,
+            Err(refusal) => return Ok(Err(refusal)),
+        };
+        if plan.state != PlanState::Open {
+            return Ok(Err(PlanError::WrongState));
+        }
+        let drafts: Vec<DecisionNode> = nodes_of(plan.id)
+            .await?
+            .into_iter()
+            .filter(|node| node.draft_option.is_some() || node.draft_text.is_some())
+            .collect();
+        if drafts.is_empty() {
+            return Ok(Err(PlanError::NothingToSend));
+        }
+        let mut answers = Vec::new();
+        for node in &drafts {
+            if !on_frontier(node).await? {
+                return Ok(Err(PlanError::NotOnFrontier));
+            }
+            match answer(node, node.draft_option.as_deref(), node.draft_text.as_deref()) {
+                Ok(answer) => answers.push(answer),
+                Err(refusal) => return Ok(Err(refusal)),
+            }
+        }
+        let round = plan.round + 1;
+        let mut body = format!("Respostas da rodada {round}:");
+        for (mut node, (option, text)) in drafts.into_iter().zip(answers) {
+            body.push_str(&format!("\n- {} → {}", node.title, answer_line(&node, &option, &text)));
+            let situation = match node.kind {
+                crate::models::NodeKind::Question => NodeSituation::Settled,
+                _ => node.situation,
+            };
+            update!(node {
+                situation: situation,
+                answer_option: option,
+                answer_text: text,
+                answered_by_member_id: Some(member.id),
+                answered_round: Some(round),
+                draft_option: None,
+                draft_text: None,
+                draft_member_id: None,
+            })
+            .await?;
+        }
+        update!(plan { round: round }).await?;
+
+        Ok(Ok(body))
+    })
+    .await??;
+    tasks::publish_thread(task.channel_id).await?;
+
+    Ok(())
+}
+
+/// "B (Link). O texto", "B (Link)" or "O texto".
+fn answer_line(node: &DecisionNode, option: &Option<String>, text: &Option<String>) -> String {
+    let chosen = option.as_ref().map(|key| {
+        let label = node
+            .options
+            .0
+            .iter()
+            .find(|choice| &choice.key == key)
+            .map(|choice| choice.label.as_str())
+            .unwrap_or_default();
+        format!("{key} ({label})")
+    });
+
+    match (chosen, text) {
+        (Some(chosen), Some(text)) => format!("{chosen}. {text}"),
+        (Some(chosen), None) => chosen,
+        (None, Some(text)) => text.clone(),
+        (None, None) => String::new(),
+    }
+}
+
+/// A `Dúvida` of `member` on a node: it starts a `Run` at once and decides nothing.
+pub async fn ask_doubt(member: &Member, task: &Task, node_id: i64, text: &str) -> Result<(), PlanError> {
+    let thread = Channel::find_or_fail(task.channel_id).await?;
+    let text = text.trim().to_owned();
+    publish_plan_message(member, &thread, Some(node_id), async |_| {
+        let plan = match here(task.id).await {
+            Ok((_, plan)) => plan,
+            Err(refusal) => return Ok(Err(refusal)),
+        };
+        if !matches!(plan.state, PlanState::Open | PlanState::Closing) {
+            return Ok(Err(PlanError::WrongState));
+        }
+        if DecisionNode::find_or_fail(node_id).await?.situation == NodeSituation::Discarded {
+            return Ok(Err(PlanError::WrongState));
+        }
+
+        Ok(Ok(text))
+    })
+    .await??;
+    tasks::publish_thread(task.channel_id).await?;
+
+    Ok(())
+}
+
+/// The `Dúvida`s of each node and their answers, in the order of the thread.
+async fn doubts_of(plan_id: i64) -> laravel::Result<HashMap<i64, Vec<Value>>> {
+    let ids: Vec<i64> = nodes_of(plan_id).await?.iter().map(|node| node.id).collect();
+    let mut map: HashMap<i64, Vec<Value>> = HashMap::new();
+    if ids.is_empty() {
+        return Ok(map);
+    }
+    let mut names = Names::default();
+    for message in Message::query()
+        .filter(Message::decision_node_id.is_in(&ids))
+        .order_by(Message::sequence)
+        .get()
+        .await?
+    {
+        let author = match message.agent_id {
+            Some(agent_id) => format!("@{}", Agent::find_or_fail(agent_id).await?.name),
+            None => names.of(message.member_id).await?["name"]
+                .as_str()
+                .unwrap_or_default()
+                .to_owned(),
+        };
+        map.entry(message.decision_node_id.unwrap_or_default())
+            .or_default()
+            .push(json!({
+                "id": message.id,
+                "text": message.body,
+                "author": author,
+                "from_agent": message.agent_id.is_some(),
+                "answered": message.doubt_answered_at.is_some(),
+            }));
+    }
+
+    Ok(map)
+}
+
+/// The `Dúvida`s no `Agent` answered yet, as `plan_read` lists them.
+pub(crate) async fn open_doubts(plan_id: i64) -> laravel::Result<Vec<Value>> {
+    let ids: Vec<i64> = nodes_of(plan_id).await?.iter().map(|node| node.id).collect();
+    if ids.is_empty() {
+        return Ok(Vec::new());
+    }
+    let mut names = Names::default();
+    let mut doubts = Vec::new();
+    for message in Message::query()
+        .filter(
+            Message::decision_node_id.is_in(&ids)
+                & Message::member_id.is_not_null()
+                & Message::doubt_answered_at.is_null(),
+        )
+        .order_by(Message::sequence)
+        .get()
+        .await?
+    {
+        doubts.push(json!({
+            "id": message.id,
+            "node_id": message.decision_node_id,
+            "text": message.body,
+            "member": names.of(message.member_id).await?,
+        }));
+    }
+
+    Ok(doubts)
+}
+
 /// The `Quadro` as the interface shows it; `None` when the `Task` never entered the InteractivePlan.
 pub async fn payload(task: &Task) -> laravel::Result<Option<Value>> {
     let Some(plan) = of_task(task.id).await? else {
@@ -107,6 +407,7 @@ pub async fn payload(task: &Task) -> laravel::Result<Option<Value>> {
     let here = column.kind == ColumnKind::InteractivePlan;
     let nodes = nodes_of(plan.id).await?;
     let dependencies = dependencies_of(plan.id).await?;
+    let mut doubts = doubts_of(plan.id).await?;
     let mut names = Names::default();
     let mut listed = Vec::new();
     for node in &nodes {
@@ -120,6 +421,7 @@ pub async fn payload(task: &Task) -> laravel::Result<Option<Value>> {
         };
         let mut value = node_json(node, &dependencies, &mut names).await?;
         value["draft"] = draft;
+        value["doubts"] = json!(doubts.remove(&node.id).unwrap_or_default());
         listed.push(value);
     }
     let wiki_page = match plan.wiki_page_id {

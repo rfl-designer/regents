@@ -8,13 +8,13 @@ use laravel::model::{create, update};
 use serde::{Deserialize, Deserializer};
 use serde_json::{Value, json};
 
-use crate::actions::interactive_plans::{Names, dependencies_of, node_json, nodes_of, of_task};
+use crate::actions::interactive_plans::{Names, dependencies_of, node_json, nodes_of, of_task, open_doubts};
 use crate::actions::mcp_gateway::Failure;
-use crate::actions::messages::lock;
+use crate::actions::messages::{AgentPostRefused, PublishTarget, lock, publish_from_agent};
 use crate::actions::tasks::{self, of_thread};
 use crate::models::{
-    Agent, Channel, ColumnKind, DecisionNode, DecisionNodeDependency, InteractivePlan, InterviewStyle, NodeKind,
-    NodeOption, NodeSituation, PlanState, Run, RunStatus, Task,
+    Agent, Channel, ColumnKind, DecisionNode, DecisionNodeDependency, InteractivePlan, InterviewStyle, Message,
+    NodeKind, NodeOption, NodeSituation, PlanState, Run, RunStatus, Task,
 };
 
 const TEXT_LIMIT: usize = 8_000;
@@ -77,6 +77,14 @@ pub(crate) async fn definitions(run: &Run, agent: &Agent) -> laravel::Result<Vec
             "inputSchema": { "type": "object", "properties": {} },
         }),
         json!({
+            "name": "plan_reply",
+            "description": "Answer a doubt of a person on a node. The answer goes to the thread, under the node.",
+            "inputSchema": { "type": "object", "required": ["doubt", "text"], "properties": {
+                "doubt": { "type": "integer", "description": "The id of the doubt, as plan_read lists it." },
+                "text": { "type": "string" },
+            } },
+        }),
+        json!({
             "name": "plan_write_nodes",
             "description": "Create or change nodes of the Quadro of this task in one call. A refusal saves nothing.",
             "inputSchema": write,
@@ -92,6 +100,7 @@ pub(crate) async fn run(run: &Run, agent: &Agent, name: &str, arguments: &Value)
     match name {
         "plan_read" => read(&plan).await,
         "plan_write_nodes" => write_nodes(run, agent, &task, arguments).await,
+        "plan_reply" => reply(run, &task, &plan, arguments).await,
         _ => Err(Failure::Tool("There is no tool with that name.".to_owned())),
     }
 }
@@ -113,10 +122,58 @@ async fn read(plan: &InteractivePlan) -> Result<String, Failure> {
         "round": plan.round,
         "destination": plan.destination,
         "nodes": nodes,
-        "doubts": [],
+        "doubts": open_doubts(plan.id).await?,
     });
 
     Ok(serde_json::to_string_pretty(&quadro).unwrap_or_default())
+}
+
+/// Posts the answer as the `Agent`, then ties it to the node and marks the `Dúvida` as answered.
+async fn reply(run: &Run, task: &Task, plan: &InteractivePlan, arguments: &Value) -> Result<String, Failure> {
+    let refused = |message: &str| Failure::Tool(message.to_owned());
+    if !matches!(plan.state, PlanState::Open | PlanState::Closing) {
+        return Err(unavailable(plan, "plan_reply"));
+    }
+    let text = arguments["text"].as_str().unwrap_or_default().trim().to_owned();
+    if text.is_empty() || text.chars().count() > TEXT_LIMIT || text.contains('\0') {
+        return Err(refused("`text` needs 1 to 8000 characters."));
+    }
+    let nodes: Vec<i64> = nodes_of(plan.id).await?.iter().map(|node| node.id).collect();
+    let doubt = Message::find(arguments["doubt"].as_i64().unwrap_or_default())
+        .await?
+        .filter(|message| message.member_id.is_some())
+        .filter(|message| message.decision_node_id.is_some_and(|id| nodes.contains(&id)))
+        .ok_or_else(|| refused("This Quadro has no doubt with that id."))?;
+    if doubt.doubt_answered_at.is_some() {
+        return Err(refused("This doubt already has an answer."));
+    }
+    let thread = Channel::find_or_fail(task.channel_id).await?;
+    let answer_id = match publish_from_agent(run.id, PublishTarget::Conversation(&thread), &text, &[]).await? {
+        Ok(id) => id,
+        Err(AgentPostRefused::Gone | AgentPostRefused::InvalidAttachments) => {
+            return Err(refused("This Run can no longer use tools."));
+        }
+    };
+    db::transaction(async |_| {
+        let mut answer = Message::find_or_fail(answer_id).await?;
+        update!(answer {
+            decision_node_id: doubt.decision_node_id
+        })
+        .await?;
+        let mut doubt = Message::query()
+            .filter(Message::id.eq(doubt.id))
+            .lock_for_update()
+            .first_or_fail()
+            .await?;
+        update!(doubt {
+            doubt_answered_at: Some(laravel::now())
+        })
+        .await
+    })
+    .await?;
+    tasks::publish_thread(task.channel_id).await?;
+
+    Ok("Answered. The answer is in the thread, under the node.".to_owned())
 }
 
 #[derive(Clone, Debug, Deserialize, PartialEq, Eq, Hash)]
