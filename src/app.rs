@@ -96,7 +96,8 @@ pub fn configure() -> ApplicationBuilder {
             if config.section::<Tailscale>().serve {
                 middleware.trust_proxies(["127.0.0.0/8"]);
             }
-            middleware.append(guard_funnel);
+            // First, so no global middleware answers Funnel before it: CORS answers a preflight on its own.
+            middleware.prepend(guard_funnel);
             middleware.web(|web| {
                 web.append(recognize_tailscale_user)
                     .append(inertia::middleware(HandleInertiaRequests))

@@ -6,11 +6,13 @@ use app::events::MembershipChanged;
 use app::models::{Device, DeviceState, Invitation, InvitationRole, User};
 use laravel::event;
 use laravel::http::Method;
+use laravel::testing::TestRequest;
 use laravel::testing::prelude::*;
 use serde_json::json;
 use support::world::{World, world};
 
 const LOGIN: &str = "tailscale-user-login";
+const FUNNEL: &str = "tailscale-funnel-request";
 const TOKEN: &str = "z9y8x7w6v5u4t3s2r1q0p9o8n7m6l5k4j3i2h1g0f9e";
 
 async fn fresh(user: &User) -> laravel::Result<User> {
@@ -89,6 +91,30 @@ async fn the_header_means_nothing_outside_tailscale_serve(app: Application) -> l
     Ok(())
 }
 
+fn preflight(app: &Application, path: &str) -> TestRequest {
+    app.request(Method::OPTIONS, path)
+        .header("origin", "https://example.com")
+        .header("access-control-request-method", "POST")
+}
+
+#[laravel::test]
+async fn a_cors_preflight_from_funnel_is_refused_too(app: Application) {
+    preflight(&app, "/api/device/pairings")
+        .header(FUNNEL, "?1")
+        .await
+        .assert_forbidden();
+}
+
+#[laravel::test(app = app::testing::with_public_access)]
+async fn with_public_access_a_cors_preflight_from_funnel_still_misses_the_device_api(app: Application) {
+    preflight(&app, "/api/device/pairings")
+        .header(FUNNEL, "?1")
+        .await
+        .assert_forbidden();
+    let status = preflight(&app, "/api/device/pairings").await.status();
+    assert_ne!(status, 403, "the Tailnet preflight answers");
+}
+
 #[laravel::test]
 async fn a_request_from_funnel_is_refused_on_every_route(app: Application) {
     for path in ["/login", "/api/device/channel"] {
@@ -98,8 +124,6 @@ async fn a_request_from_funnel_is_refused_on_every_route(app: Application) {
             .assert_status(403);
     }
 }
-
-const FUNNEL: &str = "tailscale-funnel-request";
 
 #[laravel::test(app = app::testing::with_public_access)]
 async fn with_public_access_the_funnel_reaches_the_login_but_never_a_device_route(app: Application) {
