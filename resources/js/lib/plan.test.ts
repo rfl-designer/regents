@@ -44,7 +44,12 @@ test('a round waits for the typed texts and for the draft writes on the way', as
 
 test('a failed draft save stops the round and the next round retries it', async () => {
     const saved: string[] = [];
-    void trackDraft('retry', 1, async () => true, async () => true);
+    void trackDraft(
+        'retry',
+        1,
+        async () => true,
+        async () => true,
+    );
     let fails = true;
     const write = async () => {
         if (fails) {
@@ -66,10 +71,15 @@ test('a failed draft save stops the round and the next round retries it', async 
 
 test('a newer save of the node replaces the failed one', async () => {
     const saved: string[] = [];
-    void trackDraft('newer', 3, async () => false, async () => {
-        saved.push('old');
-        return true;
-    });
+    void trackDraft(
+        'newer',
+        3,
+        async () => false,
+        async () => {
+            saved.push('old');
+            return true;
+        },
+    );
     await settleDrafts('newer');
     holdUnsaved('newer', 3, async () => {
         saved.push('new');
@@ -102,12 +112,22 @@ test('the writes of one node go in order, so a clear made during a save wins', a
 
 test('a failed draft of another Quadro does not hold the round', async () => {
     const retried: string[] = [];
-    void trackDraft('a', 10, async () => false, async () => {
-        retried.push('a');
-        return false;
-    });
+    void trackDraft(
+        'a',
+        10,
+        async () => false,
+        async () => {
+            retried.push('a');
+            return false;
+        },
+    );
     await later();
-    void trackDraft('b', 11, async () => true, async () => true);
+    void trackDraft(
+        'b',
+        11,
+        async () => true,
+        async () => true,
+    );
 
     expect(await settleDrafts('b')).toBe(true);
     expect(retried).toEqual([]);
