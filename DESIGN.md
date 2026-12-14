@@ -25,6 +25,11 @@
   Reference: `WorkGroup` in `resources/js/components/AgentMessage.tsx` and `groupParts` in `resources/js/lib/runs.ts`.
   <!-- 2026-12-13, Task 20: picked "A-resumo" over Bloco único and Linha do tempo in the /prototype; rule approved with "A" -->
 
+- **A Markdown table in a `Message` takes its form from the width of the message, not of the screen (a container query on `.markdown`). From 520px it is a table with a border that scrolls horizontally. Under 520px each row is a card: the first cell is the title, and each other cell shows "header … value". Never show a table that scrolls sideways in a narrow message.**
+  Why: the owner wants to read a table on a phone without sideways scroll and without one more click (picked over a sheet and a sticky first column).
+  Reference: `.markdown-table` in `resources/css/app.css` and `labelTableCells` in `resources/js/lib/markdown.ts`.
+  <!-- 2026-12-14, Task 27: picked "A" (Cartões) over Documento, Folha and my recommendation D in the /prototype; rule approved with "c" -->
+
 ## Navigation
 
 - **The sidebar can collapse next to the Rail into a column of 56px with one icon per section (Search, Immediate attention, Channels, Direct messages, Agents; Wiki and Routines at the bottom). Hover, a click, Enter or → on an icon opens the section in a panel beside the column. The actions of a section go first in its panel ("Explorar canais" and "Criar canal" above the list of channels). The icons keep the order of the open sidebar.**
@@ -43,6 +48,15 @@
   <!-- 2026-12-14, Task 26: "o usuário ver uma badge com a quantidade de mensagem não lida no canal ou dm"; rule approved with "b" (Channels icon counts only mentions) -->
 
 ## Interaction
+
+- **The image viewer goes through every image of the conversation (attachments and Markdown images), not only the images of one message: ‹ › buttons, ← →, a swipe, and "2 de 4". The conversation is the open dialog that holds the image (a Task or Thread drawer), or else the page.**
+  Why: the owner asked for a gallery with all the images of the conversation.
+  Reference: `useGallery` and `conversationImages` in `resources/js/components/Attachments.tsx`.
+  <!-- 2026-12-14, Task 27: asked in the Task; rule approved with "c" -->
+- **A code block always has a strip on top with its language and a "Copiar" button. After a copy, the button shows ✓ "Copiado" for 2 s. Without a clipboard, the code selects itself and the button says so.**
+  Why: the owner asked to copy a code block in one click.
+  Reference: `CodeBlock` in `resources/js/components/MessageBody.tsx`.
+  <!-- 2026-12-14, Task 27: asked in the Task; rule approved with "c" -->
 
 - **In a row with one primary action and one secondary action (for example "Aprovar → <etapa>" and "Devolver…"), the primary action shrinks and cuts its label with "…" (`min-width: 0`, `text-overflow: ellipsis`, full label in `title`). The secondary action never shrinks and never cuts its label (`flex: none`, `white-space: nowrap`).**
   Why: a secondary action with a cut label looks broken, and the user cannot see the option (inferred, confirmed by the owner).
