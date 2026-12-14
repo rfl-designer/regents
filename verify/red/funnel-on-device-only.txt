@@ -1,0 +1,24 @@
+FAIL
+defeito plantado à mão numa cópia (git archive HEAD), barra final escapa: 'path == "/device/install.sh"'
+comando: CARGO_TARGET_DIR=/home/rafael/.config/regents-device/worktrees/53/regents/target cargo test -q --lib http::middleware::tailscale::tests::with_public_access_funnel_is_refused_only_on_device_paths
+
+
+running 1 test
+http::middleware::tailscale::tests::with_public_access_funnel_is_refused_only_on_device_paths --- FAILED
+
+failures:
+
+---- http::middleware::tailscale::tests::with_public_access_funnel_is_refused_only_on_device_paths stdout ----
+
+thread 'http::middleware::tailscale::tests::with_public_access_funnel_is_refused_only_on_device_paths' (1743492) panicked at src/http/middleware/tailscale.rs:94:13:
+/device/install.sh/
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+
+failures:
+    http::middleware::tailscale::tests::with_public_access_funnel_is_refused_only_on_device_paths
+
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 36 filtered out; finished in 0.00s
+
+error: test failed, to rerun pass `--lib`
+exit 101

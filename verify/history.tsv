@@ -1689,3 +1689,6 @@ ts	id	event	commit	hash	note	result
 2026-12-14T18:48:54Z	funnel-tailnet-never-refused	run	3072156	9c639482b3cb6a90	exit 0, 1 s	holds
 2026-12-14T18:48:56Z	funnel-off-refused-everywhere	run	3072156	9c639482b3cb6a90	exit 0, 0.6 s	holds
 2026-12-14T18:48:57Z	funnel-on-device-only	run	3072156	9c639482b3cb6a90	exit 0, 0.8 s	holds
+2026-12-14T19:04:21Z	funnel-tailnet-never-refused	run	3bea096	9c639482b3cb6a90	exit 0, 145.5 s	holds
+2026-12-14T19:06:48Z	funnel-off-refused-everywhere	run	3bea096	9c639482b3cb6a90	exit 0, 0.8 s	holds
+2026-12-14T19:06:49Z	funnel-on-device-only	run	3bea096	9c639482b3cb6a90	exit 101, 0.6 s	broken
