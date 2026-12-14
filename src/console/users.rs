@@ -10,7 +10,7 @@ async fn reset_password(console: &mut Console, email: String) -> laravel::Result
     let password = console
         .password("New password")
         .required(true)
-        .validate(password_length)
+        .validate(|password: &String| password_length(password))
         .await?;
     accounts::reset_password(&user, &password).await?;
 
@@ -19,7 +19,7 @@ async fn reset_password(console: &mut Console, email: String) -> laravel::Result
     Ok(())
 }
 
-fn password_length(password: &String) -> Result<(), &'static str> {
+fn password_length(password: &str) -> Result<(), &'static str> {
     match password.chars().count() {
         12..=128 => Ok(()),
         _ => Err("The password has 12 to 128 characters."),
