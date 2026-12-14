@@ -179,7 +179,7 @@ export function TotpEnrollment({
                 />
                 <div className="flex min-w-0 flex-col gap-2">
                     <p className="text-sm text-muted">{t('totp.secret_hint')}</p>
-                    <code className="rounded-lg border border-line bg-canvas px-3 py-2 font-mono text-sm break-all text-ink select-all">
+                    <code className="rounded-lg border border-line bg-canvas px-3 py-2 font-mono text-sm break-words text-ink select-all">
                         {grouped}
                     </code>
                     <button
