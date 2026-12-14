@@ -2,7 +2,7 @@ import { useRef, useState } from 'react';
 
 import PlanNodeCard from '@/components/PlanNodeCard';
 import { useI18n } from '@/lib/i18n';
-import { draftCount, onFrontier, orderNodes, planAction, toAnswer } from '@/lib/plan';
+import { draftCount, onFrontier, orderNodes, planAction, prefersMotion, settleDrafts, toAnswer } from '@/lib/plan';
 import type { DecisionNode, Plan } from '@/types/board';
 
 /** The primary action shrinks and cuts its label; the secondary one never does (DESIGN.md, Interaction). */
@@ -37,7 +37,7 @@ export default function PlanBoard({ plan, planUrl, onPlan, noAgent }: Props) {
         const next = waiting[(after + 1) % waiting.length];
         last.current = next.id;
         const article = list.current?.querySelector<HTMLElement>(`[data-node="${next.id}"]`);
-        article?.scrollIntoView({ block: 'start', behavior: 'smooth' });
+        article?.scrollIntoView({ block: 'start', behavior: prefersMotion() ? 'smooth' : 'auto' });
         article?.querySelector<HTMLElement>('input, textarea')?.focus({ preventScroll: true });
     };
     const card = (node: DecisionNode, depth: number) => {
@@ -45,7 +45,7 @@ export default function PlanBoard({ plan, planUrl, onPlan, noAgent }: Props) {
 
         return (
             <PlanNodeCard
-                key={`${node.id}:${node.draft?.option ?? ''}:${node.draft?.text ?? ''}:${node.situation}`}
+                key={`${node.id}:${node.situation}`}
                 node={node}
                 answerable={open && frontier}
                 askable={askable && node.situation !== 'discarded'}
@@ -148,7 +148,14 @@ export function PlanBar({
     const { t } = useI18n();
     const [continuing, setContinuing] = useState(false);
     const [text, setText] = useState('');
+    const [sending, setSending] = useState(false);
     const drafts = draftCount(plan);
+    const send = async () => {
+        setSending(true);
+        await settleDrafts();
+        await act(`${planUrl}/rounds`, 'POST');
+        setSending(false);
+    };
     const here = plan.editable || (plan.here && plan.state === 'confirmed');
     if (!here && !error) {
         return null;
@@ -166,19 +173,21 @@ export function PlanBar({
                     {error}
                 </p>
             )}
-            {here && plan.state === 'open' && drafts === 0 && (
+            {here && plan.state === 'open' && drafts === 0 && !sending && (
                 <p className="flex min-h-11 items-center justify-center rounded-lg bg-ink/5 px-4 text-sm text-muted">
                     {t('plan.pick_to_send')}
                 </p>
             )}
-            {here && plan.state === 'open' && drafts > 0 && (
+            {here && plan.state === 'open' && (drafts > 0 || sending) && (
                 <button
                     type="button"
-                    onClick={() => void act(`${planUrl}/rounds`, 'POST')}
-                    title={t('plan.send', { count: drafts })}
+                    disabled={sending}
+                    aria-busy={sending}
+                    onClick={() => void send()}
+                    title={sending ? t('plan.sending') : t('plan.send', { count: drafts })}
                     className={primary}
                 >
-                    {t('plan.send', { count: drafts })}
+                    {sending ? t('plan.sending') : t('plan.send', { count: drafts })}
                 </button>
             )}
             {here && plan.state === 'closing' && (

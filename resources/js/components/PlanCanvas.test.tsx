@@ -65,7 +65,7 @@ test('one edge per dependency, a dashed one per parent, and the frontier marked'
         'dependency-3-4',
         'parent-1-2',
     ]);
-    expect(edges.find((edge) => edge.id === 'parent-1-2')?.style).toEqual({ strokeDasharray: '6 4' });
+    expect(edges.find((edge) => edge.id === 'parent-1-2')?.style).toMatchObject({ strokeDasharray: '6 4' });
     const frontier = nodes.filter((item) => item.className === 'plan-frontier').map((item) => item.id);
     expect(frontier).toEqual(['2']);
     const y = (id: string) => nodes.find((item) => item.id === id)?.position.y ?? 0;

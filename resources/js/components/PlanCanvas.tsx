@@ -15,13 +15,13 @@ import {
     ReactFlow,
     type ReactFlowInstance,
 } from '@xyflow/react';
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 
 import { PlanBar, usePlanActions } from '@/components/PlanBoard';
 import { CheckIcon } from '@/components/Icons';
 import PlanNodeCard, { KIND_LABELS } from '@/components/PlanNodeCard';
 import { useI18n } from '@/lib/i18n';
-import { onFrontier, toAnswer } from '@/lib/plan';
+import { onFrontier, prefersMotion, toAnswer } from '@/lib/plan';
 import type { DecisionNode, Plan } from '@/types/board';
 
 const WIDTH = 240;
@@ -31,6 +31,8 @@ const GAP = 24;
 const MINIMAP_FROM = 12;
 /** Below this zoom the title of a card is too small to read. */
 const READABLE = 0.75;
+const floating =
+    'min-h-11 rounded-lg border border-line bg-panel px-3 text-sm font-medium text-ink shadow-sm transition-colors duration-150 ease-ui pointer-fine:hover:bg-ink/5';
 
 type CardData = { node: DecisionNode; frontier: boolean };
 type AreaData = { label: string };
@@ -38,10 +40,10 @@ type CanvasNode = Node<CardData, 'card'> | Node<AreaData, 'area'>;
 
 const SITUATION_CLASS: Record<DecisionNode['situation'], string> = {
     open: 'border-line bg-panel',
-    settled: 'border-accent/40 bg-accent/10',
+    settled: 'border-accent/40 bg-[color-mix(in_oklab,var(--color-accent)_10%,var(--color-panel))]',
     fog: 'border-dashed border-line bg-canvas text-muted',
     out_of_scope: 'border-line bg-canvas text-muted',
-    discarded: 'border-line bg-panel opacity-50',
+    discarded: 'border-line bg-panel text-muted',
 };
 
 /**
@@ -65,7 +67,8 @@ export function canvasGraph(plan: Plan, labels: { fog: string; outOfScope: strin
                 id: `dependency-${dependency}-${node.id}`,
                 source: String(dependency),
                 target: String(node.id),
-                markerEnd: { type: MarkerType.ArrowClosed },
+                markerEnd: { type: MarkerType.ArrowClosed, width: 16, height: 16 },
+                style: { strokeWidth: 1.5 },
                 selectable: false,
                 focusable: false,
             });
@@ -78,7 +81,7 @@ export function canvasGraph(plan: Plan, labels: { fog: string; outOfScope: strin
                 id: `parent-${node.parent_id}-${node.id}`,
                 source: String(node.parent_id),
                 target: String(node.id),
-                style: { strokeDasharray: '6 4' },
+                style: { strokeDasharray: '6 4', strokeWidth: 1.5 },
                 selectable: false,
                 focusable: false,
             });
@@ -139,7 +142,7 @@ function CardNode({ data, selected }: NodeProps<Node<CardData, 'card'>>) {
     return (
         <div
             style={{ width: WIDTH, height: HEIGHT }}
-            className={`flex cursor-pointer flex-col overflow-hidden rounded-xl px-3 py-2 text-left transition-colors duration-200 ease-ui text-ink shadow-sm ${frontier ? 'border-2 border-accent bg-panel ring-4 ring-accent/20' : `border ${SITUATION_CLASS[node.situation]}`} ${selected ? 'outline-2 outline-offset-2 outline-ink' : ''}`}
+            className={`flex cursor-pointer flex-col overflow-hidden rounded-xl px-3 py-2 text-left transition-colors duration-200 ease-ui text-ink shadow-sm ${frontier ? 'border border-l-4 border-accent bg-panel' : `border ${SITUATION_CLASS[node.situation]}`} ${selected ? 'outline-2 outline-offset-2 outline-ink' : ''}`}
         >
             <Handle type="target" position={Position.Top} className="opacity-0" isConnectable={false} />
             <span className="flex items-center gap-1 text-xs text-muted">
@@ -150,6 +153,7 @@ function CardNode({ data, selected }: NodeProps<Node<CardData, 'card'>>) {
                         {t('plan.decided')}
                     </span>
                 )}
+                {frontier && <span className="ml-auto font-medium text-accent">{t('plan.ready')}</span>}
             </span>
             <span
                 className={`line-clamp-2 text-sm font-semibold ${node.situation === 'discarded' ? 'line-through' : ''}`}
@@ -185,6 +189,9 @@ export default function PlanCanvas({ plan, planUrl, onPlan, noAgent }: Props) {
     const { t } = useI18n();
     const [selected, setSelected] = useState<number | null>(null);
     const [flow, setFlow] = useState<ReactFlowInstance<CanvasNode> | null>(null);
+    const [cropped, setCropped] = useState(false);
+    const panel = useRef<HTMLElement>(null);
+    const duration = prefersMotion() ? 200 : 0;
     const { error, setError, act } = usePlanActions(onPlan);
     const { nodes, edges } = canvasGraph(plan, {
         fog: t('plan.fog'),
@@ -201,6 +208,7 @@ export default function PlanCanvas({ plan, planUrl, onPlan, noAgent }: Props) {
         const frontier = plan.nodes.filter((item) => item.situation === 'open' && onFrontier(item, plan.nodes));
         void instance.fitView({ maxZoom: 1 }).then(() => {
             if (instance.getZoom() < READABLE && frontier.length > 0) {
+                setCropped(true);
                 void instance.fitView({
                     nodes: frontier.map((item) => ({ id: String(item.id) })),
                     minZoom: READABLE,
@@ -214,7 +222,19 @@ export default function PlanCanvas({ plan, planUrl, onPlan, noAgent }: Props) {
         const after = waiting.findIndex((item) => item.id === selected);
         const next = waiting[(after + 1) % waiting.length];
         setSelected(next.id);
-        void flow?.fitView({ nodes: [{ id: String(next.id) }], maxZoom: 1, duration: 200 });
+        void flow?.fitView({ nodes: [{ id: String(next.id) }], maxZoom: 1, duration });
+    };
+    // A node opened from the keyboard moves the focus into its card; closing the card gives it back to the node.
+    const choose = (id: number, fromKeyboard: boolean) => {
+        setSelected(id);
+        if (fromKeyboard) {
+            requestAnimationFrame(() => panel.current?.querySelector<HTMLElement>('input, textarea, button')?.focus());
+        }
+    };
+    const close = () => {
+        const id = selected;
+        setSelected(null);
+        requestAnimationFrame(() => document.querySelector<HTMLElement>(`.react-flow__node[data-id="${id}"]`)?.focus());
     };
 
     return (
@@ -226,7 +246,16 @@ export default function PlanCanvas({ plan, planUrl, onPlan, noAgent }: Props) {
                 </section>
             )}
             <div className="flex min-h-0 flex-1">
-                <div className="relative min-w-0 flex-1">
+                <div
+                    className="relative min-w-0 flex-1"
+                    onKeyDown={(event) => {
+                        const target = (event.target as HTMLElement).closest<HTMLElement>('.react-flow__node-card');
+                        if (target && (event.key === 'Enter' || event.key === ' ')) {
+                            event.preventDefault();
+                            choose(Number(target.dataset.id), true);
+                        }
+                    }}
+                >
                     {plan.nodes.length === 0 && (
                         <p className="absolute inset-x-0 top-8 z-10 text-center text-sm text-muted">
                             {noAgent && plan.here ? t('plan.no_agent') : t('plan.empty')}
@@ -239,7 +268,7 @@ export default function PlanCanvas({ plan, planUrl, onPlan, noAgent }: Props) {
                         nodesDraggable={false}
                         nodesConnectable={false}
                         elementsSelectable
-                        onNodeClick={(_, clicked) => clicked.type === 'card' && setSelected(Number(clicked.id))}
+                        onNodeClick={(_, clicked) => clicked.type === 'card' && choose(Number(clicked.id), false)}
                         onPaneClick={() => setSelected(null)}
                         onInit={opening}
                         minZoom={0.2}
@@ -247,34 +276,42 @@ export default function PlanCanvas({ plan, planUrl, onPlan, noAgent }: Props) {
                     >
                         <Background gap={24} />
                         <Controls showInteractive={false} className="plan-controls" />
-                        {plan.nodes.length >= MINIMAP_FROM && <MiniMap pannable zoomable ariaLabel={null} />}
-                        {waiting.length > 0 && (
-                            <Panel position="top-right">
+                        {(cropped || plan.nodes.length >= MINIMAP_FROM) && (
+                            <MiniMap pannable zoomable ariaLabel={null} />
+                        )}
+                        <Panel position="top-right" className="flex gap-2">
+                            {plan.nodes.length > 0 && (
                                 <button
                                     type="button"
-                                    onClick={nextQuestion}
-                                    className="min-h-11 rounded-lg border border-line bg-panel px-3 text-sm font-medium text-ink shadow-sm pointer-fine:hover:bg-ink/5"
+                                    onClick={() => void flow?.fitView({ maxZoom: 1, duration })}
+                                    className={floating}
                                 >
+                                    {t('plan.fit')}
+                                </button>
+                            )}
+                            {waiting.length > 0 && (
+                                <button type="button" onClick={nextQuestion} className={floating}>
                                     {t('plan.next_question')} ({waiting.length})
                                 </button>
-                            </Panel>
-                        )}
+                            )}
+                        </Panel>
                     </ReactFlow>
                 </div>
                 {node && (
                     <aside
+                        ref={panel}
                         aria-label={node.title}
                         className="flex w-[min(26rem,40vw)] shrink-0 flex-col gap-2 overflow-y-auto border-l border-line p-3"
                     >
                         <button
                             type="button"
-                            onClick={() => setSelected(null)}
+                            onClick={close}
                             className="ml-auto min-h-11 rounded-lg px-3 text-sm text-muted pointer-fine:hover:bg-ink/5"
                         >
                             {t('common.close')}
                         </button>
                         <PlanNodeCard
-                            key={`${node.id}:${node.draft?.option ?? ''}:${node.draft?.text ?? ''}:${node.situation}`}
+                            key={`${node.id}:${node.situation}`}
                             node={node}
                             answerable={open && frontier}
                             askable={

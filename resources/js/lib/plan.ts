@@ -125,3 +125,35 @@ export function toAnswer(plan: Plan): DecisionNode[] {
         .main.map(({ node }) => node)
         .filter((node) => onFrontier(node, plan.nodes) && node.draft === null);
 }
+
+/** Draft writes still on the way, and texts typed but not saved yet: a round waits for all of them. */
+const inFlight = new Set<Promise<unknown>>();
+const unsaved = new Map<number, () => Promise<unknown>>();
+
+export function trackDraft<T>(write: Promise<T>): Promise<T> {
+    inFlight.add(write);
+    void write.finally(() => inFlight.delete(write));
+
+    return write;
+}
+
+/** The save of a text typed on a node and not saved yet, or `null` once it is saved. */
+export function holdUnsaved(nodeId: number, save: (() => Promise<unknown>) | null): void {
+    if (save) {
+        unsaved.set(nodeId, save);
+    } else {
+        unsaved.delete(nodeId);
+    }
+}
+
+/** Saves every typed text and waits for every draft write, so the round sends what the screen shows. */
+export async function settleDrafts(): Promise<void> {
+    const saves = [...unsaved.values()];
+    unsaved.clear();
+    await Promise.all(saves.map((save) => save()));
+    await Promise.all(inFlight);
+}
+
+export function prefersMotion(): boolean {
+    return !window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+}

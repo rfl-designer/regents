@@ -1,9 +1,9 @@
 import { useState } from 'react';
 
-import { CheckIcon } from '@/components/Icons';
+import { CheckIcon, ChevronIcon } from '@/components/Icons';
 
 import { type Key, useI18n } from '@/lib/i18n';
-import { planAction } from '@/lib/plan';
+import { holdUnsaved, planAction, trackDraft } from '@/lib/plan';
 import type { DecisionNode, NodeKind, Plan } from '@/types/board';
 
 export const KIND_LABELS: Record<NodeKind, Key> = {
@@ -38,6 +38,18 @@ export default function PlanNodeCard({ node, answerable, askable, waiting, depth
     const { t } = useI18n();
     const [option, setOption] = useState(node.draft?.option ?? null);
     const [text, setText] = useState(node.draft?.text ?? '');
+    const [typing, setTyping] = useState(false);
+    const [failed, setFailed] = useState<string | null>(null);
+    // The card stays mounted across saves (focus stays where it is); a draft that changed on the server comes in here.
+    const saved = `${node.draft?.option ?? ''}\n${node.draft?.text ?? ''}`;
+    const [seen, setSeen] = useState(saved);
+    if (seen !== saved) {
+        setSeen(saved);
+        setOption(node.draft?.option ?? null);
+        if (!typing) {
+            setText(node.draft?.text ?? '');
+        }
+    }
     const [asking, setAsking] = useState(false);
     const [doubt, setDoubt] = useState('');
     const nodeUrl = `${planUrl}/nodes/${node.id}`;
@@ -54,10 +66,27 @@ export default function PlanNodeCard({ node, answerable, askable, waiting, depth
             return false;
         });
     const saveDraft = (nextOption: string | null, nextText: string) => {
-        if (nextOption === null && nextText.trim() === '') {
-            return node.draft ? act(`${nodeUrl}/draft`, 'DELETE') : Promise.resolve(true);
+        holdUnsaved(node.id, null);
+        if (nextOption === null && nextText.trim() === '' && !node.draft) {
+            return Promise.resolve(true);
         }
-        return act(`${nodeUrl}/draft`, 'PUT', { option: nextOption, text: nextText.trim() || null });
+        const write =
+            nextOption === null && nextText.trim() === ''
+                ? planAction(`${nodeUrl}/draft`, 'DELETE')
+                : planAction(`${nodeUrl}/draft`, 'PUT', { option: nextOption, text: nextText.trim() || null });
+
+        return trackDraft(
+            write.then((outcome) => {
+                if ('plan' in outcome) {
+                    setFailed(null);
+                    onPlan(outcome.plan);
+                    return true;
+                }
+                setFailed(outcome.error);
+                setOption(node.draft?.option ?? null);
+                return false;
+            }),
+        );
     };
     const chosen = node.options.find((item) => item.key === node.answer_option);
 
@@ -114,8 +143,11 @@ export default function PlanNodeCard({ node, answerable, askable, waiting, depth
                 </ul>
             )}
             {node.options.length > 0 && settled && (
-                <details className="mt-1 text-sm">
-                    <summary className="flex min-h-11 cursor-pointer items-center text-muted">
+                <details className="group mt-1 text-sm">
+                    <summary className="flex min-h-11 cursor-pointer list-none items-center gap-1 rounded-lg text-muted focus-visible:ring-2 focus-visible:ring-accent/40 focus-visible:outline-none pointer-fine:hover:text-ink [&::-webkit-details-marker]:hidden">
+                        <span className="transition-transform duration-150 ease-ui group-open:rotate-90">
+                            <ChevronIcon />
+                        </span>
                         {t('plan.see_options')}
                     </summary>
                     <ul className="mt-2 flex flex-col gap-1.5">
@@ -173,14 +205,28 @@ export default function PlanNodeCard({ node, answerable, askable, waiting, depth
                         value={text}
                         rows={2}
                         maxLength={8000}
-                        onChange={(event) => setText(event.target.value)}
+                        onChange={(event) => {
+                            const typed = event.target.value;
+                            setText(typed);
+                            holdUnsaved(
+                                node.id,
+                                typed.trim() !== (node.draft?.text ?? '') ? () => saveDraft(option, typed) : null,
+                            );
+                        }}
+                        onFocus={() => setTyping(true)}
                         onBlur={() => {
+                            setTyping(false);
                             if (text.trim() !== (node.draft?.text ?? '')) {
                                 void saveDraft(option, text);
                             }
                         }}
                         className={field}
                     />
+                    {failed && (
+                        <p role="alert" className="text-sm text-danger">
+                            {t('plan.not_saved', { error: failed })}
+                        </p>
+                    )}
                     <div className="flex items-center gap-2 text-xs text-muted">
                         {node.draft && (
                             <span className="min-w-0 flex-1 truncate">
