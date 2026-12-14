@@ -39,7 +39,9 @@ export default function Accept({ workspace, role, signed_in, tailscale_login }: 
     return (
         <AuthLayout>
             <Head title={t('invitation_accept.title', { workspace })} />
-            <h1 className="font-display text-xl font-semibold">{t('invitation_accept.heading', { workspace })}</h1>
+            <h1 className="font-display text-xl font-semibold [overflow-wrap:anywhere]">
+                {t('invitation_accept.heading', { workspace })}
+            </h1>
             <p className="mt-2 mb-6 text-sm text-muted">{t('invitation_accept.intro', { role: ROLE_LABELS[role] })}</p>
             <Form
                 action={url}

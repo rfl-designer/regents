@@ -2,6 +2,7 @@ import { Form, Head } from '@inertiajs/react';
 import { useEffect } from 'react';
 
 import AuthLayout from '@/layouts/AuthLayout';
+import { focusFirstInvalid } from '@/lib/formErrors';
 import { useI18n } from '@/lib/i18n';
 
 const input =
@@ -27,7 +28,14 @@ export default function Login() {
         <AuthLayout>
             <Head title={t('auth.sign_in')} />
             <h1 className="mb-6 font-display text-xl font-semibold">{t('auth.sign_in')}</h1>
-            <Form action="/login" method="post" resetOnError={['password']} className="flex flex-col gap-4">
+            <Form
+                action="/login"
+                method="post"
+                resetOnError={['password']}
+                options={{ preserveScroll: 'errors' }}
+                onError={focusFirstInvalid}
+                className="flex flex-col gap-4"
+            >
                 {({ errors, processing }) => (
                     <>
                         <label className="flex flex-col gap-1.5 text-sm font-medium">
