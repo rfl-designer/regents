@@ -367,3 +367,29 @@ async fn a_refused_code_is_not_kept_as_old_input(app: Application) -> laravel::R
 
     Ok(())
 }
+
+#[laravel::test]
+async fn the_sixth_password_in_a_minute_is_an_error_of_the_field(app: Application) -> laravel::Result<()> {
+    let world = world().await?;
+    active_totp(&world.owner).await?;
+
+    for _ in 0..5 {
+        app.delete("/totp")
+            .acting_as(&world.owner)
+            .json(json!({ "current_password": "errada" }))
+            .await
+            .assert_invalid_messages(&[("current_password", "A senha atual não confere.")]);
+    }
+    app.delete("/totp")
+        .acting_as(&world.owner)
+        .json(json!({ "current_password": "password" }))
+        .await
+        .assert_invalid_messages(&[(
+            "current_password",
+            "Muitas tentativas. Espere um minuto e tente de novo.",
+        )]);
+
+    assert!(row_of(&world.owner).await?.is_some_and(|row| row.is_active()));
+
+    Ok(())
+}

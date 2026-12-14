@@ -198,6 +198,9 @@ export function TotpEnrollment({
                         {t('totp.secret_hint')}
                     </summary>
                     <div className="flex flex-col gap-2 pt-1">
+                        <a href={enrollment.uri} className={`${button} border border-line hover:bg-canvas`}>
+                            {t('totp.open_app')}
+                        </a>
                         <code
                             ref={secretText}
                             className="rounded-lg border border-line bg-canvas px-3 py-2 font-mono text-sm break-words text-ink select-all"
@@ -297,27 +300,44 @@ export function TotpCard({ totp, vouched }: { totp: Totp; vouched: boolean }) {
     const start = useRef<HTMLParagraphElement>(null);
     const enroll = useRef<HTMLButtonElement>(null);
     const pending = totp.enrollment !== null;
-    // A page with the secret may come back from the history or from a tab left open: ask the server again, so a TOTP
-    // confirmed or cancelled meanwhile shows as it is.
+    const [checked, setChecked] = useState(false);
+    const [removed, setRemoved] = useState(false);
+    const focusStart = useRef(false);
+    // A page with the secret may come back from the history or from a tab left open: the secret shows only after the
+    // server says the TOTP is still pending, and a hidden tab asks again when it comes back.
     useEffect(() => {
         if (!pending) return;
+        setChecked(false);
+        router.reload({ only: ['totp'], onSuccess: () => setChecked(true) });
         const refresh = () => {
             if (document.visibilityState === 'visible') router.reload({ only: ['totp'] });
         };
-        refresh();
         document.addEventListener('visibilitychange', refresh);
         return () => document.removeEventListener('visibilitychange', refresh);
     }, [pending]);
+    useEffect(() => {
+        if (!checked || !focusStart.current) return;
+        focusStart.current = false;
+        start.current?.focus();
+        start.current?.scrollIntoView({ block: 'nearest' });
+    }, [checked]);
     const sendCode = () =>
         confirm.put('/totp', {
             preserveScroll: true,
             onSuccess: () => {
                 // Inertia keeps the accepted code as the default; a later enrollment starts empty.
                 confirm.setDefaults('code', '');
+                confirm.reset('code');
                 window.setTimeout(() => activeStatus.current?.focus());
             },
-            onError: () => window.setTimeout(() => codeField.current?.focus()),
-            onFinish: () => confirm.reset('code'),
+            // A lost connection keeps the code on screen; a refused code is gone and the field waits for the next one.
+            onError: () => {
+                confirm.reset('code');
+                window.setTimeout(() => {
+                    codeField.current?.focus();
+                    codeField.current?.scrollIntoView({ block: 'center' });
+                });
+            },
         });
     const visit = (focus: () => HTMLElement | null) => ({
         preserveScroll: true,
@@ -348,6 +368,10 @@ export function TotpCard({ totp, vouched }: { totp: Totp; vouched: boolean }) {
                         event.preventDefault();
                         removal.delete('/totp', {
                             preserveScroll: true,
+                            onSuccess: () => {
+                                setRemoved(true);
+                                window.setTimeout(() => enroll.current?.focus());
+                            },
                             onFinish: () => removal.reset('current_password'),
                         });
                     }}
@@ -367,7 +391,9 @@ export function TotpCard({ totp, vouched }: { totp: Totp; vouched: boolean }) {
                         </span>
                         {t('totp.active')}
                     </p>
-                    <p className="text-sm text-muted">{vouched ? t('totp.remove_vouched') : t('totp.remove_intro')}</p>
+                    <p className="text-sm text-muted">
+                        {t('totp.remove_intro')} {vouched && t('totp.remove_vouched')}
+                    </p>
                     {!vouched && (
                         <label className="flex flex-col gap-1 text-sm text-muted">
                             {t('account.current_password')}
@@ -391,6 +417,10 @@ export function TotpCard({ totp, vouched }: { totp: Totp; vouched: boolean }) {
                         {t('totp.remove')}
                     </button>
                 </form>
+            ) : totp.enrollment && !checked ? (
+                <p role="status" className="text-sm text-muted">
+                    {t('totp.checking')}
+                </p>
             ) : totp.enrollment ? (
                 <TotpEnrollment
                     enrollment={totp.enrollment}
@@ -418,20 +448,24 @@ export function TotpCard({ totp, vouched }: { totp: Totp; vouched: boolean }) {
                 </TotpEnrollment>
             ) : (
                 <>
-                    <p className="text-sm">{t('totp.absent')}</p>
+                    <p role="status" className="text-sm">
+                        {removed ? t('totp.removed') : t('totp.absent')}
+                    </p>
                     <Problem text={errors.code} />
                     <button
                         ref={enroll}
                         type="button"
                         disabled={busy}
                         aria-busy={busy}
-                        onClick={() =>
+                        onClick={() => {
+                            setRemoved(false);
+                            focusStart.current = true;
                             router.post(
                                 '/totp',
                                 {},
-                                visit(() => start.current),
-                            )
-                        }
+                                visit(() => null),
+                            );
+                        }}
                         className={`${button} bg-accent text-on-accent hover:bg-accent/85 aria-busy:motion-safe:animate-pulse`}
                     >
                         {t('totp.enroll')}

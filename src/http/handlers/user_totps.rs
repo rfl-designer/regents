@@ -66,7 +66,12 @@ pub async fn destroy(
     }
     let vouched = login_of(form.request()).is_some_and(|login| user.tailscale_login == Some(login));
     if !vouched {
-        rate_limit::attempt(&format!("password:{}", user.id), Limit::per_minute(5)).await??;
+        if rate_limit::attempt(&format!("password:{}", user.id), Limit::per_minute(5))
+            .await?
+            .is_err()
+        {
+            return Err(InvalidInput::new().with("current_password", TOO_MANY).into());
+        }
         let known = match &form.current_password {
             Some(current) => auth.validate(&user.email, current).await?.is_some(),
             None => false,
