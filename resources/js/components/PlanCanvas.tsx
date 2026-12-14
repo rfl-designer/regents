@@ -7,22 +7,27 @@ import {
     type Edge,
     Handle,
     MarkerType,
+    MiniMap,
     type Node,
     type NodeProps,
+    Panel,
     Position,
     ReactFlow,
+    type ReactFlowInstance,
 } from '@xyflow/react';
 import { useState } from 'react';
 
 import { PlanBar, usePlanActions } from '@/components/PlanBoard';
 import PlanNodeCard, { KIND_LABELS } from '@/components/PlanNodeCard';
 import { useI18n } from '@/lib/i18n';
-import { onFrontier } from '@/lib/plan';
+import { onFrontier, toAnswer } from '@/lib/plan';
 import type { DecisionNode, Plan } from '@/types/board';
 
 const WIDTH = 240;
 const HEIGHT = 96;
 const GAP = 24;
+/** Below this many nodes the whole `Quadro` fits on the screen and a minimap only takes room. */
+const MINIMAP_FROM = 12;
 
 type CardData = { node: DecisionNode; frontier: boolean };
 type AreaData = { label: string };
@@ -181,6 +186,7 @@ type Props = {
 export default function PlanCanvas({ plan, planUrl, onPlan, noAgent }: Props) {
     const { t } = useI18n();
     const [selected, setSelected] = useState<number | null>(null);
+    const [flow, setFlow] = useState<ReactFlowInstance<CanvasNode> | null>(null);
     const { error, setError, act } = usePlanActions(onPlan);
     const { nodes, edges } = canvasGraph(plan, {
         fog: t('plan.fog'),
@@ -190,6 +196,14 @@ export default function PlanCanvas({ plan, planUrl, onPlan, noAgent }: Props) {
     const node = plan.nodes.find((item) => item.id === selected);
     const open = plan.editable && plan.state === 'open';
     const frontier = node ? onFrontier(node, plan.nodes) : false;
+    const waiting = toAnswer(plan);
+
+    const nextQuestion = () => {
+        const after = waiting.findIndex((item) => item.id === selected);
+        const next = waiting[(after + 1) % waiting.length];
+        setSelected(next.id);
+        void flow?.fitView({ nodes: [{ id: String(next.id) }], maxZoom: 1, duration: 200 });
+    };
 
     return (
         <div className="flex min-h-0 flex-1 flex-col">
@@ -209,12 +223,25 @@ export default function PlanCanvas({ plan, planUrl, onPlan, noAgent }: Props) {
                         elementsSelectable
                         onNodeClick={(_, clicked) => clicked.type === 'card' && setSelected(Number(clicked.id))}
                         onPaneClick={() => setSelected(null)}
+                        onInit={setFlow}
                         fitView
                         minZoom={0.2}
                         proOptions={{ hideAttribution: true }}
                     >
                         <Background gap={24} />
                         <Controls showInteractive={false} />
+                        {plan.nodes.length >= MINIMAP_FROM && <MiniMap pannable zoomable ariaLabel={null} />}
+                        {waiting.length > 0 && (
+                            <Panel position="top-right">
+                                <button
+                                    type="button"
+                                    onClick={nextQuestion}
+                                    className="min-h-11 rounded-lg border border-line bg-panel px-3 text-sm font-medium text-ink shadow-sm pointer-fine:hover:bg-ink/5"
+                                >
+                                    {t('plan.next_question')} ({waiting.length})
+                                </button>
+                            </Panel>
+                        )}
                     </ReactFlow>
                 </div>
                 {node && (

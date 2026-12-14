@@ -216,7 +216,15 @@ export default function TaskDrawer({ task, open, board, url, agents, members, on
             )}
             {layer && plan && (
                 <PlanLayer title={task.title} onClose={() => setLayer(false)}>
-                    <PlanCanvas plan={plan} planUrl={planUrl} onPlan={setPlan} noAgent={noAgent} />
+                    {(view) =>
+                        view === 'list' ? (
+                            <div className="mx-auto flex min-h-0 w-full max-w-3xl flex-1 flex-col">
+                                <PlanBoard plan={plan} planUrl={planUrl} onPlan={setPlan} noAgent={noAgent} />
+                            </div>
+                        ) : (
+                            <PlanCanvas plan={plan} planUrl={planUrl} onPlan={setPlan} noAgent={noAgent} />
+                        )
+                    }
                 </PlanLayer>
             )}
             <div className={runTab || planTab ? 'contents max-[430px]:hidden' : 'contents'}>
@@ -537,9 +545,27 @@ function TaskMenu({
 
 /** A sheet over the bottom of the drawer: a nested `<dialog>`, so `Esc` and a click outside close only the sheet. */
 /** The `Quadro` over the whole screen on a desktop. It closes only itself, never the drawer under it. */
-function PlanLayer({ title, onClose, children }: { title: string; onClose: () => void; children: ReactNode }) {
+type PlanView = 'graph' | 'list';
+const PLAN_VIEW_KEY = 'regents.plan.view';
+
+function PlanLayer({
+    title,
+    onClose,
+    children,
+}: {
+    title: string;
+    onClose: () => void;
+    children: (view: PlanView) => ReactNode;
+}) {
     const { t } = useI18n();
     const dialog = useRef<HTMLDialogElement>(null);
+    const [view, setView] = useState<PlanView>(() =>
+        localStorage.getItem(PLAN_VIEW_KEY) === 'list' ? 'list' : 'graph',
+    );
+    const choose = (next: PlanView) => {
+        setView(next);
+        localStorage.setItem(PLAN_VIEW_KEY, next);
+    };
     // The canvas measures its box when it mounts: mount it only after `showModal()` gives the dialog a box.
     const [shown, setShown] = useState(false);
     useEffect(() => {
@@ -558,11 +584,24 @@ function PlanLayer({ title, onClose, children }: { title: string; onClose: () =>
                 <h3 className="min-w-0 flex-1 truncate font-display text-base font-semibold">
                     {t('plan.tab')} · {title}
                 </h3>
+                <div role="group" aria-label={t('plan.tab')} className="mr-2 flex rounded-lg bg-ink/5 p-0.5">
+                    {(['graph', 'list'] as const).map((name) => (
+                        <button
+                            key={name}
+                            type="button"
+                            aria-pressed={view === name}
+                            onClick={() => choose(name)}
+                            className={`min-h-10 rounded-md px-3 text-sm font-medium transition-colors duration-150 ease-ui ${view === name ? 'bg-panel text-ink shadow-sm' : 'text-muted pointer-fine:hover:text-ink'}`}
+                        >
+                            {t(name === 'graph' ? 'plan.view_graph' : 'plan.view_list')}
+                        </button>
+                    ))}
+                </div>
                 <button type="button" onClick={() => dialog.current?.close()} className={quiet}>
                     {t('common.close')}
                 </button>
             </div>
-            <div className="flex min-h-0 w-full flex-1 flex-col">{shown && children}</div>
+            <div className="flex min-h-0 w-full flex-1 flex-col">{shown && children(view)}</div>
         </dialog>
     );
 }

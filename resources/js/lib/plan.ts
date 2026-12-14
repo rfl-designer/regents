@@ -114,3 +114,14 @@ export function orderNodes(nodes: DecisionNode[]): {
         outOfScope: nodes.filter((node) => node.situation === 'out_of_scope').sort(byId),
     };
 }
+
+/** The nodes the Member can still answer in this round, in the order of the list: on the frontier and with no draft. */
+export function toAnswer(plan: Plan): DecisionNode[] {
+    if (!plan.editable || plan.state !== 'open') {
+        return [];
+    }
+
+    return orderNodes(plan.nodes)
+        .main.map(({ node }) => node)
+        .filter((node) => onFrontier(node, plan.nodes) && node.draft === null);
+}

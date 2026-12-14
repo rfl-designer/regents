@@ -1,6 +1,7 @@
 import { expect, test, vi } from 'vite-plus/test';
 
 import { canvasGraph } from '@/components/PlanCanvas';
+import { toAnswer } from '@/lib/plan';
 import type { DecisionNode, Plan } from '@/types/board';
 
 vi.mock('@inertiajs/react', () => ({
@@ -83,4 +84,19 @@ test('the destination sits on top, the fog and the nodes out of scope on the rig
     expect(at('area-fog').x).toBeGreaterThan(at('1').x);
     expect(at('area-out_of_scope').x).toBeGreaterThan(at('area-fog').x);
     expect(at('2').x).toBe(at('area-fog').x);
+});
+
+test('the next questions are the open frontier nodes with no draft, in the order of the list', () => {
+    const draft = { option: 'A', text: null, member: { id: 1, name: 'Ana' } };
+    const nodes = [
+        node(1, { situation: 'settled' }),
+        node(2, { depends_on: [1] }),
+        node(3, { draft }),
+        node(4, { depends_on: [2] }),
+        node(5),
+    ];
+
+    expect(toAnswer(plan(nodes)).map((item) => item.id)).toEqual([2, 5]);
+    expect(toAnswer({ ...plan(nodes), state: 'closing' })).toEqual([]);
+    expect(toAnswer({ ...plan(nodes), editable: false })).toEqual([]);
 });
