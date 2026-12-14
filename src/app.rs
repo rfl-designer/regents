@@ -13,7 +13,7 @@ use crate::actions::routines::fire_due;
 use crate::config::services::{Sentry, Tailscale};
 use crate::features::Features;
 use crate::http::middleware::{
-    HandleInertiaRequests, example_middleware, localize, recognize_tailscale_user, refuse_funnel,
+    HandleInertiaRequests, example_middleware, guard_funnel, localize, recognize_tailscale_user,
 };
 use crate::models::User;
 use crate::routes;
@@ -96,7 +96,7 @@ pub fn configure() -> ApplicationBuilder {
             if config.section::<Tailscale>().serve {
                 middleware.trust_proxies(["127.0.0.0/8"]);
             }
-            middleware.append(refuse_funnel);
+            middleware.append(guard_funnel);
             middleware.web(|web| {
                 web.append(recognize_tailscale_user)
                     .append(inertia::middleware(HandleInertiaRequests))

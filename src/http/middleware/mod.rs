@@ -7,7 +7,7 @@ use laravel::prelude::*;
 
 pub use handle_inertia_requests::HandleInertiaRequests;
 pub use locale::localize;
-pub use tailscale::{recognize_tailscale_user, refuse_funnel};
+pub use tailscale::{guard_funnel, recognize_tailscale_user};
 
 #[middleware]
 pub async fn example_middleware(request: Request, next: Next) -> Response {

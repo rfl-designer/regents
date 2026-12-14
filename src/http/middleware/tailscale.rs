@@ -1,15 +1,25 @@
 use laravel::auth::Auth;
 use laravel::http::{Next, Request, Response, middleware};
 
+use crate::config::services::Tailscale;
 use crate::models::User;
-use crate::support::tailscale::login_of;
+use crate::support::tailscale::{login_of, via_funnel};
 
-/// Regents is private to the Tailnet: what comes from the public internet through Funnel is refused before any route.
+/// What comes from the public internet through Funnel is refused before any route, unless the host switched PublicAccess
+/// on. Even then a Device needs the Tailnet: its API and its install script refuse Funnel.
 #[middleware]
-pub async fn refuse_funnel(request: Request, next: Next) -> laravel::Result<Response> {
-    laravel::abort_if(request.headers().contains_key("tailscale-funnel-request"), 403)?;
+pub async fn guard_funnel(request: Request, next: Next) -> laravel::Result<Response> {
+    let public_access = laravel::config().section::<Tailscale>().public_access;
+    laravel::abort_if(
+        via_funnel(&request) && (!public_access || for_a_device(request.path())),
+        403,
+    )?;
 
     Ok(next.run(request).await)
+}
+
+fn for_a_device(path: &str) -> bool {
+    path.starts_with("/api/device") || path == "/device/install.sh"
 }
 
 /// A request whose Tailscale login is linked to a `User` is that `User`'s: the session of anyone else ends. A login with
