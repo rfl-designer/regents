@@ -1674,3 +1674,4 @@ ts	id	event	commit	hash	note	result
 2026-12-14T10:50:40Z	plan-liveness	sync	87653ec	c1cdda2a306348f0	Round 1-2 da revisão: fila de rascunhos por nó e Quadro, rodada só ao Agent da Column, documento e Dúvida numa transação, merge de main na Wiki; li a mudança e a linha passou	holds
 2026-12-14T10:50:41Z	plan-ui-drafts	sync	87653ec	c5cc1eb17cf224a3	Round 1-2 da revisão: fila de rascunhos por nó e Quadro, rodada só ao Agent da Column, documento e Dúvida numa transação, merge de main na Wiki; li a mudança e a linha passou	holds
 2026-12-14T10:55:37Z	plan-ui-drafts	run	878f4e9	34e909c17faf847f	exit 0, 4.6 s	holds
+2026-12-14T10:55:48Z	plan-ui-drafts	sync	4e3c726	34e909c17faf847f	li sendDraft e usePlan em resources/js/lib/plan.ts: a fila ainda guarda a ordem por nó e por Quadro e refaz a falha; a propriedade segue igual	holds
