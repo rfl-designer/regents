@@ -348,10 +348,12 @@ pub(crate) async fn close(task_id: i64) -> laravel::Result<()> {
     Ok(())
 }
 
-/// The end is confirmed and the DecisionDocument was written after the last confirmation: `complete_task` may go.
+/// The end is confirmed and the DecisionDocument was written after the last confirmation and still exists:
+/// `complete_task` may go.
 pub(crate) async fn documented(task: &Task) -> laravel::Result<bool> {
     Ok(of_task(task.id).await?.is_some_and(|plan| {
         plan.state == PlanState::Confirmed
+            && plan.wiki_page_id.is_some()
             && matches!((plan.document_at, plan.confirmed_at), (Some(document), Some(confirmed)) if document > confirmed)
     }))
 }

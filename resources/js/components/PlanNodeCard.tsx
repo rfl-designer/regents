@@ -80,7 +80,7 @@ export default function PlanNodeCard({
             onError(outcome.error);
             return false;
         });
-    const saveDraft = (nextOption: string | null, nextText: string) => {
+    const saveDraft = (nextOption: string | null, nextText: string): Promise<boolean> => {
         holdUnsaved(node.id, null);
         if (nextOption === null && nextText.trim() === '' && !node.draft) {
             return Promise.resolve(true);
@@ -91,6 +91,7 @@ export default function PlanNodeCard({
                 : planAction(`${nodeUrl}/draft`, 'PUT', { option: nextOption, text: nextText.trim() || null });
 
         return trackDraft(
+            node.id,
             write.then((outcome) => {
                 if ('plan' in outcome) {
                     setFailed(null);
@@ -98,9 +99,9 @@ export default function PlanNodeCard({
                     return true;
                 }
                 setFailed(outcome.error);
-                setOption(node.draft?.option ?? null);
                 return false;
             }),
+            () => saveDraft(nextOption, nextText),
         );
     };
     const chosen = node.options.find((item) => item.key === node.answer_option);

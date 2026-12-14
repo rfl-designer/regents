@@ -318,19 +318,31 @@ async fn write_document(
         }
     };
     let root_id = Channel::find_or_fail(task.channel_id).await?.root_id();
-    db::transaction(async |_| {
+    let linked = db::transaction(async |_| {
         lock(root_id).await?;
         lock(task.channel_id).await?;
-        let Some(mut plan) = of_task(task.id).await? else {
-            return Ok(());
+        let Some(mut now) = of_task(task.id).await? else {
+            return Ok(false);
         };
-        update!(plan {
+        // The page was written outside the locks: link it only to the same confirmation of the same entry.
+        let entry = Task::find_or_fail(task.id).await?.entry;
+        if now.state != PlanState::Confirmed || now.confirmed_at != plan.confirmed_at || entry != task.entry {
+            return Ok(false);
+        }
+        update!(now {
             wiki_page_id: Some(page.id),
             document_at: Some(laravel::now()),
         })
-        .await
+        .await?;
+
+        Ok(true)
     })
     .await?;
+    if !linked {
+        return Err(Failure::Tool(
+            "The Quadro changed while the page was written: read it again.".to_owned(),
+        ));
+    }
     tasks::publish_thread(task.channel_id).await?;
 
     Ok(format!(

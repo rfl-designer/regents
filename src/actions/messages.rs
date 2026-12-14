@@ -163,6 +163,7 @@ async fn attempt(
             body,
             client_id,
             decision_node_id: None,
+            for_plan: false,
         };
         let (payload, devices) = record_member_message(tx, &root, &mut conversation, written, claimed).await?;
 
@@ -173,7 +174,7 @@ async fn attempt(
 
 /// A `Message` of `member` in the `Thread` of a `Task` that changes its `Quadro`, in one transaction with the locks of
 /// [`attempt`]. `change` returns the text of the `Message`; it checks everything before its first write, because its
-/// refusal still commits. The `Message` queues the `Run`s as any word of a person does.
+/// refusal still commits. The `Message` queues a `Run` only for the `Agent` of the `Column`: a name in an answer is text.
 pub(crate) async fn publish_plan_message(
     member: &Member,
     thread: &Channel,
@@ -194,6 +195,7 @@ pub(crate) async fn publish_plan_message(
             body: &body,
             client_id: laravel::str::uuid(),
             decision_node_id,
+            for_plan: true,
         };
         let (_, devices) = record_member_message(tx, &root, &mut conversation, written, Vec::new()).await?;
 
@@ -220,6 +222,8 @@ struct Written<'a> {
     body: &'a str,
     client_id: Uuid,
     decision_node_id: Option<i64>,
+    /// A change of the `Quadro`: it goes to the `Agent` of the `Column`, whatever names its text has.
+    for_plan: bool,
 }
 
 /// Saves the `Message` of a `Member` in `conversation`, which the caller holds locked after `root`, and queues the
@@ -305,7 +309,7 @@ async fn record_member_message(
     })
     .await?;
 
-    let devices = enqueue_triggers(tx, &message, root, conversation).await?;
+    let devices = enqueue_triggers(tx, &message, root, conversation, written.for_plan).await?;
 
     Ok((payload, devices))
 }
@@ -489,6 +493,7 @@ async fn enqueue_triggers(
     message: &Message,
     root: &Channel,
     conversation: &mut Channel,
+    for_plan: bool,
 ) -> laravel::Result<Vec<i64>> {
     match (root.kind, root.direct_agent_id) {
         (ConversationKind::Direct, Some(agent_id)) => {
@@ -502,11 +507,15 @@ async fn enqueue_triggers(
         (ConversationKind::Direct, None) => Ok(Vec::new()),
         _ => {
             let available = available_agents(root.id).await?;
-            let mut chosen: Vec<&Agent> = mentioned_names(&message.body)
-                .iter()
-                .filter_map(|name| available.iter().find(|agent| agent.name == *name))
-                .collect();
+            let mut chosen: Vec<&Agent> = match for_plan {
+                true => Vec::new(),
+                false => mentioned_names(&message.body)
+                    .iter()
+                    .filter_map(|name| available.iter().find(|agent| agent.name == *name))
+                    .collect(),
+            };
             if chosen.is_empty()
+                && !for_plan
                 && let Some(parent_id) = conversation.parent_message_id
             {
                 let parent = Message::find_or_fail(parent_id).await?;

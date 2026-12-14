@@ -130,9 +130,15 @@ export function toAnswer(plan: Plan): DecisionNode[] {
 const inFlight = new Set<Promise<boolean>>();
 const unsaved = new Map<number, () => Promise<boolean>>();
 
-export function trackDraft(write: Promise<boolean>): Promise<boolean> {
+/** A failed write stays pending as `retry` until a later save of the node replaces it, so no round goes without it. */
+export function trackDraft(nodeId: number, write: Promise<boolean>, retry: () => Promise<boolean>): Promise<boolean> {
     inFlight.add(write);
-    void write.finally(() => inFlight.delete(write));
+    void write.then((ok) => {
+        inFlight.delete(write);
+        if (!ok && !unsaved.has(nodeId)) {
+            unsaved.set(nodeId, retry);
+        }
+    });
 
     return write;
 }

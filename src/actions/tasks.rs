@@ -423,6 +423,11 @@ pub(crate) async fn finish(
 
     let to = column_of(task.board_id, destination).await?;
     if column.kind == ColumnKind::InteractivePlan && run.signal == Some(Signal::Complete) {
+        // The DecisionDocument can go after `complete_task`: without it the Task stays in the Column.
+        if !interactive_plans::documented(&task).await? {
+            publish(&Channel::find_or_fail(thread.root_id()).await?).await?;
+            return Ok(None);
+        }
         interactive_plans::close(task.id).await?;
     }
     let agent = Agent::find_or_fail(run.agent_id).await?;

@@ -862,8 +862,9 @@ async fn a_round_decides_the_questions_keeps_the_ticket_answers_and_starts_a_run
         .draft(&app, &owner, q, json!({ "option": "B" }))
         .await
         .assert_ok();
+    let named = format!("A conta existe, como diz @{}.", interview.line.dev.name);
     interview
-        .draft(&app, &owner, t, json!({ "text": "A conta existe." }))
+        .draft(&app, &owner, t, json!({ "text": named }))
         .await
         .assert_ok();
     let runs = runs_in(&interview.task).await?.len();
@@ -885,7 +886,7 @@ async fn a_round_decides_the_questions_keeps_the_ticket_answers_and_starts_a_run
     let ticket = DecisionNode::find_or_fail(t).await?;
     assert_eq!(
         (ticket.situation, ticket.answer_text.as_deref()),
-        (NodeSituation::Open, Some("A conta existe."))
+        (NodeSituation::Open, Some(named.as_str()))
     );
     let said = thread(&interview.task).await?;
     let last = said
@@ -894,9 +895,13 @@ async fn a_round_decides_the_questions_keeps_the_ticket_answers_and_starts_a_run
         .expect("the message of the round");
     assert!(last.starts_with("Respostas da rodada 1:"), "{last}");
     assert!(last.contains("- Pergunta q → B (Link)"), "{last}");
-    assert!(last.contains("- Ticket t → A conta existe."), "{last}");
+    assert!(last.contains(&format!("- Ticket t → {named}")), "{last}");
     let after = runs_in(&interview.task).await?;
-    assert_eq!(after.len(), runs + 1, "the round queues a Run");
+    assert_eq!(
+        after.len(),
+        runs + 1,
+        "the round queues one Run, not one for the Agent it names"
+    );
     assert_eq!(after.last().expect("a Run").agent_id, interview.line.qa.id);
     interview.send(&app).await.assert_status(422);
 
@@ -1319,6 +1324,36 @@ async fn complete_task_waits_for_the_document_and_the_handoff_closes_the_quadro(
 
     assert_eq!(fresh(&interview.task).await?.column_id, interview.line.backlog);
     assert_eq!(interview.plan().await?.state, PlanState::Closed);
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn a_deleted_decision_document_holds_the_task(app: Application) -> laravel::Result<()> {
+    let mut interview = interview(&app, "grill_me").await?;
+    interview.set_state(PlanState::Confirmed).await?;
+    let delete_page = async |interview: &Interview| -> laravel::Result<()> {
+        let page = WikiPage::find_or_fail(interview.plan().await?.wiki_page_id.expect("the page")).await?;
+        page.delete().await?;
+        Ok(())
+    };
+    interview
+        .tool("plan_write_document", json!({ "content": "# Decisões" }))
+        .await;
+    delete_page(&interview).await?;
+    let (ok, text) = interview.tool("complete_task", json!({})).await;
+    assert!(!ok && text.contains("Grave o DecisionDocument antes"), "{text}");
+
+    interview
+        .tool("plan_write_document", json!({ "content": "# Decisões" }))
+        .await;
+    let (ok, text) = interview.tool("complete_task", json!({})).await;
+    assert!(ok, "{text}");
+    delete_page(&interview).await?;
+    finish(&mut interview.daemon, interview.run_id, FinishResult::Completed).await;
+
+    assert_eq!(fresh(&interview.task).await?.column_id, interview.task.column_id);
+    assert_eq!(interview.plan().await?.state, PlanState::Confirmed);
 
     Ok(())
 }
