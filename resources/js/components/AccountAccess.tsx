@@ -1,5 +1,5 @@
 import { router, useForm, usePage } from '@inertiajs/react';
-import { type ReactNode, useEffect, useRef, useState } from 'react';
+import { type ReactNode, type Ref, useRef, useState } from 'react';
 
 import { Problem, fieldClass } from '@/components/AgentFormParts';
 import { useI18n } from '@/lib/i18n';
@@ -146,6 +146,7 @@ export function TotpEnrollment({
     error,
     processing,
     onSubmit,
+    fieldRef,
     children,
 }: {
     enrollment: Enrollment;
@@ -154,16 +155,13 @@ export function TotpEnrollment({
     error: string | undefined;
     processing: boolean;
     onSubmit: () => void;
+    /** The page focuses the field again after each refused code. */
+    fieldRef?: Ref<HTMLInputElement>;
     children?: ReactNode;
 }) {
     const { t } = useI18n();
     const [copied, setCopied] = useState(false);
-    const field = useRef<HTMLInputElement>(null);
     const grouped = enrollment.secret.match(/.{1,4}/g)?.join(' ') ?? enrollment.secret;
-
-    useEffect(() => {
-        if (error) field.current?.focus();
-    }, [error]);
 
     return (
         <form
@@ -182,30 +180,34 @@ export function TotpEnrollment({
                     // The SVG comes from the server (crate `qrcode`), never from what a person typed.
                     dangerouslySetInnerHTML={{ __html: enrollment.qr_svg }}
                 />
-                <div className="flex min-w-0 flex-col gap-2">
-                    <p className="text-sm text-muted">{t('totp.secret_hint')}</p>
-                    <code className="rounded-lg border border-line bg-canvas px-3 py-2 font-mono text-sm break-words text-ink select-all">
-                        {grouped}
-                    </code>
-                    <button
-                        type="button"
-                        onClick={() =>
-                            navigator.clipboard?.writeText(enrollment.secret).then(() => {
-                                setCopied(true);
-                                window.setTimeout(() => setCopied(false), 2000);
-                            })
-                        }
-                        className={`${button} border border-line hover:bg-canvas`}
-                    >
-                        {copied ? `✓ ${t('totp.copied')}` : t('totp.copy_secret')}
-                    </button>
-                </div>
+                <details className="min-w-0 text-sm sm:flex-1">
+                    <summary className="flex min-h-11 cursor-pointer items-center font-medium text-ink">
+                        {t('totp.secret_hint')}
+                    </summary>
+                    <div className="flex flex-col gap-2 pt-1">
+                        <code className="rounded-lg border border-line bg-canvas px-3 py-2 font-mono text-sm break-words text-ink select-all">
+                            {grouped}
+                        </code>
+                        <button
+                            type="button"
+                            onClick={() =>
+                                navigator.clipboard?.writeText(enrollment.secret).then(() => {
+                                    setCopied(true);
+                                    window.setTimeout(() => setCopied(false), 2000);
+                                })
+                            }
+                            className={`${button} border border-line hover:bg-canvas`}
+                        >
+                            {copied ? `✓ ${t('totp.copied')}` : t('totp.copy_secret')}
+                        </button>
+                    </div>
+                </details>
             </div>
             <Step number={2}>{t('totp.type_code')}</Step>
             <label className="flex flex-col gap-1 text-sm text-muted sm:pl-9">
                 {t('totp.code')}
                 <input
-                    ref={field}
+                    ref={fieldRef}
                     type="text"
                     required
                     inputMode="numeric"
@@ -214,7 +216,7 @@ export function TotpEnrollment({
                     maxLength={6}
                     value={code}
                     onChange={(event) => onCode(event.target.value.replace(/\D/g, ''))}
-                    className={`${fieldClass} max-w-48 font-mono tracking-[0.3em]`}
+                    className={`${fieldClass} max-w-48 border-muted/60! font-mono tracking-[0.3em]`}
                 />
                 <Problem text={error} />
             </label>
@@ -254,10 +256,16 @@ export function TotpCard({ totp, vouched }: { totp: Totp; vouched: boolean }) {
     const confirm = useForm({ code: '' });
     const removal = useForm({ current_password: '' });
     const [busy, setBusy] = useState(false);
+    const codeField = useRef<HTMLInputElement>(null);
+    const activeStatus = useRef<HTMLParagraphElement>(null);
     const visit = {
         preserveScroll: true,
         onStart: () => setBusy(true),
-        onFinish: () => setBusy(false),
+        onSuccess: () => confirm.reset(),
+        onFinish: () => {
+            setBusy(false);
+            confirm.clearErrors();
+        },
     };
 
     return (
@@ -277,7 +285,12 @@ export function TotpCard({ totp, vouched }: { totp: Totp; vouched: boolean }) {
                     }}
                     className="flex flex-col gap-4"
                 >
-                    <p className="flex items-center gap-2 text-sm">
+                    <p
+                        ref={activeStatus}
+                        tabIndex={-1}
+                        role="status"
+                        className="flex items-center gap-2 text-sm outline-none"
+                    >
                         <span aria-hidden="true" className="size-2 rounded-full bg-accent" />
                         {t('totp.active')}
                     </p>
@@ -312,8 +325,14 @@ export function TotpCard({ totp, vouched }: { totp: Totp; vouched: boolean }) {
                     onCode={(code) => confirm.setData('code', code)}
                     error={confirm.errors.code}
                     processing={confirm.processing}
+                    fieldRef={codeField}
                     onSubmit={() =>
-                        confirm.put('/totp', { preserveScroll: true, onFinish: () => confirm.reset('code') })
+                        confirm.put('/totp', {
+                            preserveScroll: true,
+                            onSuccess: () => window.setTimeout(() => activeStatus.current?.focus()),
+                            onError: () => window.setTimeout(() => codeField.current?.focus()),
+                            onFinish: () => confirm.reset('code'),
+                        })
                     }
                 >
                     <button
