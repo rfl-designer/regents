@@ -1705,3 +1705,10 @@ ts	id	event	commit	hash	note	result
 2026-12-14T19:11:27Z	waived-resources-js-components-accountaccess-tsx	waive	765f1bf		estado visual do erro de senha (dica ou erro, aria-invalid); provado por capturas em .100x/shots/pass-2	waived
 2026-12-14T19:11:28Z	password-min-12	run	765f1bf	f2f7121c7fa9d126	exit 0, 135 s	holds
 2026-12-14T19:14:56Z	password-min-12	run	765f1bf	f2f7121c7fa9d126	exit 0, 303.3 s	holds
+2026-12-14T23:11:18Z	waived-resources-js-lib-formerrors-ts	waive	d1c5683		foco e rolagem do DOM após erro de formulário, sem regra de domínio; medido por 100x shots em .100x/shots/review-3-login a review-6-account	waived
+2026-12-14T23:11:26Z	catalog-secrets	run	d1c5683	8bab92b6f7f066bb	exit 0, 265.6 s	holds
+2026-12-14T23:15:52Z	i18n-invariant	run	d1c5683	5fa5491202e127fa	exit 0, 10.1 s	holds
+2026-12-14T23:16:03Z	password-min-12	run	d1c5683	1b95a720eebb9df9	exit 0, 30.4 s	holds
+2026-12-14T23:16:39Z	catalog-secrets	sync	d1c5683	8bab92b6f7f066bb	li o diff de src/app.rs: só o guard_funnel trocou de append para prepend e o import mudou de nome; o acesso ao catálogo não muda; check verde	holds
+2026-12-14T23:16:40Z	i18n-invariant	sync	d1c5683	5fa5491202e127fa	li o diff de src/support/i18n.rs: o par pt/en da mensagem de senha passou de 8 para 12 caracteres; a regra de idioma não muda; check verde	holds
+2026-12-14T23:16:40Z	password-min-12	sync	d1c5683	1b95a720eebb9df9	li o diff de src/console/users.rs: password_length recebe &str (clippy ptr_arg), mesma regra 12..=128; check verde	holds
