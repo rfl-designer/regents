@@ -91,7 +91,10 @@ fn the_favicon_is_the_robot_of_the_app_icon() {
     let svg = fs::read_to_string("public/favicon.svg").expect("favicon.svg is missing");
     let robot = fs::read_to_string("public/icons/icon.svg").unwrap();
     for part in [r##"fill="#e7edf4""##, r##"stroke="#22d3ee""##, r##"fill="#070b11""##] {
-        assert!(svg.contains(part) && robot.contains(part), "{part} differs from icon.svg");
+        assert!(
+            svg.contains(part) && robot.contains(part),
+            "{part} differs from icon.svg"
+        );
     }
 
     let ico = fs::read("public/favicon.ico").unwrap();
