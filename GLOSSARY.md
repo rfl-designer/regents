@@ -22,6 +22,10 @@ _Avoid_: Collaborator, teammate, workspace user, participant, actor
 A single-use, expiring, revocable invite issued within a **Workspace** that makes whoever accepts it a **Member** with an assigned role (`Admin` or `Member`), creating their **User** if they do not have one; it is the only way a new **User** joins an instance after its first `Owner`.
 _Avoid_: Invite link, join request, membership token, sign-up
 
+**PublicAccess**:
+An instance-wide setting, off by default and switched on the host, that lets a **User** reach the web app of a Regents instance from the public internet at the same address it has inside the Tailnet; from the internet, a **User** signs in only with a password and a one-time code from an authenticator app, and a **Device** never connects.
+_Avoid_: Funnel mode, external access, internet access, public mode
+
 ### Execution Infrastructure
 
 **Device**:
