@@ -79,6 +79,7 @@ pub mod task_reviews;
 pub mod tasks;
 pub mod thread_replies;
 pub mod unread_marks;
+pub mod user_totp_enrollments;
 pub mod user_totps;
 pub mod welcome;
 pub mod wiki_links;

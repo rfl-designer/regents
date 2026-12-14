@@ -274,6 +274,15 @@ async fn a_pending_enrollment_is_cancelled_without_the_password(app: Application
         .json(json!({}))
         .await
         .assert_redirect();
+    assert!(
+        row_of(&world.owner).await?.is_some(),
+        "removing is only for an active TOTP"
+    );
+
+    app.delete("/totp/enrollment")
+        .acting_as(&world.owner)
+        .await
+        .assert_redirect();
 
     assert!(row_of(&world.owner).await?.is_none());
     app.get(page_url(&world))
@@ -282,6 +291,50 @@ async fn a_pending_enrollment_is_cancelled_without_the_password(app: Application
         .assert_inertia()
         .equals("totp.active", false)
         .equals("totp.enrollment", serde_json::Value::Null);
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn a_late_cancel_leaves_an_active_totp(app: Application) -> laravel::Result<()> {
+    let world = world().await?;
+    active_totp(&world.owner).await?;
+
+    app.delete("/totp/enrollment")
+        .acting_as(&world.owner)
+        .await
+        .assert_redirect();
+
+    assert!(row_of(&world.owner).await?.is_some_and(|row| row.is_active()));
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn the_sixth_try_in_a_minute_is_an_error_of_the_field(app: Application) -> laravel::Result<()> {
+    let world = world().await?;
+    app.post("/totp").acting_as(&world.owner).await;
+    let secret = row_of(&world.owner)
+        .await?
+        .expect("a pending TOTP")
+        .secret
+        .as_str()
+        .to_owned();
+
+    for _ in 0..5 {
+        app.put("/totp")
+            .acting_as(&world.owner)
+            .json(json!({ "code": wrong_code(&secret) }))
+            .await
+            .assert_invalid_messages(&[("code", "Código inválido.")]);
+    }
+    app.put("/totp")
+        .acting_as(&world.owner)
+        .json(json!({ "code": code_now(&secret) }))
+        .await
+        .assert_invalid_messages(&[("code", "Muitas tentativas. Espere um minuto e tente de novo.")]);
+
+    assert!(row_of(&world.owner).await?.is_some_and(|row| !row.is_active()));
 
     Ok(())
 }

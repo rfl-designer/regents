@@ -8,6 +8,8 @@ use crate::actions::totp::{self, TotpError, VERIFIED};
 use crate::models::User;
 use crate::support::tailscale::login_of;
 
+const TOO_MANY: &str = "Muitas tentativas. Espere um minuto e tente de novo.";
+
 #[laravel::input]
 #[validate(authenticated)]
 pub struct ConfirmTotp {
@@ -34,19 +36,24 @@ pub async fn update(
     session: Session,
     form: ValidRequest<ConfirmTotp>,
 ) -> laravel::Result<Redirect> {
-    rate_limit::attempt(&format!("totp:{}", user.id), Limit::per_minute(5)).await??;
+    // The card keeps the QR code on screen: the limit shows as an error of the field, not as the error page.
+    if rate_limit::attempt(&format!("totp:{}", user.id), Limit::per_minute(5))
+        .await?
+        .is_err()
+    {
+        return Err(InvalidInput::new().with("code", TOO_MANY).into());
+    }
     totp::confirm(&user, &form.code).await.map_err(code_error)?;
     session.put(VERIFIED, user.id);
 
     Ok(Redirect::back())
 }
 
-/// A `pending` TOTP is no factor yet: it goes without more. An `active` one asks the same as the change of password; the
-/// other browsers lose their sessions and remember cookies, and this one signs in again with a new remember cookie.
+/// Removing asks the same as the change of password; the other browsers lose their sessions and remember cookies, and
+/// this one signs in again with a new remember cookie. A `pending` TOTP goes by `user_totp_enrollments::destroy`.
 pub async fn destroy(auth: Auth<User>, session: Session, form: ValidRequest<RemoveTotp>) -> laravel::Result<Redirect> {
     let user = auth.user().await?.or_abort(401)?;
     if !totp::is_active_for(&user).await? {
-        totp::cancel_pending(&user).await?;
         return Ok(Redirect::back());
     }
     let vouched = login_of(form.request()).is_some_and(|login| user.tailscale_login == Some(login));

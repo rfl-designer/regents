@@ -680,6 +680,10 @@ pub static TEXTS: &[(&str, &str)] = &[
         "The authenticator app is already set up.",
     ),
     (
+        "Muitas tentativas. Espere um minuto e tente de novo.",
+        "Too many attempts. Wait a minute and try again.",
+    ),
+    (
         "Esta conexão não trouxe um login Tailscale.",
         "This connection brought no Tailscale login.",
     ),

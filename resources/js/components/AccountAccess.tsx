@@ -1,5 +1,5 @@
 import { router, useForm, usePage } from '@inertiajs/react';
-import { type ReactNode, type Ref, useEffect, useRef, useState } from 'react';
+import { type ReactNode, type Ref, useRef, useState } from 'react';
 
 import { Problem, fieldClass } from '@/components/AgentFormParts';
 import { CheckIcon, ChevronIcon } from '@/components/Icons';
@@ -237,6 +237,7 @@ export function TotpEnrollment({
                     inputMode="numeric"
                     autoComplete="one-time-code"
                     pattern="[0-9]{6}"
+                    readOnly={processing}
                     value={code}
                     onChange={(event) => onCode(event.target.value.replace(/\D/g, '').slice(0, 6))}
                     className={`${fieldClass} max-w-48 border-muted/60! font-mono tracking-[0.3em]`}
@@ -298,15 +299,14 @@ export function TotpCard({ totp, vouched }: { totp: Totp; vouched: boolean }) {
     const sendCode = () =>
         confirm.put('/totp', {
             preserveScroll: true,
-            onSuccess: () => window.setTimeout(() => activeStatus.current?.focus()),
+            onSuccess: () => {
+                // Inertia keeps the accepted code as the default; a later enrollment starts empty.
+                confirm.setDefaults('code', '');
+                window.setTimeout(() => activeStatus.current?.focus());
+            },
             onError: () => window.setTimeout(() => codeField.current?.focus()),
             onFinish: () => confirm.reset('code'),
         });
-    // The sixth digit sends the code, so a pasted or typed code needs no extra click.
-    useEffect(() => {
-        if (confirm.data.code.length === 6 && !confirm.processing) sendCode();
-        // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [confirm.data.code]);
     const visit = (focus: () => HTMLElement | null) => ({
         preserveScroll: true,
         onStart: () => setBusy(true),
@@ -392,10 +392,10 @@ export function TotpCard({ totp, vouched }: { totp: Totp; vouched: boolean }) {
                 >
                     <button
                         type="button"
-                        disabled={busy}
+                        disabled={busy || confirm.processing}
                         onClick={() =>
                             router.delete(
-                                '/totp',
+                                '/totp/enrollment',
                                 visit(() => enroll.current),
                             )
                         }
