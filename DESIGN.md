@@ -52,3 +52,7 @@
 - **A `<select>` with a custom chevron puts the chevron 14px from the right edge and keeps 40px of right padding for the text (`appearance: none`, `padding-right: 40px`, background chevron at `right 14px center`). The chevron never touches the border.**
   Why: the owner saw the chevron of the "Devolver para" select too close to the border.
   <!-- 2026-12-12, Task 4: "ajuste apenas no select de devolver, o chevron está muito colado na borda"; made a rule for all selects with "grave as 3" -->
+
+- **A placeholder is one line. When it is longer than the field, it ends with "…" and the field keeps its height of one line; the field grows only with the text that the user writes. A `textarea` (the `Composer`) shows the placeholder in an `aria-hidden` line with `truncate` over the empty field, because Chrome cuts the native placeholder of a `textarea` without "…"; the full text stays in `aria-label`.**
+  Why: the owner saw the placeholder of the `Composer` wrap onto three lines on a phone in a channel with a long name.
+  <!-- 2026-12-14, Task 46: "O usuário não deveria ver textos com wrap no placeholder dos inputs" -->
