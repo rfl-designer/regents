@@ -15,7 +15,7 @@ import {
 import { useState } from 'react';
 
 import { PlanBar, usePlanActions } from '@/components/PlanBoard';
-import PlanNodeCard from '@/components/PlanNodeCard';
+import PlanNodeCard, { KIND_LABELS } from '@/components/PlanNodeCard';
 import { useI18n } from '@/lib/i18n';
 import { onFrontier } from '@/lib/plan';
 import type { DecisionNode, Plan } from '@/types/board';
@@ -133,16 +133,17 @@ export function canvasGraph(plan: Plan, labels: { fog: string; outOfScope: strin
     return { nodes, edges };
 }
 
-function CardNode({ data }: NodeProps<Node<CardData, 'card'>>) {
+function CardNode({ data, selected }: NodeProps<Node<CardData, 'card'>>) {
     const { node, frontier } = data;
+    const { t } = useI18n();
 
     return (
         <div
             style={{ width: WIDTH, height: HEIGHT }}
-            className={`flex cursor-pointer flex-col overflow-hidden rounded-xl border px-3 py-2 text-left text-ink shadow-sm ${SITUATION_CLASS[node.situation]} ${frontier ? 'border-2 border-accent ring-2 ring-accent/30' : ''}`}
+            className={`flex cursor-pointer flex-col overflow-hidden rounded-xl px-3 py-2 text-left text-ink shadow-sm ${frontier ? 'border-2 border-accent bg-panel ring-4 ring-accent/20' : `border ${SITUATION_CLASS[node.situation]}`} ${selected ? 'outline-2 outline-offset-2 outline-ink' : ''}`}
         >
             <Handle type="target" position={Position.Top} className="opacity-0" isConnectable={false} />
-            <span className="text-[11px] text-muted">{node.kind}</span>
+            <span className="text-[11px] text-muted">{t(KIND_LABELS[node.kind])}</span>
             <span
                 className={`line-clamp-2 text-sm font-semibold ${node.situation === 'discarded' ? 'line-through' : ''}`}
             >
@@ -200,7 +201,7 @@ export default function PlanCanvas({ plan, planUrl, onPlan, noAgent }: Props) {
                         </p>
                     )}
                     <ReactFlow
-                        nodes={nodes}
+                        nodes={nodes.map((item) => (item.id === String(selected) ? { ...item, selected: true } : item))}
                         edges={edges}
                         nodeTypes={nodeTypes}
                         nodesDraggable={false}

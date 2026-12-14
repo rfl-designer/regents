@@ -4,7 +4,7 @@ import { type Key, useI18n } from '@/lib/i18n';
 import { planAction } from '@/lib/plan';
 import type { DecisionNode, NodeKind, Plan } from '@/types/board';
 
-const KIND_LABELS: Record<NodeKind, Key> = {
+export const KIND_LABELS: Record<NodeKind, Key> = {
     question: 'plan.kind_question',
     research: 'plan.kind_research',
     prototype: 'plan.kind_prototype',

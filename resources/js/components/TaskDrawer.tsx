@@ -540,7 +540,12 @@ function TaskMenu({
 function PlanLayer({ title, onClose, children }: { title: string; onClose: () => void; children: ReactNode }) {
     const { t } = useI18n();
     const dialog = useRef<HTMLDialogElement>(null);
-    useEffect(() => dialog.current?.showModal(), []);
+    // The canvas measures its box when it mounts: mount it only after `showModal()` gives the dialog a box.
+    const [shown, setShown] = useState(false);
+    useEffect(() => {
+        dialog.current?.showModal();
+        setShown(true);
+    }, []);
 
     return (
         <dialog
@@ -557,7 +562,7 @@ function PlanLayer({ title, onClose, children }: { title: string; onClose: () =>
                     {t('common.close')}
                 </button>
             </div>
-            <div className="flex min-h-0 w-full flex-1 flex-col">{children}</div>
+            <div className="flex min-h-0 w-full flex-1 flex-col">{shown && children}</div>
         </dialog>
     );
 }
