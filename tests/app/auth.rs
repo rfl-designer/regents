@@ -77,6 +77,7 @@ async fn through_funnel_a_forged_first_forwarded_address_does_not_escape_the_lim
     }
 
     attempt("203.0.113.10, 198.51.100.7").await.assert_status(429);
+    attempt("203.0.113.9, 198.51.100.8").await.assert_invalid(&["email"]);
 }
 
 #[laravel::test]
