@@ -4,7 +4,14 @@ import { type FormEvent, type ReactNode, useEffect, useRef } from 'react';
 import { closeOnBackdrop } from '@/lib/dialogs';
 import { useI18n } from '@/lib/i18n';
 import type { ChannelAgent } from '@/types/agents';
-import { type Board, type BoardColumn, type ColumnKind, runsAgent } from '@/types/board';
+import {
+    type Board,
+    type BoardColumn,
+    type ColumnKind,
+    type InterviewStyle,
+    runsAgent,
+    STYLE_LABELS,
+} from '@/types/board';
 
 const field =
     'min-h-11 w-full rounded-lg border border-line bg-canvas px-3 text-base text-ink outline-none focus:border-accent focus:ring-2 focus:ring-accent/30';
@@ -60,7 +67,12 @@ export function NewTaskDialog({
     onClose: () => void;
 }) {
     const { t } = useI18n();
-    const form = useForm({ column_id: columnId, title: '', description: '' });
+    const form = useForm({
+        column_id: columnId,
+        title: '',
+        description: '',
+        style: 'grill_with_docs' as InterviewStyle,
+    });
     const column = board.columns.find((item) => item.id === form.data.column_id);
     const agent = runsAgent(column?.kind) ? agents.find((item) => item.id === column?.agent_id) : undefined;
     const submit = (event: FormEvent) => {
@@ -108,12 +120,37 @@ export function NewTaskDialog({
                         ))}
                     </select>
                 </label>
+                {column?.kind === 'interactive_plan' && (
+                    <StyleSelect value={form.data.style} onChange={(style) => form.setData('style', style)} />
+                )}
                 {agent && <p className="text-sm text-muted">{t('board.starts', { name: agent.name })}</p>}
                 <button type="submit" disabled={form.processing} className={primary}>
                     {t('board.create_task')}
                 </button>
             </form>
         </Dialog>
+    );
+}
+
+/** The `InterviewStyle` of a `Task` that goes to the InteractivePlan. */
+export function StyleSelect({ value, onChange }: { value: InterviewStyle; onChange: (style: InterviewStyle) => void }) {
+    const { t } = useI18n();
+
+    return (
+        <label className={label}>
+            {t('board.style')}
+            <select
+                value={value}
+                onChange={(event) => onChange(event.target.value as InterviewStyle)}
+                className={`${field} select-chevron`}
+            >
+                {(Object.keys(STYLE_LABELS) as InterviewStyle[]).map((style) => (
+                    <option key={style} value={style}>
+                        {STYLE_LABELS[style]}
+                    </option>
+                ))}
+            </select>
+        </label>
     );
 }
 

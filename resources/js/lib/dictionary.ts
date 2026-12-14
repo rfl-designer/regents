@@ -1192,6 +1192,9 @@ const ptBR = {
     'task.more': 'Mais ações da Task',
     'task.move_open': 'Mover para…',
     'task.move_hint': 'Escolha a etapa para onde a Task vai',
+    'task.change_style': 'Mudar estilo',
+    'task.change_style_hint': 'Os nós que já existem ficam. O próximo Run segue o novo estilo.',
+    'board.style': 'Estilo',
     'task.here': 'aqui',
     'task.path_at': 'Caminho no Board: etapa {current} de {total}',
 
@@ -2545,6 +2548,9 @@ const en: Record<Key, string> = {
     'task.more': 'More Task actions',
     'task.move_open': 'Move to…',
     'task.move_hint': 'Pick the step the Task goes to',
+    'task.change_style': 'Change style',
+    'task.change_style_hint': 'The nodes that exist stay. The next Run follows the new style.',
+    'board.style': 'Style',
     'task.here': 'here',
     'task.path_at': 'Path on the Board: step {current} of {total}',
 

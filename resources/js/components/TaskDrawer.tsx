@@ -2,6 +2,7 @@ import { router, useForm, usePage } from '@inertiajs/react';
 import { type FormEvent, type ReactNode, useEffect, useRef, useState } from 'react';
 
 import { Responsible, StateChip } from '@/components/Board';
+import { StyleSelect } from '@/components/BoardForms';
 import Composer, { readDraft, writeDraft } from '@/components/Composer';
 import { MoreIcon } from '@/components/Icons';
 import MessageList from '@/components/MessageList';
@@ -11,9 +12,17 @@ import TaskRunPanel from '@/components/TaskRunPanel';
 import { drawerDialogClass, useDrawerMessages } from '@/components/ThreadDrawer';
 import { closeOnBackdrop, ownClose } from '@/lib/dialogs';
 import { type Key, useI18n } from '@/lib/i18n';
+import { planAction, usePlan } from '@/lib/plan';
 import { latestRun } from '@/lib/runs';
 import type { ChannelAgent } from '@/types/agents';
-import { type Board, type BoardTask, type OpenTask, runsAgent, waitsForAPerson } from '@/types/board';
+import {
+    type Board,
+    type BoardTask,
+    type InterviewStyle,
+    type OpenTask,
+    runsAgent,
+    waitsForAPerson,
+} from '@/types/board';
 import type { Shell } from '@/types/shell';
 
 const quiet =
@@ -64,7 +73,14 @@ export default function TaskDrawer({ task, open, board, url, agents, members, on
     // A blocked `Task` has its reason above the `Composer`, so it opens on the conversation.
     const [tab, setTab] = useState<'run' | 'conversation'>(live && task.state !== 'blocked' ? 'run' : 'conversation');
     const [seen, setSeen] = useState(messages.length);
-    const [sheet, setSheet] = useState<'move' | 'description' | null>(null);
+    const [sheet, setSheet] = useState<Sheet | null>(null);
+    const planUrl = `${url}/tasks/${task.id}/plan`;
+    const { plan, setPlan } = usePlan(
+        planUrl,
+        column?.kind === 'interactive_plan' || task.path.some(isPlanColumn(board)),
+    );
+    const [style, setStyle] = useState<InterviewStyle>('grill_with_docs');
+    const [styleError, setStyleError] = useState<string | null>(null);
     const moving = useRef(false);
     // The tabs exist only on a phone, where the drawer fills the screen; a wider drawer keeps the conversation.
     const runTab = tab === 'run' && latest?.run && latest.author.type === 'agent';
@@ -114,7 +130,14 @@ export default function TaskDrawer({ task, open, board, url, agents, members, on
                     {task.title}
                 </h2>
                 <NotificationBell url={threadUrl} initial={open.notification_level} />
-                <TaskMenu task={task} board={board} url={url} pausable={pausable} onSheet={setSheet} />
+                <TaskMenu
+                    task={task}
+                    board={board}
+                    url={url}
+                    pausable={pausable}
+                    styleChangeable={plan?.here === true && plan.state === 'open'}
+                    onSheet={setSheet}
+                />
                 <button type="button" onClick={() => dialog.current?.close()} className={quiet}>
                     {t('common.close')}
                 </button>
@@ -230,23 +253,54 @@ export default function TaskDrawer({ task, open, board, url, agents, members, on
                 />
             </div>
             {sheet && (
-                <TaskSheet
-                    title={t(sheet === 'move' ? 'task.move_to' : 'task.description')}
-                    onClose={() => setSheet(null)}
-                >
-                    {sheet === 'move' ? (
+                <TaskSheet title={t(SHEET_TITLES[sheet])} onClose={() => setSheet(null)}>
+                    {sheet === 'style' && plan ? (
+                        <form
+                            className="mx-1 mb-1 flex flex-col gap-3"
+                            onSubmit={(event) => {
+                                event.preventDefault();
+                                void planAction(planUrl, 'PUT', { style }).then((outcome) => {
+                                    if ('plan' in outcome) {
+                                        setPlan(outcome.plan);
+                                        setSheet(null);
+                                    } else {
+                                        setStyleError(outcome.error);
+                                    }
+                                });
+                            }}
+                        >
+                            <StyleSelect value={style} onChange={setStyle} />
+                            <p className="text-xs text-muted">{t('task.change_style_hint')}</p>
+                            {styleError && (
+                                <p role="alert" className="text-sm text-danger">
+                                    {styleError}
+                                </p>
+                            )}
+                            <button
+                                type="submit"
+                                disabled={style === plan.style}
+                                className="min-h-11 rounded-lg bg-accent px-4 text-sm font-semibold text-on-accent disabled:opacity-50"
+                            >
+                                {t('common.save')}
+                            </button>
+                        </form>
+                    ) : sheet === 'move' ? (
                         <StepList
                             task={task}
                             board={board}
                             agents={agents}
+                            style={style}
+                            onStyle={setStyle}
                             onPick={(id) => {
                                 if (moving.current) {
                                     return;
                                 }
                                 moving.current = true;
+                                const toPlan =
+                                    board.columns.find((item) => item.id === id)?.kind === 'interactive_plan';
                                 router.post(
                                     `${url}/tasks/${task.id}/moves`,
-                                    { column_id: id },
+                                    toPlan ? { column_id: id, style } : { column_id: id },
                                     {
                                         preserveScroll: true,
                                         onFinish: () => {
@@ -267,6 +321,17 @@ export default function TaskDrawer({ task, open, board, url, agents, members, on
         </dialog>
     );
 }
+
+type Sheet = 'move' | 'description' | 'style';
+
+const SHEET_TITLES: Record<Sheet, Key> = {
+    move: 'task.move_to',
+    description: 'task.description',
+    style: 'task.change_style',
+};
+
+const isPlanColumn = (board: Board) => (id: number) =>
+    board.columns.find((item) => item.id === id)?.kind === 'interactive_plan';
 
 /** The reasons that ask a person to move the `Task`. */
 const MOVE_REASONS: BoardTask['state'][] = ['no_signal', 'no_destination', 'held', 'limit'];
@@ -351,13 +416,15 @@ function TaskMenu({
     board,
     url,
     pausable,
+    styleChangeable,
     onSheet,
 }: {
     task: BoardTask;
     board: Board;
     url: string;
     pausable: boolean;
-    onSheet: (sheet: 'move' | 'description') => void;
+    styleChangeable: boolean;
+    onSheet: (sheet: Sheet) => void;
 }) {
     const { t } = useI18n();
     const id = `task-menu-${task.id}`;
@@ -396,6 +463,11 @@ function TaskMenu({
                 {task.description !== '' && (
                     <button type="button" onClick={() => run(() => onSheet('description'))} className={menuItem}>
                         {t('task.description')}
+                    </button>
+                )}
+                {styleChangeable && (
+                    <button type="button" onClick={() => run(() => onSheet('style'))} className={menuItem}>
+                        {t('task.change_style')}
                     </button>
                 )}
                 {pausable && (
@@ -449,13 +521,18 @@ function StepList({
     task,
     board,
     agents,
+    style,
+    onStyle,
     onPick,
 }: {
     task: BoardTask;
     board: Board;
     agents: ChannelAgent[];
+    style: InterviewStyle;
+    onStyle: (style: InterviewStyle) => void;
     onPick: (columnId: number) => void;
 }) {
+    const planHere = board.columns.some((item) => item.kind === 'interactive_plan' && item.id !== task.column_id);
     const { t } = useI18n();
     const list = useRef<HTMLOListElement>(null);
     const [picked, setPicked] = useState<number | null>(null);
@@ -476,6 +553,11 @@ function StepList({
     return (
         <>
             <p className="mx-1 mb-1.5 text-xs text-muted">{t('task.move_hint')}</p>
+            {planHere && (
+                <div className="mx-1 mb-2">
+                    <StyleSelect value={style} onChange={onStyle} />
+                </div>
+            )}
             <ol
                 ref={list}
                 aria-label={t('task.path')}

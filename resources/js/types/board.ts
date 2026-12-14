@@ -98,3 +98,66 @@ export type WaitingTask = {
     title: string;
     state: TaskState;
 };
+
+export type InterviewStyle = 'wayfinder' | 'grill_me' | 'grill_with_docs';
+export type PlanState = 'open' | 'closing' | 'confirmed' | 'closed';
+export type NodeKind = 'question' | 'research' | 'prototype' | 'grilling' | 'task';
+export type NodeSituation = 'open' | 'settled' | 'fog' | 'out_of_scope' | 'discarded';
+
+/** How the interface writes each `InterviewStyle`. */
+export const STYLE_LABELS: Record<InterviewStyle, string> = {
+    wayfinder: 'wayfinder',
+    grill_me: 'grill-me',
+    grill_with_docs: 'grill-with-docs',
+};
+
+export type NamedMember = { id: number; name: string };
+
+export type NodeOption = { key: string; label: string; consequence: string };
+
+/** A `Dúvida` of a `Member` on a node, or the answer of the `Agent` to one. */
+export type NodeDoubt = {
+    id: number;
+    text: string;
+    author: string;
+    answered: boolean;
+    /** The answer of the `Agent`, under the `Dúvida`. */
+    reply_to: number | null;
+};
+
+export type DecisionNode = {
+    id: number;
+    kind: NodeKind;
+    situation: NodeSituation;
+    parent_id: number | null;
+    depends_on: number[];
+    title: string;
+    question: string;
+    options: NodeOption[];
+    recommended: string | null;
+    reason: string | null;
+    resolution: string | null;
+    answer_option: string | null;
+    answer_text: string | null;
+    answered_by: NamedMember | null;
+    answered_round: number | null;
+    draft: { option: string | null; text: string | null; member: NamedMember } | null;
+    doubts?: NodeDoubt[];
+};
+
+/** The `Quadro` of a `Task`, as `GET .../tasks/{task}/plan` gives it. */
+export type Plan = {
+    id: number;
+    task_id: number;
+    style: InterviewStyle;
+    state: PlanState;
+    round: number;
+    destination: string | null;
+    /** The `Task` is in the InteractivePlan and the `Quadro` takes answers. */
+    editable: boolean;
+    /** The `Task` is in the InteractivePlan. */
+    here: boolean;
+    closing_summary?: string | null;
+    wiki_page: { id: number; title: string } | null;
+    nodes: DecisionNode[];
+};

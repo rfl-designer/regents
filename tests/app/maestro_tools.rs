@@ -2,7 +2,7 @@ use app::actions::members::remove_member;
 use app::actions::mentions::handle_of;
 use app::models::{
     Agent, AgentChannelParticipant, AuditEvent, AuditSubject, Board, BoardColumn, Channel, ChannelParticipant,
-    ChannelVisibility, Member, Routine, Task, User,
+    ChannelVisibility, InteractivePlan, InterviewStyle, Member, Routine, Task, User,
 };
 use laravel::model::update;
 use laravel::testing::prelude::*;
@@ -599,6 +599,41 @@ async fn in_a_chain_the_audit_names_the_agent_that_asked(app: Application) -> la
         audit.via.map(|via| via.0),
         Some(vec!["maestro".to_owned(), "bela".to_owned()])
     );
+
+    Ok(())
+}
+
+/// Spec #200, 4.2: the `Maestro` moves a `Task` to the InteractivePlan as the `Member` who asked, with the style.
+#[laravel::test]
+async fn move_task_takes_the_style_of_the_interactive_plan(app: Application) -> laravel::Result<()> {
+    let mut live = live_maestro(&app, Asker::Ana).await?;
+    live.call("create_task", json!({ "channel": "#produto", "title": "Login" }))
+        .await;
+    let task = Task::query().filter(Task::title.eq("Login")).first_or_fail().await?;
+
+    refused(
+        &live
+            .call(
+                "move_task",
+                json!({ "channel": "#produto", "task": task.id, "column": "InteractivePlan", "style": "x" }),
+            )
+            .await,
+        "style is one of: wayfinder, grill_me, grill_with_docs.",
+    );
+    said(
+        &live
+            .call(
+                "move_task",
+                json!({ "channel": "#produto", "task": task.id, "column": "InteractivePlan", "style": "grill_me" }),
+            )
+            .await,
+        &format!("Moved task {} to InteractivePlan.", task.id),
+    );
+    let plan = InteractivePlan::query()
+        .filter(InteractivePlan::task_id.eq(task.id))
+        .first_or_fail()
+        .await?;
+    assert_eq!(plan.style, InterviewStyle::GrillMe);
 
     Ok(())
 }
