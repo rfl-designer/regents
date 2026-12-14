@@ -1,7 +1,7 @@
 import { Head, Link, usePage } from '@inertiajs/react';
-import { type ReactNode, useState } from 'react';
+import type { ReactNode } from 'react';
 
-import { FileCard, Viewer } from '@/components/Attachments';
+import { FileCard, galleryData, useGallery } from '@/components/Attachments';
 import { PaperclipIcon } from '@/components/Icons';
 import ShellLayout from '@/layouts/ShellLayout';
 import { isPreviewable } from '@/lib/attachments';
@@ -21,7 +21,7 @@ type Props = {
 export default function Files({ channel, files }: Props) {
     const { shell } = usePage<{ shell: Shell }>().props;
     const { t } = useI18n();
-    const [viewing, setViewing] = useState<AttachmentPayload | null>(null);
+    const gallery = useGallery();
     const images = files.filter((file) => isPreviewable(file.content_type));
     const others = files.filter((file) => !isPreviewable(file.content_type));
     const name = channel.kind === 'channel' ? `#${channel.name}` : null;
@@ -60,8 +60,9 @@ export default function Files({ channel, files }: Props) {
                                 <li key={file.id} className="flex min-w-0 flex-col gap-1">
                                     <button
                                         type="button"
-                                        onClick={() => setViewing(file)}
+                                        onClick={(event) => gallery.open(event.currentTarget)}
                                         aria-label={t('attachments.open', { name: file.name })}
+                                        {...galleryData(file)}
                                         className="block aspect-[4/3] overflow-hidden rounded-lg border border-line bg-ink/5 transition-colors duration-200 ease-ui hover:border-accent"
                                     >
                                         <img
@@ -96,7 +97,7 @@ export default function Files({ channel, files }: Props) {
                     </section>
                 )}
             </div>
-            {viewing && <Viewer attachment={viewing} onClose={() => setViewing(null)} />}
+            {gallery.viewer}
         </>
     );
 }
