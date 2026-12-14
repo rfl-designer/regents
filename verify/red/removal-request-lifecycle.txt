@@ -1,52 +1,11 @@
-# made by 100x verify mutate
-# command: DATABASE_URL=postgres://postgres@127.0.0.1/regents_taskwt_test CARGO_INCREMENTAL=0 cargo test -q --test app -- task_worktrees::
-# defect: src/actions/task_worktrees.rs:70 edit: a geração não soma
-# exit: 101
-# digest: db49dfc96c2a959c
-FAIL  removal-request-lifecycle. a planted defect made the check fail at src/actions/task_worktrees.rs:70: edit: a geração não soma (exit 101)
-warning: linker stderr: ld: __eh_frame section too large (max 16MB) to encode dwarf unwind offsets in compact unwind table, performance of exception handling might be affected
-  |
-  = note: `#[warn(linker_messages)]` on by default
+FAIL removal-request-lifecycle: defeito plantado à mão numa cópia descartável (git archive HEAD) e desfeito: a geração não soma (src/actions/task_worktrees.rs)
+comando: CARGO_INCREMENTAL=0 cargo test -q --test app -- task_worktrees::
+exit: 101
 
-
-running 28 tests
-...... 6/28
-task_worktrees::a_run_that_ends_with_the_task_in_the_last_column_asks_again_with_the_generation_added --- FAILED
-...... 13/28
-task_worktrees::entering_the_last_column_twice_leaves_one_request_with_the_generation_added --- FAILED
-........ 22/28
 task_worktrees::a_late_answer_of_an_old_generation_keeps_the_request --- FAILED
-.....
-failures:
-
----- task_worktrees::a_run_that_ends_with_the_task_in_the_last_column_asks_again_with_the_generation_added stdout ----
-
-thread 'task_worktrees::a_run_that_ends_with_the_task_in_the_last_column_asks_again_with_the_generation_added' (125801) panicked at tests/app/task_worktrees.rs:713:5:
-assertion `left == right` failed
-  left: Some((2, 1))
- right: Some((2, 2))
-note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
-
----- task_worktrees::entering_the_last_column_twice_leaves_one_request_with_the_generation_added stdout ----
-
-thread 'task_worktrees::entering_the_last_column_twice_leaves_one_request_with_the_generation_added' (125831) panicked at tests/app/task_worktrees.rs:681:5:
-assertion `left == right` failed
-  left: Some((7, 1))
- right: Some((7, 2))
-
----- task_worktrees::a_late_answer_of_an_old_generation_keeps_the_request stdout ----
-
-thread 'task_worktrees::a_late_answer_of_an_old_generation_keeps_the_request' (125715) panicked at tests/app/task_worktrees.rs:900:5:
-assertion `left == right` failed
-  left: Some(1)
- right: Some(2)
-
-
-failures:
-    task_worktrees::a_late_answer_of_an_old_generation_keeps_the_request
-    task_worktrees::a_run_that_ends_with_the_task_in_the_last_column_asks_again_with_the_generation_added
-    task_worktrees::entering_the_last_column_twice_leaves_one_request_with_the_generation_added
-
-test result: FAILED. 25 passed; 3 failed; 0 ignored; 0 measured; 926 filtered out; finished in 7.01s
-
-error: test failed, to rerun pass `--test app`
+task_worktrees::a_run_that_ends_with_the_task_in_the_last_column_asks_again_with_the_generation_added --- FAILED
+task_worktrees::entering_the_last_column_twice_leaves_one_request_with_the_generation_added --- FAILED
+thread 'task_worktrees::a_late_answer_of_an_old_generation_keeps_the_request' (835873) panicked at tests/app/task_worktrees.rs:947:5:
+thread 'task_worktrees::a_run_that_ends_with_the_task_in_the_last_column_asks_again_with_the_generation_added' (836101) panicked at tests/app/task_worktrees.rs:760:5:
+thread 'task_worktrees::entering_the_last_column_twice_leaves_one_request_with_the_generation_added' (836217) panicked at tests/app/task_worktrees.rs:728:5:
+test result: FAILED. 27 passed; 3 failed; 0 ignored; 0 measured; 1061 filtered out; finished in 17.49s
