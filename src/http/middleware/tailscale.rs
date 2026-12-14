@@ -18,8 +18,9 @@ pub async fn guard_funnel(request: Request, next: Next) -> laravel::Result<Respo
     Ok(next.run(request).await)
 }
 
+/// The router also matches a path with a trailing slash, so the comparison ignores it.
 fn for_a_device(path: &str) -> bool {
-    path.starts_with("/api/device") || path == "/device/install.sh"
+    path.starts_with("/api/device") || path.trim_end_matches('/') == "/device/install.sh"
 }
 
 /// A request whose Tailscale login is linked to a `User` is that `User`'s: the session of anyone else ends. A login with

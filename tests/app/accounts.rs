@@ -111,6 +111,8 @@ async fn with_public_access_the_funnel_reaches_the_login_but_never_a_device_rout
         (Method::DELETE, "/api/device"),
         (Method::GET, "/api/device/channel"),
         (Method::GET, "/device/install.sh"),
+        (Method::GET, "/device/install.sh/"),
+        (Method::GET, "/api/device/channel/"),
     ];
     for (method, path) in device_routes {
         app.request(method.clone(), path)
