@@ -25,6 +25,13 @@
   Reference: `WorkGroup` in `resources/js/components/AgentMessage.tsx` and `groupParts` in `resources/js/lib/runs.ts`.
   <!-- 2026-12-13, Task 20: picked "A-resumo" over Bloco único and Linha do tempo in the /prototype; rule approved with "A" -->
 
+- **A Wiki shows the tree of pages or the right sidebar of a page, never both. A toggle in the header (`TreeToggle`) shows or hides the tree, and the browser keeps the choice; the tree starts open. With the tree open, or under 1100px, the right sidebar is hidden and its information (properties, citations, revisions, delete) goes into a "Detalhes" block below the title. On a phone there is no tree and no right sidebar.**
+  Why: the owner picked the tree to move between pages and the right sidebar to read about a page, and wants the document to keep its width.
+  Reference: `resources/js/components/WikiTree.tsx` and `resources/js/pages/wiki/Show.tsx`.
+  <!-- 2026-12-14, Task 31: "arvore, com um toggle para mostrar e esconder a arvore de arquivos com a página de quadro com a right sidebar, quando a arvore estiver aberta a right sidebar esconde e vice-versa"; rule approved with "d" -->
+- **A long document (a Wiki page) reads in one centered column of at most 720px, with 15px text and a line height of 1.7 (`.wiki-doc` in `resources/css/app.css`). Its `##` and `###` get ids, and the right sidebar lists them under "Nesta página".**
+  Why: the owner wants the page rendered like a document, as in Notion.
+  <!-- 2026-12-14, Task 31: "a página é melhor renderizada na tela, uma experiência como no notion"; rule approved with "d" -->
 - **A Markdown table in a `Message` takes its form from the width of the message, not of the screen (a container query on `.markdown`). From 520px it is a table with a border that scrolls horizontally. Under 520px each row is a card: the first cell is the title, and each other cell shows "header … value". Never show a table that scrolls sideways in a narrow message.**
   Why: the owner wants to read a table on a phone without sideways scroll and without one more click (picked over a sheet and a sticky first column).
   Reference: `.markdown-table` in `resources/css/app.css` and `labelTableCells` in `resources/js/lib/markdown.ts`.
@@ -64,6 +71,10 @@
 - **Every modal and every drawer closes on a click outside it (on the backdrop). A layer inside it (image viewer, sheet, menu) closes only itself: a click outside that layer, its close button or `Esc` never close the modal under it. On a `<dialog>`, `onClose` ignores a `close` event that comes from a nested dialog (`event.target === event.currentTarget`).**
   Why: the owner did not give a reason. The owner asked for this on the Task drawer and approved it for all modals.
   <!-- 2026-12-12, Task 4: "clicar fora do modal tbm fecha o modal. fechar uma imagem em visualização não fecha o modal."; scope "todos os modais" approved with "grave as 3" -->
+
+- **To show or hide a pane (the Wiki tree, a right sidebar) there is no animation: the pane appears or goes at once. Only the chevron of a group that opens or closes turns, in 150ms with `ease-ui`, and not with `prefers-reduced-motion`.**
+  Why: a pane toggles many times a session, and animating its width moves the whole layout (inferred, confirmed by the owner).
+  <!-- 2026-12-14, Task 31: rule approved with "d" -->
 
 ## Form controls
 

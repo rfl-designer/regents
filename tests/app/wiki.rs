@@ -241,7 +241,7 @@ async fn a_member_sees_the_pages_of_the_workspace_and_of_the_channels_it_sees(ap
     let world = world().await?;
     let (_, outside) = world.other_members().await?;
     let secret = private_channel(&world).await?;
-    page_in(&world, None, "Aberta", "de todos").await?;
+    let open = page_in(&world, None, "Aberta", "de todos").await?;
     page_in(&world, Some(&world.general), "Do geral", "canal público").await?;
     let hidden = page_in(&world, Some(&secret), "Cofre", "senha 4242").await?;
 
@@ -254,6 +254,14 @@ async fn a_member_sees_the_pages_of_the_workspace_and_of_the_channels_it_sees(ap
         .equals("pages.0.title", "Aberta")
         .equals("pages.0.author", "Ana")
         .equals("pages.0.by_agent", false)
+        .equals("pages.1.title", "Do geral");
+    // The tree beside a page lists the same pages as the index.
+    app.get(format!("{}/{}", wiki_url(&world), open.id))
+        .acting_as(&outside)
+        .await
+        .assert_inertia()
+        .component("wiki/Show")
+        .has_count("pages", 2)
         .equals("pages.1.title", "Do geral");
     // A search reads every scope the `Member` sees, and none other.
     app.get(format!("{}?q=senha", wiki_url(&world)))

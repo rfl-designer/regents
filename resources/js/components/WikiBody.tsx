@@ -34,7 +34,7 @@ export function PageTitle({ children }: { children: ReactNode }) {
     );
 }
 
-function PageIcon() {
+export function PageIcon() {
     return (
         <svg
             aria-hidden="true"
@@ -42,7 +42,7 @@ function PageIcon() {
             height="14"
             viewBox="0 0 16 16"
             fill="none"
-            className="mr-0.5 inline-block stroke-current align-[-1px]"
+            className="mr-0.5 inline-block shrink-0 stroke-current align-[-1px]"
             strokeWidth="1.6"
         >
             <path d="M4 1.75h5.5L12.25 4.5v9.75H4z" />
@@ -51,7 +51,14 @@ function PageIcon() {
     );
 }
 
-type MarkdownNode = { type: string; value?: string; url?: string; depth?: number; children?: MarkdownNode[] };
+type MarkdownNode = {
+    type: string;
+    value?: string;
+    url?: string;
+    depth?: number;
+    children?: MarkdownNode[];
+    data?: { hProperties?: Record<string, string> };
+};
 
 const textOf = (node: MarkdownNode): string => node.value ?? node.children?.map(textOf).join('') ?? '';
 
@@ -65,6 +72,33 @@ function withoutTitle(title: string) {
             textOf(first).trim().toLowerCase() === title.trim().toLowerCase()
         ) {
             tree.children = tree.children?.slice(1);
+        }
+    };
+}
+
+/** `Decisões do PM` → `decisoes-do-pm`, for the anchor of a heading. */
+export function slug(text: string) {
+    return (
+        text
+            .normalize('NFD')
+            .replace(/\p{Diacritic}/gu, '')
+            .toLowerCase()
+            .replace(/[^\p{Letter}\p{Number}]+/gu, '-')
+            .replace(/^-|-$/g, '') || 'secao'
+    );
+}
+
+/** A remark plugin that gives each `##` and `###` an id, so the outline of the page can link to it. */
+function headingIds() {
+    return (tree: MarkdownNode) => {
+        const seen = new Map<string, number>();
+        for (const node of tree.children ?? []) {
+            if (node.type === 'heading' && (node.depth === 2 || node.depth === 3)) {
+                const id = slug(textOf(node));
+                const count = seen.get(id) ?? 0;
+                seen.set(id, count + 1);
+                node.data = { ...node.data, hProperties: { id: count ? `${id}-${count + 1}` : id } };
+            }
         }
     };
 }
@@ -139,9 +173,9 @@ export default function WikiBody({
     const missing = t(channelId ? 'wiki_body.missing_channel' : 'wiki_body.missing_workspace');
 
     return (
-        <div className="max-w-prose break-words leading-relaxed [&_a]:underline [&_blockquote]:border-l-2 [&_blockquote]:border-line [&_blockquote]:pl-3 [&_blockquote]:text-muted [&_code]:font-mono [&_code]:text-[0.9em] [&_h1]:mt-4 [&_h1]:font-display [&_h1]:text-xl [&_h1]:font-semibold [&_h2]:mt-4 [&_h2]:font-display [&_h2]:text-lg [&_h2]:font-semibold [&_h3]:mt-3 [&_h3]:font-semibold [&_h4]:mt-3 [&_h4]:font-semibold [&_hr]:my-4 [&_hr]:border-line [&_li:has(>input)]:list-none [&_ol]:list-decimal [&_ol]:pl-5 [&_p]:my-2 [&_pre]:my-2 [&_pre]:overflow-x-auto [&_pre]:rounded-md [&_pre]:border [&_pre]:border-line [&_pre]:p-2 [&_table]:block [&_table]:max-w-full [&_table]:overflow-x-auto [&_table]:border-collapse [&_td]:border [&_td]:border-line [&_td]:px-2 [&_th]:border [&_th]:border-line [&_th]:px-2 [&_ul]:list-disc [&_ul]:pl-5">
+        <div className="wiki-doc">
             <Markdown
-                remarkPlugins={[remarkGfm, withoutTitle(title), wikiLinks(href)]}
+                remarkPlugins={[remarkGfm, withoutTitle(title), wikiLinks(href), headingIds]}
                 components={{
                     // An image from another server would load whenever someone opens the page: it stays a link.
                     img: ({ src, alt }) =>
