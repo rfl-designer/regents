@@ -2,6 +2,7 @@ import { router, useForm, usePage } from '@inertiajs/react';
 import { type ReactNode, type Ref, useRef, useState } from 'react';
 
 import { Problem, fieldClass } from '@/components/AgentFormParts';
+import { ChevronIcon } from '@/components/Icons';
 import { useI18n } from '@/lib/i18n';
 
 /** `login`: what `tailscale serve` says of this connection. `linked`: what the `User` linked. `vouches`: they are equal. */
@@ -180,8 +181,14 @@ export function TotpEnrollment({
                     // The SVG comes from the server (crate `qrcode`), never from what a person typed.
                     dangerouslySetInnerHTML={{ __html: enrollment.qr_svg }}
                 />
-                <details className="min-w-0 text-sm sm:flex-1">
-                    <summary className="flex min-h-11 cursor-pointer items-center font-medium text-ink">
+                <details className="group min-w-0 text-sm sm:flex-1">
+                    <summary className="flex min-h-11 cursor-pointer list-none items-center gap-2 font-medium text-ink [&::-webkit-details-marker]:hidden">
+                        <span
+                            aria-hidden="true"
+                            className="flex text-muted motion-safe:transition-transform motion-safe:duration-150 motion-safe:ease-ui group-open:rotate-90"
+                        >
+                            <ChevronIcon />
+                        </span>
                         {t('totp.secret_hint')}
                     </summary>
                     <div className="flex flex-col gap-2 pt-1">
@@ -196,6 +203,7 @@ export function TotpEnrollment({
                                     window.setTimeout(() => setCopied(false), 2000);
                                 })
                             }
+                            aria-live="polite"
                             className={`${button} border border-line hover:bg-canvas`}
                         >
                             {copied ? `✓ ${t('totp.copied')}` : t('totp.copy_secret')}
@@ -351,8 +359,9 @@ export function TotpCard({ totp, vouched }: { totp: Totp; vouched: boolean }) {
                     <button
                         type="button"
                         disabled={busy}
+                        aria-busy={busy}
                         onClick={() => router.post('/totp', {}, visit)}
-                        className={`${button} bg-accent text-on-accent hover:bg-accent/85`}
+                        className={`${button} bg-accent text-on-accent hover:bg-accent/85 aria-busy:animate-pulse`}
                     >
                         {t('totp.enroll')}
                     </button>
