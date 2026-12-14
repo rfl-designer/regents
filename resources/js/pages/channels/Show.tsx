@@ -907,7 +907,8 @@ function Messages({ conversation, agents }: { conversation: Conversation; agents
 
     const thread = conversation.thread && (
         <ThreadDrawer
-            key={`${conversation.thread.parent.id}:${focus}`}
+            // The drawer opens its `<dialog>` on mount: a move from the page must mount it again.
+            key={`${conversation.thread.parent.id}:${focus}:${threadPage}`}
             thread={conversation.thread}
             rootUrl={channelUrl}
             rootLabel={rootLabel(t, channel, other)}

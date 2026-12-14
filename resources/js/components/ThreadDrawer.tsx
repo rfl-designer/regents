@@ -246,7 +246,7 @@ export default function ThreadDrawer({
                     onClick={() => onPage(!page)}
                     aria-label={layoutLabel}
                     title={layoutLabel}
-                    className={`${headerButton} max-[430px]:hidden`}
+                    className={`${headerButton} min-w-11 justify-center max-[430px]:hidden`}
                 >
                     {page ? <CollapseIcon /> : <ExpandIcon />}
                 </button>
@@ -259,7 +259,7 @@ export default function ThreadDrawer({
                 </button>
             </header>
             <div
-                className={`${page ? 'max-h-[40%]' : 'max-h-[40%] min-[431px]:max-h-[30%]'} shrink-0 overflow-y-auto border-b border-line [@media(max-height:480px)]:max-h-[20%]`}
+                className={`${page ? 'max-h-[25%]' : 'max-h-[40%] min-[431px]:max-h-[20%]'} shrink-0 overflow-y-auto border-b border-line [@media(max-height:480px)]:max-h-[20%]`}
             >
                 <ol className="p-2">
                     <ParentMessage message={thread.parent} />
