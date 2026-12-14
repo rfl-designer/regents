@@ -99,7 +99,7 @@ export default function PlanNodeCard({ node, answerable, askable, waiting, depth
             <div className="flex items-center gap-2 text-xs text-muted">
                 <span className="rounded-full bg-ink/5 px-2 leading-5 font-medium">{t(KIND_LABELS[node.kind])}</span>
                 {settled && (
-                    <span className="flex items-center gap-1 font-medium text-accent">
+                    <span className="plan-decided flex items-center gap-1 font-medium text-accent">
                         <CheckIcon />
                         {t('plan.decided')}
                     </span>

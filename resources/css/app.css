@@ -210,6 +210,30 @@
     }
 }
 
+/* The cards of the `Quadro` arrive one after another (first ten in order, the rest at once); a decided mark pops in. */
+.plan-arrive {
+    animation: plan-arrive 220ms var(--ease-ui) both;
+    animation-delay: calc(min(var(--i, 0), 10) * 30ms);
+}
+
+@keyframes plan-arrive {
+    from {
+        opacity: 0;
+        transform: translateY(6px);
+    }
+}
+
+.plan-decided {
+    animation: plan-decided 240ms var(--ease-ui) both;
+}
+
+@keyframes plan-decided {
+    from {
+        opacity: 0;
+        transform: scale(0.85);
+    }
+}
+
 /* A panel of the collapsed sidebar comes out of its icon. A panel that replaces another one shows at once. */
 .flyout {
     transform-origin: left top;
@@ -443,7 +467,9 @@
     }
 
     [popover],
-    .flyout {
+    .flyout,
+    .plan-arrive,
+    .plan-decided {
         transform: none !important;
     }
 

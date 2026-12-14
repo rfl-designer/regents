@@ -1,5 +1,6 @@
-import { useRef, useState } from 'react';
+import { type CSSProperties, useRef, useState } from 'react';
 
+import { CheckIcon } from '@/components/Icons';
 import PlanNodeCard from '@/components/PlanNodeCard';
 import { useI18n } from '@/lib/i18n';
 import { draftCount, onFrontier, orderNodes, planAction, prefersMotion, settleDrafts, toAnswer } from '@/lib/plan';
@@ -86,8 +87,10 @@ export default function PlanBoard({ plan, planUrl, onPlan, noAgent }: Props) {
                     </p>
                 )}
                 <ol className="flex flex-col gap-2">
-                    {main.map(({ node, depth }) => (
-                        <li key={node.id}>{card(node, depth)}</li>
+                    {main.map(({ node, depth }, index) => (
+                        <li key={node.id} className="plan-arrive" style={{ '--i': index } as CSSProperties}>
+                            {card(node, depth)}
+                        </li>
                     ))}
                 </ol>
                 {fog.length > 0 && (
@@ -149,11 +152,16 @@ export function PlanBar({
     const [continuing, setContinuing] = useState(false);
     const [text, setText] = useState('');
     const [sending, setSending] = useState(false);
+    const [sent, setSent] = useState<number | null>(null);
     const drafts = draftCount(plan);
     const send = async () => {
         setSending(true);
         await settleDrafts();
-        await act(`${planUrl}/rounds`, 'POST');
+        const round = plan.round + 1;
+        if (await act(`${planUrl}/rounds`, 'POST')) {
+            setSent(round);
+            window.setTimeout(() => setSent((shown) => (shown === round ? null : shown)), 5000);
+        }
         setSending(false);
     };
     const here = plan.editable || (plan.here && plan.state === 'confirmed');
@@ -174,8 +182,18 @@ export function PlanBar({
                 </p>
             )}
             {here && plan.state === 'open' && drafts === 0 && !sending && (
-                <p className="flex min-h-11 items-center justify-center rounded-lg bg-ink/5 px-4 text-sm text-muted">
-                    {t('plan.pick_to_send')}
+                <p
+                    role="status"
+                    className={`flex min-h-11 items-center justify-center gap-1.5 rounded-lg px-4 text-sm transition-colors duration-200 ease-ui ${sent ? 'plan-arrive bg-accent/10 font-medium text-accent' : 'bg-ink/5 text-muted'}`}
+                >
+                    {sent ? (
+                        <>
+                            <CheckIcon />
+                            {t('plan.sent', { round: sent })}
+                        </>
+                    ) : (
+                        t('plan.pick_to_send')
+                    )}
                 </p>
             )}
             {here && plan.state === 'open' && (drafts > 0 || sending) && (

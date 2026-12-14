@@ -148,7 +148,7 @@ function CardNode({ data, selected }: NodeProps<Node<CardData, 'card'>>) {
             <span className="flex items-center gap-1 text-xs text-muted">
                 {t(KIND_LABELS[node.kind])}
                 {node.situation === 'settled' && (
-                    <span className="ml-auto flex items-center gap-1 font-medium text-accent">
+                    <span className="plan-decided ml-auto flex items-center gap-1 font-medium text-accent">
                         <CheckIcon />
                         {t('plan.decided')}
                     </span>
