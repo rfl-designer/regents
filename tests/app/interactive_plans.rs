@@ -1412,3 +1412,77 @@ async fn the_end_routes_answer_404_outside_the_channel_and_409_outside_the_plan(
 
     Ok(())
 }
+
+#[laravel::test]
+async fn an_interview_goes_from_the_first_node_to_the_decision_document_and_the_next_column(
+    app: Application,
+) -> laravel::Result<()> {
+    let mut interview = interview(&app, "grill_me").await?;
+    let owner = interview.line.world.owner.clone();
+    let (ok, text) = interview
+        .write(json!([question("a", json!([])), question("b", json!(["a"]))]))
+        .await;
+    assert!(ok, "{text}");
+    finish(&mut interview.daemon, interview.run_id, FinishResult::Completed).await;
+
+    let (a, b) = (
+        interview.node("Pergunta a").await?.id,
+        interview.node("Pergunta b").await?.id,
+    );
+    interview
+        .draft(&app, &owner, a, json!({ "option": "B" }))
+        .await
+        .assert_ok();
+    interview.send(&app).await.assert_ok();
+    interview.run_id = start_of(&mut interview.daemon).await.run_id;
+    let (ok, text) = interview
+        .tool("plan_propose_close", json!({ "summary": "Falta b." }))
+        .await;
+    assert!(!ok && text.contains("Pergunta b"), "{text}");
+    finish(&mut interview.daemon, interview.run_id, FinishResult::Completed).await;
+
+    interview
+        .draft(&app, &owner, b, json!({ "option": "A" }))
+        .await
+        .assert_ok();
+    interview.send(&app).await.assert_ok();
+    interview.run_id = start_of(&mut interview.daemon).await.run_id;
+    let (ok, text) = interview
+        .tool(
+            "plan_propose_close",
+            json!({ "summary": "Login por link; senha fica de fora." }),
+        )
+        .await;
+    assert!(ok, "{text}");
+    finish(&mut interview.daemon, interview.run_id, FinishResult::Completed).await;
+
+    app.post(interview.at("/closing"))
+        .acting_as(&owner)
+        .json(json!({}))
+        .await
+        .assert_ok();
+    interview.run_id = start_of(&mut interview.daemon).await.run_id;
+    let (ok, text) = interview
+        .tool(
+            "plan_write_document",
+            json!({ "content": "# Decisões\n\n- Link mágico.\n- Sem senha." }),
+        )
+        .await;
+    assert!(ok, "{text}");
+    let (ok, text) = interview
+        .tool("complete_task", json!({ "summary": "Documento gravado." }))
+        .await;
+    assert!(ok, "{text}");
+    finish(&mut interview.daemon, interview.run_id, FinishResult::Completed).await;
+
+    let plan = interview.plan().await?;
+    assert_eq!(plan.state, PlanState::Closed);
+    assert_eq!(plan.round, 2);
+    assert_eq!(fresh(&interview.task).await?.column_id, interview.line.backlog);
+    let page = WikiPage::find_or_fail(plan.wiki_page_id.expect("the DecisionDocument")).await?;
+    assert!(page.content.contains("Link mágico"));
+    let body: Value = app.get(interview.at("")).acting_as(&owner).await.assert_ok().json();
+    assert_eq!((&body["state"], &body["editable"]), (&json!("closed"), &json!(false)));
+
+    Ok(())
+}
