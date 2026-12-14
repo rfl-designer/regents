@@ -1,0 +1,20 @@
+[
+    {
+        "file": "src/actions/mcp_plan_tools.rs",
+        "find": "    if !matches!(before.situation, NodeSituation::Open | NodeSituation::Fog) {",
+        "replace": "    if !matches!(before.situation, NodeSituation::Open | NodeSituation::Fog | NodeSituation::Settled) {",
+        "why": "um nó settled volta a mudar"
+    },
+    {
+        "file": "src/actions/mcp_plan_tools.rs",
+        "find": "    if item.kind.is_some_and(|kind| kind != before.kind) {",
+        "replace": "    if item.kind.is_some_and(|kind| kind != before.kind && false) {",
+        "why": "o tipo de um nó muda"
+    },
+    {
+        "file": "src/actions/mcp_plan_tools.rs",
+        "find": "            NodeSituation::Fog => before.situation == NodeSituation::Fog,",
+        "replace": "            NodeSituation::Fog => true,",
+        "why": "um nó open volta para a neblina"
+    }
+]

@@ -1,0 +1,5 @@
+comando: DATABASE_URL=postgres://postgres:password@127.0.0.1:55425/laravel_test REDIS_URL=redis://127.0.0.1:56425 CARGO_TARGET_DIR=/home/rafael/.cache/lumi-task25/verify-target cargo test -q --test app interactive_plans::
+killed  src/actions/interactive_plans.rs  um documento antigo libera o complete_task
+killed  src/actions/interactive_plans.rs  Pedir o documento some sem Run na fila
+
+2 de 2 defeitos válidos pegos (2 plantados). Rodado à mão: o 100x verify mutate falha ao copiar .claude/skills/100x (link simbólico de pasta).

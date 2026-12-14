@@ -1575,3 +1575,45 @@ ts	id	event	commit	hash	note	result
 2026-12-13T17:40:53Z	files-state	run	427d21a	80a32458de8ed195	exit 0, 21.4 s	holds
 2026-12-13T17:41:20Z	files-state	sync	427d21a	80a32458de8ed195	Li o diff de src/actions/attachments.rs e dos arquivos de anexos desde o último sync: o alcance do Maestro passou a decidir fetch_attachment (in_scope com mcp_tools::reads), sem mudar a promessa da regra; verify run no head 427d21a: exit 0 na 3ª rodada; as 2 falhas foram o ack intermitente de mcp_attachments com a máquina carregada	holds
 2026-12-13T17:41:56Z	waived-resources-js-components-sectionflyout-tsx	waive	a6e54e1		Tela da main (barra lateral): esta branch não muda o arquivo; git diff entre a base da branch e o head não mostra nada; a diferença vem da main local antiga	waived
+2026-12-14T01:39:46Z	plan-state	add	bb522a5	dc56feced0f20bbd	Um Quadro está em open, closing, confirmed ou closed e um nó em open, settled, fog, out_of_scope ou discarded; só um nó open ou fog muda, o tipo nunca muda e nada volta para fog	unchecked
+2026-12-14T01:39:46Z	plan-transition	add	bb522a5	dc56feced0f20bbd	O Quadro vai de open a closing só sem nó open ou fog, de closing a confirmed só pela confirmação, e de confirmed a open só sem Run na fila	unchecked
+2026-12-14T01:39:47Z	plan-precondition	add	bb522a5	dc56feced0f20bbd	Um rascunho só entra num nó open da Fronteira, de tipo que aceita resposta, com o Quadro open e a Task no InteractivePlan	unchecked
+2026-12-14T01:39:48Z	plan-postcondition	add	bb522a5	dc56feced0f20bbd	Enviar a rodada sobe round em 1, deixa cada question com rascunho settled com answered_by e answered_round iguais à rodada, e apaga os rascunhos	unchecked
+2026-12-14T01:39:48Z	plan-invariant	add	bb522a5	dc56feced0f20bbd	As dependências do Quadro nunca formam ciclo, e um Run do wayfinder resolve no máximo um ticket além de research	unchecked
+2026-12-14T01:39:49Z	plan-liveness	add	bb522a5	dc56feced0f20bbd	Com um Member presente, um Quadro confirmed nunca fica preso: sem Run na fila ele continua ou pede o documento, e complete_task só passa com o documento gravado depois da última confirmação	unchecked
+2026-12-14T01:41:29Z	plan-state	run	bb522a5	dc56feced0f20bbd	exit 0, 23.1 s	holds
+2026-12-14T01:41:54Z	plan-transition	run	bb522a5	dc56feced0f20bbd	exit 0, 24.5 s	holds
+2026-12-14T01:42:20Z	plan-precondition	run	bb522a5	dc56feced0f20bbd	exit 0, 24.3 s	holds
+2026-12-14T01:42:45Z	plan-postcondition	run	bb522a5	dc56feced0f20bbd	exit 0, 23.1 s	holds
+2026-12-14T01:43:10Z	plan-invariant	run	bb522a5	dc56feced0f20bbd	exit 0, 25.6 s	holds
+2026-12-14T01:43:37Z	plan-liveness	run	bb522a5	dc56feced0f20bbd	exit 0, 25.8 s	holds
+2026-12-14T01:44:44Z	plan-state	run	bb522a5	dc56feced0f20bbd	exit 0, 28.4 s	holds
+2026-12-14T01:45:14Z	plan-transition	run	bb522a5	dc56feced0f20bbd	exit 0, 25.2 s	holds
+2026-12-14T01:45:41Z	plan-precondition	run	bb522a5	dc56feced0f20bbd	exit 0, 22.7 s	holds
+2026-12-14T01:46:05Z	plan-postcondition	run	bb522a5	dc56feced0f20bbd	exit 0, 25.6 s	holds
+2026-12-14T01:46:32Z	plan-invariant	run	bb522a5	dc56feced0f20bbd	exit 0, 22.2 s	holds
+2026-12-14T01:46:56Z	plan-liveness	run	bb522a5	dc56feced0f20bbd	exit 0, 22.5 s	holds
+2026-12-14T01:56:09Z	waived-database-migrations-2026-12-27-000002-create-interactive-plans-rs	waive	d463973		Só esquema: tabelas, colunas e chaves; as regras que usam estes campos estão em plan-state..plan-liveness	waived
+2026-12-14T01:56:09Z	waived-database-migrations-2026-12-27-000003-add-decision-node-to-messages-rs	waive	d463973		Só esquema: tabelas, colunas e chaves; as regras que usam estes campos estão em plan-state..plan-liveness	waived
+2026-12-14T01:56:09Z	waived-database-migrations-2026-12-27-000004-add-closing-summary-to-interactive-plans-rs	waive	d463973		Só esquema: tabelas, colunas e chaves; as regras que usam estes campos estão em plan-state..plan-liveness	waived
+2026-12-14T01:56:09Z	waived-database-migrations-2026-12-27-000001-add-interactive-plan-to-boards-rs	waive	d463973		Uma linha que chama boards::add_interactive_plan_to_every_board; o teste boards::the_migration_puts_the_interactive_plan_first_in_every_board cobre a regra	waived
+2026-12-14T01:56:10Z	waived-src-http-handlers-interactive-plans-rs	waive	d463973		Cola HTTP: valida o corpo e chama actions/interactive_plans.rs; as regras e os códigos 404/409/422 estão em plan-precondition e nos testes interactive_plans::the_actions_on_the_quadro_answer_404...	waived
+2026-12-14T01:56:10Z	waived-src-http-handlers-plan-closings-rs	waive	d463973		Cola HTTP: valida o corpo e chama actions/interactive_plans.rs; as regras e os códigos 404/409/422 estão em plan-precondition e nos testes interactive_plans::the_actions_on_the_quadro_answer_404...	waived
+2026-12-14T01:56:10Z	waived-src-http-handlers-plan-documents-rs	waive	d463973		Cola HTTP: valida o corpo e chama actions/interactive_plans.rs; as regras e os códigos 404/409/422 estão em plan-precondition e nos testes interactive_plans::the_actions_on_the_quadro_answer_404...	waived
+2026-12-14T01:56:10Z	waived-src-http-handlers-plan-doubts-rs	waive	d463973		Cola HTTP: valida o corpo e chama actions/interactive_plans.rs; as regras e os códigos 404/409/422 estão em plan-precondition e nos testes interactive_plans::the_actions_on_the_quadro_answer_404...	waived
+2026-12-14T01:56:10Z	waived-src-http-handlers-plan-drafts-rs	waive	d463973		Cola HTTP: valida o corpo e chama actions/interactive_plans.rs; as regras e os códigos 404/409/422 estão em plan-precondition e nos testes interactive_plans::the_actions_on_the_quadro_answer_404...	waived
+2026-12-14T01:56:10Z	waived-src-http-handlers-plan-rounds-rs	waive	d463973		Cola HTTP: valida o corpo e chama actions/interactive_plans.rs; as regras e os códigos 404/409/422 estão em plan-precondition e nos testes interactive_plans::the_actions_on_the_quadro_answer_404...	waived
+2026-12-14T01:56:11Z	waived-src-actions-interview-protocols-rs	waive	d463973		Só texto dos protocolos de entrevista; o teste run_input::the_run_of_the_interactive_plan_reads_the_protocol_of_its_style confere que o Run o recebe	waived
+2026-12-14T01:56:12Z	waived-resources-js-components-planboard-tsx	waive	d463973		Tela e layout; a lógica da Fronteira, da ordem e dos rascunhos está em resources/js/lib/plan.ts (linha plan-ui-drafts)	waived
+2026-12-14T01:56:12Z	waived-resources-js-components-plancanvas-tsx	waive	d463973		Tela e layout; a lógica da Fronteira, da ordem e dos rascunhos está em resources/js/lib/plan.ts (linha plan-ui-drafts)	waived
+2026-12-14T01:56:12Z	waived-resources-js-components-plannodecard-tsx	waive	d463973		Tela e layout; a lógica da Fronteira, da ordem e dos rascunhos está em resources/js/lib/plan.ts (linha plan-ui-drafts)	waived
+2026-12-14T01:56:12Z	waived-resources-js-components-invitations-tsx	waive	d463973		Tela e layout; a lógica da Fronteira, da ordem e dos rascunhos está em resources/js/lib/plan.ts (linha plan-ui-drafts)	waived
+2026-12-14T02:10:52Z	plan-ui-drafts	add	b5c41e3	29a02b3c40a299f3	Enviar a rodada espera cada texto digitado e cada escrita de rascunho no caminho, e não envia se um deles falhou	unchecked
+2026-12-14T02:32:31Z	plan-ui-drafts	run	739004a	29a02b3c40a299f3	exit 0, 11.4 s	holds
+2026-12-14T02:32:43Z	plan-state	run	739004a	dc56feced0f20bbd	exit 101, 27.1 s	broken
+2026-12-14T02:33:59Z	plan-state	run	739004a	dc56feced0f20bbd	exit 0, 392.4 s	holds
+2026-12-14T02:40:32Z	plan-transition	run	739004a	dc56feced0f20bbd	exit 0, 23.4 s	holds
+2026-12-14T02:40:56Z	plan-precondition	run	739004a	dc56feced0f20bbd	exit 0, 27.4 s	holds
+2026-12-14T02:41:24Z	plan-postcondition	run	739004a	dc56feced0f20bbd	exit 0, 23.5 s	holds
+2026-12-14T02:41:49Z	plan-invariant	run	739004a	dc56feced0f20bbd	exit 0, 23.8 s	holds
+2026-12-14T02:42:13Z	plan-liveness	run	739004a	dc56feced0f20bbd	exit 0, 22 s	holds

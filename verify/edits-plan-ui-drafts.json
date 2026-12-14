@@ -1,0 +1,20 @@
+[
+    {
+        "file": "resources/js/lib/plan.ts",
+        "find": "    return results.every(Boolean);",
+        "replace": "    return true;",
+        "why": "uma falha de rascunho não para a rodada"
+    },
+    {
+        "file": "resources/js/lib/plan.ts",
+        "find": "    const results = await Promise.all([...saves.map((save) => save()), ...inFlight]);",
+        "replace": "    const results = await Promise.all(saves.map((save) => save()));",
+        "why": "a rodada não espera as escritas no caminho"
+    },
+    {
+        "file": "resources/js/lib/plan.ts",
+        "find": "    unsaved.clear();\n",
+        "replace": "",
+        "why": "um texto que falhou trava todas as rodadas seguintes"
+    }
+]

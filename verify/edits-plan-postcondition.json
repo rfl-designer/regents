@@ -1,0 +1,20 @@
+[
+    {
+        "file": "src/actions/interactive_plans.rs",
+        "find": "        let round = plan.round + 1;",
+        "replace": "        let round = plan.round;",
+        "why": "a rodada não sobe"
+    },
+    {
+        "file": "src/actions/interactive_plans.rs",
+        "find": "                crate::models::NodeKind::Question => NodeSituation::Settled,",
+        "replace": "                crate::models::NodeKind::Question => node.situation,",
+        "why": "a question respondida fica open"
+    },
+    {
+        "file": "src/actions/interactive_plans.rs",
+        "find": "                draft_option: None,\n                draft_text: None,\n                draft_member_id: None,\n            })\n            .await?;\n        }\n        update!(plan { round: round }).await?;",
+        "replace": "            })\n            .await?;\n        }\n        update!(plan { round: round }).await?;",
+        "why": "o rascunho fica depois da rodada"
+    }
+]
