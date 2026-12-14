@@ -1681,3 +1681,11 @@ ts	id	event	commit	hash	note	result
 2026-12-14T11:40:40Z	plan-ui-drafts	sync	6521fb0	de194bcdb9e55676	li planReads e usePlan em resources/js/lib/plan.ts: a fila de rascunhos não mudou, só a ordem das leituras do Quadro; a propriedade segue igual	holds
 2026-12-14T11:42:11Z	waived-resources-js-components-wikitree-tsx	waive	48f884b		veio da main no merge b1e47a8 (design da Wiki); fora do Quadro, esta Task não mudou o arquivo	waived
 2026-12-14T11:42:12Z	waived-resources-js-lib-markdown-ts	waive	48f884b		veio da main no merge b1e47a8 (markdown das mensagens); fora do Quadro, esta Task não mudou o arquivo	waived
+2026-12-14T18:38:33Z	funnel-tailnet-never-refused	add	3072156	9c639482b3cb6a90	Um request sem o header tailscale-funnel-request nunca é recusado por guard_funnel, com PublicAccess ligado ou desligado	unchecked
+2026-12-14T18:38:33Z	funnel-off-refused-everywhere	add	3072156	9c639482b3cb6a90	Com public_access false, todo request com o header do Funnel recebe 403, em qualquer caminho	unchecked
+2026-12-14T18:38:34Z	funnel-on-device-only	add	3072156	9c639482b3cb6a90	Com public_access true, um request do Funnel recebe 403 se e só se o caminho começa com /api/device ou é /device/install.sh (com ou sem barra final)	unchecked
+2026-12-14T18:38:35Z	gateway-risk	run	3072156	1326e11eb3a8e50d	exit 0, 65.2 s	holds
+2026-12-14T18:39:40Z	gateway-call	run	3072156	37b0c944bf706b43	exit 0, 102.3 s	holds
+2026-12-14T18:48:54Z	funnel-tailnet-never-refused	run	3072156	9c639482b3cb6a90	exit 0, 1 s	holds
+2026-12-14T18:48:56Z	funnel-off-refused-everywhere	run	3072156	9c639482b3cb6a90	exit 0, 0.6 s	holds
+2026-12-14T18:48:57Z	funnel-on-device-only	run	3072156	9c639482b3cb6a90	exit 0, 0.8 s	holds

@@ -10,12 +10,13 @@ use crate::support::tailscale::{login_of, via_funnel};
 #[middleware]
 pub async fn guard_funnel(request: Request, next: Next) -> laravel::Result<Response> {
     let public_access = laravel::config().section::<Tailscale>().public_access;
-    laravel::abort_if(
-        via_funnel(&request) && (!public_access || for_a_device(request.path())),
-        403,
-    )?;
+    laravel::abort_if(refuses(via_funnel(&request), public_access, request.path()), 403)?;
 
     Ok(next.run(request).await)
+}
+
+fn refuses(via_funnel: bool, public_access: bool, path: &str) -> bool {
+    via_funnel && (!public_access || for_a_device(path))
 }
 
 /// The router also matches a path with a trailing slash, so the comparison ignores it.
@@ -40,4 +41,60 @@ pub async fn recognize_tailscale_user(auth: Auth<User>, request: Request, next: 
     }
 
     Ok(next.run(request).await)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::refuses;
+
+    const DEVICE: [&str; 7] = [
+        "/api/device",
+        "/api/device/",
+        "/api/device/pairings",
+        "/api/device/pairings/token",
+        "/api/device/channel",
+        "/device/install.sh",
+        "/device/install.sh/",
+    ];
+    const OTHER: [&str; 9] = [
+        "/",
+        "/login",
+        "/up",
+        "/devices/pair",
+        "/devices/pair/ABCD2345",
+        "/device/install",
+        "/device/install.sh.bak",
+        "/api/user",
+        "/setup/token",
+    ];
+
+    fn every_path() -> impl Iterator<Item = &'static str> {
+        DEVICE.into_iter().chain(OTHER)
+    }
+
+    #[test]
+    fn the_tailnet_is_never_refused() {
+        for public_access in [false, true] {
+            for path in every_path() {
+                assert!(!refuses(false, public_access, path), "{path}");
+            }
+        }
+    }
+
+    #[test]
+    fn without_public_access_funnel_is_refused_everywhere() {
+        for path in every_path() {
+            assert!(refuses(true, false, path), "{path}");
+        }
+    }
+
+    #[test]
+    fn with_public_access_funnel_is_refused_only_on_device_paths() {
+        for path in DEVICE {
+            assert!(refuses(true, true, path), "{path}");
+        }
+        for path in OTHER {
+            assert!(!refuses(true, true, path), "{path}");
+        }
+    }
 }
