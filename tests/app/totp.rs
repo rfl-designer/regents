@@ -345,3 +345,25 @@ async fn the_sixth_try_in_a_minute_is_an_error_of_the_field(app: Application) ->
 
     Ok(())
 }
+
+#[laravel::test]
+async fn a_refused_code_is_not_kept_as_old_input(app: Application) -> laravel::Result<()> {
+    let world = world().await?;
+    app.post("/totp").acting_as(&world.owner).await;
+    let secret = row_of(&world.owner)
+        .await?
+        .expect("a pending TOTP")
+        .secret
+        .as_str()
+        .to_owned();
+
+    app.put("/totp")
+        .acting_as(&world.owner)
+        .header("referer", page_url(&world))
+        .form(json!({ "code": wrong_code(&secret) }))
+        .await
+        .assert_redirect()
+        .assert_session_missing_input("code");
+
+    Ok(())
+}

@@ -74,7 +74,7 @@ pub fn configure() -> ApplicationBuilder {
         })
         // A failed form never flashes a token or a secret back to the session.
         .with_errors(|errors, _| {
-            errors.dont_flash(["credential", "value"]);
+            errors.dont_flash(["credential", "value", "code"]);
         })
         .with_routing(|routing, config| {
             if config.section::<Features>().workspace {

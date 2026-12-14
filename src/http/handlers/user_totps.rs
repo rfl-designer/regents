@@ -77,13 +77,13 @@ pub async fn destroy(
                 .into());
         }
     }
-    // The sessions end first: if that fails, the TOTP is still active and a new try does it all again.
+    // The TOTP goes last: if a step before fails, it is still active and a new try does it all again.
     totp::end_sessions(&user, Some(&session.id())).await?;
-    totp::remove(&user).await?;
-    inertia.clear_history();
     // The guard reuses the token on the loaded `User`: this one comes without it, so the cookie gets a new token.
     let fresh = User::find_or_fail(user.id).await?;
     auth.login(&fresh).remember(true).await?;
+    totp::remove(&user).await?;
+    inertia.clear_history();
     session.put(VERIFIED, user.id);
 
     Ok(Redirect::back())

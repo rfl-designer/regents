@@ -1,5 +1,5 @@
 import { router, useForm, usePage } from '@inertiajs/react';
-import { type ReactNode, type Ref, useRef, useState } from 'react';
+import { type ReactNode, type Ref, useEffect, useRef, useState } from 'react';
 
 import { Problem, fieldClass } from '@/components/AgentFormParts';
 import { CheckIcon, ChevronIcon } from '@/components/Icons';
@@ -296,6 +296,18 @@ export function TotpCard({ totp, vouched }: { totp: Totp; vouched: boolean }) {
     const activeStatus = useRef<HTMLParagraphElement>(null);
     const start = useRef<HTMLParagraphElement>(null);
     const enroll = useRef<HTMLButtonElement>(null);
+    const pending = totp.enrollment !== null;
+    // A page with the secret may come back from the history or from a tab left open: ask the server again, so a TOTP
+    // confirmed or cancelled meanwhile shows as it is.
+    useEffect(() => {
+        if (!pending) return;
+        const refresh = () => {
+            if (document.visibilityState === 'visible') router.reload({ only: ['totp'] });
+        };
+        refresh();
+        document.addEventListener('visibilitychange', refresh);
+        return () => document.removeEventListener('visibilitychange', refresh);
+    }, [pending]);
     const sendCode = () =>
         confirm.put('/totp', {
             preserveScroll: true,

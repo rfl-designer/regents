@@ -169,6 +169,17 @@ pub async fn create_active(user: &User, confirmed: &ConfirmedTotp) -> laravel::R
     Ok(())
 }
 
+/// The state the preferences page shows, from one read: `active` and the enrollment never disagree.
+pub async fn state_of(user: &User) -> laravel::Result<(bool, Option<Enrollment>)> {
+    let row = UserTotp::query().filter(UserTotp::user_id.eq(user.id)).first().await?;
+
+    Ok(match row {
+        Some(row) if row.is_active() => (true, None),
+        Some(row) => (false, Some(enrollment_of(&user.email, &row.secret_bytes()))),
+        None => (false, None),
+    })
+}
+
 pub async fn is_active_for(user: &User) -> laravel::Result<bool> {
     UserTotp::query()
         .filter(UserTotp::user_id.eq(user.id) & UserTotp::confirmed_at.is_not_null())

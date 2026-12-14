@@ -34,12 +34,9 @@ pub async fn show(current: CurrentMember, request: Request) -> laravel::Result<P
     });
     // The only prop that carries the secret, and only while the TOTP is `pending`: that page stays encrypted in the
     // browser history, and confirming, cancelling or removing clears the key.
-    let enrollment = totp::pending_enrollment(user).await?;
+    let (active, enrollment) = totp::state_of(user).await?;
     let secret_on_page = enrollment.is_some();
-    let totp = json!({
-        "active": totp::is_active_for(user).await?,
-        "enrollment": enrollment.map(enrollment_props),
-    });
+    let totp = json!({ "active": active, "enrollment": enrollment.map(enrollment_props) });
 
     Ok(inertia::render(
         "notifications/Show",
