@@ -1,0 +1,31 @@
+FAIL
+defeito plantado: cadastrar de novo apaga um TOTP active (src/actions/totp.rs)
+comando: DATABASE_URL=postgres://postgres@127.0.0.1/regents_task54_test CARGO_INCREMENTAL=0 cargo test -q --lib support::totp && DATABASE_URL=postgres://postgres@127.0.0.1/regents_task54_test CARGO_INCREMENTAL=0 cargo test -q --test app totp::
+
+
+running 4 tests
+....
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 33 filtered out; finished in 0.00s
+
+
+running 13 tests
+.. 2/13
+totp::enrolling_again_over_an_active_totp_is_refused --- FAILED
+..........
+failures:
+
+---- totp::enrolling_again_over_an_active_totp_is_refused stdout ----
+
+thread 'totp::enrolling_again_over_an_active_totp_is_refused' (2062318) panicked at tests/app/totp.rs:147:10:
+expected a validation error for `code` containing `O app autenticador já está cadastrado.`
+
+302 Found, redirecting to http://localhost/
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+
+failures:
+    totp::enrolling_again_over_an_active_totp_is_refused
+
+test result: FAILED. 12 passed; 1 failed; 0 ignored; 0 measured; 1094 filtered out; finished in 5.94s
+
+error: test failed, to rerun pass `--test app`

@@ -1,0 +1,26 @@
+[
+ {
+  "file": "src/models/user_totp.rs",
+  "find": "        self.confirmed_at.is_some()",
+  "replace": "        true",
+  "why": "is_active diz sim para pending: o estado pending some"
+ },
+ {
+  "file": "src/actions/totp.rs",
+  "find": "        Some(row) if row.is_active() => (true, None),",
+  "replace": "        Some(row) if row.is_active() => (true, Some(enrollment_of(&user.email, &row.secret_bytes()))),",
+  "why": "a tela recebe o segredo também com o TOTP active"
+ },
+ {
+  "file": "src/actions/totp.rs",
+  "find": "        Some(row) => (false, Some(",
+  "replace": "        Some(row) => (true, Some(",
+  "why": "pending conta como active na tela"
+ },
+ {
+  "file": "src/actions/totp.rs",
+  "find": "        .filter(UserTotp::user_id.eq(user.id) & UserTotp::confirmed_at.is_not_null())\n        .exists()",
+  "replace": "        .filter(UserTotp::user_id.eq(user.id))\n        .exists()",
+  "why": "remover vale também para um pending"
+ }
+]

@@ -1,0 +1,4 @@
+totp-liveness: 3 de 3 defeitos plantados pegos (runner à mão: a cópia do CLI não segue links de pasta; rodado com compilação incremental numa pasta de build só da cópia)
+caught	src/actions/totp.rs	verify nunca aceita
+caught	src/actions/totp.rs	o código certo de agora nunca confirma
+caught	src/support/totp.rs	nenhum código de 6 dígitos passa

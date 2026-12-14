@@ -1,0 +1,32 @@
+[
+  {
+    "file": "src/actions/totp.rs",
+    "find": "            if existing.is_active() {\n                return Ok(false);",
+    "replace": "            if false {\n                return Ok(false);",
+    "why": "cadastrar de novo apaga um TOTP active"
+  },
+  {
+    "file": "src/actions/totp.rs",
+    "find": "            confirmed_at: laravel::now(),\n            last_used_step: step,\n        })",
+    "replace": "            last_used_step: step,\n        })",
+    "why": "confirmar não leva pending a active"
+  },
+  {
+    "file": "src/actions/totp.rs",
+    "find": "        let Some(mut pending) = locked(user).await?.filter(|row| !row.is_active()) else {",
+    "replace": "        let Some(mut pending) = locked(user).await? else {",
+    "why": "confirmar aceita um TOTP já active"
+  },
+  {
+    "file": "src/http/handlers/user_totps.rs",
+    "find": "    if !totp::is_active_for(&user).await? {\n        return Ok(Redirect::back());\n    }",
+    "replace": "",
+    "why": "DELETE /totp apaga também um pending"
+  },
+  {
+    "file": "src/http/handlers/user_totp_enrollments.rs",
+    "find": "    totp::cancel_pending(&user).await?;\n",
+    "replace": "",
+    "why": "cancelar não apaga o pending"
+  }
+]

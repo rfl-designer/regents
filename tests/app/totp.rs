@@ -393,3 +393,21 @@ async fn the_sixth_password_in_a_minute_is_an_error_of_the_field(app: Applicatio
 
     Ok(())
 }
+
+#[laravel::test]
+async fn confirming_again_over_an_active_totp_is_refused(app: Application) -> laravel::Result<()> {
+    let world = world().await?;
+    let active = active_totp(&world.owner).await?;
+
+    app.put("/totp")
+        .acting_as(&world.owner)
+        .json(json!({ "code": code_now(&active.secret) }))
+        .await
+        .assert_invalid_messages(&[("code", "Código inválido.")]);
+
+    let row = row_of(&world.owner).await?.expect("still active");
+    assert_eq!(row.confirmed_at, active.confirmed_at);
+    assert_eq!(row.last_used_step, active.last_used_step);
+
+    Ok(())
+}

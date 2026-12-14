@@ -1,0 +1,6 @@
+totp-postcondition: 5 de 5 defeitos plantados pegos (runner à mão: a cópia do CLI não segue links de pasta; rodado com compilação incremental numa pasta de build só da cópia)
+caught	src/http/handlers/user_totps.rs	confirmar não marca a sessão verificada
+caught	src/actions/totp.rs	confirmar não grava o passo usado
+caught	src/http/handlers/user_totps.rs	remover não apaga a linha
+caught	src/actions/totp.rs	o cookie lembrar-me antigo segue valendo
+caught	src/http/handlers/user_totps.rs	o cookie novo reusa o token antigo

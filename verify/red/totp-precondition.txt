@@ -1,0 +1,57 @@
+FAIL
+defeito plantado: remover sem a senha certa (src/http/handlers/user_totps.rs)
+comando: DATABASE_URL=postgres://postgres@127.0.0.1/regents_task54_test CARGO_INCREMENTAL=0 cargo test -q --lib support::totp && DATABASE_URL=postgres://postgres@127.0.0.1/regents_task54_test CARGO_INCREMENTAL=0 cargo test -q --test app totp::
+
+
+running 4 tests
+....
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 33 filtered out; finished in 0.01s
+
+
+running 13 tests
+..... 5/13
+totp::removing_needs_the_current_password_unless_the_linked_login_vouches --- FAILED
+. 7/13
+totp::the_sixth_password_in_a_minute_is_an_error_of_the_field --- FAILED
+.....
+failures:
+
+---- totp::removing_needs_the_current_password_unless_the_linked_login_vouches stdout ----
+
+thread 'totp::removing_needs_the_current_password_unless_the_linked_login_vouches' (2082077) panicked at tests/app/totp.rs:165:10:
+expected a validation error for `current_password` containing `A senha atual não confere.`
+
+302 Found, redirecting to http://localhost/
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+---- totp::the_sixth_password_in_a_minute_is_an_error_of_the_field stdout ----
+
+thread 'totp::the_sixth_password_in_a_minute_is_an_error_of_the_field' (2082085) panicked at tests/app/totp.rs:381:14:
+expected a validation error for `current_password` containing `A senha atual não confere.`
+
+302 Found, redirecting to http://localhost/
+
+
+failures:
+    totp::removing_needs_the_current_password_unless_the_linked_login_vouches
+    totp::the_sixth_password_in_a_minute_is_an_error_of_the_field
+
+test result: FAILED. 11 passed; 2 failed; 0 ignored; 0 measured; 1094 filtered out; finished in 5.71s
+
+warning: unused variable: `known`
+  --> src/http/handlers/user_totps.rs:75:13
+   |
+75 |         let known = match &form.current_password {
+   |             ^^^^^ help: if this is intentional, prefix it with an underscore: `_known`
+   |
+   = note: `#[warn(unused_variables)]` (part of `#[warn(unused)]`) on by default
+
+warning: unused variable: `known`
+  --> src/http/handlers/user_totps.rs:75:13
+   |
+75 |         let known = match &form.current_password {
+   |             ^^^^^ help: if this is intentional, prefix it with an underscore: `_known`
+   |
+   = note: `#[warn(unused_variables)]` (part of `#[warn(unused)]`) on by default
+
+error: test failed, to rerun pass `--test app`

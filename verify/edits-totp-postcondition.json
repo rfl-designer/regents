@@ -1,0 +1,32 @@
+[
+ {
+  "file": "src/http/handlers/user_totps.rs",
+  "find": "    totp::confirm(&user, &form.code).await.map_err(code_error)?;\n    session.put(VERIFIED, user.id);",
+  "replace": "    totp::confirm(&user, &form.code).await.map_err(code_error)?;",
+  "why": "confirmar não marca a sessão verificada"
+ },
+ {
+  "file": "src/actions/totp.rs",
+  "find": "            confirmed_at: laravel::now(),\n            last_used_step: step,\n        })",
+  "replace": "            confirmed_at: laravel::now(),\n        })",
+  "why": "confirmar não grava o passo usado"
+ },
+ {
+  "file": "src/http/handlers/user_totps.rs",
+  "find": "    totp::remove(&user).await?;\n    inertia.clear_history();",
+  "replace": "    inertia.clear_history();",
+  "why": "remover não apaga a linha"
+ },
+ {
+  "file": "src/actions/totp.rs",
+  "find": "    db::query!(\"UPDATE users SET remember_token = NULL WHERE id = {user_id}\")\n        .update()\n        .await?;\n",
+  "replace": "",
+  "why": "o cookie lembrar-me antigo segue valendo"
+ },
+ {
+  "file": "src/http/handlers/user_totps.rs",
+  "find": "    auth.login(&fresh).remember(true).await?;",
+  "replace": "    auth.login(&user).remember(true).await?;",
+  "why": "o cookie novo reusa o token antigo"
+ }
+]
