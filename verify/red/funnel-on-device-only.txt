@@ -1,6 +1,6 @@
 FAIL
 defeito plantado à mão numa cópia (git archive HEAD), barra final escapa: 'path == "/device/install.sh"'
-comando: CARGO_TARGET_DIR=/home/rafael/.config/regents-device/worktrees/53/regents/target cargo test -q --lib http::middleware::tailscale::tests::with_public_access_funnel_is_refused_only_on_device_paths
+comando: cargo test -q --lib http::middleware::tailscale::tests::with_public_access_funnel_is_refused_only_on_device_paths
 
 
 running 1 test

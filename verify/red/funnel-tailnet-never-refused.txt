@@ -1,6 +1,6 @@
 FAIL
 defeito plantado à mão numa cópia (git archive HEAD), refuses() sem via_funnel: '!public_access || for_a_device(path)'
-comando: CARGO_TARGET_DIR=/home/rafael/.config/regents-device/worktrees/53/regents/target cargo test -q --lib http::middleware::tailscale::tests::the_tailnet_is_never_refused
+comando: cargo test -q --lib http::middleware::tailscale::tests::the_tailnet_is_never_refused
 
 warning: unused variable: `via_funnel`
   --> src/http/middleware/tailscale.rs:18:12

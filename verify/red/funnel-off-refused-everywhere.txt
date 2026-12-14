@@ -1,6 +1,6 @@
 FAIL
 defeito plantado à mão numa cópia (git archive HEAD), PublicAccess desligado ignorado: 'via_funnel && for_a_device(path)'
-comando: CARGO_TARGET_DIR=/home/rafael/.config/regents-device/worktrees/53/regents/target cargo test -q --lib http::middleware::tailscale::tests::without_public_access_funnel_is_refused_everywhere
+comando: cargo test -q --lib http::middleware::tailscale::tests::without_public_access_funnel_is_refused_everywhere
 
 warning: unused variable: `public_access`
   --> src/http/middleware/tailscale.rs:18:30
