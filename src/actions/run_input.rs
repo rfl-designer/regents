@@ -7,10 +7,10 @@ use crate::actions::channel_agents::{colleague_lines, colleagues};
 use crate::actions::routines;
 use crate::actions::runs::joined_text;
 use crate::actions::wiki::{self, Reach};
-use crate::actions::{agent_instructions, agent_memory, maestro_reach, tasks};
+use crate::actions::{agent_instructions, agent_memory, interactive_plans, interview_protocols, maestro_reach, tasks};
 use crate::models::{
-    Agent, AgentSession, Attachment, Channel, ConversationKind, DirectInfo, Member, Message, Routine, Run, RunCause,
-    RunStatus, RunTrigger,
+    Agent, AgentSession, Attachment, Channel, ColumnKind, ConversationKind, DirectInfo, Member, Message, Routine, Run,
+    RunCause, RunStatus, RunTrigger,
 };
 
 const DELTA_LIMIT: u64 = 50;
@@ -146,6 +146,17 @@ pub async fn build(run: &Run, session: &AgentSession) -> laravel::Result<RunInpu
                 description = task.description,
             );
             if column.kind.runs_agent() && column.agent_id == Some(run.agent_id) {
+                if column.kind == ColumnKind::InteractivePlan {
+                    let style = interactive_plans::of_task(task.id)
+                        .await?
+                        .map(|plan| plan.style)
+                        .unwrap_or_default();
+                    assignment.push_str(&format!(
+                        "## Interview protocol: {}\n\n{}\n\n",
+                        style.key(),
+                        interview_protocols::of(style)
+                    ));
+                }
                 assignment.push_str(&format!(
                     "## Your stage: {}\n\n{}\n\n\
                      When your stage is done, call the tool `complete_task` of the MCP server `regents` before you \

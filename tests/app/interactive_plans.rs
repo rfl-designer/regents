@@ -1,11 +1,15 @@
-use app::models::{InteractivePlan, InterviewStyle, Message, PlanState, Task};
-use laravel::model::update;
+use app::models::{
+    DecisionNode, DecisionNodeDependency, InteractivePlan, InterviewStyle, Message, NodeKind, NodeSituation, PlanState,
+    Run, Task,
+};
+use laravel::model::{create, update};
 use laravel::testing::TestResponse;
 use laravel::testing::prelude::*;
 use regents_protocol::run::FinishResult;
 use serde_json::{Value, json};
 
-use crate::boards::{Line, call, finish, fresh, line, plan_column, post, start_of, url};
+use crate::boards::{Line, call, finish, fresh, line, names, plan_column, post, runs_in, start_of, url};
+use crate::support::fake_daemon::FakeDaemon;
 
 async fn plan_of(task: &Task) -> laravel::Result<Option<InteractivePlan>> {
     InteractivePlan::query()
@@ -236,6 +240,457 @@ async fn the_quadro_answers_in_json_to_who_sees_the_task(app: Application) -> la
         .json(json!({ "style": "grill_me" }))
         .await
         .assert_not_found();
+
+    Ok(())
+}
+
+/// A `Task` in the InteractivePlan of `qa`, with the first `Run` of the interview started.
+struct Interview {
+    line: Line,
+    task: Task,
+    daemon: FakeDaemon,
+    run_id: i64,
+}
+
+async fn interview(app: &Application, style: &str) -> laravel::Result<Interview> {
+    let line = line(app).await?;
+    let plan = plan_column().await?;
+    app.put(url(&line.world, &format!("columns/{}", plan.id)))
+        .acting_as(&line.world.owner)
+        .json(json!({ "name": "InteractivePlan", "kind": "interactive_plan", "agent_id": line.qa.id, "instruction": "Entreviste o Member.", "next_column_id": line.backlog }))
+        .await
+        .assert_redirect();
+    let mut daemon = line.daemon().await;
+    let task = create_in(app, &line, plan.id, "Login", Some(style)).await?;
+    let run_id = start_of(&mut daemon).await.run_id;
+
+    Ok(Interview {
+        line,
+        task,
+        daemon,
+        run_id,
+    })
+}
+
+impl Interview {
+    async fn write(&mut self, nodes: Value) -> (bool, String) {
+        call(
+            &mut self.daemon,
+            self.run_id,
+            "plan_write_nodes",
+            json!({ "nodes": nodes }),
+        )
+        .await
+    }
+
+    async fn refused(&mut self, nodes: Value, part: &str) {
+        let (ok, text) = self.write(nodes).await;
+        assert!(!ok, "expected a refusal with {part:?}, got {text}");
+        assert!(text.contains(part), "expected {part:?} in {text}");
+    }
+
+    async fn plan(&self) -> laravel::Result<InteractivePlan> {
+        Ok(plan_of(&self.task).await?.expect("a Quadro"))
+    }
+
+    async fn nodes(&self) -> laravel::Result<Vec<DecisionNode>> {
+        DecisionNode::query()
+            .filter(DecisionNode::interactive_plan_id.eq(self.plan().await?.id))
+            .order_by(DecisionNode::id)
+            .get()
+            .await
+    }
+
+    async fn node(&self, title: &str) -> laravel::Result<DecisionNode> {
+        DecisionNode::query()
+            .filter(DecisionNode::title.eq(title))
+            .first_or_fail()
+            .await
+    }
+}
+
+fn question(reference: &str, depends_on: Value) -> Value {
+    json!({
+        "ref": reference,
+        "kind": "question",
+        "title": format!("Pergunta {reference}"),
+        "question": "Como entra o Member?",
+        "options": [
+            { "key": "A", "label": "Senha", "consequence": "Mais um formulário." },
+            { "key": "B", "label": "Link", "consequence": "Depende do e-mail." },
+        ],
+        "recommended": "B",
+        "depends_on": depends_on,
+    })
+}
+
+fn ticket(reference: &str, kind: &str) -> Value {
+    json!({ "ref": reference, "kind": kind, "title": format!("Ticket {reference}"), "question": "O que falta saber?" })
+}
+
+#[laravel::test]
+async fn only_the_run_of_the_interactive_plan_has_the_tools_of_the_quadro(app: Application) -> laravel::Result<()> {
+    let mut interview = interview(&app, "grill_me").await?;
+    let tools = names(&mut interview.daemon, interview.run_id).await;
+    assert!(tools.contains(&"plan_read".to_owned()), "{tools:?}");
+    assert!(tools.contains(&"plan_write_nodes".to_owned()), "{tools:?}");
+
+    let line = &interview.line;
+    let elsewhere = line.create(&app, line.build, "Implementar").await?;
+    let build = start_of(&mut interview.daemon).await;
+    assert_eq!(runs_in(&elsewhere).await?.len(), 1);
+    let tools = names(&mut interview.daemon, build.run_id).await;
+    assert!(!tools.iter().any(|name| name.starts_with("plan_")), "{tools:?}");
+    let (ok, text) = call(&mut interview.daemon, build.run_id, "plan_read", json!({})).await;
+    assert!(!ok, "{text}");
+
+    finish(&mut interview.daemon, build.run_id, FinishResult::Completed).await;
+    line.say(&app, &interview.task, "@dev o que acha?").await;
+    let other = start_of(&mut interview.daemon).await;
+    assert_eq!(Run::find_or_fail(other.run_id).await?.agent_id, line.dev.id);
+    let tools = names(&mut interview.daemon, other.run_id).await;
+    assert!(!tools.iter().any(|name| name.starts_with("plan_")), "{tools:?}");
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn the_agent_writes_nodes_that_cite_each_other_and_the_quadro_shows_them(
+    app: Application,
+) -> laravel::Result<()> {
+    let mut interview = interview(&app, "grill_with_docs").await?;
+
+    let (ok, text) = interview
+        .write(json!([
+            question("c", json!(["b"])),
+            question("a", json!([])),
+            question("b", json!(["a"])),
+        ]))
+        .await;
+    assert!(ok, "{text}");
+    let (a, b, c) = (
+        interview.node("Pergunta a").await?,
+        interview.node("Pergunta b").await?,
+        interview.node("Pergunta c").await?,
+    );
+    assert!(text.contains(&format!("ref a is node {}", a.id)), "{text}");
+
+    let body: Value = app
+        .get(plan_url(&interview.line, &interview.task, ""))
+        .acting_as(&interview.line.world.owner)
+        .await
+        .assert_ok()
+        .json();
+    let nodes = body["nodes"].as_array().expect("nodes");
+    assert_eq!(nodes.len(), 3);
+    let shown = |id: i64| nodes.iter().find(|node| node["id"] == json!(id)).expect("the node");
+    assert_eq!(shown(c.id)["depends_on"], json!([b.id]));
+    assert_eq!(shown(b.id)["depends_on"], json!([a.id]));
+    assert_eq!(shown(a.id)["recommended"], json!("B"));
+    assert_eq!(shown(a.id)["situation"], json!("open"));
+
+    let (ok, read) = call(&mut interview.daemon, interview.run_id, "plan_read", json!({})).await;
+    assert!(ok, "{read}");
+    let read: Value = serde_json::from_str(&read).expect("json");
+    assert_eq!(read["nodes"].as_array().map(Vec::len), Some(3));
+    assert_eq!(read["doubts"], json!([]));
+    assert!(read["nodes"][0].get("draft").is_none());
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn a_refused_write_saves_no_part_of_the_call(app: Application) -> laravel::Result<()> {
+    let mut interview = interview(&app, "grill_me").await?;
+    let (ok, text) = interview
+        .write(json!([
+            question("a", json!([])),
+            question("b", json!(["a"])),
+            question("c", json!(["b"])),
+            question("d", json!([])),
+        ]))
+        .await;
+    assert!(ok, "{text}");
+    let (a, c, d) = (
+        interview.node("Pergunta a").await?,
+        interview.node("Pergunta c").await?,
+        interview.node("Pergunta d").await?,
+    );
+    let (ok, text) = interview
+        .write(json!([{ "id": d.id, "situation": "discarded", "reason": "Ficou sem uso." }]))
+        .await;
+    assert!(ok, "{text}");
+    let mut settled = interview.node("Pergunta b").await?;
+    let foreign = {
+        let other = create_in(&app, &interview.line, interview.line.backlog, "Outra", None).await?;
+        let plan = create!(InteractivePlan {
+            task_id: other.id,
+            style: InterviewStyle::GrillMe,
+        })
+        .await?;
+        create!(DecisionNode {
+            interactive_plan_id: plan.id,
+            kind: NodeKind::Question,
+            situation: NodeSituation::Open,
+            title: "De outro Quadro".to_owned(),
+            question: "?".to_owned(),
+        })
+        .await?
+    };
+    let before = interview.nodes().await?.len();
+
+    interview
+        .refused(
+            json!([question("novo", json!([])), { "id": a.id, "depends_on": [c.id] }]),
+            "cycle",
+        )
+        .await;
+    interview
+        .refused(json!([question("novo", json!([d.id]))]), "discarded")
+        .await;
+    interview
+        .refused(json!([question("novo", json!([foreign.id]))]), "not on this Quadro")
+        .await;
+    interview
+        .refused(json!([{ "id": foreign.id, "title": "Meu" }]), "not on this Quadro")
+        .await;
+    update!(settled {
+        situation: NodeSituation::Settled
+    })
+    .await?;
+    interview
+        .refused(json!([{ "id": settled.id, "title": "Outra" }]), "settled")
+        .await;
+    interview
+        .refused(
+            json!([question("novo", json!([])), { "id": a.id, "recommended": "E" }]),
+            "Node 2: `recommended` E",
+        )
+        .await;
+    interview
+        .refused(json!([ticket("pesquisa", "research")]), "has no node of kind research")
+        .await;
+    let many: Vec<Value> = (0..31).map(|at| question(&format!("n{at}"), json!([]))).collect();
+    interview.refused(json!(many), "1 to 30 nodes").await;
+
+    assert_eq!(interview.nodes().await?.len(), before, "no refusal saves a node");
+    assert_eq!(interview.node("Pergunta a").await?.recommended.as_deref(), Some("B"));
+    assert!(dependencies(a.id).await?.is_empty());
+
+    Ok(())
+}
+
+async fn dependencies(node_id: i64) -> laravel::Result<Vec<i64>> {
+    Ok(DecisionNodeDependency::query()
+        .filter(DecisionNodeDependency::decision_node_id.eq(node_id))
+        .get()
+        .await?
+        .into_iter()
+        .map(|edge| edge.depends_on_id)
+        .collect())
+}
+
+#[laravel::test]
+async fn a_parent_is_a_grilling_ticket(app: Application) -> laravel::Result<()> {
+    let mut interview = interview(&app, "wayfinder").await?;
+    let mut child = question("filha", json!([]));
+    child["parent"] = json!("pesquisa");
+
+    interview
+        .refused(json!([ticket("pesquisa", "research"), child]), "not a grilling ticket")
+        .await;
+    assert!(interview.nodes().await?.is_empty());
+
+    child["parent"] = json!("conversa");
+    let (ok, text) = interview.write(json!([ticket("conversa", "grilling"), child])).await;
+    assert!(ok, "{text}");
+    let parent = interview.node("Ticket conversa").await?;
+    assert_eq!(interview.node("Pergunta filha").await?.parent_id, Some(parent.id));
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn a_run_of_the_wayfinder_resolves_one_ticket_besides_research(app: Application) -> laravel::Result<()> {
+    let mut interview = interview(&app, "wayfinder").await?;
+    let mut child = question("filha", json!([]));
+    child["parent"] = json!("conversa");
+    let (ok, text) = call(
+        &mut interview.daemon,
+        interview.run_id,
+        "plan_write_nodes",
+        json!({ "destination": "Uma Spec do login.", "nodes": [
+            ticket("r1", "research"),
+            ticket("r2", "research"),
+            ticket("t", "task"),
+            ticket("p", "prototype"),
+            ticket("sem", "prototype"),
+            ticket("conversa", "grilling"),
+            child,
+        ] }),
+    )
+    .await;
+    assert!(ok, "{text}");
+    assert_eq!(
+        interview.plan().await?.destination.as_deref(),
+        Some("Uma Spec do login.")
+    );
+    let id = |node: DecisionNode| node.id;
+    let (r1, r2, t, p, sem, conversa) = (
+        id(interview.node("Ticket r1").await?),
+        id(interview.node("Ticket r2").await?),
+        id(interview.node("Ticket t").await?),
+        id(interview.node("Ticket p").await?),
+        id(interview.node("Ticket sem").await?),
+        id(interview.node("Ticket conversa").await?),
+    );
+    for title in ["Ticket t", "Ticket p"] {
+        let mut answered = interview.node(title).await?;
+        update!(answered {
+            answer_text: Some("Feito.".to_owned()),
+            answered_by_member_id: Some(interview.line.world.member.id),
+            answered_round: Some(1),
+        })
+        .await?;
+    }
+
+    let (ok, text) = interview
+        .write(json!([
+            { "id": r1, "resolution": "A API aceita OAuth." },
+            { "id": r2, "resolution": "O limite é 100 por minuto." },
+        ]))
+        .await;
+    assert!(ok, "{text}");
+    interview
+        .refused(
+            json!([{ "id": sem, "resolution": "Pronto." }]),
+            "after a person answers",
+        )
+        .await;
+    interview
+        .refused(
+            json!([{ "id": conversa, "resolution": "Decidido." }]),
+            "questions are settled",
+        )
+        .await;
+    let (ok, text) = interview
+        .write(json!([{ "id": t, "resolution": "Conta criada." }]))
+        .await;
+    assert!(ok, "{text}");
+    interview
+        .refused(
+            json!([{ "id": p, "resolution": "Gostaram." }]),
+            "one ticket besides research",
+        )
+        .await;
+
+    let resolved = interview.node("Ticket t").await?;
+    assert_eq!(
+        (resolved.situation, resolved.resolved_run_id),
+        (NodeSituation::Settled, Some(interview.run_id))
+    );
+    assert_eq!(interview.node("Ticket p").await?.situation, NodeSituation::Open);
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn after_a_change_to_grill_me_the_tickets_that_exist_still_resolve(app: Application) -> laravel::Result<()> {
+    let mut interview = interview(&app, "wayfinder").await?;
+    let (ok, text) = interview
+        .write(json!([ticket("r", "research"), ticket("t", "task")]))
+        .await;
+    assert!(ok, "{text}");
+    app.put(plan_url(&interview.line, &interview.task, ""))
+        .acting_as(&interview.line.world.owner)
+        .json(json!({ "style": "grill_me" }))
+        .await
+        .assert_ok();
+    let (research, task) = (
+        interview.node("Ticket r").await?.id,
+        interview.node("Ticket t").await?.id,
+    );
+
+    let (ok, text) = interview
+        .write(json!([
+            { "id": research, "resolution": "Achado." },
+            { "id": task, "situation": "discarded", "reason": "O estilo mudou." },
+        ]))
+        .await;
+    assert!(ok, "{text}");
+    assert_eq!(interview.node("Ticket r").await?.situation, NodeSituation::Settled);
+    assert_eq!(interview.node("Ticket t").await?.situation, NodeSituation::Discarded);
+    interview
+        .refused(json!([ticket("novo", "task")]), "has no node of kind task")
+        .await;
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn new_options_delete_the_draft_of_the_node(app: Application) -> laravel::Result<()> {
+    let mut interview = interview(&app, "grill_me").await?;
+    let (ok, text) = interview
+        .write(json!([question("a", json!([])), question("b", json!([]))]))
+        .await;
+    assert!(ok, "{text}");
+    for title in ["Pergunta a", "Pergunta b"] {
+        let mut node = interview.node(title).await?;
+        update!(node {
+            draft_option: Some("A".to_owned()),
+            draft_member_id: Some(interview.line.world.member.id),
+        })
+        .await?;
+    }
+    let (a, b) = (
+        interview.node("Pergunta a").await?.id,
+        interview.node("Pergunta b").await?.id,
+    );
+
+    let (ok, text) = interview
+        .write(json!([
+            { "id": a, "options": [{ "key": "A", "label": "Senha forte", "consequence": "Regra nova." }], "recommended": "A" },
+            { "id": b, "title": "Só o título" },
+        ]))
+        .await;
+    assert!(ok, "{text}");
+
+    let changed = interview.node("Senha forte").await;
+    assert!(changed.is_err(), "the label is not the title");
+    let a = DecisionNode::find_or_fail(a).await?;
+    assert_eq!((a.draft_option, a.draft_member_id), (None, None));
+    let b = DecisionNode::find_or_fail(b).await?;
+    assert_eq!(b.draft_option.as_deref(), Some("A"), "a new title keeps the draft");
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn a_new_open_node_reopens_a_closing_quadro_and_a_confirmed_one_refuses(app: Application) -> laravel::Result<()> {
+    let mut interview = interview(&app, "grill_me").await?;
+    let mut plan = interview.plan().await?;
+    update!(plan {
+        state: PlanState::Closing
+    })
+    .await?;
+
+    let (ok, text) = interview.write(json!([question("a", json!([]))])).await;
+    assert!(ok, "{text}");
+    assert_eq!(interview.plan().await?.state, PlanState::Open);
+
+    let mut plan = interview.plan().await?;
+    update!(plan {
+        state: PlanState::Confirmed
+    })
+    .await?;
+    interview
+        .refused(
+            json!([question("b", json!([]))]),
+            "The plan is confirmed: plan_write_nodes is not available.",
+        )
+        .await;
+    let (ok, _) = call(&mut interview.daemon, interview.run_id, "plan_read", json!({})).await;
+    assert!(ok, "plan_read works in every state");
 
     Ok(())
 }
