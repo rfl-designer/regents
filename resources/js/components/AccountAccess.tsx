@@ -6,7 +6,11 @@ import { CheckIcon, ChevronIcon } from '@/components/Icons';
 import { useI18n } from '@/lib/i18n';
 
 /** `login`: what `tailscale serve` says of this connection. `linked`: what the `User` linked. `vouches`: they are equal. */
-export type Tailscale = { login: string | null; linked: string | null; vouches: boolean };
+export type Tailscale = {
+    login: string | null;
+    linked: string | null;
+    vouches: boolean;
+};
 
 const card = 'flex flex-col gap-4 rounded-xl border border-line bg-panel p-4';
 const button =
@@ -165,6 +169,7 @@ export function TotpEnrollment({
 }) {
     const { t } = useI18n();
     const [copy, setCopy] = useState<'idle' | 'copied' | 'failed'>('idle');
+    const [manual, setManual] = useState(false);
     const secretText = useRef<HTMLElement>(null);
     const grouped = enrollment.secret.match(/.{1,4}/g)?.join(' ') ?? enrollment.secret;
 
@@ -180,55 +185,63 @@ export function TotpEnrollment({
                 {t('totp.scan')}
             </Step>
             <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:pl-9">
-                <div
-                    role="img"
-                    aria-label={t('totp.qr_label')}
-                    className="size-48 shrink-0 self-center overflow-hidden rounded-lg border border-line bg-white p-2 sm:self-start [&>svg]:size-full"
-                    // The SVG comes from the server (crate `qrcode`), never from what a person typed.
-                    dangerouslySetInnerHTML={{ __html: enrollment.qr_svg }}
-                />
-                <details className="group min-w-0 text-sm sm:flex-1">
-                    <summary className="flex min-h-11 cursor-pointer list-none items-center gap-2 font-medium text-ink [&::-webkit-details-marker]:hidden">
-                        <span
-                            aria-hidden="true"
-                            className="flex text-muted motion-safe:transition-transform motion-safe:duration-150 motion-safe:ease-ui group-open:rotate-90"
-                        >
-                            <ChevronIcon />
-                        </span>
-                        {t('totp.secret_hint')}
-                    </summary>
-                    <div className="flex flex-col gap-2 pt-1">
-                        <a href={enrollment.uri} className={`${button} border border-line hover:bg-canvas`}>
-                            {t('totp.open_app')}
-                        </a>
-                        <code
-                            ref={secretText}
-                            className="rounded-lg border border-line bg-canvas px-3 py-2 font-mono text-sm break-words text-ink select-all"
-                        >
-                            {grouped}
-                        </code>
-                        <button
-                            type="button"
-                            onClick={async () => {
-                                try {
-                                    await navigator.clipboard.writeText(enrollment.secret);
-                                    setCopy('copied');
-                                } catch {
-                                    if (secretText.current)
-                                        window.getSelection()?.selectAllChildren(secretText.current);
-                                    setCopy('failed');
-                                }
-                                window.setTimeout(() => setCopy('idle'), 2000);
-                            }}
-                            className={`${button} border border-line hover:bg-canvas`}
-                        >
-                            {copy === 'copied' ? `✓ ${t('totp.copied')}` : t('totp.copy_secret')}
-                        </button>
-                        <p role="status" className="text-sm text-muted">
-                            {copy === 'failed' && t('totp.copy_failed')}
-                        </p>
-                    </div>
-                </details>
+                {!manual && (
+                    <div
+                        role="img"
+                        aria-label={t('totp.qr_label')}
+                        className="size-48 shrink-0 self-center overflow-hidden rounded-lg border border-line bg-white p-2 sm:self-start [@media(max-height:480px)]:size-32 [&>svg]:size-full"
+                        // The SVG comes from the server (crate `qrcode`), never from what a person typed.
+                        dangerouslySetInnerHTML={{ __html: enrollment.qr_svg }}
+                    />
+                )}
+                <div className="flex min-w-0 flex-col gap-2 sm:flex-1">
+                    <a href={enrollment.uri} className={`${button} border border-line hover:bg-canvas`}>
+                        {t('totp.open_app')}
+                    </a>
+                    <details
+                        className="group min-w-0 text-sm"
+                        onToggle={(event) => setManual(event.currentTarget.open)}
+                    >
+                        <summary className="flex min-h-11 cursor-pointer list-none items-center gap-2 font-medium text-ink [&::-webkit-details-marker]:hidden">
+                            <span
+                                aria-hidden="true"
+                                className="flex text-muted motion-safe:transition-transform motion-safe:duration-150 motion-safe:ease-ui group-open:rotate-90"
+                            >
+                                <ChevronIcon />
+                            </span>
+                            {t('totp.secret_hint')}
+                        </summary>
+                        <div className="flex flex-col gap-2 pt-1">
+                            <p className="text-muted">{t('totp.paste_hint')}</p>
+                            <code
+                                ref={secretText}
+                                className="rounded-lg border border-line bg-canvas px-3 py-2 font-mono text-sm break-words text-ink select-all"
+                            >
+                                {grouped}
+                            </code>
+                            <button
+                                type="button"
+                                onClick={async () => {
+                                    try {
+                                        await navigator.clipboard.writeText(enrollment.secret);
+                                        setCopy('copied');
+                                    } catch {
+                                        if (secretText.current)
+                                            window.getSelection()?.selectAllChildren(secretText.current);
+                                        setCopy('failed');
+                                    }
+                                    window.setTimeout(() => setCopy('idle'), 2000);
+                                }}
+                                className={`${button} border border-line hover:bg-canvas`}
+                            >
+                                {copy === 'copied' ? `✓ ${t('totp.copied')}` : t('totp.copy_secret')}
+                            </button>
+                            <p role="status" className="text-sm text-muted">
+                                {copy === 'failed' && t('totp.copy_failed')}
+                            </p>
+                        </div>
+                    </details>
+                </div>
             </div>
             <Step number={2}>{t('totp.type_code')}</Step>
             <label className="flex flex-col gap-1 text-sm text-muted sm:pl-9">
@@ -300,27 +313,53 @@ export function TotpCard({ totp, vouched }: { totp: Totp; vouched: boolean }) {
     const start = useRef<HTMLParagraphElement>(null);
     const enroll = useRef<HTMLButtonElement>(null);
     const pending = totp.enrollment !== null;
-    const [checked, setChecked] = useState(false);
+    const [check, setCheck] = useState<'checking' | 'done' | 'failed'>('checking');
+    const lastCheck = useRef(0);
+    const [confirming, setConfirming] = useState(false);
+    const confirmRemoval = useRef<HTMLButtonElement>(null);
     const [removed, setRemoved] = useState(false);
     const focusStart = useRef(false);
     // A page with the secret may come back from the history or from a tab left open: the secret shows only after the
     // server says the TOTP is still pending, and a hidden tab asks again when it comes back.
+    const recheck = () => {
+        const id = ++lastCheck.current;
+        let done = false;
+        setCheck('checking');
+        router.reload({
+            only: ['totp'],
+            onSuccess: () => {
+                done = true;
+                if (id === lastCheck.current) setCheck('done');
+            },
+            onFinish: () => {
+                if (!done && id === lastCheck.current) setCheck('failed');
+            },
+        });
+    };
     useEffect(() => {
         if (!pending) return;
-        setChecked(false);
-        router.reload({ only: ['totp'], onSuccess: () => setChecked(true) });
+        recheck();
         const refresh = () => {
-            if (document.visibilityState === 'visible') router.reload({ only: ['totp'] });
+            if (document.visibilityState === 'visible') recheck();
+            else setCheck('checking');
         };
         document.addEventListener('visibilitychange', refresh);
         return () => document.removeEventListener('visibilitychange', refresh);
     }, [pending]);
+    // A request lost on the way may still have reached the server: the card reads the state again once back online.
+    useEffect(
+        () =>
+            router.on('networkError', () => {
+                window.addEventListener('online', () => router.reload({ only: ['totp'] }), { once: true });
+            }),
+        [],
+    );
     useEffect(() => {
-        if (!checked || !focusStart.current) return;
+        if (check !== 'done' || !focusStart.current) return;
         focusStart.current = false;
         start.current?.focus();
         start.current?.scrollIntoView({ block: 'nearest' });
-    }, [checked]);
+    }, [check]);
     const sendCode = () =>
         confirm.put('/totp', {
             preserveScroll: true,
@@ -366,13 +405,20 @@ export function TotpCard({ totp, vouched }: { totp: Totp; vouched: boolean }) {
                 <form
                     onSubmit={(event) => {
                         event.preventDefault();
+                        if (vouched && !confirming) {
+                            setConfirming(true);
+                            window.setTimeout(() => confirmRemoval.current?.focus());
+                            return;
+                        }
                         removal.delete('/totp', {
                             preserveScroll: true,
                             onSuccess: () => {
                                 setRemoved(true);
+                                setConfirming(false);
+                                removal.reset('current_password');
                                 window.setTimeout(() => enroll.current?.focus());
                             },
-                            onFinish: () => removal.reset('current_password'),
+                            onError: () => removal.reset('current_password'),
                         });
                     }}
                     className="flex flex-col gap-4"
@@ -408,16 +454,47 @@ export function TotpCard({ totp, vouched }: { totp: Totp; vouched: boolean }) {
                             <Problem text={removal.errors.current_password} />
                         </label>
                     )}
-                    <button
-                        type="submit"
-                        disabled={removal.processing}
-                        aria-busy={removal.processing}
-                        className={`${button} border border-line text-danger hover:bg-canvas aria-busy:motion-safe:animate-pulse`}
-                    >
-                        {t('totp.remove')}
-                    </button>
+                    {confirming ? (
+                        <div className="flex flex-wrap items-center gap-3">
+                            <button
+                                ref={confirmRemoval}
+                                type="submit"
+                                disabled={removal.processing}
+                                aria-busy={removal.processing}
+                                className={`${button} border border-danger text-danger hover:bg-canvas aria-busy:motion-safe:animate-pulse`}
+                            >
+                                {t('totp.remove_confirm')}
+                            </button>
+                            <button
+                                type="button"
+                                disabled={removal.processing}
+                                onClick={() => setConfirming(false)}
+                                className={`${button} hover:bg-canvas`}
+                            >
+                                {t('totp.remove_back')}
+                            </button>
+                        </div>
+                    ) : (
+                        <button
+                            type="submit"
+                            disabled={removal.processing}
+                            aria-busy={removal.processing}
+                            className={`${button} border border-line text-danger hover:bg-canvas aria-busy:motion-safe:animate-pulse`}
+                        >
+                            {t('totp.remove')}
+                        </button>
+                    )}
                 </form>
-            ) : totp.enrollment && !checked ? (
+            ) : totp.enrollment && check === 'failed' ? (
+                <div className="flex flex-col items-start gap-3">
+                    <p role="alert" className="text-sm text-danger">
+                        {t('totp.check_failed')}
+                    </p>
+                    <button type="button" onClick={recheck} className={`${button} border border-line hover:bg-canvas`}>
+                        {t('totp.retry')}
+                    </button>
+                </div>
+            ) : totp.enrollment && check !== 'done' ? (
                 <p role="status" className="text-sm text-muted">
                     {t('totp.checking')}
                 </p>
