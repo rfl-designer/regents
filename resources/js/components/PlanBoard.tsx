@@ -98,7 +98,7 @@ export default function PlanBoard({ plan, planUrl, onPlan, noAgent }: Props) {
             <div ref={list} className="min-h-0 flex-1 scroll-pt-14 overflow-y-auto overscroll-contain px-3 py-3">
                 {!plan.here && <p className="mb-3 text-sm text-muted">{t('plan.read_only')}</p>}
                 {waiting.length > 0 && (
-                    <div className="sticky -top-3 z-10 -mx-3 -mt-3 mb-1 flex justify-end bg-panel/95 px-3 py-1.5">
+                    <div className="sticky -top-3 z-10 -mx-3 -mt-3 mb-1 flex justify-end border-b border-line bg-panel px-3 py-1.5">
                         <button type="button" onClick={nextQuestion} className={secondary}>
                             {t('plan.next_question')} ({waiting.length})
                         </button>
