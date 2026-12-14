@@ -45,7 +45,7 @@ export default function Show() {
                 onError={focusFirstInvalid}
                 className="flex flex-col gap-4"
             >
-                {({ errors, processing }) => (
+                {({ errors, processing, clearErrors }) => (
                     <>
                         <Field
                             label={t('auth.your_name')}
@@ -70,6 +70,7 @@ export default function Show() {
                             minLength={12}
                             maxLength={128}
                             hint={t('auth.password_hint')}
+                            onChange={() => clearErrors('password')}
                             error={errors.password}
                         />
                         <Field

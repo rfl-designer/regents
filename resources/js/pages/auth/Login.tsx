@@ -59,6 +59,11 @@ export default function Login() {
                                 className={input}
                             />
                         </label>
+                        {errors.email && (
+                            <p role="alert" className="text-sm text-danger">
+                                {errors.email}
+                            </p>
+                        )}
                         <label className="flex min-h-11 items-center gap-3 text-sm">
                             <input
                                 name="remember"
@@ -69,11 +74,6 @@ export default function Login() {
                             />
                             {t('auth.remember')}
                         </label>
-                        {errors.email && (
-                            <p role="alert" className="text-sm text-danger">
-                                {errors.email}
-                            </p>
-                        )}
                         <button
                             type="submit"
                             disabled={processing}
