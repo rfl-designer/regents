@@ -148,6 +148,7 @@ export function TotpEnrollment({
     processing,
     onSubmit,
     fieldRef,
+    startRef,
     children,
 }: {
     enrollment: Enrollment;
@@ -158,10 +159,13 @@ export function TotpEnrollment({
     onSubmit: () => void;
     /** The page focuses the field again after each refused code. */
     fieldRef?: Ref<HTMLInputElement>;
+    /** The first step, where the page puts the focus when the enrollment opens. */
+    startRef?: Ref<HTMLParagraphElement>;
     children?: ReactNode;
 }) {
     const { t } = useI18n();
-    const [copied, setCopied] = useState(false);
+    const [copy, setCopy] = useState<'idle' | 'copied' | 'failed'>('idle');
+    const secretText = useRef<HTMLElement>(null);
     const grouped = enrollment.secret.match(/.{1,4}/g)?.join(' ') ?? enrollment.secret;
 
     return (
@@ -172,7 +176,9 @@ export function TotpEnrollment({
             }}
             className="flex flex-col gap-4"
         >
-            <Step number={1}>{t('totp.scan')}</Step>
+            <Step number={1} stepRef={startRef}>
+                {t('totp.scan')}
+            </Step>
             <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:pl-9">
                 <div
                     role="img"
@@ -192,22 +198,32 @@ export function TotpEnrollment({
                         {t('totp.secret_hint')}
                     </summary>
                     <div className="flex flex-col gap-2 pt-1">
-                        <code className="rounded-lg border border-line bg-canvas px-3 py-2 font-mono text-sm break-words text-ink select-all">
+                        <code
+                            ref={secretText}
+                            className="rounded-lg border border-line bg-canvas px-3 py-2 font-mono text-sm break-words text-ink select-all"
+                        >
                             {grouped}
                         </code>
                         <button
                             type="button"
-                            onClick={() =>
-                                navigator.clipboard?.writeText(enrollment.secret).then(() => {
-                                    setCopied(true);
-                                    window.setTimeout(() => setCopied(false), 2000);
-                                })
-                            }
-                            aria-live="polite"
+                            onClick={async () => {
+                                try {
+                                    await navigator.clipboard.writeText(enrollment.secret);
+                                    setCopy('copied');
+                                } catch {
+                                    if (secretText.current)
+                                        window.getSelection()?.selectAllChildren(secretText.current);
+                                    setCopy('failed');
+                                }
+                                window.setTimeout(() => setCopy('idle'), 2000);
+                            }}
                             className={`${button} border border-line hover:bg-canvas`}
                         >
-                            {copied ? `✓ ${t('totp.copied')}` : t('totp.copy_secret')}
+                            {copy === 'copied' ? `✓ ${t('totp.copied')}` : t('totp.copy_secret')}
                         </button>
+                        <p role="status" className="text-sm text-muted">
+                            {copy === 'failed' && t('totp.copy_failed')}
+                        </p>
                     </div>
                 </details>
             </div>
@@ -221,9 +237,8 @@ export function TotpEnrollment({
                     inputMode="numeric"
                     autoComplete="one-time-code"
                     pattern="[0-9]{6}"
-                    maxLength={6}
                     value={code}
-                    onChange={(event) => onCode(event.target.value.replace(/\D/g, ''))}
+                    onChange={(event) => onCode(event.target.value.replace(/\D/g, '').slice(0, 6))}
                     className={`${fieldClass} max-w-48 border-muted/60! font-mono tracking-[0.3em]`}
                 />
                 <Problem text={error} />
@@ -233,7 +248,7 @@ export function TotpEnrollment({
                     type="submit"
                     disabled={processing || code.length !== 6}
                     aria-busy={processing}
-                    className={`${button} bg-accent text-on-accent hover:bg-accent/85 aria-busy:animate-pulse`}
+                    className={`${button} bg-accent text-on-accent hover:bg-accent/85 aria-busy:motion-safe:animate-pulse`}
                 >
                     {t('totp.confirm')}
                 </button>
@@ -243,9 +258,21 @@ export function TotpEnrollment({
     );
 }
 
-function Step({ number, children }: { number: number; children: ReactNode }) {
+function Step({
+    number,
+    stepRef,
+    children,
+}: {
+    number: number;
+    stepRef?: Ref<HTMLParagraphElement>;
+    children: ReactNode;
+}) {
     return (
-        <p className="flex items-start gap-3 text-sm text-ink">
+        <p
+            ref={stepRef}
+            tabIndex={stepRef ? -1 : undefined}
+            className="flex items-start gap-3 text-sm text-ink outline-none"
+        >
             <span
                 aria-hidden="true"
                 className="flex size-6 shrink-0 items-center justify-center rounded-full bg-accent/15 text-xs font-semibold text-accent"
@@ -266,22 +293,31 @@ export function TotpCard({ totp, vouched }: { totp: Totp; vouched: boolean }) {
     const [busy, setBusy] = useState(false);
     const codeField = useRef<HTMLInputElement>(null);
     const activeStatus = useRef<HTMLParagraphElement>(null);
-    const visit = {
+    const start = useRef<HTMLParagraphElement>(null);
+    const enroll = useRef<HTMLButtonElement>(null);
+    const visit = (focus: () => HTMLElement | null) => ({
         preserveScroll: true,
         onStart: () => setBusy(true),
-        onSuccess: () => confirm.reset(),
+        onSuccess: () => {
+            confirm.reset();
+            window.setTimeout(() => {
+                const target = focus();
+                target?.focus();
+                target?.scrollIntoView({ block: 'nearest' });
+            });
+        },
         onFinish: () => {
             setBusy(false);
             confirm.clearErrors();
         },
-    };
+    });
 
     return (
         <section aria-labelledby="totp-title" className={card}>
             <h2 id="totp-title" className="font-display text-base font-semibold">
                 {t('totp.title')}
             </h2>
-            <p className="text-sm text-muted">{t('totp.intro')}</p>
+            {!totp.enrollment && <p className="text-sm text-muted">{t('totp.intro')}</p>}
             {totp.active ? (
                 <form
                     onSubmit={(event) => {
@@ -321,7 +357,7 @@ export function TotpCard({ totp, vouched }: { totp: Totp; vouched: boolean }) {
                         type="submit"
                         disabled={removal.processing}
                         aria-busy={removal.processing}
-                        className={`${button} border border-line text-danger hover:bg-canvas aria-busy:animate-pulse`}
+                        className={`${button} border border-line text-danger hover:bg-canvas aria-busy:motion-safe:animate-pulse`}
                     >
                         {t('totp.remove')}
                     </button>
@@ -334,6 +370,7 @@ export function TotpCard({ totp, vouched }: { totp: Totp; vouched: boolean }) {
                     error={confirm.errors.code}
                     processing={confirm.processing}
                     fieldRef={codeField}
+                    startRef={start}
                     onSubmit={() =>
                         confirm.put('/totp', {
                             preserveScroll: true,
@@ -346,7 +383,12 @@ export function TotpCard({ totp, vouched }: { totp: Totp; vouched: boolean }) {
                     <button
                         type="button"
                         disabled={busy}
-                        onClick={() => router.delete('/totp', visit)}
+                        onClick={() =>
+                            router.delete(
+                                '/totp',
+                                visit(() => enroll.current),
+                            )
+                        }
                         className={`${button} hover:bg-canvas`}
                     >
                         {t('totp.cancel')}
@@ -357,11 +399,18 @@ export function TotpCard({ totp, vouched }: { totp: Totp; vouched: boolean }) {
                     <p className="text-sm">{t('totp.absent')}</p>
                     <Problem text={errors.code} />
                     <button
+                        ref={enroll}
                         type="button"
                         disabled={busy}
                         aria-busy={busy}
-                        onClick={() => router.post('/totp', {}, visit)}
-                        className={`${button} bg-accent text-on-accent hover:bg-accent/85 aria-busy:animate-pulse`}
+                        onClick={() =>
+                            router.post(
+                                '/totp',
+                                {},
+                                visit(() => start.current),
+                            )
+                        }
+                        className={`${button} bg-accent text-on-accent hover:bg-accent/85 aria-busy:motion-safe:animate-pulse`}
                     >
                         {t('totp.enroll')}
                     </button>
