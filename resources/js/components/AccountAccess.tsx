@@ -344,13 +344,22 @@ export function TotpCard({ totp, vouched }: { totp: Totp; vouched: boolean }) {
             else setCheck('checking');
         };
         document.addEventListener('visibilitychange', refresh);
-        return () => document.removeEventListener('visibilitychange', refresh);
+        // Another window or device may confirm or cancel while this one stays on screen.
+        const poll = window.setInterval(() => {
+            if (document.visibilityState === 'visible') router.reload({ only: ['totp'] });
+        }, 30_000);
+        return () => {
+            document.removeEventListener('visibilitychange', refresh);
+            window.clearInterval(poll);
+        };
     }, [pending]);
-    // A request lost on the way may still have reached the server: the card reads the state again once back online.
+    // A request lost on the way may still have reached the server: the card reads the state again again after 5 s and when back online.
     useEffect(
         () =>
             router.on('networkError', () => {
-                window.addEventListener('online', () => router.reload({ only: ['totp'] }), { once: true });
+                const reread = () => router.reload({ only: ['totp'] });
+                window.addEventListener('online', reread, { once: true });
+                window.setTimeout(reread, 5_000);
             }),
         [],
     );
