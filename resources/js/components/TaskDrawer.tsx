@@ -104,6 +104,14 @@ export default function TaskDrawer({ task, open, board, url, agents, members, on
         }
     }, [plan]);
     const noAgent = column?.kind === 'interactive_plan' && !column.agent_id;
+    const stale = planFailed && plan && (
+        <div role="alert" className={`${warnLine} flex-wrap`}>
+            <p className="min-w-0 flex-1 basis-48 py-1 text-sm">{t('plan.stale')}</p>
+            <button type="button" onClick={() => void reload()} className={quiet}>
+                {t('common.try_again')}
+            </button>
+        </div>
+    );
     const hasRun = Boolean(latest?.run && latest.author.type === 'agent');
     const tabs: Tab[] = [...(plan ? (['plan', 'conversation'] as const) : []), ...(hasRun ? (['run'] as const) : [])];
     if (tabs.length > 0 && !tabs.includes('conversation')) {
@@ -214,7 +222,7 @@ export default function TaskDrawer({ task, open, board, url, agents, members, on
                             type="button"
                             role="tab"
                             aria-selected={tab === name}
-                            aria-controls={name === 'conversation' ? undefined : `task-panel-${name}`}
+                            aria-controls={`task-panel-${name}`}
                             tabIndex={tab === name ? 0 : -1}
                             onClick={() => show(name)}
                             className={`flex min-h-11 flex-1 items-center justify-center gap-2 border-b-2 text-sm font-medium transition-colors duration-200 ease-ui ${tab === name ? 'border-accent text-ink' : 'border-transparent text-muted'}`}
@@ -255,29 +263,38 @@ export default function TaskDrawer({ task, open, board, url, agents, members, on
                     role="tabpanel"
                     className="flex min-h-0 flex-1 flex-col min-[431px]:hidden"
                 >
+                    {stale}
                     <PlanBoard plan={plan} planUrl={planUrl} onPlan={setPlan} noAgent={noAgent} />
                 </div>
             )}
             {layer && plan && (
                 <PlanLayer title={task.title} onClose={() => setLayer(false)}>
-                    {(view, crowded) =>
-                        view === 'list' ? (
-                            <div className="mx-auto flex min-h-0 w-full max-w-3xl flex-1 flex-col">
-                                <PlanBoard plan={plan} planUrl={planUrl} onPlan={setPlan} noAgent={noAgent} />
-                            </div>
-                        ) : (
-                            <PlanCanvas
-                                plan={plan}
-                                planUrl={planUrl}
-                                onPlan={setPlan}
-                                noAgent={noAgent}
-                                onCrowded={crowded}
-                            />
-                        )
-                    }
+                    {(view, crowded) => (
+                        <>
+                            {stale}
+                            {view === 'list' ? (
+                                <div className="mx-auto flex min-h-0 w-full max-w-3xl flex-1 flex-col">
+                                    <PlanBoard plan={plan} planUrl={planUrl} onPlan={setPlan} noAgent={noAgent} />
+                                </div>
+                            ) : (
+                                <PlanCanvas
+                                    plan={plan}
+                                    planUrl={planUrl}
+                                    onPlan={setPlan}
+                                    noAgent={noAgent}
+                                    onCrowded={crowded}
+                                />
+                            )}
+                        </>
+                    )}
                 </PlanLayer>
             )}
-            <div className={runTab || planTab ? 'contents max-[430px]:hidden' : 'contents'}>
+            <div
+                id="task-panel-conversation"
+                role={tabs.length > 0 ? 'tabpanel' : undefined}
+                aria-labelledby={tabs.length > 0 ? 'task-tab-conversation' : undefined}
+                className={runTab || planTab ? 'contents max-[430px]:hidden' : 'contents'}
+            >
                 {/* First in the DOM so Tab reaches the decision before every message; shown below the conversation. */}
                 <div className="order-last flex shrink-0 flex-col">
                     {refusal && reviewing && (

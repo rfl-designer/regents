@@ -11,6 +11,7 @@ import {
     prefersMotion,
     recentSent,
     rememberSent,
+    lockRound,
     settleDrafts,
     newlySettled,
     settledIds,
@@ -94,20 +95,18 @@ export default function PlanBoard({ plan, planUrl, onPlan, noAgent }: Props) {
         <div className="flex min-h-0 flex-1 flex-col">
             <div ref={list} className="min-h-0 flex-1 scroll-pt-14 overflow-y-auto overscroll-contain px-3 py-3">
                 {!plan.here && <p className="mb-3 text-sm text-muted">{t('plan.read_only')}</p>}
-                {(plan.destination || waiting.length > 0) && (
-                    <div className="mb-3 flex flex-wrap items-start gap-2">
-                        {plan.destination && (
-                            <section className="min-w-0 flex-1 basis-64 rounded-xl bg-canvas px-3 py-2">
-                                <h4 className="text-xs font-semibold text-muted uppercase">{t('plan.destination')}</h4>
-                                <p className="text-sm whitespace-pre-wrap">{plan.destination}</p>
-                            </section>
-                        )}
-                        {waiting.length > 0 && (
-                            <button type="button" onClick={nextQuestion} className={`${secondary} ml-auto`}>
-                                {t('plan.next_question')} ({waiting.length})
-                            </button>
-                        )}
+                {waiting.length > 0 && (
+                    <div className="sticky -top-3 z-10 -mx-3 -mt-3 mb-1 flex justify-end bg-panel/95 px-3 py-1.5">
+                        <button type="button" onClick={nextQuestion} className={secondary}>
+                            {t('plan.next_question')} ({waiting.length})
+                        </button>
                     </div>
+                )}
+                {plan.destination && (
+                    <section className="mb-3 rounded-xl bg-canvas px-3 py-2">
+                        <h4 className="text-xs font-semibold text-muted uppercase">{t('plan.destination')}</h4>
+                        <p className="text-sm whitespace-pre-wrap">{plan.destination}</p>
+                    </section>
                 )}
                 {plan.nodes.length === 0 && (
                     <p className="py-8 text-center text-sm text-muted">
@@ -198,8 +197,13 @@ export function PlanBar({
     };
     const send = async () => {
         setSending(true);
-        if (!(await settleDrafts(planUrl))) {
+        lockRound(planUrl, true);
+        const done = () => {
+            lockRound(planUrl, false);
             setSending(false);
+        };
+        if (!(await settleDrafts(planUrl))) {
+            done();
             document.querySelector<HTMLElement>('[data-node] [role="alert"]')?.scrollIntoView({ block: 'center' });
             return;
         }
@@ -208,7 +212,7 @@ export function PlanBar({
             rememberSent(plan.id, round);
             setSent(round);
         }
-        setSending(false);
+        done();
     };
     const here = plan.editable || (plan.here && plan.state === 'confirmed');
     if (!here && !error) {

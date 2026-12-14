@@ -3,7 +3,7 @@ import { useState } from 'react';
 import { CheckIcon, ChevronIcon } from '@/components/Icons';
 
 import { type Key, useI18n } from '@/lib/i18n';
-import { holdUnsaved, planAction, sendDraft, writing } from '@/lib/plan';
+import { holdUnsaved, planAction, roundLocked, sendDraft, useRoundLocked, writing } from '@/lib/plan';
 import type { DecisionNode, NodeKind, Plan } from '@/types/board';
 
 export const KIND_LABELS: Record<NodeKind, Key> = {
@@ -69,6 +69,7 @@ export default function PlanNodeCard({
     const [asking, setAsking] = useState(false);
     const [doubt, setDoubt] = useState('');
     const nodeUrl = `${planUrl}/nodes/${node.id}`;
+    const locked = useRoundLocked(planUrl);
     const discarded = node.situation === 'discarded';
 
     const act = (url: string, method: 'POST' | 'PUT' | 'DELETE', body?: Record<string, unknown>) =>
@@ -190,12 +191,17 @@ export default function PlanNodeCard({
             )}
 
             {answerable && sentBefore && (
-                <button type="button" onClick={() => setAgain(true)} className={`${quiet} mt-1 -ml-3`}>
+                <button
+                    type="button"
+                    disabled={locked}
+                    onClick={() => setAgain(true)}
+                    className={`${quiet} mt-1 -ml-3`}
+                >
                     {t('plan.answer_again')}
                 </button>
             )}
             {answerable && !sentBefore && (
-                <fieldset className="mt-2 flex flex-col gap-1.5">
+                <fieldset disabled={locked} className="mt-2 flex flex-col gap-1.5 disabled:opacity-60">
                     <legend className="sr-only">{node.title}</legend>
                     {node.options.map((item) => (
                         <label
@@ -242,16 +248,23 @@ export default function PlanNodeCard({
                         onFocus={() => setTyping(true)}
                         onBlur={() => {
                             setTyping(false);
-                            if (text.trim() !== (node.draft?.text ?? '')) {
+                            if (!roundLocked(planUrl) && text.trim() !== (node.draft?.text ?? '')) {
                                 void saveDraft(option, text);
                             }
                         }}
                         className={field}
                     />
                     {failed && (
-                        <p role="alert" className="text-sm text-danger">
-                            {t('plan.not_saved', { error: failed })}
-                        </p>
+                        <div role="alert" className="flex flex-wrap items-center gap-x-2 text-sm text-danger">
+                            <p className="min-w-0 flex-1 basis-48">{t('plan.not_saved', { error: failed })}</p>
+                            <button
+                                type="button"
+                                onClick={() => void saveDraft(option, text)}
+                                className={`${quiet} text-danger`}
+                            >
+                                {t('plan.save_again')}
+                            </button>
+                        </div>
                     )}
                     <div className="flex items-center gap-2 text-xs text-muted">
                         {node.draft && (

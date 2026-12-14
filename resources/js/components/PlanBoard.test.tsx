@@ -2,6 +2,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { expect, test, vi } from 'vite-plus/test';
 
 import PlanBoard from '@/components/PlanBoard';
+import { lockRound } from '@/lib/plan';
 import type { DecisionNode, Plan } from '@/types/board';
 
 vi.mock('@inertiajs/react', () => ({
@@ -131,4 +132,26 @@ test('the closing card confirms or continues, the confirmed card asks for the do
 
 test('an InteractivePlan without an Agent says so instead of an empty Quadro', () => {
     expect(render(plan([]), true)).toContain('Sem Agent nesta Column');
+});
+
+test('while a round is on the way the cards take no new answer', () => {
+    const member = { id: 1, name: 'Ana' };
+    const draft = plan([node(1, { draft: { option: 'A', text: null, member } }), node(2)]);
+    expect(render(draft)).not.toMatch(/<fieldset disabled/);
+
+    lockRound('/plan', true);
+    try {
+        const html = render(draft);
+        expect(html.match(/<fieldset disabled/g)).toHaveLength(2);
+    } finally {
+        lockRound('/plan', false);
+    }
+    expect(render(draft)).not.toMatch(/<fieldset disabled/);
+});
+
+test('the list keeps the way to the next question above the history', () => {
+    const html = render(plan([node(1)], { destination: 'Login sem senha.' }));
+
+    expect(html.indexOf('Próxima a responder (1)')).toBeLessThan(html.indexOf('Login sem senha.'));
+    expect(html).toMatch(/class="sticky[^"]*"><button[^>]*>Próxima a responder/);
 });

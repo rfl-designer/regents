@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useState, useSyncExternalStore } from 'react';
 
 import { useStreamEvent } from '@/hooks/useWorkspaceStream';
 import type { DecisionNode, NodeKind, Plan } from '@/types/board';
@@ -201,6 +201,34 @@ export async function settleDrafts(scope: string): Promise<boolean> {
     const results = await Promise.all([...saves.map(([, held]) => held.save()), ...writes]);
 
     return results.every(Boolean);
+}
+
+/** The Quadros whose round is on the way: no card takes a new answer until the server replies. */
+const sendingRounds = new Set<string>();
+const roundListeners = new Set<() => void>();
+
+export function lockRound(scope: string, locked: boolean): void {
+    if (locked) {
+        sendingRounds.add(scope);
+    } else {
+        sendingRounds.delete(scope);
+    }
+    roundListeners.forEach((listener) => listener());
+}
+
+export function roundLocked(scope: string): boolean {
+    return sendingRounds.has(scope);
+}
+
+export function useRoundLocked(scope: string): boolean {
+    return useSyncExternalStore(
+        (listener) => {
+            roundListeners.add(listener);
+            return () => roundListeners.delete(listener);
+        },
+        () => sendingRounds.has(scope),
+        () => sendingRounds.has(scope),
+    );
 }
 
 /** The last round this screen sent, so the receipt survives a switch between Grafo and Lista. */

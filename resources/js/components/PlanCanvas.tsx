@@ -199,7 +199,8 @@ type Props = {
 /** The `Quadro` on a desktop: a canvas with pan and zoom, the card of the clicked node beside it, and the fixed bar. */
 export default function PlanCanvas({ plan, planUrl, onPlan, noAgent, onCrowded }: Props) {
     const { t } = useI18n();
-    const [selected, setSelected] = useState<number | null>(null);
+    // The canvas opens on the first question to answer, so the Member sees the work that opened it.
+    const [selected, setSelected] = useState<number | null>(() => toAnswer(plan)[0]?.id ?? null);
     const [flow, setFlow] = useState<ReactFlowInstance<CanvasNode> | null>(null);
     const [cropped, setCropped] = useState(false);
     const panel = useRef<HTMLElement>(null);
