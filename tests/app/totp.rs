@@ -45,6 +45,10 @@ async fn enrolling_shows_the_qr_code_and_keeps_the_secret_encrypted(app: Applica
     assert!(!row.is_active());
     let page = app.get(page_url(&world)).acting_as(&world.owner).await;
     let inertia = page.assert_inertia();
+    assert!(
+        inertia.page().encrypt_history,
+        "the page with the secret stays encrypted in the history"
+    );
     inertia
         .equals("totp.active", false)
         .equals("totp.enrollment.secret", row.secret.as_str())
@@ -97,15 +101,16 @@ async fn the_right_code_confirms_and_verifies_the_session_and_a_wrong_one_change
         .json(json!({ "code": code_now(&secret) }))
         .await
         .assert_redirect()
-        .assert_session_has(VERIFIED, world.owner.id);
+        .assert_session_has(VERIFIED, world.owner.id)
+        .assert_session_has("inertia.clear_history", true);
 
     let row = row_of(&world.owner).await?.expect("active");
     assert!(row.is_active());
     assert!(row.last_used_step.is_some());
-    app.get(page_url(&world))
-        .acting_as(&world.owner)
-        .await
-        .assert_inertia()
+    let page = app.get(page_url(&world)).acting_as(&world.owner).await;
+    let inertia = page.assert_inertia();
+    assert!(!inertia.page().encrypt_history);
+    inertia
         .equals("totp.active", true)
         .equals("totp.enrollment", serde_json::Value::Null);
 
@@ -175,7 +180,8 @@ async fn removing_needs_the_current_password_unless_the_linked_login_vouches(app
         .acting_as(&ana)
         .json(json!({ "current_password": "password" }))
         .await
-        .assert_redirect();
+        .assert_redirect()
+        .assert_session_has("inertia.clear_history", true);
     assert!(row_of(&ana).await?.is_none());
 
     active_totp(&ana).await?;
@@ -282,7 +288,8 @@ async fn a_pending_enrollment_is_cancelled_without_the_password(app: Application
     app.delete("/totp/enrollment")
         .acting_as(&world.owner)
         .await
-        .assert_redirect();
+        .assert_redirect()
+        .assert_session_has("inertia.clear_history", true);
 
     assert!(row_of(&world.owner).await?.is_none());
     app.get(page_url(&world))

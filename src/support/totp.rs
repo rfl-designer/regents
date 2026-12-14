@@ -7,10 +7,11 @@ use url::form_urlencoded::byte_serialize;
 const ALPHABET: &[u8; 32] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZ234567";
 const STEP_SECONDS: i64 = 30;
 const DIGITS: u32 = 6;
+const SECRET_BYTES: usize = 20;
 
 /// 160 bits, the size RFC 4226 recommends.
-pub fn new_secret() -> [u8; 20] {
-    let mut secret = [0; 20];
+pub fn new_secret() -> [u8; SECRET_BYTES] {
+    let mut secret = [0; SECRET_BYTES];
     SystemRandom::new()
         .fill(&mut secret)
         .expect("the system random source is available");
@@ -82,7 +83,9 @@ pub fn step_of(unix_seconds: i64) -> i64 {
 /// The step the code belongs to, one step of clock drift either way.
 pub fn matching_step(secret: &[u8], code: &str, now_step: i64) -> Option<i64> {
     let code = code.trim();
-    if code.len() != DIGITS as usize || !code.bytes().all(|byte| byte.is_ascii_digit()) {
+    // A stored secret that does not decode to 160 bits would be a key anyone can guess.
+    if secret.len() != SECRET_BYTES || code.len() != DIGITS as usize || !code.bytes().all(|byte| byte.is_ascii_digit())
+    {
         return None;
     }
 
@@ -150,6 +153,7 @@ mod tests {
         assert_eq!(matching_step(RFC_SECRET, &code_at(RFC_SECRET, now - 2), now), None);
         assert_eq!(matching_step(RFC_SECRET, "12345", now), None);
         assert_eq!(matching_step(RFC_SECRET, "abcdef", now), None);
+        assert_eq!(matching_step(&[], &code_at(&[], now), now), None);
     }
 
     #[test]

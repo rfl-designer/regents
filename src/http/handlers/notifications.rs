@@ -32,10 +32,13 @@ pub async fn show(current: CurrentMember, request: Request) -> laravel::Result<P
         "linked": user.tailscale_login,
         "vouches": login.is_some() && login == user.tailscale_login,
     });
-    // The only prop that carries the secret, and only while the TOTP is `pending`.
+    // The only prop that carries the secret, and only while the TOTP is `pending`: that page stays encrypted in the
+    // browser history, and confirming, cancelling or removing clears the key.
+    let enrollment = totp::pending_enrollment(user).await?;
+    let secret_on_page = enrollment.is_some();
     let totp = json!({
         "active": totp::is_active_for(user).await?,
-        "enrollment": totp::pending_enrollment(user).await?.map(enrollment_props),
+        "enrollment": enrollment.map(enrollment_props),
     });
 
     Ok(inertia::render(
@@ -47,7 +50,8 @@ pub async fn show(current: CurrentMember, request: Request) -> laravel::Result<P
             totp => totp,
             subscriptions => subscriptions,
         },
-    ))
+    )
+    .encrypt_history(secret_on_page))
 }
 
 fn enrollment_props(enrollment: Enrollment) -> Value {

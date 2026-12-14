@@ -1,5 +1,6 @@
 use laravel::auth::Auth;
 use laravel::hash::Password;
+use laravel::inertia::Inertia;
 use laravel::prelude::*;
 use laravel::rate_limit::{self, Limit};
 use laravel::validation::{InvalidInput, ValidRequest};
@@ -34,6 +35,7 @@ pub async fn store(Authenticated(user): Authenticated<User>) -> laravel::Result<
 pub async fn update(
     Authenticated(user): Authenticated<User>,
     session: Session,
+    inertia: Inertia,
     form: ValidRequest<ConfirmTotp>,
 ) -> laravel::Result<Redirect> {
     // The card keeps the QR code on screen: the limit shows as an error of the field, not as the error page.
@@ -45,13 +47,19 @@ pub async fn update(
     }
     totp::confirm(&user, &form.code).await.map_err(code_error)?;
     session.put(VERIFIED, user.id);
+    inertia.clear_history();
 
     Ok(Redirect::back())
 }
 
 /// Removing asks the same as the change of password; the other browsers lose their sessions and remember cookies, and
 /// this one signs in again with a new remember cookie. A `pending` TOTP goes by `user_totp_enrollments::destroy`.
-pub async fn destroy(auth: Auth<User>, session: Session, form: ValidRequest<RemoveTotp>) -> laravel::Result<Redirect> {
+pub async fn destroy(
+    auth: Auth<User>,
+    session: Session,
+    inertia: Inertia,
+    form: ValidRequest<RemoveTotp>,
+) -> laravel::Result<Redirect> {
     let user = auth.user().await?.or_abort(401)?;
     if !totp::is_active_for(&user).await? {
         return Ok(Redirect::back());
@@ -69,8 +77,10 @@ pub async fn destroy(auth: Auth<User>, session: Session, form: ValidRequest<Remo
                 .into());
         }
     }
-    totp::remove(&user).await?;
+    // The sessions end first: if that fails, the TOTP is still active and a new try does it all again.
     totp::end_sessions(&user, Some(&session.id())).await?;
+    totp::remove(&user).await?;
+    inertia.clear_history();
     // The guard reuses the token on the loaded `User`: this one comes without it, so the cookie gets a new token.
     let fresh = User::find_or_fail(user.id).await?;
     auth.login(&fresh).remember(true).await?;

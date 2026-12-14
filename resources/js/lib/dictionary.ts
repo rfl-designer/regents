@@ -95,7 +95,7 @@ const ptBR = {
     'account.tailscale_unlink': 'Desfazer o vínculo',
     'totp.title': 'App autenticador',
     'totp.intro':
-        'Um código de 6 dígitos do app autenticador protege a sua conta quando você entra pela internet, fora da Tailnet.',
+        'O app autenticador gera um código de 6 dígitos para a sua conta a cada 30 segundos.',
     'totp.absent': 'Nenhum app autenticador cadastrado.',
     'totp.active': 'App autenticador ativo.',
     'totp.enroll': 'Cadastrar app autenticador',
@@ -1538,7 +1538,7 @@ const en: Record<Key, string> = {
     'account.tailscale_unlink': 'Remove the link',
     'totp.title': 'Authenticator app',
     'totp.intro':
-        'A 6-digit code from the authenticator app protects your account when you sign in over the internet, outside the Tailnet.',
+        'The authenticator app makes a 6-digit code for your account every 30 seconds.',
     'totp.absent': 'No authenticator app set up.',
     'totp.active': 'Authenticator app active.',
     'totp.enroll': 'Set up an authenticator app',

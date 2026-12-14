@@ -45,6 +45,12 @@ pub struct ConfirmedTotp {
 pub async fn generate(user: &User) -> Result<Enrollment, TotpError> {
     let secret = totp::new_secret();
     let saved = db::transaction(async |_| {
+        // With no row yet, `locked` locks nothing: the row of the `User` keeps two first enrollments apart.
+        User::query()
+            .filter(User::id.eq(user.id))
+            .lock_for_update()
+            .first()
+            .await?;
         if let Some(existing) = locked(user).await? {
             if existing.is_active() {
                 return Ok(false);
