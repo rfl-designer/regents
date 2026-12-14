@@ -143,6 +143,8 @@ test('while a round is on the way the cards take no new answer', () => {
     try {
         const html = render(draft);
         expect(html.match(/<fieldset disabled/g)).toHaveLength(2);
+        // A bar mounted mid-request (Grafo to Lista) reads the same lock and offers no second send.
+        expect(html).toMatch(/<button[^>]*disabled=""[^>]*aria-busy="true"[^>]*>Enviando/);
     } finally {
         lockRound('/plan', false);
     }

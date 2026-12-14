@@ -12,28 +12,58 @@ const headers = { Accept: 'application/json', 'Content-Type': 'application/json'
 export function usePlan(planUrl: string, enabled: boolean) {
     const [plan, setPlan] = useState<Plan | null>(null);
     const [failed, setFailed] = useState(false);
+    const [reads] = useState(planReads);
     const load = useCallback(async () => {
         if (!enabled) {
             return;
         }
+        const read = reads.start();
         try {
             const response = await fetch(planUrl, { credentials: 'same-origin', headers });
-            if (response.ok) {
-                setPlan((await response.json()) as Plan);
-            } else if (response.status === 404) {
-                setPlan(null);
+            const next = response.ok ? ((await response.json()) as Plan) : null;
+            if (!reads.current(read)) {
+                return;
+            }
+            if (next || response.status === 404) {
+                setPlan(next);
             }
             setFailed(!response.ok && response.status !== 404);
         } catch {
-            setFailed(true);
+            if (reads.current(read)) {
+                setFailed(true);
+            }
         }
-    }, [planUrl, enabled]);
+    }, [planUrl, enabled, reads]);
     useEffect(() => {
         void load();
     }, [load]);
     useStreamEvent('board.updated', () => void load());
+    const apply = useCallback(
+        (next: Plan) => {
+            reads.supersede();
+            setFailed(false);
+            setPlan(next);
+        },
+        [reads],
+    );
 
-    return { plan, setPlan, reload: load, failed };
+    return { plan, setPlan: apply, reload: load, failed };
+}
+
+/**
+ * The order of the answers that carry a `Quadro`: a read applies only if no later read started and no action
+ * answered since it started, so a slow `GET` never brings back the `Quadro` before a sent round.
+ */
+export function planReads() {
+    let latest = 0;
+
+    return {
+        start: () => ++latest,
+        current: (read: number) => read === latest,
+        supersede: () => {
+            latest += 1;
+        },
+    };
 }
 
 /** An action of a `Member` on the `Quadro`: the new `Quadro`, or the message of the refusal. */

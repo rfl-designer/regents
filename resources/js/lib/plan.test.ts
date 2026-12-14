@@ -1,6 +1,6 @@
 import { expect, test } from 'vite-plus/test';
 
-import { holdUnsaved, sendDraft, settleDrafts, trackDraft, writing } from '@/lib/plan';
+import { holdUnsaved, planReads, sendDraft, settleDrafts, trackDraft, writing } from '@/lib/plan';
 
 const later = () => new Promise((resolve) => setTimeout(resolve, 0));
 
@@ -156,4 +156,17 @@ test('a failed clear after a saved option retries the clear, so the removed answ
     expect(await settleDrafts('clear')).toBe(true);
     expect(deletes).toBe(2);
     expect(server.draft).toBeNull();
+});
+
+test('a read that started before a newer read or an action answered is dropped', () => {
+    const reads = planReads();
+    const slow = reads.start();
+    const fast = reads.start();
+    expect(reads.current(slow)).toBe(false);
+    expect(reads.current(fast)).toBe(true);
+
+    const before = reads.start();
+    reads.supersede();
+    expect(reads.current(before)).toBe(false);
+    expect(reads.current(reads.start())).toBe(true);
 });

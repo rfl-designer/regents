@@ -12,6 +12,8 @@ import {
     recentSent,
     rememberSent,
     lockRound,
+    roundLocked,
+    useRoundLocked,
     settleDrafts,
     newlySettled,
     settledIds,
@@ -178,7 +180,10 @@ export function PlanBar({
     const { t } = useI18n();
     const [continuing, setContinuing] = useState(false);
     const [text, setText] = useState('');
-    const [sending, setSending] = useState(false);
+    // The action in progress lives outside the bar: switching between Grafo and Lista mounts a new bar mid-request.
+    const pending = useRoundLocked(planUrl);
+    const sending = pending;
+    const busy = pending;
     const [sent, setSent] = useState<number | null>(() => recentSent(plan.id)?.round ?? null);
     useEffect(() => {
         const receipt = recentSent(plan.id);
@@ -190,18 +195,16 @@ export function PlanBar({
     }, [plan.id, sent]);
     const drafts = draftCount(plan);
     const answerable = toAnswer(plan).length;
-    const [busy, setBusy] = useState(false);
     const run = (url: string, method: 'POST' | 'DELETE', body?: Record<string, unknown>) => {
-        setBusy(true);
-        return act(url, method, body).finally(() => setBusy(false));
+        lockRound(planUrl, true);
+        return act(url, method, body).finally(() => lockRound(planUrl, false));
     };
     const send = async () => {
-        setSending(true);
+        if (roundLocked(planUrl)) {
+            return;
+        }
         lockRound(planUrl, true);
-        const done = () => {
-            lockRound(planUrl, false);
-            setSending(false);
-        };
+        const done = () => lockRound(planUrl, false);
         if (!(await settleDrafts(planUrl))) {
             done();
             document.querySelector<HTMLElement>('[data-node] [role="alert"]')?.scrollIntoView({ block: 'center' });
