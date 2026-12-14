@@ -1,8 +1,8 @@
 import { router, useForm, usePage } from '@inertiajs/react';
-import { type ReactNode, type Ref, useRef, useState } from 'react';
+import { type ReactNode, type Ref, useEffect, useRef, useState } from 'react';
 
 import { Problem, fieldClass } from '@/components/AgentFormParts';
-import { ChevronIcon } from '@/components/Icons';
+import { CheckIcon, ChevronIcon } from '@/components/Icons';
 import { useI18n } from '@/lib/i18n';
 
 /** `login`: what `tailscale serve` says of this connection. `linked`: what the `User` linked. `vouches`: they are equal. */
@@ -295,6 +295,18 @@ export function TotpCard({ totp, vouched }: { totp: Totp; vouched: boolean }) {
     const activeStatus = useRef<HTMLParagraphElement>(null);
     const start = useRef<HTMLParagraphElement>(null);
     const enroll = useRef<HTMLButtonElement>(null);
+    const sendCode = () =>
+        confirm.put('/totp', {
+            preserveScroll: true,
+            onSuccess: () => window.setTimeout(() => activeStatus.current?.focus()),
+            onError: () => window.setTimeout(() => codeField.current?.focus()),
+            onFinish: () => confirm.reset('code'),
+        });
+    // The sixth digit sends the code, so a pasted or typed code needs no extra click.
+    useEffect(() => {
+        if (confirm.data.code.length === 6 && !confirm.processing) sendCode();
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [confirm.data.code]);
     const visit = (focus: () => HTMLElement | null) => ({
         preserveScroll: true,
         onStart: () => setBusy(true),
@@ -333,9 +345,14 @@ export function TotpCard({ totp, vouched }: { totp: Totp; vouched: boolean }) {
                         ref={activeStatus}
                         tabIndex={-1}
                         role="status"
-                        className="flex items-center gap-2 text-sm outline-none"
+                        className="reveal flex items-center gap-3 self-start rounded-lg border border-accent/30 bg-accent/10 px-3 py-2 text-sm font-medium text-ink outline-none focus-visible:ring-2 focus-visible:ring-accent"
                     >
-                        <span aria-hidden="true" className="size-2 rounded-full bg-accent" />
+                        <span
+                            aria-hidden="true"
+                            className="plan-decided flex size-6 items-center justify-center rounded-full bg-accent text-on-accent"
+                        >
+                            <CheckIcon />
+                        </span>
                         {t('totp.active')}
                     </p>
                     <p className="text-sm text-muted">{vouched ? t('totp.remove_vouched') : t('totp.remove_intro')}</p>
@@ -371,14 +388,7 @@ export function TotpCard({ totp, vouched }: { totp: Totp; vouched: boolean }) {
                     processing={confirm.processing}
                     fieldRef={codeField}
                     startRef={start}
-                    onSubmit={() =>
-                        confirm.put('/totp', {
-                            preserveScroll: true,
-                            onSuccess: () => window.setTimeout(() => activeStatus.current?.focus()),
-                            onError: () => window.setTimeout(() => codeField.current?.focus()),
-                            onFinish: () => confirm.reset('code'),
-                        })
-                    }
+                    onSubmit={sendCode}
                 >
                     <button
                         type="button"
