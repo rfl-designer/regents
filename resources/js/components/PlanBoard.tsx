@@ -190,6 +190,12 @@ export function PlanBar({
         return () => window.clearTimeout(timer);
     }, [plan.id, sent]);
     const drafts = draftCount(plan);
+    const answerable = toAnswer(plan).length;
+    const [busy, setBusy] = useState(false);
+    const run = (url: string, method: 'POST' | 'DELETE', body?: Record<string, unknown>) => {
+        setBusy(true);
+        return act(url, method, body).finally(() => setBusy(false));
+    };
     const send = async () => {
         setSending(true);
         if (!(await settleDrafts(planUrl))) {
@@ -209,7 +215,7 @@ export function PlanBar({
         return null;
     }
     const proceed = (
-        <button type="button" onClick={() => setContinuing(true)} className={secondary}>
+        <button type="button" disabled={busy} onClick={() => setContinuing(true)} className={secondary}>
             {t('plan.continue')}
         </button>
     );
@@ -231,8 +237,10 @@ export function PlanBar({
                             <CheckIcon />
                             {t('plan.sent', { round: sent })}
                         </>
-                    ) : (
+                    ) : answerable > 0 ? (
                         t('plan.pick_to_send')
+                    ) : (
+                        t('plan.agent_turn')
                     )}
                 </p>
             )}
@@ -260,11 +268,13 @@ export function PlanBar({
                         <div className="flex items-center gap-2">
                             <button
                                 type="button"
-                                onClick={() => void act(`${planUrl}/closing`, 'POST')}
+                                disabled={busy}
+                                aria-busy={busy}
+                                onClick={() => void run(`${planUrl}/closing`, 'POST')}
                                 title={t('plan.confirm')}
                                 className={primary}
                             >
-                                {t('plan.confirm')}
+                                {busy ? t('plan.busy') : t('plan.confirm')}
                             </button>
                             {proceed}
                         </div>
@@ -278,11 +288,13 @@ export function PlanBar({
                         <div className="flex items-center gap-2">
                             <button
                                 type="button"
-                                onClick={() => void act(`${planUrl}/document`, 'POST')}
+                                disabled={busy}
+                                aria-busy={busy}
+                                onClick={() => void run(`${planUrl}/document`, 'POST')}
                                 title={t('plan.request_document')}
                                 className={primary}
                             >
-                                {t('plan.request_document')}
+                                {busy ? t('plan.busy') : t('plan.request_document')}
                             </button>
                             {proceed}
                         </div>
@@ -294,7 +306,7 @@ export function PlanBar({
                     className="flex flex-col gap-2"
                     onSubmit={(event) => {
                         event.preventDefault();
-                        void act(`${planUrl}/closing`, 'DELETE', { text: text.trim() || null }).then((done) => {
+                        void run(`${planUrl}/closing`, 'DELETE', { text: text.trim() || null }).then((done) => {
                             if (done) {
                                 setContinuing(false);
                                 setText('');
@@ -313,10 +325,21 @@ export function PlanBar({
                         className="w-full rounded-lg border border-line bg-panel px-3 py-2 text-sm focus:border-accent focus:outline-none"
                     />
                     <div className="flex items-center gap-2">
-                        <button type="submit" title={t('plan.continue_send')} className={primary}>
-                            {t('plan.continue_send')}
+                        <button
+                            type="submit"
+                            disabled={busy}
+                            aria-busy={busy}
+                            title={t('plan.continue_send')}
+                            className={primary}
+                        >
+                            {busy ? t('plan.busy') : t('plan.continue_send')}
                         </button>
-                        <button type="button" onClick={() => setContinuing(false)} className={secondary}>
+                        <button
+                            type="button"
+                            disabled={busy}
+                            onClick={() => setContinuing(false)}
+                            className={secondary}
+                        >
                             {t('common.cancel')}
                         </button>
                     </div>

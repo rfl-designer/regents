@@ -3,7 +3,7 @@ import { useState } from 'react';
 import { CheckIcon, ChevronIcon } from '@/components/Icons';
 
 import { type Key, useI18n } from '@/lib/i18n';
-import { holdUnsaved, planAction, trackDraft, writing } from '@/lib/plan';
+import { holdUnsaved, planAction, sendDraft, writing } from '@/lib/plan';
 import type { DecisionNode, NodeKind, Plan } from '@/types/board';
 
 export const KIND_LABELS: Record<NodeKind, Key> = {
@@ -87,23 +87,19 @@ export default function PlanNodeCard({
             return Promise.resolve(true);
         }
 
-        return trackDraft(
-            planUrl,
-            node.id,
-            () =>
-                (clear
-                    ? planAction(`${nodeUrl}/draft`, 'DELETE')
-                    : planAction(`${nodeUrl}/draft`, 'PUT', { option: nextOption, text: nextText.trim() || null })
-                ).then((outcome) => {
-                    if ('plan' in outcome) {
-                        setFailed(null);
-                        onPlan(outcome.plan);
-                        return true;
-                    }
-                    setFailed(outcome.error);
-                    return false;
-                }),
-            () => saveDraft(nextOption, nextText),
+        return sendDraft(planUrl, node.id, () =>
+            (clear
+                ? planAction(`${nodeUrl}/draft`, 'DELETE')
+                : planAction(`${nodeUrl}/draft`, 'PUT', { option: nextOption, text: nextText.trim() || null })
+            ).then((outcome) => {
+                if ('plan' in outcome) {
+                    setFailed(null);
+                    onPlan(outcome.plan);
+                    return true;
+                }
+                setFailed(outcome.error);
+                return false;
+            }),
         );
     };
     const chosen = node.options.find((item) => item.key === node.answer_option);

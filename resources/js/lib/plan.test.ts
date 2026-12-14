@@ -1,6 +1,6 @@
 import { expect, test } from 'vite-plus/test';
 
-import { holdUnsaved, settleDrafts, trackDraft, writing } from '@/lib/plan';
+import { holdUnsaved, sendDraft, settleDrafts, trackDraft, writing } from '@/lib/plan';
 
 const later = () => new Promise((resolve) => setTimeout(resolve, 0));
 
@@ -133,4 +133,27 @@ test('a failed draft of another Quadro does not hold the round', async () => {
     expect(retried).toEqual([]);
     expect(await settleDrafts('a')).toBe(false);
     expect(retried).toEqual(['a']);
+});
+
+test('a failed clear after a saved option retries the clear, so the removed answer stays out', async () => {
+    const server: { draft: string | null } = { draft: null };
+    void sendDraft('clear', 20, async () => {
+        server.draft = 'B';
+        return true;
+    });
+    let deletes = 0;
+    void sendDraft('clear', 20, async () => {
+        deletes += 1;
+        if (deletes === 1) {
+            return false;
+        }
+        server.draft = null;
+        return true;
+    });
+
+    expect(await settleDrafts('clear')).toBe(false);
+    expect(server.draft).toBe('B');
+    expect(await settleDrafts('clear')).toBe(true);
+    expect(deletes).toBe(2);
+    expect(server.draft).toBeNull();
 });

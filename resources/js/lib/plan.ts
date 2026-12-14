@@ -5,18 +5,27 @@ import type { DecisionNode, NodeKind, Plan } from '@/types/board';
 
 const headers = { Accept: 'application/json', 'Content-Type': 'application/json' };
 
-/** The `Quadro` of a `Task`, read again on every `board.updated`. `null` while it loads or when the `Task` has none. */
+/**
+ * The `Quadro` of a `Task`, read again on every `board.updated`. `null` while it loads or when the `Task` has none. A
+ * failed read keeps the last `Quadro` and sets `failed`, so the screen can offer to read it again.
+ */
 export function usePlan(planUrl: string, enabled: boolean) {
     const [plan, setPlan] = useState<Plan | null>(null);
+    const [failed, setFailed] = useState(false);
     const load = useCallback(async () => {
         if (!enabled) {
             return;
         }
         try {
             const response = await fetch(planUrl, { credentials: 'same-origin', headers });
-            setPlan(response.ok ? ((await response.json()) as Plan) : null);
+            if (response.ok) {
+                setPlan((await response.json()) as Plan);
+            } else if (response.status === 404) {
+                setPlan(null);
+            }
+            setFailed(!response.ok && response.status !== 404);
         } catch {
-            // A failed read keeps the last `Quadro`; the next `board.updated` reads it again.
+            setFailed(true);
         }
     }, [planUrl, enabled]);
     useEffect(() => {
@@ -24,7 +33,7 @@ export function usePlan(planUrl: string, enabled: boolean) {
     }, [load]);
     useStreamEvent('board.updated', () => void load());
 
-    return { plan, setPlan, reload: load };
+    return { plan, setPlan, reload: load, failed };
 }
 
 /** An action of a `Member` on the `Quadro`: the new `Quadro`, or the message of the refusal. */
@@ -156,6 +165,13 @@ export function trackDraft(
     });
 
     return write;
+}
+
+/** Sends `request` in the queue of the node; if it fails, the same request waits for the next round. */
+export function sendDraft(scope: string, nodeId: number, request: () => Promise<boolean>): Promise<boolean> {
+    const attempt = (): Promise<boolean> => trackDraft(scope, nodeId, request, attempt);
+
+    return attempt();
 }
 
 /** A write of the node is on the way, so the server may hold a draft the screen does not show yet. */
