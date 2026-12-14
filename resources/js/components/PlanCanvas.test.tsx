@@ -94,6 +94,7 @@ test('the next questions are the open frontier nodes with no draft, in the order
         node(3, { draft }),
         node(4, { depends_on: [2] }),
         node(5),
+        node(6, { kind: 'task', answered_round: 1, answer_text: 'Feito.' }),
     ];
 
     expect(toAnswer(plan(nodes)).map((item) => item.id)).toEqual([2, 5]);

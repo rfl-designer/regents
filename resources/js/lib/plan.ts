@@ -123,14 +123,14 @@ export function toAnswer(plan: Plan): DecisionNode[] {
 
     return orderNodes(plan.nodes)
         .main.map(({ node }) => node)
-        .filter((node) => onFrontier(node, plan.nodes) && node.draft === null);
+        .filter((node) => onFrontier(node, plan.nodes) && node.draft === null && node.answered_round === null);
 }
 
 /** Draft writes still on the way, and texts typed but not saved yet: a round waits for all of them. */
-const inFlight = new Set<Promise<unknown>>();
-const unsaved = new Map<number, () => Promise<unknown>>();
+const inFlight = new Set<Promise<boolean>>();
+const unsaved = new Map<number, () => Promise<boolean>>();
 
-export function trackDraft<T>(write: Promise<T>): Promise<T> {
+export function trackDraft(write: Promise<boolean>): Promise<boolean> {
     inFlight.add(write);
     void write.finally(() => inFlight.delete(write));
 
@@ -138,7 +138,7 @@ export function trackDraft<T>(write: Promise<T>): Promise<T> {
 }
 
 /** The save of a text typed on a node and not saved yet, or `null` once it is saved. */
-export function holdUnsaved(nodeId: number, save: (() => Promise<unknown>) | null): void {
+export function holdUnsaved(nodeId: number, save: (() => Promise<boolean>) | null): void {
     if (save) {
         unsaved.set(nodeId, save);
     } else {
@@ -146,12 +146,48 @@ export function holdUnsaved(nodeId: number, save: (() => Promise<unknown>) | nul
     }
 }
 
-/** Saves every typed text and waits for every draft write, so the round sends what the screen shows. */
-export async function settleDrafts(): Promise<void> {
+/**
+ * Saves every typed text and waits for every draft write, so the round sends what the screen shows. `false` when a
+ * save failed: the round must not go without it.
+ */
+export async function settleDrafts(): Promise<boolean> {
     const saves = [...unsaved.values()];
     unsaved.clear();
-    await Promise.all(saves.map((save) => save()));
-    await Promise.all(inFlight);
+    const results = await Promise.all([...saves.map((save) => save()), ...inFlight]);
+
+    return results.every(Boolean);
+}
+
+/** The last round this screen sent, so the receipt survives a switch between Grafo and Lista. */
+let lastSent: { planId: number; round: number; at: number } | null = null;
+export const RECEIPT_MS = 5000;
+
+export function rememberSent(planId: number, round: number): void {
+    lastSent = { planId, round, at: Date.now() };
+}
+
+export function recentSent(planId: number): { round: number; left: number } | null {
+    if (!lastSent || lastSent.planId !== planId) {
+        return null;
+    }
+    const left = RECEIPT_MS - (Date.now() - lastSent.at);
+
+    return left > 0 ? { round: lastSent.round, left } : null;
+}
+
+/** The nodes that became `settled` since the last render: only a real decision gets the motion of one. */
+export function newlySettled(before: ReadonlySet<number> | null, plan: Plan): Set<number> {
+    if (before === null) {
+        return new Set();
+    }
+
+    return new Set(
+        plan.nodes.filter((node) => node.situation === 'settled' && !before.has(node.id)).map((node) => node.id),
+    );
+}
+
+export function settledIds(plan: Plan): Set<number> {
+    return new Set(plan.nodes.filter((node) => node.situation === 'settled').map((node) => node.id));
 }
 
 export function prefersMotion(): boolean {

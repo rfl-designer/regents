@@ -15,13 +15,13 @@ import {
     ReactFlow,
     type ReactFlowInstance,
 } from '@xyflow/react';
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 
 import { PlanBar, usePlanActions } from '@/components/PlanBoard';
 import { CheckIcon } from '@/components/Icons';
 import PlanNodeCard, { KIND_LABELS } from '@/components/PlanNodeCard';
 import { useI18n } from '@/lib/i18n';
-import { onFrontier, prefersMotion, toAnswer } from '@/lib/plan';
+import { newlySettled, onFrontier, prefersMotion, settledIds, toAnswer } from '@/lib/plan';
 import type { DecisionNode, Plan } from '@/types/board';
 
 const WIDTH = 240;
@@ -34,7 +34,7 @@ const READABLE = 0.75;
 const floating =
     'min-h-11 rounded-lg border border-line bg-panel px-3 text-sm font-medium text-ink shadow-sm transition-colors duration-150 ease-ui pointer-fine:hover:bg-ink/5';
 
-type CardData = { node: DecisionNode; frontier: boolean };
+type CardData = { node: DecisionNode; frontier: boolean; fresh: boolean };
 type AreaData = { label: string };
 type CanvasNode = Node<CardData, 'card'> | Node<AreaData, 'area'>;
 
@@ -98,7 +98,7 @@ export function canvasGraph(plan: Plan, labels: { fog: string; outOfScope: strin
             id: String(node.id),
             type: 'card',
             position: { x, y },
-            data: { node, frontier },
+            data: { node, frontier, fresh: false },
             className: frontier ? 'plan-frontier' : undefined,
             draggable: false,
             connectable: false,
@@ -136,7 +136,7 @@ export function canvasGraph(plan: Plan, labels: { fog: string; outOfScope: strin
 }
 
 function CardNode({ data, selected }: NodeProps<Node<CardData, 'card'>>) {
-    const { node, frontier } = data;
+    const { node, frontier, fresh } = data;
     const { t } = useI18n();
 
     return (
@@ -148,12 +148,22 @@ function CardNode({ data, selected }: NodeProps<Node<CardData, 'card'>>) {
             <span className="flex items-center gap-1 text-xs text-muted">
                 {t(KIND_LABELS[node.kind])}
                 {node.situation === 'settled' && (
-                    <span className="plan-decided ml-auto flex items-center gap-1 font-medium text-accent">
+                    <span
+                        className={`ml-auto flex items-center gap-1 font-medium text-accent ${fresh ? 'plan-decided' : ''}`}
+                    >
                         <CheckIcon />
                         {t('plan.decided')}
                     </span>
                 )}
-                {frontier && <span className="ml-auto font-medium text-accent">{t('plan.ready')}</span>}
+                {frontier && node.answered_round === null && (
+                    <span className="ml-auto font-medium text-accent">{t('plan.ready')}</span>
+                )}
+                {frontier && node.answered_round !== null && (
+                    <span className="ml-auto flex items-center gap-1 font-medium text-accent">
+                        <CheckIcon />
+                        {t('plan.sent_in', { round: node.answered_round })}
+                    </span>
+                )}
             </span>
             <span
                 className={`line-clamp-2 text-sm font-semibold ${node.situation === 'discarded' ? 'line-through' : ''}`}
@@ -182,10 +192,12 @@ type Props = {
     planUrl: string;
     onPlan: (plan: Plan) => void;
     noAgent: boolean;
+    /** The whole `Quadro` does not read on this screen: the layer may show the list instead. */
+    onCrowded?: () => void;
 };
 
 /** The `Quadro` on a desktop: a canvas with pan and zoom, the card of the clicked node beside it, and the fixed bar. */
-export default function PlanCanvas({ plan, planUrl, onPlan, noAgent }: Props) {
+export default function PlanCanvas({ plan, planUrl, onPlan, noAgent, onCrowded }: Props) {
     const { t } = useI18n();
     const [selected, setSelected] = useState<number | null>(null);
     const [flow, setFlow] = useState<ReactFlowInstance<CanvasNode> | null>(null);
@@ -197,6 +209,20 @@ export default function PlanCanvas({ plan, planUrl, onPlan, noAgent }: Props) {
         fog: t('plan.fog'),
         outOfScope: t('plan.out_of_scope'),
     });
+    const seen = useRef<Set<number> | null>(null);
+    const fresh = newlySettled(seen.current, plan);
+    useEffect(() => {
+        seen.current = settledIds(plan);
+    });
+    const shown: CanvasNode[] = nodes.map((item) =>
+        item.type === 'card'
+            ? {
+                  ...item,
+                  selected: item.id === String(selected),
+                  data: { ...item.data, fresh: fresh.has(Number(item.id)) },
+              }
+            : item,
+    );
     const node = plan.nodes.find((item) => item.id === selected);
     const open = plan.editable && plan.state === 'open';
     const frontier = node ? onFrontier(node, plan.nodes) : false;
@@ -207,6 +233,10 @@ export default function PlanCanvas({ plan, planUrl, onPlan, noAgent }: Props) {
         setFlow(instance);
         const frontier = plan.nodes.filter((item) => item.situation === 'open' && onFrontier(item, plan.nodes));
         void instance.fitView({ maxZoom: 1 }).then(() => {
+            if (instance.getZoom() < READABLE && onCrowded) {
+                onCrowded();
+                return;
+            }
             if (instance.getZoom() < READABLE && frontier.length > 0) {
                 setCropped(true);
                 void instance.fitView({
@@ -221,7 +251,7 @@ export default function PlanCanvas({ plan, planUrl, onPlan, noAgent }: Props) {
     const nextQuestion = () => {
         const after = waiting.findIndex((item) => item.id === selected);
         const next = waiting[(after + 1) % waiting.length];
-        setSelected(next.id);
+        choose(next.id, true);
         void flow?.fitView({ nodes: [{ id: String(next.id) }], maxZoom: 1, duration });
     };
     // A node opened from the keyboard moves the focus into its card; closing the card gives it back to the node.
@@ -262,7 +292,7 @@ export default function PlanCanvas({ plan, planUrl, onPlan, noAgent }: Props) {
                         </p>
                     )}
                     <ReactFlow
-                        nodes={nodes.map((item) => (item.id === String(selected) ? { ...item, selected: true } : item))}
+                        nodes={shown}
                         edges={edges}
                         nodeTypes={nodeTypes}
                         nodesDraggable={false}

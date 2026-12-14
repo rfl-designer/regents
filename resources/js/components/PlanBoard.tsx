@@ -1,9 +1,21 @@
-import { type CSSProperties, useRef, useState } from 'react';
+import { type CSSProperties, useEffect, useRef, useState } from 'react';
 
 import { CheckIcon } from '@/components/Icons';
 import PlanNodeCard from '@/components/PlanNodeCard';
 import { useI18n } from '@/lib/i18n';
-import { draftCount, onFrontier, orderNodes, planAction, prefersMotion, settleDrafts, toAnswer } from '@/lib/plan';
+import {
+    draftCount,
+    onFrontier,
+    orderNodes,
+    planAction,
+    prefersMotion,
+    recentSent,
+    rememberSent,
+    settleDrafts,
+    newlySettled,
+    settledIds,
+    toAnswer,
+} from '@/lib/plan';
 import type { DecisionNode, Plan } from '@/types/board';
 
 /** The primary action shrinks and cuts its label; the secondary one never does (DESIGN.md, Interaction). */
@@ -33,6 +45,21 @@ export default function PlanBoard({ plan, planUrl, onPlan, noAgent }: Props) {
     const list = useRef<HTMLDivElement>(null);
     const last = useRef<number | null>(null);
     const waiting = toAnswer(plan);
+    const seen = useRef<Set<number> | null>(null);
+    const fresh = newlySettled(seen.current, plan);
+    useEffect(() => {
+        seen.current = settledIds(plan);
+    });
+    // The list opens on the first node to answer, so the ready answer is on screen before the history.
+    useEffect(() => {
+        const first = waiting[0];
+        if (first) {
+            last.current = first.id;
+            list.current?.querySelector<HTMLElement>(`[data-node="${first.id}"]`)?.scrollIntoView({ block: 'start' });
+        }
+        // Only when the list opens: a later round must not move the screen under the Member.
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, []);
     const nextQuestion = () => {
         const after = waiting.findIndex((item) => item.id === last.current);
         const next = waiting[(after + 1) % waiting.length];
@@ -52,6 +79,7 @@ export default function PlanBoard({ plan, planUrl, onPlan, noAgent }: Props) {
                 askable={askable && node.situation !== 'discarded'}
                 waiting={node.situation === 'open' && !frontier && node.kind !== 'research' && node.kind !== 'grilling'}
                 depth={depth}
+                fresh={fresh.has(node.id)}
                 planUrl={planUrl}
                 onPlan={(next) => {
                     setError(null);
@@ -152,15 +180,27 @@ export function PlanBar({
     const [continuing, setContinuing] = useState(false);
     const [text, setText] = useState('');
     const [sending, setSending] = useState(false);
-    const [sent, setSent] = useState<number | null>(null);
+    const [sent, setSent] = useState<number | null>(() => recentSent(plan.id)?.round ?? null);
+    useEffect(() => {
+        const receipt = recentSent(plan.id);
+        if (!receipt) {
+            return;
+        }
+        const timer = window.setTimeout(() => setSent(null), receipt.left);
+        return () => window.clearTimeout(timer);
+    }, [plan.id, sent]);
     const drafts = draftCount(plan);
     const send = async () => {
         setSending(true);
-        await settleDrafts();
+        if (!(await settleDrafts())) {
+            setSending(false);
+            document.querySelector<HTMLElement>('[data-node] [role="alert"]')?.scrollIntoView({ block: 'center' });
+            return;
+        }
         const round = plan.round + 1;
         if (await act(`${planUrl}/rounds`, 'POST')) {
+            rememberSent(plan.id, round);
             setSent(round);
-            window.setTimeout(() => setSent((shown) => (shown === round ? null : shown)), 5000);
         }
         setSending(false);
     };

@@ -104,7 +104,7 @@ test('the bar counts the drafts', () => {
     );
 
     expect(html).toContain('Enviar respostas (2)');
-    expect(html).toContain('Próxima pergunta (1)');
+    expect(html).toContain('Próxima a responder (1)');
 });
 
 test('with no draft the bar asks for an answer and offers no send button', () => {

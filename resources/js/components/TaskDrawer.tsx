@@ -216,13 +216,19 @@ export default function TaskDrawer({ task, open, board, url, agents, members, on
             )}
             {layer && plan && (
                 <PlanLayer title={task.title} onClose={() => setLayer(false)}>
-                    {(view) =>
+                    {(view, crowded) =>
                         view === 'list' ? (
                             <div className="mx-auto flex min-h-0 w-full max-w-3xl flex-1 flex-col">
                                 <PlanBoard plan={plan} planUrl={planUrl} onPlan={setPlan} noAgent={noAgent} />
                             </div>
                         ) : (
-                            <PlanCanvas plan={plan} planUrl={planUrl} onPlan={setPlan} noAgent={noAgent} />
+                            <PlanCanvas
+                                plan={plan}
+                                planUrl={planUrl}
+                                onPlan={setPlan}
+                                noAgent={noAgent}
+                                onCrowded={crowded}
+                            />
                         )
                     }
                 </PlanLayer>
@@ -555,7 +561,7 @@ function PlanLayer({
 }: {
     title: string;
     onClose: () => void;
-    children: (view: PlanView) => ReactNode;
+    children: (view: PlanView, crowded: (() => void) | undefined) => ReactNode;
 }) {
     const { t } = useI18n();
     const dialog = useRef<HTMLDialogElement>(null);
@@ -567,10 +573,13 @@ function PlanLayer({
         }
         return window.matchMedia('(max-height: 500px)').matches ? 'list' : 'graph';
     });
+    const saved = localStorage.getItem(PLAN_VIEW_KEY) !== null;
     const choose = (next: PlanView) => {
         setView(next);
         localStorage.setItem(PLAN_VIEW_KEY, next);
     };
+    // With no saved choice, a graph that does not read at this width opens as the list (a tablet, a big Quadro).
+    const crowded = saved ? undefined : () => setView('list');
     // The canvas measures its box when it mounts: mount it only after `showModal()` gives the dialog a box.
     const [shown, setShown] = useState(false);
     useEffect(() => {
@@ -606,7 +615,7 @@ function PlanLayer({
                     {t('common.close')}
                 </button>
             </div>
-            <div className="flex min-h-0 w-full flex-1 flex-col">{shown && children(view)}</div>
+            <div className="flex min-h-0 w-full flex-1 flex-col">{shown && children(view, crowded)}</div>
         </dialog>
     );
 }

@@ -28,18 +28,34 @@ type Props = {
     /** The node waits for decisions still open. */
     waiting: boolean;
     depth: number;
+    /** The node became `settled` just now: its mark gets the motion of a decision. */
+    fresh?: boolean;
     planUrl: string;
     onPlan: (plan: Plan) => void;
     onError: (message: string) => void;
 };
 
 /** One node of the `Quadro`: the question, its options and consequences, the answer field and the `Dúvida`s. */
-export default function PlanNodeCard({ node, answerable, askable, waiting, depth, planUrl, onPlan, onError }: Props) {
+export default function PlanNodeCard({
+    node,
+    answerable,
+    askable,
+    waiting,
+    depth,
+    fresh = false,
+    planUrl,
+    onPlan,
+    onError,
+}: Props) {
     const { t } = useI18n();
     const [option, setOption] = useState(node.draft?.option ?? null);
     const [text, setText] = useState(node.draft?.text ?? '');
     const [typing, setTyping] = useState(false);
+    const settled = node.situation === 'settled';
     const [failed, setFailed] = useState<string | null>(null);
+    const [again, setAgain] = useState(false);
+    // A ticket answered in an earlier round stays open for the Agent; a new answer is a choice, not the default.
+    const sentBefore = !settled && node.answered_round !== null && node.draft === null && !again;
     // The card stays mounted across saves (focus stays where it is); a draft that changed on the server comes in here.
     const saved = `${node.draft?.option ?? ''}\n${node.draft?.text ?? ''}`;
     const [seen, setSeen] = useState(saved);
@@ -54,7 +70,6 @@ export default function PlanNodeCard({ node, answerable, askable, waiting, depth
     const [doubt, setDoubt] = useState('');
     const nodeUrl = `${planUrl}/nodes/${node.id}`;
     const discarded = node.situation === 'discarded';
-    const settled = node.situation === 'settled';
 
     const act = (url: string, method: 'POST' | 'PUT' | 'DELETE', body?: Record<string, unknown>) =>
         planAction(url, method, body).then((outcome) => {
@@ -99,9 +114,15 @@ export default function PlanNodeCard({ node, answerable, askable, waiting, depth
             <div className="flex items-center gap-2 text-xs text-muted">
                 <span className="rounded-full bg-ink/5 px-2 leading-5 font-medium">{t(KIND_LABELS[node.kind])}</span>
                 {settled && (
-                    <span className="plan-decided flex items-center gap-1 font-medium text-accent">
+                    <span className={`flex items-center gap-1 font-medium text-accent ${fresh ? 'plan-decided' : ''}`}>
                         <CheckIcon />
                         {t('plan.decided')}
+                    </span>
+                )}
+                {!settled && node.answered_round !== null && (
+                    <span className="flex items-center gap-1 font-medium text-accent">
+                        <CheckIcon />
+                        {t('plan.sent_in', { round: node.answered_round })}
                     </span>
                 )}
                 {waiting && <span>{t('plan.waiting')}</span>}
@@ -169,7 +190,12 @@ export default function PlanNodeCard({ node, answerable, askable, waiting, depth
                 </details>
             )}
 
-            {answerable && (
+            {answerable && sentBefore && (
+                <button type="button" onClick={() => setAgain(true)} className={`${quiet} mt-1 -ml-3`}>
+                    {t('plan.answer_again')}
+                </button>
+            )}
+            {answerable && !sentBefore && (
                 <fieldset className="mt-2 flex flex-col gap-1.5">
                     <legend className="sr-only">{node.title}</legend>
                     {node.options.map((item) => (
