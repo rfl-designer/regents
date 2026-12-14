@@ -24,7 +24,7 @@ test('a round waits for the typed texts and for the draft writes on the way', as
     holdUnsaved(8, null);
 
     const settled = settleDrafts().then((ok) => order.push(ok ? 'round sent' : 'stopped'));
-    await Promise.resolve();
+    await new Promise((resolve) => setTimeout(resolve, 0));
     expect(order).toEqual(['text saved']);
     finish();
     await settled;
