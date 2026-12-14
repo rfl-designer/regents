@@ -1,5 +1,7 @@
 import { useState } from 'react';
 
+import { CheckIcon } from '@/components/Icons';
+
 import { type Key, useI18n } from '@/lib/i18n';
 import { planAction } from '@/lib/plan';
 import type { DecisionNode, NodeKind, Plan } from '@/types/board';
@@ -63,10 +65,16 @@ export default function PlanNodeCard({ node, answerable, askable, waiting, depth
         <article
             aria-label={node.title}
             data-node={node.id}
-            className={`rounded-xl border bg-panel p-3 ${answerable ? 'border-accent/50' : 'border-line'} ${discarded ? 'opacity-55' : ''} ${depth > 0 ? 'ml-5' : ''}`}
+            className={`rounded-xl border bg-panel p-3 transition-colors duration-200 ease-ui ${answerable ? 'border-accent/50' : 'border-line'} ${discarded ? 'opacity-55' : ''} ${depth > 0 ? 'ml-5' : ''}`}
         >
             <div className="flex items-center gap-2 text-xs text-muted">
                 <span className="rounded-full bg-ink/5 px-2 leading-5 font-medium">{t(KIND_LABELS[node.kind])}</span>
+                {settled && (
+                    <span className="flex items-center gap-1 font-medium text-accent">
+                        <CheckIcon />
+                        {t('plan.decided')}
+                    </span>
+                )}
                 {waiting && <span>{t('plan.waiting')}</span>}
             </div>
             <h4 className={`mt-1 font-display text-[15px] font-semibold ${discarded ? 'line-through' : ''}`}>
@@ -135,7 +143,7 @@ export default function PlanNodeCard({ node, answerable, askable, waiting, depth
                     {node.options.map((item) => (
                         <label
                             key={item.key}
-                            className="flex min-h-11 cursor-pointer items-start gap-2 rounded-lg px-2 py-1.5 text-sm pointer-fine:hover:bg-ink/5"
+                            className="flex min-h-11 cursor-pointer items-start gap-2 rounded-lg px-2 py-1.5 text-sm transition-colors duration-150 ease-ui has-checked:bg-accent/10 has-focus-visible:ring-2 has-focus-visible:ring-accent/40 pointer-fine:hover:bg-ink/5"
                         >
                             <input
                                 type="radio"

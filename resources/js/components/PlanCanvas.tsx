@@ -18,6 +18,7 @@ import {
 import { useState } from 'react';
 
 import { PlanBar, usePlanActions } from '@/components/PlanBoard';
+import { CheckIcon } from '@/components/Icons';
 import PlanNodeCard, { KIND_LABELS } from '@/components/PlanNodeCard';
 import { useI18n } from '@/lib/i18n';
 import { onFrontier, toAnswer } from '@/lib/plan';
@@ -138,16 +139,29 @@ function CardNode({ data, selected }: NodeProps<Node<CardData, 'card'>>) {
     return (
         <div
             style={{ width: WIDTH, height: HEIGHT }}
-            className={`flex cursor-pointer flex-col overflow-hidden rounded-xl px-3 py-2 text-left text-ink shadow-sm ${frontier ? 'border-2 border-accent bg-panel ring-4 ring-accent/20' : `border ${SITUATION_CLASS[node.situation]}`} ${selected ? 'outline-2 outline-offset-2 outline-ink' : ''}`}
+            className={`flex cursor-pointer flex-col overflow-hidden rounded-xl px-3 py-2 text-left transition-colors duration-200 ease-ui text-ink shadow-sm ${frontier ? 'border-2 border-accent bg-panel ring-4 ring-accent/20' : `border ${SITUATION_CLASS[node.situation]}`} ${selected ? 'outline-2 outline-offset-2 outline-ink' : ''}`}
         >
             <Handle type="target" position={Position.Top} className="opacity-0" isConnectable={false} />
-            <span className="text-xs text-muted">{t(KIND_LABELS[node.kind])}</span>
+            <span className="flex items-center gap-1 text-xs text-muted">
+                {t(KIND_LABELS[node.kind])}
+                {node.situation === 'settled' && (
+                    <span className="ml-auto flex items-center gap-1 font-medium text-accent">
+                        <CheckIcon />
+                        {t('plan.decided')}
+                    </span>
+                )}
+            </span>
             <span
                 className={`line-clamp-2 text-sm font-semibold ${node.situation === 'discarded' ? 'line-through' : ''}`}
             >
                 {node.title}
             </span>
-            {node.draft && <span className="mt-auto text-xs text-accent">●</span>}
+            {node.draft && (
+                <span className="mt-auto flex items-center gap-1.5 text-xs font-medium text-accent">
+                    <span aria-hidden="true" className="size-1.5 rounded-full bg-accent" />
+                    {t('plan.draft')}
+                </span>
+            )}
             <Handle type="source" position={Position.Bottom} className="opacity-0" isConnectable={false} />
         </div>
     );
