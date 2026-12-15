@@ -1,0 +1,38 @@
+[
+ {
+  "file": "src/actions/totp.rs",
+  "find": "            .filter(|step| active.last_used_step.is_none_or(|last| *step > last));",
+  "replace": "            .filter(|step| active.last_used_step.is_none_or(|last| *step >= last));",
+  "why": "o mesmo código vale duas vezes"
+ },
+ {
+  "file": "src/actions/totp.rs",
+  "find": "        update!(active { last_used_step: step }).await?;",
+  "replace": "",
+  "why": "verify não grava o passo e o código repete"
+ },
+ {
+  "file": "src/actions/totp.rs",
+  "find": "        .filter(UserTotp::user_id.eq(user.id))\n        .delete()",
+  "replace": "        .filter(UserTotp::user_id.ne(user.id))\n        .delete()",
+  "why": "remover apaga o TOTP de outro User"
+ },
+ {
+  "file": "src/actions/totp.rs",
+  "find": "user_id = {user_id} AND id <> {keep}",
+  "replace": "user_id = {user_id} AND id = {keep}",
+  "why": "encerra a sessão que pediu e deixa as outras"
+ },
+ {
+  "file": "src/actions/totp.rs",
+  "find": "        .filter(UserTotp::user_id.eq(user.id) & UserTotp::confirmed_at.is_null())\n        .delete()",
+  "replace": "        .filter(UserTotp::user_id.eq(user.id))\n        .delete()",
+  "why": "um cancelar atrasado apaga um TOTP active"
+ },
+ {
+  "file": "src/actions/totp.rs",
+  "find": "        User::query()\n            .filter(User::id.eq(user.id))\n            .lock_for_update()\n            .first()\n            .await?;\n",
+  "replace": "",
+  "why": "dois primeiros cadastros ao mesmo tempo dão erro de banco"
+ }
+]

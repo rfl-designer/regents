@@ -71,6 +71,7 @@ mod setup;
 mod stream;
 mod task_worktrees;
 mod threads;
+mod totp;
 mod web_push;
 mod welcome;
 mod wiki;

@@ -1,0 +1,5 @@
+totp-state: 4 de 4 defeitos plantados pegos (runner à mão: a cópia do CLI não segue links de pasta; rodado com compilação incremental numa pasta de build só da cópia)
+caught	src/models/user_totp.rs	is_active diz sim para pending: o estado pending some
+caught	src/actions/totp.rs	a tela recebe o segredo também com o TOTP active
+caught	src/actions/totp.rs	pending conta como active na tela
+caught	src/actions/totp.rs	remover vale também para um pending

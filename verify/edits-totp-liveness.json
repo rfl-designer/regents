@@ -1,0 +1,20 @@
+[
+ {
+  "file": "src/actions/totp.rs",
+  "find": "    let Some(step) = accepted else {\n            return Ok(false);",
+  "replace": "    let Some(step) = accepted.filter(|_| false) else {\n            return Ok(false);",
+  "why": "verify nunca aceita"
+ },
+ {
+  "file": "src/actions/totp.rs",
+  "find": "        let Some(step) = totp::matching_step(&pending.secret_bytes(), code, now_step()) else {",
+  "replace": "        let Some(step) = totp::matching_step(&pending.secret_bytes(), code, now_step() + 5) else {",
+  "why": "o código certo de agora nunca confirma"
+ },
+ {
+  "file": "src/support/totp.rs",
+  "find": "    let code = code.trim();",
+  "replace": "    let code = code.trim().get(1..).unwrap_or(\"\");",
+  "why": "nenhum código de 6 dígitos passa"
+ }
+]

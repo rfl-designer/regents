@@ -65,6 +65,13 @@ pub fn behind_tailscale() -> Application {
     configure().with_envs([("TAILSCALE_SERVE", "true")]).create()
 }
 
+/// The `database` driver of the instance: ending the sessions of a `User` deletes their rows.
+pub fn with_database_sessions() -> Application {
+    configure()
+        .with_envs([("SESSION_DRIVER", "database"), ("TAILSCALE_SERVE", "true")])
+        .create()
+}
+
 /// Every request comes through `tailscale serve`, and the host switched PublicAccess on.
 pub fn with_public_access() -> Application {
     configure()

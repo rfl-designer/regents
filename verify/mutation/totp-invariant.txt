@@ -1,0 +1,7 @@
+totp-invariant: 6 de 6 defeitos plantados pegos (runner à mão: a cópia do CLI não segue links de pasta; rodado com compilação incremental numa pasta de build só da cópia)
+caught	src/actions/totp.rs	o mesmo código vale duas vezes
+caught	src/actions/totp.rs	verify não grava o passo e o código repete
+caught	src/actions/totp.rs	remover apaga o TOTP de outro User
+caught	src/actions/totp.rs	encerra a sessão que pediu e deixa as outras
+caught	src/actions/totp.rs	um cancelar atrasado apaga um TOTP active
+caught	src/actions/totp.rs	dois primeiros cadastros ao mesmo tempo dão erro de banco

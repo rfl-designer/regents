@@ -673,6 +673,16 @@ pub static TEXTS: &[(&str, &str)] = &[
     ),
     ("CLI do host", "Host CLI"),
     ("A senha atual não confere.", "The current password is wrong."),
+    ("Informe o código.", "Enter the code."),
+    ("Código inválido.", "Invalid code."),
+    (
+        "O app autenticador já está cadastrado.",
+        "The authenticator app is already set up.",
+    ),
+    (
+        "Muitas tentativas. Espere um minuto e tente de novo.",
+        "Too many attempts. Wait a minute and try again.",
+    ),
     (
         "Esta conexão não trouxe um login Tailscale.",
         "This connection brought no Tailscale login.",

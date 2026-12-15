@@ -1,0 +1,9 @@
+totp-precondition: 6 de 6 defeitos plantados pegos (runner à mão: a cópia do CLI não segue links de pasta; rodado com compilação incremental numa pasta de build só da cópia)
+caught	src/http/handlers/user_totps.rs	remover sem a senha certa
+caught	src/http/handlers/user_totps.rs	qualquer login da Tailnet remove, mesmo de outro User
+caught	src/support/totp.rs	janela aceita código velho de 2 passos
+caught	src/actions/totp.rs	verify aceita um TOTP pending
+caught	src/http/handlers/user_totps.rs	sem limite de tentativas
+caught	src/support/totp.rs	uma chave vazia confere códigos
+
+nota: o defeito "aceita código de tamanho errado" (code.len() != DIGITS -> code.is_empty()) saiu da lista: é equivalente, porque equal() também recusa um tamanho diferente, e os dois guardas cobrem um ao outro.

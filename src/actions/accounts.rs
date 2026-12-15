@@ -120,7 +120,7 @@ async fn record_disabled(member: &Member, user: &User, before: bool, after: bool
 }
 
 /// A stream checks the session only when it opens: closing it sends the tab back through the sign-in.
-async fn end_streams(user: &User) -> laravel::Result<()> {
+pub(crate) async fn end_streams(user: &User) -> laravel::Result<()> {
     for member in memberships(user).await? {
         let changed = MembershipChanged {
             workspace_id: member.workspace_id,
