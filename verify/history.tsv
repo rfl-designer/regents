@@ -1712,3 +1712,21 @@ ts	id	event	commit	hash	note	result
 2026-12-14T23:16:39Z	catalog-secrets	sync	d1c5683	8bab92b6f7f066bb	li o diff de src/app.rs: só o guard_funnel trocou de append para prepend e o import mudou de nome; o acesso ao catálogo não muda; check verde	holds
 2026-12-14T23:16:40Z	i18n-invariant	sync	d1c5683	5fa5491202e127fa	li o diff de src/support/i18n.rs: o par pt/en da mensagem de senha passou de 8 para 12 caracteres; a regra de idioma não muda; check verde	holds
 2026-12-14T23:16:40Z	password-min-12	sync	d1c5683	1b95a720eebb9df9	li o diff de src/console/users.rs: password_length recebe &str (clippy ptr_arg), mesma regra 12..=128; check verde	holds
+2026-12-15T02:16:49Z	plan-state	run	dc3221a	551e1d15a66b15c1	exit 0, 55.4 s	holds
+2026-12-15T02:17:46Z	plan-transition	run	dc3221a	551e1d15a66b15c1	exit 101, 36 s	broken
+2026-12-15T02:18:23Z	plan-precondition	run	dc3221a	551e1d15a66b15c1	exit 0, 29.1 s	holds
+2026-12-15T02:18:53Z	plan-postcondition	run	dc3221a	551e1d15a66b15c1	exit 0, 28.3 s	holds
+2026-12-15T02:19:22Z	plan-invariant	run	dc3221a	551e1d15a66b15c1	exit 0, 26.6 s	holds
+2026-12-15T02:19:49Z	plan-liveness	run	dc3221a	551e1d15a66b15c1	exit 0, 32.4 s	holds
+2026-12-15T02:20:22Z	tools-precondition	run	dc3221a	9f1c2ff15a9323bf	exit 101, 1.2 s	broken
+2026-12-15T02:27:11Z	plan-transition	run	dc3221a	551e1d15a66b15c1	exit 0, 308.6 s	holds
+2026-12-15T02:32:20Z	tools-precondition	run	dc3221a	9f1c2ff15a9323bf	exit 0, 52.6 s	holds
+2026-12-15T02:35:43Z	plan-invariant	amend	dc3221a	551e1d15a66b15c1	was {"property":"As dependências do Quadro nunca formam ciclo, e um Run do wayfinder resolve no máximo um ticket além de research","covers":"src/actions/interactive_plans.rs,src/actions/mcp_plan_tools.rs,src/models/interactive_plan.rs","command":"DATABASE_URL=postgres://postgres:password@127.0.0.1:55425/laravel_test REDIS_URL=redis://127.0.0.1:56425 CARGO_TARGET_DIR=/home/rafael/.cache/lumi-task25/verify-target cargo test -q --test app interactive_plans::","level":"sampled"} evidence: Spec #222 (ticket #225): o estilo wayfinder passou a se chamar desbravar; a regra é a mesma	unchecked
+2026-12-15T02:35:44Z	plan-state	sync	dc3221a	551e1d15a66b15c1	li o diff do ticket #225: InterviewStyle passou a Alinhar/Desbravar e as condições de Wayfinder passaram a Desbravar, com os textos novos das recusas; a regra descrita não muda; check verde	holds
+2026-12-15T02:35:45Z	plan-transition	sync	dc3221a	551e1d15a66b15c1	li o diff do ticket #225: InterviewStyle passou a Alinhar/Desbravar e as condições de Wayfinder passaram a Desbravar, com os textos novos das recusas; a regra descrita não muda; check verde	holds
+2026-12-15T02:35:45Z	plan-precondition	sync	dc3221a	551e1d15a66b15c1	li o diff do ticket #225: InterviewStyle passou a Alinhar/Desbravar e as condições de Wayfinder passaram a Desbravar, com os textos novos das recusas; a regra descrita não muda; check verde	holds
+2026-12-15T02:35:47Z	plan-postcondition	sync	dc3221a	551e1d15a66b15c1	li o diff do ticket #225: InterviewStyle passou a Alinhar/Desbravar e as condições de Wayfinder passaram a Desbravar, com os textos novos das recusas; a regra descrita não muda; check verde	holds
+2026-12-15T02:35:48Z	plan-liveness	sync	dc3221a	551e1d15a66b15c1	li o diff do ticket #225: InterviewStyle passou a Alinhar/Desbravar e as condições de Wayfinder passaram a Desbravar, com os textos novos das recusas; a regra descrita não muda; check verde	holds
+2026-12-15T02:35:49Z	tools-precondition	sync	dc3221a	9f1c2ff15a9323bf	li o diff de src/actions/mcp_maestro_tools.rs: move_task aceita só alinhar e desbravar em style, com a descrição e a recusa novas; as permissões do Maestro não mudam; check verde	holds
+2026-12-15T02:35:50Z	waived-database-migrations-2026-12-29-000001-rename-interview-styles-rs	waive	dc3221a		Uma linha que chama a função de troca de nomes; o teste da função a exercita	waived
+2026-12-15T02:35:57Z	plan-invariant	run	dc3221a	551e1d15a66b15c1	exit 0, 95.1 s	holds
