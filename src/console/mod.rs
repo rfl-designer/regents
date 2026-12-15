@@ -1,3 +1,4 @@
+mod dev;
 mod inspire;
 mod setup_link;
 mod status;
