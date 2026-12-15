@@ -1,5 +1,9 @@
-use app::models::{Channel, Member, MemberRole, SetupToken, User, Workspace};
+use app::actions::totp::{PENDING_SIGNUP, VERIFIED};
+use app::models::{Channel, Member, MemberRole, SetupToken, User, UserTotp, Workspace};
+use app::support::totp::{code_at, from_base32, step_of};
+use laravel::hash;
 use laravel::testing::prelude::*;
+use serde_json::Value;
 
 const TOKEN: &str = "a1b2c3d4e5f6g7h8i9j0k1l2m3n4o5p6q7r8s9t0u1v";
 const URL: &str = "/setup/a1b2c3d4e5f6g7h8i9j0k1l2m3n4o5p6q7r8s9t0u1v";
@@ -208,6 +212,102 @@ async fn setup_is_hidden_with_the_workspace_flag_off(app: Application) -> larave
     app.command("setup:link").await.assert_failed();
     app.assert_database_count("setup_tokens", 1).await;
     assert_nothing_created(&app).await;
+
+    Ok(())
+}
+
+const FUNNEL: (&str, &str) = ("tailscale-funnel-request", "?1");
+
+fn code_for(secret: &str) -> String {
+    let secret = from_base32(secret).expect("a Base32 secret");
+
+    code_at(&secret, step_of(laravel::now().timestamp().as_second()))
+}
+
+#[laravel::test(app = app::testing::with_public_access)]
+async fn through_funnel_only_the_code_creates_the_owner_the_totp_and_the_workspace(
+    app: Application,
+) -> laravel::Result<()> {
+    let token = SetupToken::factory().token(TOKEN).create().await?;
+
+    let details = app
+        .post(URL)
+        .header(FUNNEL.0, FUNNEL.1)
+        .form(form("rafael@example.com"))
+        .await;
+
+    details.assert_redirect_to(URL).assert_guest();
+    assert_nothing_created(&app).await;
+    assert!(reload(&token).await?.used_at.is_none());
+    let page = app
+        .get(URL)
+        .header(FUNNEL.0, FUNNEL.1)
+        .with_cookies_from(&details)
+        .await;
+    let page = page.assert_inertia();
+    page.component("setup/Show");
+    let secret = page
+        .prop("enrollment.secret")
+        .and_then(Value::as_str)
+        .expect("the page shows the enrollment")
+        .to_owned();
+
+    let code = app
+        .post(format!("{URL}/totp"))
+        .header(FUNNEL.0, FUNNEL.1)
+        .with_cookies_from(&details)
+        .form([("code", code_for(&secret))])
+        .await;
+
+    let user = User::query()
+        .filter(User::email.eq("rafael@example.com"))
+        .first_or_fail()
+        .await?;
+    assert!(hash::check("uma-senha-longa", &user.password).await);
+    let workspace = Workspace::query()
+        .filter(Workspace::name.eq("Orquestra"))
+        .first_or_fail()
+        .await?;
+    let owner = Member::query()
+        .filter(Member::workspace_id.eq(workspace.id) & Member::user_id.eq(user.id))
+        .first_or_fail()
+        .await?;
+    assert_eq!(owner.role, MemberRole::Owner);
+    let totp = UserTotp::query()
+        .filter(UserTotp::user_id.eq(user.id))
+        .first_or_fail()
+        .await?;
+    assert!(totp.confirmed_at.is_some());
+    assert!(reload(&token).await?.used_at.is_some());
+    code.assert_redirect_to(format!(
+        "/workspaces/{}/channels/{}",
+        workspace.id,
+        workspace.default_channel_id.expect("a default channel")
+    ))
+    .assert_authenticated_as(&user)
+    .assert_cookie_present("remember_web")
+    .assert_session_has(VERIFIED, user.id)
+    .assert_session_missing(PENDING_SIGNUP);
+
+    Ok(())
+}
+
+#[laravel::test(app = app::testing::with_public_access)]
+async fn on_the_tailnet_setup_creates_the_owner_without_a_totp(app: Application) -> laravel::Result<()> {
+    SetupToken::factory().token(TOKEN).create().await?;
+
+    let response = app.post(URL).form(form("rafael@example.com")).await;
+
+    let user = User::query()
+        .filter(User::email.eq("rafael@example.com"))
+        .first_or_fail()
+        .await?;
+    response
+        .assert_redirect()
+        .assert_authenticated_as(&user)
+        .assert_session_missing(PENDING_SIGNUP);
+    app.assert_database_count("workspaces", 1).await;
+    app.assert_database_count("user_totps", 0).await;
 
     Ok(())
 }

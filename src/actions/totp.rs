@@ -1,13 +1,17 @@
 //! The second factor of a `User`. It hides the algorithm, the encrypted secret and the guard against a code used twice.
 
+use laravel::crypt;
 use laravel::db;
+use laravel::hash::{self, Password, PasswordHash};
 use laravel::model::{create, update};
+use laravel::session::Session;
 use qrcode::QrCode;
 use qrcode::render::svg;
 use serde::{Deserialize, Serialize};
 
 use crate::actions::accounts::end_streams;
 use crate::models::{User, UserTotp};
+use crate::support::tokens::token_hash;
 use crate::support::totp;
 
 /// The session key with the id of the `User` whose session passed through the TOTP.
@@ -18,6 +22,12 @@ pub const PENDING_LOGIN: &str = "totp.pending_login";
 
 /// How long a `PendingLogin` waits for the code.
 pub const PENDING_LOGIN_SECONDS: i64 = 300;
+
+/// The session key of a sign-up through Funnel, an Invitation or a setup link, that waits for the first code.
+pub const PENDING_SIGNUP: &str = "totp.pending_signup";
+
+/// How long a `PendingSignup` waits for the code.
+pub const PENDING_SIGNUP_SECONDS: i64 = 900;
 
 /// The password step of a login through Funnel: who passed it, whether they asked to be remembered, and when.
 #[derive(Serialize, Deserialize)]
@@ -33,7 +43,78 @@ impl PendingLogin {
     }
 }
 
+/// The details of a sign-up through Funnel, kept in the session until the first code: nothing goes to the database
+/// before it. The session holds the hash of the password and the secret encrypted with the `APP_KEY`, never the text.
+#[derive(Serialize, Deserialize)]
+pub struct PendingSignup {
+    /// The hash of the URL token, so the code of one link never completes another.
+    pub token_hash: String,
+    pub name: String,
+    pub email: String,
+    pub password_hash: String,
+    /// Only for a setup link: the name of the first Workspace.
+    pub workspace_name: Option<String>,
+    secret: String,
+    pub started_at: i64,
+}
+
+impl PendingSignup {
+    pub async fn start(
+        token: &str,
+        name: String,
+        email: &str,
+        password: &Password,
+        workspace_name: Option<String>,
+    ) -> laravel::Result<Self> {
+        Ok(Self {
+            token_hash: token_hash(token),
+            name,
+            email: email.trim().to_lowercase(),
+            password_hash: hash::make(password).await?.into_string(),
+            workspace_name,
+            secret: crypt::encrypt_string(&totp::base32(&totp::new_secret()))?,
+            started_at: laravel::now().timestamp().as_second(),
+        })
+    }
+
+    pub fn is_for(&self, token: &str) -> bool {
+        self.token_hash == token_hash(token)
+    }
+
+    pub fn expired(&self, now: i64) -> bool {
+        now - self.started_at > PENDING_SIGNUP_SECONDS
+    }
+
+    pub fn password(&self) -> PasswordHash {
+        PasswordHash::from(self.password_hash.as_str())
+    }
+
+    pub fn enrollment(&self) -> laravel::Result<Enrollment> {
+        Ok(enrollment_of(&self.email, &self.secret_bytes()?))
+    }
+
+    /// The TOTP to create with the `User`, when `code` holds for the secret.
+    pub fn confirm(&self, code: &str) -> laravel::Result<Option<ConfirmedTotp>> {
+        let secret = self.secret_bytes()?;
+
+        Ok(totp::matching_step(&secret, code, now_step()).map(|step| ConfirmedTotp { secret, step }))
+    }
+
+    fn secret_bytes(&self) -> laravel::Result<Vec<u8>> {
+        totp::from_base32(&crypt::decrypt_string(&self.secret)?)
+            .ok_or_else(|| laravel::Error::msg("the secret of a pending sign-up is not Base32"))
+    }
+}
+
+/// The `PendingSignup` of the link with `token`, while it still waits for the code.
+pub fn pending_signup(session: &Session, token: &str) -> Option<PendingSignup> {
+    session
+        .get::<PendingSignup>(PENDING_SIGNUP)
+        .filter(|pending| pending.is_for(token) && !pending.expired(laravel::now().timestamp().as_second()))
+}
+
 /// What the screen of enrollment shows: the secret as text and as a QR code of the URI.
+#[derive(Serialize)]
 pub struct Enrollment {
     pub secret: String,
     pub uri: String,

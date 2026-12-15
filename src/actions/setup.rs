@@ -1,7 +1,8 @@
 use laravel::db;
-use laravel::hash::Password;
+use laravel::hash::{Password, PasswordHash};
 use laravel::model::{create, update};
 
+use crate::actions::totp::{ConfirmedTotp, create_active};
 use crate::actions::workspaces::create_workspace;
 use crate::models::{SetupToken, User};
 use crate::support::tokens::token_hash;
@@ -32,6 +33,14 @@ pub struct SetupInput {
     pub workspace_name: String,
 }
 
+/// The first `User` and Workspace, with the password already hashed: a sign-up through Funnel keeps only the hash.
+pub struct NewSetup {
+    pub name: String,
+    pub email: String,
+    pub password: PasswordHash,
+    pub workspace_name: String,
+}
+
 #[derive(Debug, thiserror::Error)]
 pub enum SetupError {
     #[error("unknown setup token")]
@@ -51,8 +60,10 @@ impl From<laravel::Error> for SetupError {
     }
 }
 
-pub async fn redeem_setup_token(token: &str, input: SetupInput) -> Result<User, SetupError> {
-    let email = input.email.trim().to_lowercase();
+/// With `Some(totp)`, the `User` is born with that TOTP `active`. The token, the e-mail and the TOTP are checked again
+/// here, under the lock of the token: nothing is written when one of them no longer holds.
+pub async fn redeem_setup_token(token: &str, new: NewSetup, totp: Option<ConfirmedTotp>) -> Result<User, SetupError> {
+    let email = new.email.trim().to_lowercase();
 
     db::transaction(async |tx| {
         let Some(mut setup) = SetupToken::query()
@@ -75,12 +86,15 @@ pub async fn redeem_setup_token(token: &str, input: SetupInput) -> Result<User, 
         })
         .await?;
         let user = create!(User {
-            name: input.name,
+            name: new.name,
             email,
-            password: input.password,
+            password: new.password,
         })
         .await?;
-        create_workspace(tx, &user, &input.workspace_name).await?;
+        if let Some(totp) = &totp {
+            create_active(&user, totp).await?;
+        }
+        create_workspace(tx, &user, &new.workspace_name).await?;
 
         Ok(Ok(user))
     })

@@ -1,15 +1,22 @@
 use app::actions::channels::join_channel;
+use app::actions::invitations::revoke_invitation;
 use app::actions::members::remove_member;
+use app::actions::totp::{PENDING_SIGNUP, VERIFIED};
 use app::actions::workspaces::create_workspace;
 use app::events::MembershipChanged;
 use app::models::{
     Channel, ChannelParticipant, ChannelVisibility, Invitation, InvitationRole, InvitationStatus, Member, MemberRole,
-    User, Workspace,
+    User, UserTotp, Workspace,
 };
+use app::support::totp::{code_at, from_base32, step_of};
 use laravel::db;
 use laravel::event;
+use laravel::hash;
 use laravel::model::create;
 use laravel::testing::prelude::*;
+use laravel::testing::{TestRequest, TestResponse};
+use laravel::time::ToSpan;
+use serde_json::Value;
 
 const TOKEN: &str = "z9y8x7w6v5u4t3s2r1q0p9o8n7m6l5k4j3i2h1g0f9e";
 const URL: &str = "/invitations/z9y8x7w6v5u4t3s2r1q0p9o8n7m6l5k4j3i2h1g0f9e";
@@ -531,4 +538,215 @@ async fn invitation_routes_are_hidden_with_the_workspace_flag_off(app: Applicati
         .form([("name", "Ana"), ("email", "ana@example.com"), ("password", "password")])
         .await
         .assert_not_found();
+}
+
+const FUNNEL: (&str, &str) = ("tailscale-funnel-request", "?1");
+const SIGNUP_EXPIRED: &str = "O tempo para o código acabou. Preencha os dados de novo.";
+
+fn code_for(secret: &str) -> String {
+    let secret = from_base32(secret).expect("a Base32 secret");
+
+    code_at(&secret, step_of(laravel::now().timestamp().as_second()))
+}
+
+fn wrong_code_for(secret: &str) -> String {
+    let right: u32 = code_for(secret).parse().expect("six digits");
+
+    format!("{:06}", (right + 500_000) % 1_000_000)
+}
+
+/// The secret of the TOTP step that the acceptance page shows through Funnel.
+async fn enrollment_secret(app: &Application, after: &TestResponse) -> String {
+    let page = app.get(URL).header(FUNNEL.0, FUNNEL.1).with_cookies_from(after).await;
+    let page = page.assert_inertia();
+    page.component("invitations/Accept");
+
+    page.prop("enrollment.secret")
+        .and_then(Value::as_str)
+        .expect("the page shows the enrollment")
+        .to_owned()
+}
+
+fn send_code(app: &Application, code: &str, after: &TestResponse) -> TestRequest {
+    app.post(format!("{URL}/totp"))
+        .header(FUNNEL.0, FUNNEL.1)
+        .with_cookies_from(after)
+        .form([("code", code)])
+}
+
+async fn assert_nobody_was_born(app: &Application, invitation: &Invitation) -> laravel::Result<()> {
+    app.assert_database_missing("users", json!({ "email": "bia@example.com" }))
+        .await;
+    app.assert_database_count("user_totps", 0).await;
+    app.assert_database_count("members", 1).await;
+    assert_eq!(status_of(invitation).await?, InvitationStatus::Pending);
+
+    Ok(())
+}
+
+#[laravel::test(app = app::testing::with_public_access)]
+async fn through_funnel_the_details_wait_for_the_code_and_nothing_is_written(app: Application) -> laravel::Result<()> {
+    let setup = setup().await?;
+    let invitation = invitation_by(&setup.owner_member, InvitationRole::Member).await?;
+
+    let details = app
+        .post(URL)
+        .header(FUNNEL.0, FUNNEL.1)
+        .form(sign_up("bia@example.com"))
+        .await;
+
+    details.assert_redirect_to(URL).assert_guest();
+    details.assert_session_where(PENDING_SIGNUP, |pending: Value| {
+        let text = pending.to_string();
+        let hash = pending["password_hash"].as_str().unwrap_or_default();
+
+        !text.contains("uma-senha-longa") && hash.starts_with("$2")
+    });
+    let secret = enrollment_secret(&app, &details).await;
+    details.assert_session_where(PENDING_SIGNUP, |pending: Value| !pending.to_string().contains(&secret));
+    assert_nobody_was_born(&app, &invitation).await
+}
+
+#[laravel::test(app = app::testing::with_public_access)]
+async fn through_funnel_the_right_code_creates_the_user_the_totp_and_the_member(
+    app: Application,
+) -> laravel::Result<()> {
+    let setup = setup().await?;
+    let invitation = invitation_by(&setup.owner_member, InvitationRole::Member).await?;
+    let details = app
+        .post(URL)
+        .header(FUNNEL.0, FUNNEL.1)
+        .form(sign_up("bia@example.com"))
+        .await;
+    let secret = enrollment_secret(&app, &details).await;
+
+    let code = send_code(&app, &code_for(&secret), &details).await;
+
+    let user = User::query()
+        .filter(User::email.eq("bia@example.com"))
+        .first_or_fail()
+        .await?;
+    assert!(hash::check("uma-senha-longa", &user.password).await);
+    assert_eq!(member_of(&setup.workspace, &user).await?.role, MemberRole::Member);
+    let totp = UserTotp::query()
+        .filter(UserTotp::user_id.eq(user.id))
+        .first_or_fail()
+        .await?;
+    assert!(totp.confirmed_at.is_some());
+    assert_eq!(status_of(&invitation).await?, InvitationStatus::Accepted);
+    code.assert_redirect_to(general_url(&setup))
+        .assert_authenticated_as(&user)
+        .assert_cookie_present("remember_web")
+        .assert_session_has(VERIFIED, user.id)
+        .assert_session_missing(PENDING_SIGNUP);
+    app.get("/workspaces/create")
+        .header(FUNNEL.0, FUNNEL.1)
+        .with_cookies_from(&code)
+        .await
+        .assert_ok();
+
+    Ok(())
+}
+
+#[laravel::test(app = app::testing::with_public_access)]
+async fn through_funnel_a_wrong_code_keeps_the_same_secret_and_the_sixth_is_throttled(
+    app: Application,
+) -> laravel::Result<()> {
+    let setup = setup().await?;
+    let invitation = invitation_by(&setup.owner_member, InvitationRole::Member).await?;
+    let details = app
+        .post(URL)
+        .header(FUNNEL.0, FUNNEL.1)
+        .form(sign_up("bia@example.com"))
+        .await;
+    let secret = enrollment_secret(&app, &details).await;
+
+    send_code(&app, &wrong_code_for(&secret), &details)
+        .await
+        .assert_invalid_messages(&[("code", "Código inválido.")]);
+
+    assert_nobody_was_born(&app, &invitation).await?;
+    assert_eq!(enrollment_secret(&app, &details).await, secret);
+    for _ in 0..4 {
+        send_code(&app, &wrong_code_for(&secret), &details).await;
+    }
+    send_code(&app, &code_for(&secret), &details).await.assert_status(429);
+    assert_nobody_was_born(&app, &invitation).await
+}
+
+#[laravel::test(app = app::testing::with_public_access)]
+async fn through_funnel_an_invitation_revoked_between_the_steps_creates_nobody(
+    app: Application,
+) -> laravel::Result<()> {
+    let setup = setup().await?;
+    let invitation = invitation_by(&setup.owner_member, InvitationRole::Member).await?;
+    let details = app
+        .post(URL)
+        .header(FUNNEL.0, FUNNEL.1)
+        .form(sign_up("bia@example.com"))
+        .await;
+    let secret = enrollment_secret(&app, &details).await;
+    revoke_invitation(&setup.owner, invitation.clone()).await?;
+
+    let code = send_code(&app, &code_for(&secret), &details).await;
+
+    code.assert_inertia()
+        .component("invitations/Unavailable")
+        .equals("message", "Este convite foi revogado.");
+    code.assert_guest().assert_session_missing(PENDING_SIGNUP);
+    app.assert_database_missing("users", json!({ "email": "bia@example.com" }))
+        .await;
+    app.assert_database_count("user_totps", 0).await;
+
+    Ok(())
+}
+
+#[laravel::test(app = app::testing::with_public_access)]
+async fn through_funnel_a_code_901_seconds_after_the_details_starts_over(app: Application) -> laravel::Result<()> {
+    let setup = setup().await?;
+    let invitation = invitation_by(&setup.owner_member, InvitationRole::Member).await?;
+    let details = app
+        .post(URL)
+        .header(FUNNEL.0, FUNNEL.1)
+        .form(sign_up("bia@example.com"))
+        .await;
+    let secret = enrollment_secret(&app, &details).await;
+    app.travel(901.seconds());
+
+    let code = send_code(&app, &code_for(&secret), &details).await;
+
+    code.assert_redirect_to(URL)
+        .assert_session_has("status", SIGNUP_EXPIRED)
+        .assert_session_missing(PENDING_SIGNUP)
+        .assert_guest();
+    assert_nobody_was_born(&app, &invitation).await?;
+    app.get(URL)
+        .header(FUNNEL.0, FUNNEL.1)
+        .with_cookies_from(&code)
+        .await
+        .assert_inertia()
+        .missing("enrollment");
+
+    Ok(())
+}
+
+#[laravel::test(app = app::testing::with_public_access)]
+async fn on_the_tailnet_the_details_create_the_user_without_a_totp(app: Application) -> laravel::Result<()> {
+    let setup = setup().await?;
+    invitation_by(&setup.owner_member, InvitationRole::Member).await?;
+
+    let response = app.post(URL).form(sign_up("bia@example.com")).await;
+
+    let user = User::query()
+        .filter(User::email.eq("bia@example.com"))
+        .first_or_fail()
+        .await?;
+    member_of(&setup.workspace, &user).await?;
+    response
+        .assert_redirect_to(general_url(&setup))
+        .assert_authenticated_as(&user)
+        .assert_session_missing(PENDING_SIGNUP);
+    app.assert_database_count("user_totps", 0).await;
+
+    Ok(())
 }

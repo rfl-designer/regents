@@ -1,5 +1,5 @@
 use laravel::db;
-use laravel::hash::Password;
+use laravel::hash::PasswordHash;
 use laravel::model::{create, update};
 use laravel::prelude::*;
 use laravel::time::Timestamp;
@@ -7,6 +7,7 @@ use serde_json::{Value, json};
 
 use crate::actions::audit_events::{self, Subject};
 use crate::actions::channels::join_channel;
+use crate::actions::totp::{ConfirmedTotp, create_active};
 use crate::events::MembershipChanged;
 use crate::models::{
     AuditAction, AuditSubject, Channel, Invitation, InvitationRole, InvitationStatus, Member, MemberRole, User,
@@ -16,10 +17,12 @@ use crate::support::tokens::token_hash;
 
 pub enum Acceptor {
     Existing(Box<User>),
+    /// The password comes hashed; with `Some(totp)` the `User` is born with that TOTP `active`.
     New {
         name: String,
         email: String,
-        password: Password,
+        password: PasswordHash,
+        totp: Option<ConfirmedTotp>,
     },
 }
 
@@ -135,12 +138,21 @@ pub async fn accept_invitation(token: &str, acceptor: Acceptor) -> Result<(User,
 
         let user = match acceptor {
             Acceptor::Existing(user) => *user,
-            Acceptor::New { name, email, password } => {
+            Acceptor::New {
+                name,
+                email,
+                password,
+                totp,
+            } => {
                 let email = email.trim().to_lowercase();
                 if User::query().filter(User::email.eq(&email)).exists().await? {
                     return Ok(Err(InvitationError::EmailTaken));
                 }
-                create!(User { name, email, password }).await?
+                let user = create!(User { name, email, password }).await?;
+                if let Some(totp) = &totp {
+                    create_active(&user, totp).await?;
+                }
+                user
             }
         };
 

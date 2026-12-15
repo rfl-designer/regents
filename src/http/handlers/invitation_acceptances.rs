@@ -1,5 +1,5 @@
 use laravel::auth::Auth;
-use laravel::hash::Password;
+use laravel::hash::{self, Password};
 use laravel::inertia::{self, Page, props};
 use laravel::prelude::*;
 use laravel::session::Session;
@@ -7,9 +7,10 @@ use laravel::validation::InvalidInput;
 
 use crate::actions::accounts::link_tailscale;
 use crate::actions::invitations::{Acceptor, InvitationError, accept_invitation};
+use crate::actions::totp::{PENDING_SIGNUP, PendingSignup, VERIFIED, pending_signup};
 use crate::http::handlers::channels;
 use crate::models::{Invitation, InvitationStatus, User, Workspace};
-use crate::support::tailscale::login_of;
+use crate::support::tailscale::{login_of, via_funnel};
 use crate::support::tokens::token_hash;
 
 #[laravel::input]
@@ -62,30 +63,100 @@ pub async fn show(
         session.put("url.intended", format!("/invitations/{token}"));
     }
     let workspace = Workspace::find_or_fail(invitation.workspace_id).await?;
+    let mut props = props! {
+        workspace => workspace.name,
+        role => invitation.role,
+        signed_in => signed_in,
+        tailscale_login => login_of(&request).filter(|_| user.is_none_or(|user| user.tailscale_login.is_none())),
+    };
+    if let Some(pending) = pending_signup(&session, &token).filter(|_| !signed_in) {
+        props.insert("enrollment", pending.enrollment()?);
+    }
 
-    Ok(inertia::render(
-        "invitations/Accept",
-        props! {
-            workspace => workspace.name,
-            role => invitation.role,
-            signed_in => signed_in,
-            tailscale_login => login_of(&request).filter(|_| user.is_none_or(|user| user.tailscale_login.is_none())),
-        },
-    ))
+    Ok(inertia::render("invitations/Accept", props))
 }
 
-pub async fn store(auth: Auth<User>, Params(token): Params<String>, request: Request) -> laravel::Result<Response> {
+/// Through Funnel a new `User` only opens the TOTP step: `invitation_totps::store` creates it after the code.
+pub async fn store(
+    auth: Auth<User>,
+    session: Session,
+    Params(token): Params<String>,
+    request: Request,
+) -> laravel::Result<Response> {
     let Linking { link_tailscale: links } = request.validate().await?;
     let acceptor = match auth.user().await? {
         Some(user) => Acceptor::Existing(Box::new(user)),
         None => {
             let SignUp { name, email, password } = request.validate().await?;
-            Acceptor::New { name, email, password }
+            if via_funnel(&request) {
+                return start_signup(&session, &token, name, &email, &password).await;
+            }
+            Acceptor::New {
+                name,
+                email,
+                password: hash::make(&password).await?,
+                totp: None,
+            }
         }
     };
-    let signs_up = matches!(acceptor, Acceptor::New { .. });
 
-    let (user, member) = match accept_invitation(&token, acceptor).await {
+    complete(
+        &auth,
+        &session,
+        &token,
+        acceptor,
+        links.then(|| login_of(&request)).flatten(),
+    )
+    .await
+}
+
+/// Checks what the code step cannot fix (the invitation and the e-mail) and keeps the details in the session.
+async fn start_signup(
+    session: &Session,
+    token: &str,
+    name: String,
+    email: &str,
+    password: &Password,
+) -> laravel::Result<Response> {
+    let invitation = Invitation::query()
+        .filter(Invitation::token_hash.eq(token_hash(token)))
+        .first()
+        .await?
+        .or_abort(404)?;
+    let status = invitation.status(laravel::now());
+    if status != InvitationStatus::Pending {
+        return Ok(unavailable(status).into_response());
+    }
+    if User::query()
+        .filter(User::email.eq(email.trim().to_lowercase()))
+        .exists()
+        .await?
+    {
+        return Err(InvalidInput::new()
+            .with("email", InvitationError::EmailTaken.to_string())
+            .into());
+    }
+    session.put(
+        PENDING_SIGNUP,
+        PendingSignup::start(token, name, email, password, None).await?,
+    );
+
+    Ok(Redirect::to(format!("/invitations/{token}")).into_response())
+}
+
+/// Accepts the invitation, links the Tailscale `login` when given, and logs a new `User` in with "remember me"; the
+/// errors answer as the form does.
+pub async fn complete(
+    auth: &Auth<User>,
+    session: &Session,
+    token: &str,
+    acceptor: Acceptor,
+    login: Option<String>,
+) -> laravel::Result<Response> {
+    let signs_up = matches!(acceptor, Acceptor::New { .. });
+    let verified = matches!(acceptor, Acceptor::New { totp: Some(_), .. });
+
+    let (user, member) = match accept_invitation(token, acceptor).await {
         Ok(accepted) => accepted,
         Err(InvitationError::Unknown) => return Err(laravel::abort(404)),
         Err(InvitationError::NotPending(status)) => return Ok(unavailable(status).into_response()),
@@ -101,15 +172,17 @@ pub async fn store(auth: Auth<User>, Params(token): Params<String>, request: Req
         }
         Err(InvitationError::Database(error)) => return Err(error),
     };
-    if links
-        && user.tailscale_login.is_none()
-        && let Some(login) = login_of(&request)
+    if user.tailscale_login.is_none()
+        && let Some(login) = login
     {
         // The box only offers a login with no link, so a refusal here is a race: the invitation stays accepted.
         link_tailscale(&user, &login).await?;
     }
     if signs_up {
         auth.login(&user).remember(true).await?;
+    }
+    if verified {
+        session.put(VERIFIED, user.id);
     }
     let workspace = Workspace::find_or_fail(member.workspace_id).await?;
     let general = workspace.default_channel_id.or_abort(500)?;
