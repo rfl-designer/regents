@@ -48,18 +48,22 @@ export default function TwoFactor({ signed_in, needs_enrollment }: { signed_in: 
                                     name="code"
                                     inputMode="numeric"
                                     autoComplete="one-time-code"
-                                    pattern="[0-9]*"
-                                    maxLength={6}
+                                    enterKeyHint="go"
+                                    pattern="[0-9]{6}"
                                     required
+                                    // No maxLength: it would cut a pasted "123 456" to "123 45" before the spaces go.
+                                    onInput={(event) => {
+                                        const field = event.currentTarget;
+                                        field.value = field.value.replace(/\D/g, '').slice(0, 6);
+                                    }}
                                     autoFocus
-                                    className={input}
+                                    className={`${input} font-mono tracking-[0.3em]`}
                                 />
-                            </label>
-                            {errors.code && (
-                                <p role="alert" className="text-sm text-danger">
+                                {/* The line is always there, so a refused code does not push the button down. */}
+                                <span role="alert" className="min-h-5 font-normal text-danger">
                                     {errors.code}
-                                </p>
-                            )}
+                                </span>
+                            </label>
                             <button
                                 type="submit"
                                 disabled={processing}
