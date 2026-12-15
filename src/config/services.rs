@@ -33,4 +33,7 @@ pub struct Tailscale {
     /// Only `tailscale serve` reaches this server, so its identity headers are true.
     #[env("TAILSCALE_SERVE", default = false)]
     pub serve: bool,
+    /// O host ligou o Funnel; o app recusa o Funnel sem isto mesmo que o nó o encaminhe.
+    #[env("REGENTS_PUBLIC_ACCESS", default = false)]
+    pub public_access: bool,
 }

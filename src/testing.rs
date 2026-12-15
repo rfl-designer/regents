@@ -72,6 +72,13 @@ pub fn with_database_sessions() -> Application {
         .create()
 }
 
+/// Every request comes through `tailscale serve`, and the host switched PublicAccess on.
+pub fn with_public_access() -> Application {
+    configure()
+        .with_envs([("TAILSCALE_SERVE", "true"), ("REGENTS_PUBLIC_ACCESS", "true")])
+        .create()
+}
+
 pub fn without_push_actions() -> Application {
     configure().with_envs([("FEATURE_PUSH_ACTIONS", "false")]).create()
 }

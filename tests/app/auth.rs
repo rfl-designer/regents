@@ -63,6 +63,23 @@ async fn the_sixth_attempt_for_the_same_email_and_ip_is_throttled(app: Applicati
     attempt("other@example.com").await.assert_invalid(&["email"]);
 }
 
+#[laravel::test(app = app::testing::with_public_access)]
+async fn through_funnel_a_forged_first_forwarded_address_does_not_escape_the_limit(app: Application) {
+    let attempt = |forwarded_for: &'static str| {
+        app.post("/login")
+            .header("tailscale-funnel-request", "?1")
+            .header("x-forwarded-for", forwarded_for)
+            .form([("email", "taylor@example.com"), ("password", "wrong-password")])
+    };
+
+    for _ in 0..5 {
+        attempt("203.0.113.9, 198.51.100.7").await.assert_invalid(&["email"]);
+    }
+
+    attempt("203.0.113.10, 198.51.100.7").await.assert_status(429);
+    attempt("203.0.113.9, 198.51.100.8").await.assert_invalid(&["email"]);
+}
+
 #[laravel::test]
 async fn logging_out_ends_the_session(app: Application) -> laravel::Result<()> {
     let user = User::factory().create().await?;

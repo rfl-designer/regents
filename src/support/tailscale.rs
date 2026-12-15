@@ -17,6 +17,12 @@ pub fn login_of(request: &Request) -> Option<String> {
         .filter(|login| !login.is_empty())
 }
 
+/// The request came from the public internet through Funnel: `serve` adds this header, and the client can neither forge
+/// nor remove it.
+pub fn via_funnel(request: &Request) -> bool {
+    request.headers().contains_key("tailscale-funnel-request")
+}
+
 /// Go writes a value outside ASCII as RFC 2047 "Q" words in UTF-8, one or more, with spaces between them.
 fn decoded(value: &str) -> String {
     let mut bytes = Vec::new();
