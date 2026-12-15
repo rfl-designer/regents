@@ -1,0 +1,86 @@
+[
+ {
+  "file": "src/actions/totp.rs",
+  "find": "            Some(live) => live.secret,",
+  "replace": "            Some(_) => crypt::encrypt_string(&totp::base32(&totp::new_secret()))?,",
+  "why": "os dados de novo na segunda aba trocam o segredo e a primeira aba fica com um segredo morto"
+ },
+ {
+  "file": "src/actions/setup.rs",
+  "find": "        Err(if db::is_unique_violation(&error) {",
+  "replace": "        Err(if false && db::is_unique_violation(&error) {",
+  "why": "um setup e um convite com o mesmo e-mail novo ao mesmo tempo dão erro 500"
+ },
+ {
+  "file": "src/actions/invitations.rs",
+  "find": "        Err(if creates_user && db::is_unique_violation(&error) {",
+  "replace": "        Err(if false && creates_user && db::is_unique_violation(&error) {",
+  "why": "dois convites com o mesmo e-mail novo ao mesmo tempo dão erro 500"
+ },
+ {
+  "file": "src/actions/invitations.rs",
+  "find": "        if status != InvitationStatus::Pending {",
+  "replace": "        if status == InvitationStatus::Accepted {",
+  "why": "um convite revogado entre os dados e o código cria o Member"
+ },
+ {
+  "file": "src/actions/invitations.rs",
+  "find": "        if invitation.status(laravel::now()) != InvitationStatus::Pending {\n            return Ok(());\n        }\n        let before = invitation_fields(&invitation);",
+  "replace": "        if invitation.revoked_at.is_some() {\n            return Ok(());\n        }\n        let before = invitation_fields(&invitation);",
+  "why": "uma revogação lida antes do código grava revoked_at num convite aceito"
+ },
+ {
+  "file": "src/actions/setup.rs",
+  "find": "        if !setup.is_valid(laravel::now()) {",
+  "replace": "        if setup.used_at.is_some() {",
+  "why": "um setup token trocado por outro link ainda cria o Owner"
+ },
+ {
+  "file": "src/actions/setup.rs",
+  "find": "            create_active(&user, totp).await?;",
+  "replace": "            let _ = totp;",
+  "why": "pelo setup, o Owner nasce sem TOTP active"
+ },
+ {
+  "file": "src/actions/invitations.rs",
+  "find": "                    create_active(&user, totp).await?;",
+  "replace": "                    let _ = totp;",
+  "why": "pelo convite, o User nasce sem TOTP active"
+ },
+ {
+  "file": "src/actions/totp.rs",
+  "find": "        Ok(totp::matching_step(&secret, code, now_step()).map(|step| ConfirmedTotp { secret, step }))",
+  "replace": "        Ok(Some(ConfirmedTotp { secret, step: now_step() }))",
+  "why": "um código errado cria a conta"
+ },
+ {
+  "file": "src/http/handlers/setup_totps.rs",
+  "find": "    if pending.expired(laravel::now().timestamp().as_second()) {",
+  "replace": "    if false {",
+  "why": "um código depois dos 900 s cria a conta"
+ },
+ {
+  "file": "src/http/handlers/setup_totps.rs",
+  "find": "    session.forget(PENDING_SIGNUP);\n\n    Ok(Ok((pending, totp)))",
+  "replace": "    Ok(Ok((pending, totp)))",
+  "why": "o código certo não encerra o PendingSignup e a sessão guarda o hash e o segredo depois do cadastro"
+ },
+ {
+  "file": "src/http/handlers/setup.rs",
+  "find": "    if via_funnel(&request) {",
+  "replace": "    if false {",
+  "why": "pelo Funnel, os dados do setup criam o Owner sem código"
+ },
+ {
+  "file": "src/http/handlers/invitation_acceptances.rs",
+  "find": "            if via_funnel(&request) {",
+  "replace": "            if false {",
+  "why": "pelo Funnel, os dados do convite criam o User sem código"
+ },
+ {
+  "file": "src/actions/invitations.rs",
+  "find": "            .filter(Invitation::token_hash.eq(token_hash(token)))\n            .lock_for_update()\n            .first()",
+  "replace": "            .filter(Invitation::token_hash.eq(token_hash(token)))\n            .first()",
+  "why": "duas aceitações do mesmo convite não esperam uma pela outra"
+ }
+]

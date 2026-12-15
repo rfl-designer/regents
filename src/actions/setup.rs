@@ -98,5 +98,13 @@ pub async fn redeem_setup_token(token: &str, new: NewSetup, totp: Option<Confirm
 
         Ok(Ok(user))
     })
-    .await?
+    .await
+    // Two sign-ups with the same new email can both pass the check above; the unique index refuses the second.
+    .unwrap_or_else(|error| {
+        Err(if db::is_unique_violation(&error) {
+            SetupError::EmailTaken
+        } else {
+            error.into()
+        })
+    })
 }

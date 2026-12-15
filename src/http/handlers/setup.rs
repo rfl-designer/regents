@@ -44,6 +44,7 @@ pub async fn store(
             return Err(InvalidInput::new().with("email", EMAIL_TAKEN).into());
         }
         let pending = PendingSignup::start(
+            &session,
             &token,
             form.name,
             &form.email,

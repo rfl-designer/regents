@@ -138,7 +138,7 @@ async fn start_signup(
     }
     session.put(
         PENDING_SIGNUP,
-        PendingSignup::start(token, name, email, password, None).await?,
+        PendingSignup::start(session, token, name, email, password, None).await?,
     );
 
     Ok(Redirect::to(format!("/invitations/{token}")).into_response())

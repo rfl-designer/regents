@@ -648,6 +648,59 @@ async fn through_funnel_the_right_code_creates_the_user_the_totp_and_the_member(
     Ok(())
 }
 
+/// TLC counterexample of `ARevokedInvitationNeverCreatesAMember` (verify/tla/PendingSignup.tla): the owner's page read
+/// the Invitation as pending, the code then accepted it, and only then the revocation took the row lock. The
+/// Invitation that created the `Member` stays accepted and never gets `revoked_at`.
+#[laravel::test(app = app::testing::with_public_access)]
+async fn through_funnel_a_revocation_that_read_before_the_code_leaves_the_invitation_accepted(
+    app: Application,
+) -> laravel::Result<()> {
+    let setup = setup().await?;
+    let invitation = invitation_by(&setup.owner_member, InvitationRole::Member).await?;
+    let details = app
+        .post(URL)
+        .header(FUNNEL.0, FUNNEL.1)
+        .form(sign_up("bia@example.com"))
+        .await;
+    let read_by_the_owner = Invitation::find_or_fail(invitation.id).await?;
+    send_code(&app, &code_for(&enrollment_secret(&app, &details).await), &details)
+        .await
+        .assert_redirect_to(general_url(&setup));
+
+    revoke_invitation(&setup.owner, read_by_the_owner).await?;
+
+    let after = Invitation::find_or_fail(invitation.id).await?;
+    assert!(after.revoked_at.is_none(), "an accepted Invitation got revoked_at");
+    assert_eq!(status_of(&invitation).await?, InvitationStatus::Accepted);
+
+    Ok(())
+}
+
+/// `ADoubleCodeCreatesOneAccount` (verify/tla/PendingSignup.tla): the right code sent twice from the same page, the
+/// second with the cookies the first one had, creates one `User`, one TOTP and one `Member`.
+#[laravel::test(app = app::testing::with_public_access)]
+async fn through_funnel_the_right_code_sent_twice_creates_one_account(app: Application) -> laravel::Result<()> {
+    let setup = setup().await?;
+    invitation_by(&setup.owner_member, InvitationRole::Member).await?;
+    let details = app
+        .post(URL)
+        .header(FUNNEL.0, FUNNEL.1)
+        .form(sign_up("bia@example.com"))
+        .await;
+    let code = code_for(&enrollment_secret(&app, &details).await);
+
+    let first = send_code(&app, &code, &details).await;
+    let second = send_code(&app, &code, &details).await;
+
+    first.assert_redirect_to(general_url(&setup));
+    second.assert_redirect_to(URL);
+    app.assert_database_count("users", 2).await;
+    app.assert_database_count("user_totps", 1).await;
+    app.assert_database_count("members", 2).await;
+
+    Ok(())
+}
+
 #[laravel::test(app = app::testing::with_public_access)]
 async fn through_funnel_a_wrong_code_keeps_the_same_secret_and_the_sixth_is_throttled(
     app: Application,

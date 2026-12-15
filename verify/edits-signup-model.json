@@ -1,0 +1,68 @@
+[
+ {
+  "file": "verify/tla/PendingSignup.tla",
+  "find": "    /\\ IF link[req[r].link] = \"open\" /\\ req[r].link \\notin revoked\n",
+  "replace": "    /\\ IF link[req[r].link] = \"open\"\n",
+  "why": "a transação não confere a revogação: um convite revogado entre os passos ainda cria"
+ },
+ {
+  "file": "verify/tla/PendingSignup.tla",
+  "find": "         [] ~p.fresh ->",
+  "replace": "         [] FALSE ->",
+  "why": "o código não confere os 900 s"
+ },
+ {
+  "file": "verify/tla/PendingSignup.tla",
+  "find": "         [] req[r].code # p.secret ->",
+  "replace": "         [] FALSE ->",
+  "why": "qualquer código cria a conta"
+ },
+ {
+  "file": "verify/tla/PendingSignup.tla",
+  "find": "       THEN /\\ users' = {[secret |-> req[r].code, totp |-> TRUE]}",
+  "replace": "       THEN /\\ users' = {[secret |-> req[r].code, totp |-> FALSE]}",
+  "why": "o User nasce sem TOTP active"
+ },
+ {
+  "file": "verify/tla/PendingSignup.tla",
+  "find": "    /\\ req[r].pc = \"checked\"\n    /\\ IF users = {}",
+  "replace": "    /\\ req[r].pc = \"checked\"\n    /\\ IF TRUE",
+  "why": "sem o índice único, o mesmo e-mail vira dois Users"
+ },
+ {
+  "file": "verify/tla/PendingSignup.tla",
+  "find": "![r].result = IF UniqueAsTaken THEN \"email taken\" ELSE \"server error\"]",
+  "replace": "![r].result = \"server error\"]",
+  "why": "a violação do índice único volta a ser erro 500"
+ },
+ {
+  "file": "verify/tla/PendingSignup.tla",
+  "find": "           secret == IF keep THEN pending[s].secret ELSE secrets + 1",
+  "replace": "           secret == secrets + 1",
+  "why": "os dados de novo na segunda aba trocam o segredo"
+ },
+ {
+  "file": "verify/tla/PendingSignup.tla",
+  "find": "         [] OTHER ->\n                /\\ req' = [req EXCEPT ![r].pc = \"confirmed\"]\n                /\\ pending' = [pending EXCEPT ![r[1]] = None]",
+  "replace": "         [] OTHER ->\n                /\\ req' = [req EXCEPT ![r].pc = \"confirmed\"]\n                /\\ UNCHANGED pending",
+  "why": "o código certo não encerra o PendingSignup"
+ },
+ {
+  "file": "verify/tla/PendingSignup.tla",
+  "find": "    /\\ lockHolder[req[r].link] = {}\n",
+  "replace": "",
+  "why": "a transação não espera o lock da linha do convite"
+ },
+ {
+  "file": "verify/tla/PendingSignup.tla",
+  "find": "    /\\ revoked' = IF RevokeRechecks /\\ link[\"invitation\"] # \"open\" THEN revoked",
+  "replace": "    /\\ revoked' = IF FALSE THEN revoked",
+  "why": "a revogação não confere de novo, sob o lock, se o convite ainda está pendente"
+ },
+ {
+  "file": "verify/tla/PendingSignup.tla",
+  "find": "Supersede ==\n    /\\ lockHolder[\"setup\"] = {}\n",
+  "replace": "Supersede ==\n",
+  "why": "o setup token novo troca o antigo sem esperar o lock da transação"
+ }
+]

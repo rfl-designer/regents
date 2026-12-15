@@ -311,3 +311,53 @@ async fn on_the_tailnet_setup_creates_the_owner_without_a_totp(app: Application)
 
     Ok(())
 }
+
+/// TLC counterexample of `EveryTabShowsTheLiveSecret` (verify/tla/PendingSignup.tla): the details sent again from a
+/// second tab of the same link keep the secret the first tab shows, so its code still creates the owner.
+#[laravel::test(app = app::testing::with_public_access)]
+async fn through_funnel_a_second_tab_keeps_the_secret_the_first_tab_shows(app: Application) -> laravel::Result<()> {
+    SetupToken::factory().token(TOKEN).create().await?;
+    let first_tab = app
+        .post(URL)
+        .header(FUNNEL.0, FUNNEL.1)
+        .form(form("rafael@example.com"))
+        .await;
+    let page = app
+        .get(URL)
+        .header(FUNNEL.0, FUNNEL.1)
+        .with_cookies_from(&first_tab)
+        .await;
+    let first_secret = page
+        .assert_inertia()
+        .prop("enrollment.secret")
+        .and_then(Value::as_str)
+        .expect("the first tab shows the enrollment")
+        .to_owned();
+
+    let second_tab = app
+        .post(URL)
+        .header(FUNNEL.0, FUNNEL.1)
+        .with_cookies_from(&first_tab)
+        .form(form("rafael@example.com"))
+        .await;
+    second_tab.assert_redirect_to(URL);
+    let code = app
+        .post(format!("{URL}/totp"))
+        .header(FUNNEL.0, FUNNEL.1)
+        .with_cookies_from(&second_tab)
+        .form([("code", code_for(&first_secret))])
+        .await;
+
+    let user = User::query()
+        .filter(User::email.eq("rafael@example.com"))
+        .first_or_fail()
+        .await?;
+    code.assert_authenticated_as(&user);
+    let totp = UserTotp::query()
+        .filter(UserTotp::user_id.eq(user.id))
+        .first_or_fail()
+        .await?;
+    assert!(totp.confirmed_at.is_some());
+
+    Ok(())
+}
