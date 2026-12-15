@@ -704,6 +704,28 @@ async fn an_old_style_is_refused(app: Application) -> laravel::Result<()> {
 }
 
 #[laravel::test]
+async fn only_a_map_of_the_desbravar_takes_a_destination(app: Application) -> laravel::Result<()> {
+    let mut interview = interview(&app, "alinhar").await?;
+    let (ok, text) = call(
+        &mut interview.daemon,
+        interview.run_id,
+        "plan_write_nodes",
+        json!({ "destination": "Uma Spec do login.", "nodes": [question("a", json!([]))] }),
+    )
+    .await;
+
+    assert!(!ok, "expected a refusal, got {text}");
+    assert!(
+        text.contains("Only a map of the style desbravar has a `destination`."),
+        "{text}"
+    );
+    assert_eq!(interview.plan().await?.destination, None);
+    assert!(interview.nodes().await?.is_empty());
+
+    Ok(())
+}
+
+#[laravel::test]
 async fn the_migration_renames_the_old_styles(app: Application) -> laravel::Result<()> {
     let line = line(&app).await?;
     let plan = plan_column().await?;
