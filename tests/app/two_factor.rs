@@ -168,12 +168,21 @@ async fn a_session_from_the_tailnet_must_pass_the_code_to_use_funnel(app: Applic
     let opened = login(&app, &user, false, false).await;
     let through_funnel = |path: &'static str| app.get(path).header(FUNNEL.0, FUNNEL.1).with_cookies_from(&opened);
 
+    let page = through_funnel("/two-factor").await;
+    let challenge_page = page.assert_inertia();
+    challenge_page
+        .equals("signed_in", true)
+        .equals("needs_enrollment", false);
+    // With an outdated asset version, Inertia itself answers 409 to the same URL before any route middleware.
+    let version = challenge_page.page().version.clone();
+
     through_funnel("/workspaces/create")
         .header("accept", "text/html")
         .await
         .assert_redirect_to("/two-factor");
     through_funnel("/workspaces/create")
         .header("x-inertia", "true")
+        .header("x-inertia-version", version)
         .await
         .assert_status(409)
         .assert_header("x-inertia-location", "/two-factor");
@@ -181,11 +190,6 @@ async fn a_session_from_the_tailnet_must_pass_the_code_to_use_funnel(app: Applic
         .header("accept", "application/json")
         .await
         .assert_status(403);
-
-    let page = through_funnel("/two-factor").await;
-    page.assert_inertia()
-        .equals("signed_in", true)
-        .equals("needs_enrollment", false);
 
     let code = challenge(&app, &code_now()).with_cookies_from(&opened).await;
     code.assert_redirect_to("/workspaces/create")
