@@ -10,16 +10,20 @@ async fn reset_password(console: &mut Console, email: String) -> laravel::Result
     let password = console
         .password("New password")
         .required(true)
-        .validate(|password: &String| match password.chars().count() {
-            8..=128 => Ok(()),
-            _ => Err("The password has 8 to 128 characters."),
-        })
+        .validate(|password: &String| password_length(password))
         .await?;
     accounts::reset_password(&user, &password).await?;
 
     console.success(format!("New password for {}. Every session ended.", user.email));
 
     Ok(())
+}
+
+fn password_length(password: &str) -> Result<(), &'static str> {
+    match password.chars().count() {
+        12..=128 => Ok(()),
+        _ => Err("The password has 12 to 128 characters."),
+    }
 }
 
 /// Disable a User: end their sessions, remove their Tailscale link and revoke their Devices.
@@ -58,4 +62,19 @@ async fn find(email: &str) -> laravel::Result<User> {
         .first()
         .await?
         .ok_or_else(|| laravel::Error::msg(format!("No User has the e-mail {email}.")))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::password_length;
+
+    #[test]
+    fn a_new_password_has_12_to_128_characters() {
+        let refused = Err("The password has 12 to 128 characters.");
+
+        assert_eq!(password_length(&"a".repeat(11)), refused);
+        assert_eq!(password_length(&"a".repeat(12)), Ok(()));
+        assert_eq!(password_length(&"ç".repeat(128)), Ok(()));
+        assert_eq!(password_length(&"a".repeat(129)), refused);
+    }
 }

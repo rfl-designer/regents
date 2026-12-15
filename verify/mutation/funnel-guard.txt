@@ -1,0 +1,8 @@
+Defeitos plantados à mão em cópias (git archive HEAD), src/http/middleware/tailscale.rs, fn refuses/for_a_device.
+`100x verify mutate` não rodou: a cópia falha em "Recursive option not enabled, cannot copy a directory: .claude/skills/100x/" (link simbólico).
+1. refuses sem via_funnel -> the_tailnet_is_never_refused FAILED (pego)
+2. 'via_funnel && for_a_device(path)' (PublicAccess desligado ignorado) -> without_public_access_funnel_is_refused_everywhere FAILED (pego)
+3. 'path == "/device/install.sh"' (barra final) -> with_public_access_funnel_is_refused_only_on_device_paths FAILED (pego)
+4. 'via_funnel && !public_access' (rotas de Device abertas com PublicAccess) -> with_public_access_funnel_is_refused_only_on_device_paths FAILED (pego)
+5. 'path == "/api/device"' (prefixo vira exato) -> não terminou: o build passou de 280 s (exit 124, máquina ocupada); não contado.
+Resultado: 4 de 4 defeitos que terminaram foram pegos; 1 sem resultado.

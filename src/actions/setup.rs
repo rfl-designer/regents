@@ -21,7 +21,7 @@ pub struct SetupInput {
     pub email: String,
     #[validate(
         required.message("Informe a senha."),
-        min_length(8).message("A senha tem no mínimo 8 caracteres."),
+        min_length(12).message("A senha tem no mínimo 12 caracteres."),
         max_length(128).message("A senha tem no máximo 128 caracteres."),
     )]
     pub password: Password,

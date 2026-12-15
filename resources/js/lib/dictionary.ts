@@ -356,7 +356,7 @@ const ptBR = {
     'auth.password': 'Senha',
     'auth.remember': 'Lembrar-me',
     'auth.your_name': 'Seu nome',
-    'auth.password_hint': 'Ao menos 8 caracteres.',
+    'auth.password_hint': 'Ao menos 12 caracteres.',
 
     'invitation_accept.title': 'Convite para {workspace}',
     'invitation_accept.heading': 'Entre no Workspace {workspace}',
@@ -1779,7 +1779,7 @@ const en: Record<Key, string> = {
     'auth.password': 'Password',
     'auth.remember': 'Remember me',
     'auth.your_name': 'Your name',
-    'auth.password_hint': 'At least 8 characters.',
+    'auth.password_hint': 'At least 12 characters.',
 
     'invitation_accept.title': 'Invitation to {workspace}',
     'invitation_accept.heading': 'Join the Workspace {workspace}',

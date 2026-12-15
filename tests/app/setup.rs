@@ -158,6 +158,24 @@ async fn the_form_follows_the_input_rules(app: Application) -> laravel::Result<(
 }
 
 #[laravel::test]
+async fn a_password_of_11_characters_is_refused(app: Application) -> laravel::Result<()> {
+    SetupToken::factory().token(TOKEN).create().await?;
+
+    app.post(URL)
+        .form([
+            ("name", "Rafael"),
+            ("email", "rafael@example.com"),
+            ("password", "onze-chars!"),
+            ("workspace_name", "Orquestra"),
+        ])
+        .await
+        .assert_invalid_messages(&[("password", "A senha tem no mínimo 12 caracteres.")]);
+    assert_nothing_created(&app).await;
+
+    Ok(())
+}
+
+#[laravel::test]
 async fn the_setup_link_command_prints_a_working_url_and_supersedes_the_old_token(
     app: Application,
 ) -> laravel::Result<()> {

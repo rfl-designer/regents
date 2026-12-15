@@ -5,11 +5,14 @@ use app::actions::audit_trail::{self, Filters};
 use app::events::MembershipChanged;
 use app::models::{Device, DeviceState, Invitation, InvitationRole, User};
 use laravel::event;
+use laravel::http::Method;
+use laravel::testing::TestRequest;
 use laravel::testing::prelude::*;
 use serde_json::json;
 use support::world::{World, world};
 
 const LOGIN: &str = "tailscale-user-login";
+const FUNNEL: &str = "tailscale-funnel-request";
 const TOKEN: &str = "z9y8x7w6v5u4t3s2r1q0p9o8n7m6l5k4j3i2h1g0f9e";
 
 async fn fresh(user: &User) -> laravel::Result<User> {
@@ -88,6 +91,30 @@ async fn the_header_means_nothing_outside_tailscale_serve(app: Application) -> l
     Ok(())
 }
 
+fn preflight(app: &Application, path: &str) -> TestRequest {
+    app.request(Method::OPTIONS, path)
+        .header("origin", "https://example.com")
+        .header("access-control-request-method", "POST")
+}
+
+#[laravel::test]
+async fn a_cors_preflight_from_funnel_is_refused_too(app: Application) {
+    preflight(&app, "/api/device/pairings")
+        .header(FUNNEL, "?1")
+        .await
+        .assert_forbidden();
+}
+
+#[laravel::test(app = app::testing::with_public_access)]
+async fn with_public_access_a_cors_preflight_from_funnel_still_misses_the_device_api(app: Application) {
+    preflight(&app, "/api/device/pairings")
+        .header(FUNNEL, "?1")
+        .await
+        .assert_forbidden();
+    let status = preflight(&app, "/api/device/pairings").await.status();
+    assert_ne!(status, 403, "the Tailnet preflight answers");
+}
+
 #[laravel::test]
 async fn a_request_from_funnel_is_refused_on_every_route(app: Application) {
     for path in ["/login", "/api/device/channel"] {
@@ -95,6 +122,29 @@ async fn a_request_from_funnel_is_refused_on_every_route(app: Application) {
             .header("tailscale-funnel-request", "?1")
             .await
             .assert_status(403);
+    }
+}
+
+#[laravel::test(app = app::testing::with_public_access)]
+async fn with_public_access_the_funnel_reaches_the_login_but_never_a_device_route(app: Application) {
+    app.get("/login").header(FUNNEL, "?1").await.assert_ok();
+
+    let device_routes = [
+        (Method::POST, "/api/device/pairings"),
+        (Method::POST, "/api/device/pairings/token"),
+        (Method::DELETE, "/api/device"),
+        (Method::GET, "/api/device/channel"),
+        (Method::GET, "/device/install.sh"),
+        (Method::GET, "/device/install.sh/"),
+        (Method::GET, "/api/device/channel/"),
+    ];
+    for (method, path) in device_routes {
+        app.request(method.clone(), path)
+            .header(FUNNEL, "?1")
+            .await
+            .assert_forbidden();
+        let status = app.request(method, path).await.status();
+        assert_ne!(status, 403, "{path} answers the Tailnet");
     }
 }
 
@@ -221,6 +271,24 @@ async fn accepting_an_invitation_links_the_login_only_when_the_box_is_marked(app
         .first_or_fail()
         .await?;
     assert_eq!(caio.tailscale_login, None);
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn a_new_password_has_at_least_12_characters(app: Application) -> laravel::Result<()> {
+    let ana = User::factory().create().await?;
+
+    app.put("/password")
+        .acting_as(&ana)
+        .json(json!({ "current_password": "password", "password": "onze-chars!" }))
+        .await
+        .assert_invalid_messages(&[("password", "A senha tem no mínimo 12 caracteres.")]);
+    app.put("/password")
+        .acting_as(&ana)
+        .json(json!({ "current_password": "password", "password": "doze-chars!!" }))
+        .await
+        .assert_valid(&["password"]);
 
     Ok(())
 }

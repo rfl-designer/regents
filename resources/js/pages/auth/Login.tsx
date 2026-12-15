@@ -2,6 +2,7 @@ import { Form, Head } from '@inertiajs/react';
 import { useEffect } from 'react';
 
 import AuthLayout from '@/layouts/AuthLayout';
+import { focusFirstInvalid } from '@/lib/formErrors';
 import { useI18n } from '@/lib/i18n';
 
 const input =
@@ -27,7 +28,14 @@ export default function Login() {
         <AuthLayout>
             <Head title={t('auth.sign_in')} />
             <h1 className="mb-6 font-display text-xl font-semibold">{t('auth.sign_in')}</h1>
-            <Form action="/login" method="post" resetOnError={['password']} className="flex flex-col gap-4">
+            <Form
+                action="/login"
+                method="post"
+                resetOnError={['password']}
+                options={{ preserveScroll: 'errors' }}
+                onError={focusFirstInvalid}
+                className="flex flex-col gap-4"
+            >
                 {({ errors, processing }) => (
                     <>
                         <label className="flex flex-col gap-1.5 text-sm font-medium">
@@ -51,6 +59,11 @@ export default function Login() {
                                 className={input}
                             />
                         </label>
+                        {errors.email && (
+                            <p role="alert" className="text-sm text-danger">
+                                {errors.email}
+                            </p>
+                        )}
                         <label className="flex min-h-11 items-center gap-3 text-sm">
                             <input
                                 name="remember"
@@ -61,15 +74,10 @@ export default function Login() {
                             />
                             {t('auth.remember')}
                         </label>
-                        {errors.email && (
-                            <p role="alert" className="text-sm text-danger">
-                                {errors.email}
-                            </p>
-                        )}
                         <button
                             type="submit"
                             disabled={processing}
-                            className="min-h-11 rounded-lg bg-accent px-4 font-medium text-on-accent press disabled:opacity-60"
+                            className="min-h-11 scroll-mb-4 rounded-lg bg-accent px-4 font-medium text-on-accent press disabled:opacity-60"
                         >
                             {t('auth.sign_in')}
                         </button>
