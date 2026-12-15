@@ -3,7 +3,7 @@
         "file": "src/actions/interactive_plans.rs",
         "find": "    if node.situation != NodeSituation::Open || !node.kind.takes_answer() {",
         "replace": "    if node.situation != NodeSituation::Open {",
-        "why": "rascunho em research ou grilling"
+        "why": "rascunho em research ou interview"
     },
     {
         "file": "src/actions/interactive_plans.rs",

@@ -1764,3 +1764,18 @@ ts	id	event	commit	hash	note	result
 2026-12-15T02:35:49Z	tools-precondition	sync	dc3221a	9f1c2ff15a9323bf	li o diff de src/actions/mcp_maestro_tools.rs: move_task aceita só alinhar e desbravar em style, com a descrição e a recusa novas; as permissões do Maestro não mudam; check verde	holds
 2026-12-15T02:35:50Z	waived-database-migrations-2026-12-29-000001-rename-interview-styles-rs	waive	dc3221a		Uma linha que chama a função de troca de nomes; o teste da função a exercita	waived
 2026-12-15T02:35:57Z	plan-invariant	run	dc3221a	551e1d15a66b15c1	exit 0, 95.1 s	holds
+2026-12-15T11:53:23Z	waived-database-migrations-2026-12-29-000002-rename-decision-node-kinds-rs	waive	662e5c6		Uma linha que chama a função de troca de nomes; o teste da função a exercita	waived
+2026-12-15T11:53:23Z	plan-ui-drafts	run	662e5c6	d88d73228072490a	exit 0, 7.3 s	holds
+2026-12-15T11:53:31Z	plan-state	run	662e5c6	e5914d881b0ebdec	exit 0, 31 s	holds
+2026-12-15T11:54:03Z	plan-transition	run	662e5c6	e5914d881b0ebdec	exit 0, 24.3 s	holds
+2026-12-15T11:54:28Z	plan-precondition	run	662e5c6	e5914d881b0ebdec	exit 0, 24.5 s	holds
+2026-12-15T11:54:53Z	plan-postcondition	run	662e5c6	e5914d881b0ebdec	exit 0, 26.1 s	holds
+2026-12-15T11:55:20Z	plan-invariant	run	662e5c6	e5914d881b0ebdec	exit 0, 25.7 s	holds
+2026-12-15T11:55:47Z	plan-liveness	run	662e5c6	e5914d881b0ebdec	exit 0, 26.5 s	holds
+2026-12-15T11:56:22Z	plan-state	sync	662e5c6	e5914d881b0ebdec	li o diff do ticket #226: NodeKind perdeu Prototype, Grilling passou a Interview e takes_answer ficou em Question e Task; rename_old_kinds só troca os nomes no banco; textos e schema com os nomes novos; a regra descrita não muda; check verde	holds
+2026-12-15T11:56:23Z	plan-transition	sync	662e5c6	e5914d881b0ebdec	li o diff do ticket #226: NodeKind perdeu Prototype, Grilling passou a Interview e takes_answer ficou em Question e Task; rename_old_kinds só troca os nomes no banco; textos e schema com os nomes novos; a regra descrita não muda; check verde	holds
+2026-12-15T11:56:23Z	plan-precondition	sync	662e5c6	e5914d881b0ebdec	li o diff do ticket #226: NodeKind perdeu Prototype, Grilling passou a Interview e takes_answer ficou em Question e Task; rename_old_kinds só troca os nomes no banco; textos e schema com os nomes novos; a regra descrita não muda; check verde	holds
+2026-12-15T11:56:24Z	plan-postcondition	sync	662e5c6	e5914d881b0ebdec	li o diff do ticket #226: NodeKind perdeu Prototype, Grilling passou a Interview e takes_answer ficou em Question e Task; rename_old_kinds só troca os nomes no banco; textos e schema com os nomes novos; a regra descrita não muda; check verde	holds
+2026-12-15T11:56:25Z	plan-invariant	sync	662e5c6	e5914d881b0ebdec	li o diff do ticket #226: NodeKind perdeu Prototype, Grilling passou a Interview e takes_answer ficou em Question e Task; rename_old_kinds só troca os nomes no banco; textos e schema com os nomes novos; a regra descrita não muda; check verde	holds
+2026-12-15T11:56:25Z	plan-liveness	sync	662e5c6	e5914d881b0ebdec	li o diff do ticket #226: NodeKind perdeu Prototype, Grilling passou a Interview e takes_answer ficou em Question e Task; rename_old_kinds só troca os nomes no banco; textos e schema com os nomes novos; a regra descrita não muda; check verde	holds
+2026-12-15T11:56:26Z	plan-ui-drafts	sync	662e5c6	d88d73228072490a	li o diff do ticket #226 em plan.ts: ANSWERED_KINDS perdeu prototype e um comentário mudou de nome; a espera dos rascunhos não muda; check verde	holds

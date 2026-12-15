@@ -1,9 +1,9 @@
-FAIL plan-precondition: defeito plantado numa cópia descartável (git archive HEAD) e desfeito: rascunho em research ou grilling (src/actions/interactive_plans.rs)
+FAIL plan-precondition: defeito plantado numa cópia descartável (git archive HEAD) e desfeito: rascunho em research ou interview (src/actions/interactive_plans.rs)
 comando: DATABASE_URL=postgres://postgres:password@127.0.0.1:55425/laravel_test REDIS_URL=redis://127.0.0.1:56425 CARGO_TARGET_DIR=/home/rafael/.cache/lumi-task25/verify-target cargo test -q --test app interactive_plans::
 
-interactive_plans::research_and_grilling_take_no_draft_and_the_last_member_wins --- FAILED
+interactive_plans::research_and_interview_take_no_draft_and_the_last_member_wins --- FAILED
 failures:
-thread 'interactive_plans::research_and_grilling_take_no_draft_and_the_last_member_wins' (237464) panicked at tests/app/interactive_plans.rs:814:14:
+thread 'interactive_plans::research_and_interview_take_no_draft_and_the_last_member_wins' (4121714) panicked at tests/app/interactive_plans.rs:1136:14:
 failures:
-    interactive_plans::research_and_grilling_take_no_draft_and_the_last_member_wins
-test result: FAILED. 27 passed; 1 failed; 0 ignored; 0 measured; 1063 filtered out; finished in 29.28s
+    interactive_plans::research_and_interview_take_no_draft_and_the_last_member_wins
+test result: FAILED. 39 passed; 1 failed; 0 ignored; 0 measured; 1099 filtered out; finished in 31.37s
