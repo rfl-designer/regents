@@ -85,7 +85,7 @@ export default function TaskDrawer({ task, open, board, url, agents, members, on
         reload,
         failed: planFailed,
     } = usePlan(planUrl, column?.kind === 'interactive_plan' || task.path.some(isPlanColumn(board)));
-    const [style, setStyle] = useState<InterviewStyle>('grill_with_docs');
+    const [style, setStyle] = useState<InterviewStyle>('alinhar');
     const [styleError, setStyleError] = useState<string | null>(null);
     const moving = useRef(false);
     // The tabs exist only on a phone, where the drawer fills the screen; a wider drawer keeps the conversation.

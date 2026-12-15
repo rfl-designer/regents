@@ -99,16 +99,15 @@ export type WaitingTask = {
     state: TaskState;
 };
 
-export type InterviewStyle = 'wayfinder' | 'grill_me' | 'grill_with_docs';
+export type InterviewStyle = 'alinhar' | 'desbravar';
 export type PlanState = 'open' | 'closing' | 'confirmed' | 'closed';
 export type NodeKind = 'question' | 'research' | 'prototype' | 'grilling' | 'task';
 export type NodeSituation = 'open' | 'settled' | 'fog' | 'out_of_scope' | 'discarded';
 
 /** How the interface writes each `InterviewStyle`. */
 export const STYLE_LABELS: Record<InterviewStyle, string> = {
-    wayfinder: 'wayfinder',
-    grill_me: 'grill-me',
-    grill_with_docs: 'grill-with-docs',
+    alinhar: 'alinhar',
+    desbravar: 'desbravar',
 };
 
 export type NamedMember = { id: number; name: string };

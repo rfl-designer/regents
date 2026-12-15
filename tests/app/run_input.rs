@@ -1635,7 +1635,7 @@ async fn the_run_of_the_interactive_plan_reads_the_protocol_of_its_style(app: Ap
     line.create(&app, plan.id, "Planejar").await?;
     let input = start_of(&mut daemon).await.input;
     let (protocol, stage) = input.split_once("## Your stage: InteractivePlan").expect("the stage");
-    assert!(protocol.contains("## Interview protocol: grill_with_docs"), "{input}");
+    assert!(protocol.contains("## Interview protocol: alinhar"), "{input}");
     assert!(
         protocol.contains("Based on the skills of mattpocock/skills (MIT License)."),
         "{input}"

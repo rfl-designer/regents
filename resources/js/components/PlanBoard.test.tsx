@@ -40,7 +40,7 @@ function plan(nodes: DecisionNode[], rest: Partial<Plan> = {}): Plan {
     return {
         id: 1,
         task_id: 7,
-        style: 'wayfinder',
+        style: 'desbravar',
         state: 'open',
         round: 0,
         destination: null,
