@@ -1,6 +1,8 @@
 use laravel::auth::Auth;
-use laravel::http::{Next, Request, Response, middleware};
+use laravel::http::{IntoResponse, Method, Next, Request, Response, middleware};
+use laravel::prelude::{Redirect, Session};
 
+use crate::actions::totp::VERIFIED;
 use crate::config::services::Tailscale;
 use crate::models::User;
 use crate::support::tailscale::{login_of, via_funnel};
@@ -41,6 +43,44 @@ pub async fn recognize_tailscale_user(auth: Auth<User>, request: Request, next: 
     }
 
     Ok(next.run(request).await)
+}
+
+/// A session that came in through Funnel must have passed the code. A session opened on the Tailnet has not: the page
+/// asks for it, and an Inertia visit, a script or a stream is told to go there or refused.
+#[middleware]
+pub async fn require_verified_session(
+    auth: Auth<User>,
+    session: Session,
+    request: Request,
+    next: Next,
+) -> laravel::Result<Response> {
+    if !via_funnel(&request) || matches!(request.path(), "/logout" | "/two-factor") {
+        return Ok(next.run(request).await);
+    }
+    let Some(user) = auth.user().await? else {
+        return Ok(next.run(request).await);
+    };
+    if session.get::<i64>(VERIFIED) == Some(user.id) {
+        return Ok(next.run(request).await);
+    }
+    if request.header("x-inertia").is_some() {
+        return Ok(Redirect::to("/two-factor")
+            .status(409)
+            .with_header("x-inertia-location", "/two-factor")
+            .into_response());
+    }
+    if is_navigation(&request) {
+        session.put("url.intended", request.full_url());
+
+        return Ok(Redirect::to("/two-factor").into_response());
+    }
+    Err(laravel::abort(403))
+}
+
+/// Only a navigation names `text/html`: an image, a script or a `fetch` accepts it through `*/*`, as `Request::accepts`
+/// does, and its URL is no page to come back to.
+fn is_navigation(request: &Request) -> bool {
+    *request.method() == Method::GET && request.acceptable_types().iter().any(|kind| kind == "text/html")
 }
 
 #[cfg(test)]

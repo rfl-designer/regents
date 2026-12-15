@@ -119,6 +119,17 @@ const ptBR = {
     'totp.remove_intro': 'Remover encerra a sua sessão nos outros dispositivos.',
     'totp.remove_vouched': 'Você entrou pelo login Tailscale vinculado. Remova sem informar a senha.',
     'totp.remove': 'Remover app autenticador',
+    'two_factor.title': 'Código de verificação',
+    'two_factor.intro': 'Digite o código de 6 dígitos que o app autenticador mostra agora.',
+    'two_factor.code': 'Código de 6 dígitos',
+    'two_factor.sign_out': 'Sair',
+    'two_factor.needs_enrollment':
+        'Pela internet, esta conta precisa de um app autenticador. Cadastre um na tela de preferências, a partir da Tailnet.',
+    'two_factor.public_on_without_totp':
+        'O acesso pela internet está ligado nesta instância. Para entrar de fora da Tailnet, cadastre um app autenticador.',
+    'two_factor.public_on_with_totp':
+        'O acesso pela internet está ligado. Você entra de fora da Tailnet com senha e código.',
+    'two_factor.public_off': 'O acesso pela internet está desligado nesta instância.',
 
     'files.title': 'Arquivos',
     'files.images': 'Imagens',
@@ -1569,6 +1580,17 @@ const en: Record<Key, string> = {
     'totp.remove_intro': 'Removing it ends your session on the other devices.',
     'totp.remove_vouched': 'You came in through the linked Tailscale login. Remove it without the password.',
     'totp.remove': 'Remove the authenticator app',
+    'two_factor.title': 'Verification code',
+    'two_factor.intro': 'Type the 6-digit code the authenticator app shows now.',
+    'two_factor.code': '6-digit code',
+    'two_factor.sign_out': 'Sign out',
+    'two_factor.needs_enrollment':
+        'Over the internet, this account needs an authenticator app. Set one up on the preferences page, from the Tailnet.',
+    'two_factor.public_on_without_totp':
+        'Internet access is on for this instance. To sign in from outside the Tailnet, set up an authenticator app.',
+    'two_factor.public_on_with_totp':
+        'Internet access is on. You sign in from outside the Tailnet with a password and a code.',
+    'two_factor.public_off': 'Internet access is off for this instance.',
 
     'files.title': 'Files',
     'files.images': 'Images',

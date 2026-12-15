@@ -72,6 +72,7 @@ mod stream;
 mod task_worktrees;
 mod threads;
 mod totp;
+mod two_factor;
 mod web_push;
 mod welcome;
 mod wiki;

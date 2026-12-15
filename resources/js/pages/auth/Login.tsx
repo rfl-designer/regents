@@ -1,4 +1,4 @@
-import { Form, Head } from '@inertiajs/react';
+import { Form, Head, usePage } from '@inertiajs/react';
 import { useEffect } from 'react';
 
 import AuthLayout from '@/layouts/AuthLayout';
@@ -13,6 +13,7 @@ export const LOGIN_HASH = 'regents.login-hash';
 
 export default function Login() {
     const { t } = useI18n();
+    const { status } = usePage<{ status?: string | null }>().props;
 
     useEffect(() => {
         try {
@@ -28,6 +29,11 @@ export default function Login() {
         <AuthLayout>
             <Head title={t('auth.sign_in')} />
             <h1 className="mb-6 font-display text-xl font-semibold">{t('auth.sign_in')}</h1>
+            {status && (
+                <p role="status" className="mb-4 text-sm text-muted">
+                    {status}
+                </p>
+            )}
             <Form
                 action="/login"
                 method="post"

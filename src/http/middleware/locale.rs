@@ -31,7 +31,7 @@ pub async fn localize(auth: Auth<User>, request: Request, next: Next) -> laravel
     if locale != Locale::PtBr
         && let Ok(session) = request.session()
     {
-        for key in ["errors", "inertia.errors", "inertia.flash_data"] {
+        for key in ["errors", "status", "inertia.errors", "inertia.flash_data"] {
             if let Some(mut notices) = session.get::<Value>(key) {
                 tr_value(locale, &mut notices);
                 session.put(key, notices);
