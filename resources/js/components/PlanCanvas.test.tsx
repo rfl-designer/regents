@@ -1,6 +1,7 @@
 import { expect, test, vi } from 'vite-plus/test';
 
 import { canvasGraph } from '@/components/PlanCanvas';
+import { waitsForDecisions } from '@/components/PlanNodeCard';
 import { toAnswer } from '@/lib/plan';
 import type { DecisionNode, Plan } from '@/types/board';
 
@@ -100,4 +101,17 @@ test('the next questions are the open frontier nodes with no draft, in the order
     expect(toAnswer(plan(nodes)).map((item) => item.id)).toEqual([2, 5]);
     expect(toAnswer({ ...plan(nodes), state: 'closing' })).toEqual([]);
     expect(toAnswer({ ...plan(nodes), editable: false })).toEqual([]);
+});
+
+test('only a node a Member answers waits for other decisions, never a ticket the Agent resolves', () => {
+    const nodes = [
+        node(1, { kind: 'interview' }),
+        node(2, { kind: 'research' }),
+        node(3, { depends_on: [1] }),
+        node(4, { kind: 'task', depends_on: [1] }),
+        node(5),
+        node(6, { depends_on: [1], situation: 'fog' }),
+    ];
+
+    expect(nodes.filter((item) => waitsForDecisions(item, nodes)).map((item) => item.id)).toEqual([3, 4]);
 });
