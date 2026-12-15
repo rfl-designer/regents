@@ -93,6 +93,21 @@ test('an interview ticket shows its label with its questions right under it', ()
     expect(ticket).not.toContain('Espera outras decisões');
 });
 
+test('only a node a Member answers waits for other decisions, never a ticket the Agent resolves', () => {
+    const nodes = [
+        node(1, { kind: 'interview' }),
+        node(2, { kind: 'research', depends_on: [1] }),
+        node(3, { depends_on: [1] }),
+        node(4, { kind: 'task', depends_on: [1] }),
+        node(5),
+        node(6, { depends_on: [1], situation: 'fog' }),
+    ];
+    const cards = render(plan(nodes)).split('data-node="').slice(1);
+    const waiting = cards.filter((card) => card.includes('Espera outras decisões')).map((card) => parseInt(card));
+
+    expect(waiting).toEqual([3, 4]);
+});
+
 test('a Quadro alinhar with only questions shows no destination and no fog', () => {
     const settled = node(2, { situation: 'settled', answer_option: 'A' });
     const html = render(plan([node(1), settled], { style: 'alinhar' }));

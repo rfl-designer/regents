@@ -19,7 +19,7 @@ import { useEffect, useRef, useState } from 'react';
 
 import { PlanBar, usePlanActions } from '@/components/PlanBoard';
 import { CheckIcon } from '@/components/Icons';
-import PlanNodeCard, { KIND_LABELS, waitsForDecisions } from '@/components/PlanNodeCard';
+import PlanNodeCard, { KIND_LABELS } from '@/components/PlanNodeCard';
 import { useI18n } from '@/lib/i18n';
 import { newlySettled, onFrontier, prefersMotion, settledIds, toAnswer } from '@/lib/plan';
 import type { DecisionNode, Plan } from '@/types/board';
@@ -346,13 +346,13 @@ export default function PlanCanvas({ plan, planUrl, onPlan, noAgent, onCrowded }
                         <PlanNodeCard
                             key={`${node.id}:${node.situation}`}
                             node={node}
+                            nodes={plan.nodes}
                             answerable={open && frontier}
                             askable={
                                 plan.editable &&
                                 (plan.state === 'open' || plan.state === 'closing') &&
                                 node.situation !== 'discarded'
                             }
-                            waiting={waitsForDecisions(node, plan.nodes)}
                             depth={0}
                             planUrl={planUrl}
                             onPlan={(next) => {

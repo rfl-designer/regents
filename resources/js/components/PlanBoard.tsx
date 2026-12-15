@@ -1,7 +1,7 @@
 import { type CSSProperties, useEffect, useRef, useState } from 'react';
 
 import { CheckIcon } from '@/components/Icons';
-import PlanNodeCard, { waitsForDecisions } from '@/components/PlanNodeCard';
+import PlanNodeCard from '@/components/PlanNodeCard';
 import { useI18n } from '@/lib/i18n';
 import {
     draftCount,
@@ -78,9 +78,9 @@ export default function PlanBoard({ plan, planUrl, onPlan, noAgent }: Props) {
             <PlanNodeCard
                 key={`${node.id}:${node.situation}`}
                 node={node}
+                nodes={plan.nodes}
                 answerable={open && frontier}
                 askable={askable && node.situation !== 'discarded'}
-                waiting={waitsForDecisions(node, plan.nodes)}
                 depth={depth}
                 fresh={fresh.has(node.id)}
                 planUrl={planUrl}

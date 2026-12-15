@@ -14,7 +14,7 @@ export const KIND_LABELS: Record<NodeKind, Key> = {
 };
 
 /** A node a `Member` answers once the decisions before it settle. The `Agent` resolves `research` and `interview`. */
-export function waitsForDecisions(node: DecisionNode, nodes: DecisionNode[]): boolean {
+function waitsForDecisions(node: DecisionNode, nodes: DecisionNode[]): boolean {
     return (
         node.situation === 'open' && node.kind !== 'research' && node.kind !== 'interview' && !onFrontier(node, nodes)
     );
@@ -27,12 +27,12 @@ const quiet =
 
 type Props = {
     node: DecisionNode;
+    /** Every node of the `Quadro`: the card reads here what its node waits for. */
+    nodes: DecisionNode[];
     /** The node takes an answer now: it is on the Fronteira and the `Quadro` is open. */
     answerable: boolean;
     /** A `Member` may ask a `Dúvida` here. */
     askable: boolean;
-    /** The node waits for decisions still open. */
-    waiting: boolean;
     depth: number;
     /** The node became `settled` just now: its mark gets the motion of a decision. */
     fresh?: boolean;
@@ -44,9 +44,9 @@ type Props = {
 /** One node of the `Quadro`: the question, its options and consequences, the answer field and the `Dúvida`s. */
 export default function PlanNodeCard({
     node,
+    nodes,
     answerable,
     askable,
-    waiting,
     depth,
     fresh = false,
     planUrl,
@@ -133,7 +133,7 @@ export default function PlanNodeCard({
                         {t('plan.sent_in', { round: node.answered_round })}
                     </span>
                 )}
-                {waiting && <span>{t('plan.waiting')}</span>}
+                {waitsForDecisions(node, nodes) && <span>{t('plan.waiting')}</span>}
             </div>
             <h4 className={`mt-1 font-display text-[15px] font-semibold ${discarded ? 'line-through' : ''}`}>
                 {node.title}
