@@ -1,6 +1,6 @@
 use laravel::auth::Auth;
 use laravel::hash::Password;
-use laravel::inertia::{self, Page, props};
+use laravel::inertia::{self, Inertia, Page, props};
 use laravel::prelude::*;
 use laravel::rate_limit::{self, Limit};
 use laravel::validation::{InvalidInput, ValidRequest};
@@ -48,7 +48,7 @@ pub struct Leaving {
 
 /// The browser that logs out names its push endpoint: it leaves the list now, so the next person at that browser gets
 /// none of this `User`'s pushes. Another `User`'s endpoint stays.
-pub async fn destroy(auth: Auth<User>, Query(leaving): Query<Leaving>) -> laravel::Result<Redirect> {
+pub async fn destroy(auth: Auth<User>, inertia: Inertia, Query(leaving): Query<Leaving>) -> laravel::Result<Redirect> {
     if let (Some(user), Some(endpoint)) = (auth.user().await?, leaving.endpoint) {
         PushSubscription::query()
             .filter(PushSubscription::user_id.eq(user.id) & PushSubscription::endpoint.eq(endpoint))
@@ -56,6 +56,8 @@ pub async fn destroy(auth: Auth<User>, Query(leaving): Query<Leaving>) -> larave
             .await?;
     }
     auth.logout().await?;
+    // The pages kept in the history of this tab, the enrollment of a TOTP among them, no longer decrypt.
+    inertia.clear_history();
 
     Ok(redirect!(create))
 }

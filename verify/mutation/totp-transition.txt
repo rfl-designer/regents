@@ -1,0 +1,6 @@
+totp-transition: 5 de 5 defeitos plantados pegos (runner à mão: a cópia do CLI não segue links de pasta; rodado com compilação incremental numa pasta de build só da cópia)
+caught	src/actions/totp.rs	cadastrar de novo apaga um TOTP active
+caught	src/actions/totp.rs	confirmar não leva pending a active
+caught	src/actions/totp.rs	confirmar aceita um TOTP já active
+caught	src/http/handlers/user_totps.rs	DELETE /totp apaga também um pending
+caught	src/http/handlers/user_totp_enrollments.rs	cancelar não apaga o pending

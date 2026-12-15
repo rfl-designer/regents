@@ -22,7 +22,9 @@ use crate::http::handlers::{board_lines, boards, columns, task_moves, task_pause
 use crate::http::handlers::{do_not_disturb, do_not_disturb_schedules, notification_settings, notifications};
 use crate::http::handlers::{invitation_acceptances, invitations};
 use crate::http::handlers::{mcp_server_checks, mcp_server_tools, mcp_servers};
-use crate::http::handlers::{onboardings, pairing_requests, passwords, tailscale_links};
+use crate::http::handlers::{
+    onboardings, pairing_requests, passwords, tailscale_links, user_totp_enrollments, user_totps,
+};
 use crate::http::handlers::{plan_closings, plan_documents, plan_doubts, plan_drafts, plan_rounds};
 use crate::http::handlers::{push_keys, push_subscriptions, read_markers, unread_marks};
 use crate::http::handlers::{routine_firings, routine_pauses, routine_schedules, routines, searches};
@@ -50,6 +52,10 @@ pub fn routes(route: &mut Router) {
 
         route.put("/notification-settings", notification_settings::update);
         route.put("/password", passwords::update);
+        route.post("/totp", user_totps::store);
+        route.put("/totp", user_totps::update);
+        route.delete("/totp", user_totps::destroy);
+        route.delete("/totp/enrollment", user_totp_enrollments::destroy);
         route.post("/tailscale-link", tailscale_links::store);
         route.delete("/tailscale-link", tailscale_links::destroy);
         route.put("/do-not-disturb", do_not_disturb::update);

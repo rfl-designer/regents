@@ -1,0 +1,38 @@
+[
+  {
+    "file": "src/http/handlers/user_totps.rs",
+    "find": "        if !known {",
+    "replace": "        if false {",
+    "why": "remover sem a senha certa"
+  },
+  {
+    "file": "src/http/handlers/user_totps.rs",
+    "find": "    let vouched = login_of(form.request()).is_some_and(|login| user.tailscale_login == Some(login));",
+    "replace": "    let vouched = login_of(form.request()).is_some();",
+    "why": "qualquer login da Tailnet remove, mesmo de outro User"
+  },
+  {
+    "file": "src/support/totp.rs",
+    "find": "    (now_step - 1..=now_step + 1)",
+    "replace": "    (now_step - 2..=now_step + 1)",
+    "why": "janela aceita código velho de 2 passos"
+  },
+  {
+    "file": "src/actions/totp.rs",
+    "find": "        let Some(mut active) = locked(user).await?.filter(UserTotp::is_active) else {",
+    "replace": "        let Some(mut active) = locked(user).await? else {",
+    "why": "verify aceita um TOTP pending"
+  },
+  {
+    "file": "src/http/handlers/user_totps.rs",
+    "find": "    if rate_limit::attempt(&format!(\"totp:{}\", user.id), Limit::per_minute(5))\n        .await?\n        .is_err()\n    {",
+    "replace": "    if rate_limit::attempt(&format!(\"totp:{}\", user.id), Limit::per_minute(5))\n        .await?\n        .is_err()\n        && false\n    {",
+    "why": "sem limite de tentativas"
+  },
+  {
+    "file": "src/support/totp.rs",
+    "find": "if secret.len() != SECRET_BYTES || ",
+    "replace": "if ",
+    "why": "uma chave vazia confere códigos"
+  }
+]

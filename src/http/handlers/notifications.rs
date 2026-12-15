@@ -3,6 +3,7 @@ use laravel::inertia::{self, Page, props};
 use serde_json::{Value, json};
 
 use crate::actions::push_notifications::subscriptions_of;
+use crate::actions::totp::{self, Enrollment};
 use crate::http::current_member::CurrentMember;
 use crate::http::handlers::push_subscriptions::shown;
 use crate::http::shell::shell_props;
@@ -31,6 +32,11 @@ pub async fn show(current: CurrentMember, request: Request) -> laravel::Result<P
         "linked": user.tailscale_login,
         "vouches": login.is_some() && login == user.tailscale_login,
     });
+    // The only prop that carries the secret, and only while the TOTP is `pending`: that page stays encrypted in the
+    // browser history, and confirming, cancelling or removing clears the key.
+    let (active, enrollment) = totp::state_of(user).await?;
+    let secret_on_page = enrollment.is_some();
+    let totp = json!({ "active": active, "enrollment": enrollment.map(enrollment_props) });
 
     Ok(inertia::render(
         "notifications/Show",
@@ -38,9 +44,15 @@ pub async fn show(current: CurrentMember, request: Request) -> laravel::Result<P
             shell => shell_props(&current).await?,
             settings => settings,
             tailscale => tailscale,
+            totp => totp,
             subscriptions => subscriptions,
         },
-    ))
+    )
+    .encrypt_history(secret_on_page))
+}
+
+fn enrollment_props(enrollment: Enrollment) -> Value {
+    json!({ "secret": enrollment.secret, "uri": enrollment.uri, "qr_svg": enrollment.qr_svg })
 }
 
 fn manual_of(user: &User) -> Value {
