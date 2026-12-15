@@ -4,6 +4,7 @@ use laravel::db;
 use laravel::model::{create, update};
 use qrcode::QrCode;
 use qrcode::render::svg;
+use serde::{Deserialize, Serialize};
 
 use crate::actions::accounts::end_streams;
 use crate::models::{User, UserTotp};
@@ -11,6 +12,26 @@ use crate::support::totp;
 
 /// The session key with the id of the `User` whose session passed through the TOTP.
 pub const VERIFIED: &str = "totp.verified";
+
+/// The session key of a login through Funnel that passed the password and waits for the code.
+pub const PENDING_LOGIN: &str = "totp.pending_login";
+
+/// How long a `PendingLogin` waits for the code.
+pub const PENDING_LOGIN_SECONDS: i64 = 300;
+
+/// The password step of a login through Funnel: who passed it, whether they asked to be remembered, and when.
+#[derive(Serialize, Deserialize)]
+pub struct PendingLogin {
+    pub user_id: i64,
+    pub remember: bool,
+    pub started_at: i64,
+}
+
+impl PendingLogin {
+    pub fn expired(&self, now: i64) -> bool {
+        now - self.started_at > PENDING_LOGIN_SECONDS
+    }
+}
 
 /// What the screen of enrollment shows: the secret as text and as a QR code of the URI.
 pub struct Enrollment {

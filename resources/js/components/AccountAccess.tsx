@@ -170,7 +170,7 @@ export function PasswordCard({ vouched }: { vouched: boolean }) {
 
 /** `enrollment`: only while the TOTP is `pending`, the one prop that carries the secret. */
 export type Enrollment = { secret: string; uri: string; qr_svg: string };
-export type Totp = { active: boolean; enrollment: Enrollment | null };
+export type Totp = { active: boolean; public_access: boolean; enrollment: Enrollment | null };
 
 /** The QR code, the secret as text and the field of the code. The page that holds it owns the form. */
 export function TotpEnrollment({
@@ -439,6 +439,15 @@ export function TotpCard({ totp, vouched }: { totp: Totp; vouched: boolean }) {
                 {t('totp.title')}
             </h2>
             {!totp.enrollment && <p className="text-sm text-muted">{t('totp.intro')}</p>}
+            <p className="text-sm text-muted">
+                {t(
+                    !totp.public_access
+                        ? 'two_factor.public_off'
+                        : totp.active
+                          ? 'two_factor.public_on_with_totp'
+                          : 'two_factor.public_on_without_totp',
+                )}
+            </p>
             {totp.active ? (
                 <form
                     onSubmit={(event) => {

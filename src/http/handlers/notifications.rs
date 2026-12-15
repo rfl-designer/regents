@@ -4,6 +4,7 @@ use serde_json::{Value, json};
 
 use crate::actions::push_notifications::subscriptions_of;
 use crate::actions::totp::{self, Enrollment};
+use crate::config::services::Tailscale;
 use crate::http::current_member::CurrentMember;
 use crate::http::handlers::push_subscriptions::shown;
 use crate::http::shell::shell_props;
@@ -36,7 +37,11 @@ pub async fn show(current: CurrentMember, request: Request) -> laravel::Result<P
     // browser history, and confirming, cancelling or removing clears the key.
     let (active, enrollment) = totp::state_of(user).await?;
     let secret_on_page = enrollment.is_some();
-    let totp = json!({ "active": active, "enrollment": enrollment.map(enrollment_props) });
+    let totp = json!({
+        "active": active,
+        "public_access": laravel::config().section::<Tailscale>().public_access,
+        "enrollment": enrollment.map(enrollment_props),
+    });
 
     Ok(inertia::render(
         "notifications/Show",

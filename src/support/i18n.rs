@@ -676,6 +676,14 @@ pub static TEXTS: &[(&str, &str)] = &[
     ("Informe o código.", "Enter the code."),
     ("Código inválido.", "Invalid code."),
     (
+        "O tempo para o código acabou. Entre de novo.",
+        "The time for the code ran out. Sign in again.",
+    ),
+    (
+        "Pela internet, esta conta precisa de um app autenticador. Cadastre um na tela de preferências, a partir da Tailnet.",
+        "Over the internet, this account needs an authenticator app. Set one up on the preferences page, from the Tailnet.",
+    ),
+    (
         "O app autenticador já está cadastrado.",
         "The authenticator app is already set up.",
     ),
