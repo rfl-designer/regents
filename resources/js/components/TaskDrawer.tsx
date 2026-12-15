@@ -88,6 +88,13 @@ export default function TaskDrawer({ task, open, board, url, agents, members, on
     const [style, setStyle] = useState<InterviewStyle>('alinhar');
     const [styleError, setStyleError] = useState<string | null>(null);
     const moving = useRef(false);
+
+    function closeSheet() {
+        setSheet(null);
+        setStyle('alinhar');
+        setStyleError(null);
+    }
+
     // The tabs exist only on a phone, where the drawer fills the screen; a wider drawer keeps the conversation.
     const runTab = tab === 'run' && latest?.run && latest.author.type === 'agent';
     const planTab = tab === 'plan' && plan !== null;
@@ -188,7 +195,12 @@ export default function TaskDrawer({ task, open, board, url, agents, members, on
                     url={url}
                     pausable={pausable}
                     styleChangeable={plan?.here === true && plan.state === 'open'}
-                    onSheet={setSheet}
+                    onSheet={(next) => {
+                        if (next === 'style' && plan) {
+                            setStyle(plan.style);
+                        }
+                        setSheet(next);
+                    }}
                 />
                 <button type="button" onClick={() => dialog.current?.close()} className={quiet}>
                     {t('common.close')}
@@ -364,7 +376,7 @@ export default function TaskDrawer({ task, open, board, url, agents, members, on
                 />
             </div>
             {sheet && (
-                <TaskSheet title={t(SHEET_TITLES[sheet])} onClose={() => setSheet(null)}>
+                <TaskSheet title={t(SHEET_TITLES[sheet])} onClose={closeSheet}>
                     {sheet === 'style' && plan ? (
                         <form
                             className="mx-1 mb-1 flex flex-col gap-3"
@@ -373,7 +385,7 @@ export default function TaskDrawer({ task, open, board, url, agents, members, on
                                 void planAction(planUrl, 'PUT', { style }).then((outcome) => {
                                     if ('plan' in outcome) {
                                         setPlan(outcome.plan);
-                                        setSheet(null);
+                                        closeSheet();
                                     } else {
                                         setStyleError(outcome.error);
                                     }
@@ -416,7 +428,7 @@ export default function TaskDrawer({ task, open, board, url, agents, members, on
                                         preserveScroll: true,
                                         onFinish: () => {
                                             moving.current = false;
-                                            setSheet(null);
+                                            closeSheet();
                                         },
                                     },
                                 );
