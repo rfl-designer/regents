@@ -5,9 +5,12 @@ pub struct HandleInertiaRequests;
 
 impl inertia::Middleware for HandleInertiaRequests {
     async fn share(&self, request: &Request) -> laravel::Result<Props> {
+        let session = request.session().ok().cloned();
+
         Ok(props! {
             name => laravel::config().app.name.clone(),
-            status => request.session().ok().and_then(|session| session.get::<String>("status")),
+            // Lazy: `localize` runs after this and translates what the session holds.
+            status => inertia::lazy(move || async move { session.and_then(|session| session.get::<String>("status")) }),
         })
     }
 

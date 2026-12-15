@@ -69,12 +69,18 @@ pub async fn require_verified_session(
             .with_header("x-inertia-location", "/two-factor")
             .into_response());
     }
-    if *request.method() == Method::GET && request.accepts(&["text/html"]) && !request.expects_json() {
+    if is_navigation(&request) {
         session.put("url.intended", request.full_url());
 
         return Ok(Redirect::to("/two-factor").into_response());
     }
     Err(laravel::abort(403))
+}
+
+/// Only a navigation names `text/html`: an image, a script or a `fetch` accepts it through `*/*`, as `Request::accepts`
+/// does, and its URL is no page to come back to.
+fn is_navigation(request: &Request) -> bool {
+    *request.method() == Method::GET && request.acceptable_types().iter().any(|kind| kind == "text/html")
 }
 
 #[cfg(test)]

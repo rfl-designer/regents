@@ -139,6 +139,29 @@ async fn a_code_sent_301_seconds_after_the_password_ends_the_attempt(app: Applic
 }
 
 #[laravel::test(app = app::testing::with_public_access)]
+async fn the_notice_of_a_late_code_follows_the_language_of_the_browser(app: Application) -> laravel::Result<()> {
+    for (language, notice) in [
+        ("en-US,en;q=0.9", "The time for the code ran out. Sign in again."),
+        ("pt-BR,pt;q=0.9", "O tempo para o código acabou. Entre de novo."),
+    ] {
+        let user = user_with_totp().await?;
+        let password = login(&app, &user, true, false).await;
+        app.travel(301.seconds());
+        let late = challenge(&app, &code_now()).with_cookies_from(&password).await;
+
+        app.get("/login")
+            .header(FUNNEL.0, FUNNEL.1)
+            .header("accept-language", language)
+            .with_cookies_from(&late)
+            .await
+            .assert_inertia()
+            .equals("status", notice);
+    }
+
+    Ok(())
+}
+
+#[laravel::test(app = app::testing::with_public_access)]
 async fn through_funnel_a_user_without_a_totp_does_not_log_in(app: Application) -> laravel::Result<()> {
     let user = User::factory().create().await?;
 
@@ -195,6 +218,41 @@ async fn a_session_from_the_tailnet_must_pass_the_code_to_use_funnel(app: Applic
     code.assert_redirect_to("/workspaces/create")
         .assert_session_has(VERIFIED, user.id);
     through_funnel("/workspaces/create").await.assert_ok();
+
+    Ok(())
+}
+
+#[laravel::test(app = app::testing::with_public_access)]
+async fn only_a_navigation_is_sent_to_the_code_and_kept_as_the_way_back(app: Application) -> laravel::Result<()> {
+    let user = user_with_totp().await?;
+    let opened = login(&app, &user, false, false).await;
+    let through_funnel = |path: &'static str, accept: &'static str| {
+        app.get(path)
+            .header(FUNNEL.0, FUNNEL.1)
+            .header("accept", accept)
+            .with_cookies_from(&opened)
+    };
+
+    through_funnel(
+        "/workspaces/create",
+        "text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,*/*;q=0.8",
+    )
+    .await
+    .assert_redirect_to("/two-factor");
+    for accept in [
+        "image/avif,image/webp,image/apng,image/svg+xml,image/*,*/*;q=0.8",
+        "*/*",
+        "text/event-stream",
+    ] {
+        through_funnel("/workspaces/1/attachments/1", accept)
+            .await
+            .assert_status(403);
+    }
+
+    challenge(&app, &code_now())
+        .with_cookies_from(&opened)
+        .await
+        .assert_redirect_to("/workspaces/create");
 
     Ok(())
 }
