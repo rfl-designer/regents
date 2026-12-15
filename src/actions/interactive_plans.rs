@@ -62,6 +62,22 @@ pub(crate) async fn on_entry(task: &Task, style: Option<InterviewStyle>) -> lara
     }
 }
 
+/// Moves the Quadros of the three old styles to `alinhar` and `desbravar`. The `Model` cannot read the old values, so
+/// the SQL is direct.
+pub async fn rename_old_styles() -> laravel::Result<()> {
+    db::transaction(async |_| {
+        db::query!("UPDATE interactive_plans SET style = 'alinhar' WHERE style IN ('grill_me', 'grill_with_docs')")
+            .update()
+            .await?;
+        db::query!("UPDATE interactive_plans SET style = 'desbravar' WHERE style = 'wayfinder'")
+            .update()
+            .await?;
+
+        Ok(())
+    })
+    .await
+}
+
 pub async fn of_task(task_id: i64) -> laravel::Result<Option<InteractivePlan>> {
     InteractivePlan::query()
         .filter(InteractivePlan::task_id.eq(task_id))

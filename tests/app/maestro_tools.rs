@@ -603,6 +603,26 @@ async fn in_a_chain_the_audit_names_the_agent_that_asked(app: Application) -> la
     Ok(())
 }
 
+#[laravel::test]
+async fn the_definition_of_move_task_offers_the_two_styles(app: Application) -> laravel::Result<()> {
+    let mut live = live_maestro(&app, Asker::Ana).await?;
+    let definitions = live.definitions().await;
+    let tool = definitions
+        .iter()
+        .find(|tool| tool["name"] == "move_task")
+        .expect("the tool move_task");
+    let style = &tool["inputSchema"]["properties"]["style"];
+
+    assert_eq!(style["enum"], json!(["alinhar", "desbravar"]));
+    let description = style["description"].as_str().expect("a description");
+    assert!(
+        !description.contains("grill") && !description.contains("wayfinder"),
+        "{description}"
+    );
+
+    Ok(())
+}
+
 /// Spec #200, 4.2: the `Maestro` moves a `Task` to the InteractivePlan as the `Member` who asked, with the style.
 #[laravel::test]
 async fn move_task_takes_the_style_of_the_interactive_plan(app: Application) -> laravel::Result<()> {
@@ -618,13 +638,13 @@ async fn move_task_takes_the_style_of_the_interactive_plan(app: Application) -> 
                 json!({ "channel": "#produto", "task": task.id, "column": "InteractivePlan", "style": "x" }),
             )
             .await,
-        "style is one of: wayfinder, grill_me, grill_with_docs.",
+        "style is one of: alinhar, desbravar.",
     );
     said(
         &live
             .call(
                 "move_task",
-                json!({ "channel": "#produto", "task": task.id, "column": "InteractivePlan", "style": "grill_me" }),
+                json!({ "channel": "#produto", "task": task.id, "column": "InteractivePlan", "style": "desbravar" }),
             )
             .await,
         &format!("Moved task {} to InteractivePlan.", task.id),
@@ -633,7 +653,7 @@ async fn move_task_takes_the_style_of_the_interactive_plan(app: Application) -> 
         .filter(InteractivePlan::task_id.eq(task.id))
         .first_or_fail()
         .await?;
-    assert_eq!(plan.style, InterviewStyle::GrillMe);
+    assert_eq!(plan.style, InterviewStyle::Desbravar);
 
     Ok(())
 }

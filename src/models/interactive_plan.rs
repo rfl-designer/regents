@@ -13,7 +13,7 @@ pub struct InteractivePlan {
     pub state: PlanState,
     #[default]
     pub round: i32,
-    /// The destination of the map of the `wayfinder`.
+    /// The destination of the map of the `desbravar`.
     pub destination: Option<String>,
     /// The `DecisionDocument`: the reference, not the title, names it.
     pub wiki_page_id: Option<i64>,
@@ -29,7 +29,7 @@ pub struct InteractivePlan {
 pub struct DecisionNode {
     pub id: i64,
     pub interactive_plan_id: i64,
-    /// The `grilling` ticket a `question` of the `wayfinder` belongs to.
+    /// The `grilling` ticket a `question` of the `desbravar` belongs to.
     pub parent_id: Option<i64>,
     pub kind: NodeKind,
     pub situation: NodeSituation,
@@ -46,7 +46,7 @@ pub struct DecisionNode {
     pub answer_text: Option<String>,
     pub answered_by_member_id: Option<i64>,
     pub answered_round: Option<i32>,
-    /// The `Run` that resolved a ticket: a `Run` of the `wayfinder` resolves one ticket besides `research`.
+    /// The `Run` that resolved a ticket: a `Run` of the `desbravar` resolves one ticket besides `research`.
     pub resolved_run_id: Option<i64>,
     pub draft_option: Option<String>,
     pub draft_text: Option<String>,
@@ -72,34 +72,31 @@ pub struct NodeOption {
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize, laravel::Enum)]
 #[serde(rename_all = "snake_case")]
 pub enum InterviewStyle {
-    Wayfinder,
-    GrillMe,
     #[default]
-    GrillWithDocs,
+    Alinhar,
+    Desbravar,
 }
 
 impl InterviewStyle {
     /// How the interface writes it.
     pub fn label(self) -> &'static str {
         match self {
-            Self::Wayfinder => "wayfinder",
-            Self::GrillMe => "grill-me",
-            Self::GrillWithDocs => "grill-with-docs",
+            Self::Alinhar => "alinhar",
+            Self::Desbravar => "desbravar",
         }
     }
 
     /// How the HTTP and the tools write it.
     pub fn key(self) -> &'static str {
         match self {
-            Self::Wayfinder => "wayfinder",
-            Self::GrillMe => "grill_me",
-            Self::GrillWithDocs => "grill_with_docs",
+            Self::Alinhar => "alinhar",
+            Self::Desbravar => "desbravar",
         }
     }
 
     /// The kinds of `DecisionNode` an `Agent` creates in this style.
     pub fn has_kind(self, kind: NodeKind) -> bool {
-        self == Self::Wayfinder || kind == NodeKind::Question
+        self == Self::Desbravar || kind == NodeKind::Question
     }
 }
 
@@ -140,7 +137,7 @@ impl NodeKind {
         matches!(self, Self::Question | Self::Prototype | Self::Task)
     }
 
-    /// A ticket of the `wayfinder`.
+    /// A ticket of the `desbravar`.
     pub fn is_ticket(self) -> bool {
         self != Self::Question
     }

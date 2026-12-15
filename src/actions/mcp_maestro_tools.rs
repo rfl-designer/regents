@@ -101,7 +101,7 @@ pub(crate) fn definitions(agent: &Agent) -> Vec<Value> {
                 "channel": channel,
                 "task": { "type": "integer", "description": "The number list_tasks shows." },
                 "column": { "type": "string", "description": "The name of the column." },
-                "style": { "type": "string", "enum": ["wayfinder", "grill_me", "grill_with_docs"], "description": "Only for the InteractivePlan: the interview style, grill_with_docs by default." },
+                "style": { "type": "string", "enum": ["alinhar", "desbravar"], "description": "Only for the InteractivePlan: the interview style, alinhar by default." },
             } },
         }),
         json!({
@@ -282,8 +282,7 @@ pub(crate) async fn run(run: &Run, agent: &Agent, name: &str, arguments: &Value)
             let style: Option<InterviewStyle> = match text("style").as_str() {
                 "" => None,
                 raw => Some(
-                    serde_json::from_value(json!(raw))
-                        .map_err(|_| refused("style is one of: wayfinder, grill_me, grill_with_docs."))?,
+                    serde_json::from_value(json!(raw)).map_err(|_| refused("style is one of: alinhar, desbravar."))?,
                 ),
             };
             let wanted = text("column");

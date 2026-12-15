@@ -71,7 +71,7 @@ export function NewTaskDialog({
         column_id: columnId,
         title: '',
         description: '',
-        style: 'grill_with_docs' as InterviewStyle,
+        style: 'alinhar' as InterviewStyle,
     });
     const column = board.columns.find((item) => item.id === form.data.column_id);
     const agent = runsAgent(column?.kind) ? agents.find((item) => item.id === column?.agent_id) : undefined;

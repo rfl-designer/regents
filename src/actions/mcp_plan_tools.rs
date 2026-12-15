@@ -65,7 +65,7 @@ pub(crate) async fn definitions(run: &Run, agent: &Agent) -> laravel::Result<Vec
             "resolution": { "type": "string", "description": "Resolves a ticket: it becomes settled." },
         } } },
     } });
-    if plan.style == InterviewStyle::Wayfinder {
+    if plan.style == InterviewStyle::Desbravar {
         write["properties"]["destination"] = json!({
             "type": "string",
             "maxLength": DESTINATION_LIMIT,
@@ -460,9 +460,9 @@ async fn write_nodes(run: &Run, agent: &Agent, task: &Task, arguments: &Value) -
             return Ok(Err(unavailable(&plan, "plan_write_nodes")));
         }
         if let Some(text) = &destination {
-            if plan.style != InterviewStyle::Wayfinder {
+            if plan.style != InterviewStyle::Desbravar {
                 return Ok(Err(Failure::Tool(
-                    "Only a map of the wayfinder has a `destination`.".to_owned(),
+                    "Only a map of the style desbravar has a `destination`.".to_owned(),
                 )));
             }
             if text.chars().count() > DESTINATION_LIMIT || text.contains('\0') {
@@ -887,7 +887,7 @@ fn in_a_cycle(nodes: &[Draft]) -> Option<&Draft> {
 }
 
 /// The rules of a resolution: when each kind of ticket resolves, and one ticket besides `research` per `Run` of the
-/// `wayfinder`.
+/// `desbravar`.
 fn check_resolutions(
     plan: &InteractivePlan,
     nodes: &[Draft],
@@ -916,7 +916,7 @@ fn check_resolutions(
             }
         }
     }
-    if plan.style == InterviewStyle::Wayfinder {
+    if plan.style == InterviewStyle::Desbravar {
         let tickets = nodes
             .iter()
             .filter(|node| node.resolved_run_id == Some(run_id) && node.kind.is_ticket())
@@ -930,7 +930,7 @@ fn check_resolutions(
                 .map(|(number, _)| *number)
                 .unwrap_or(1);
             return Err(format!(
-                "Node {number}: a run of the wayfinder resolves one ticket besides research. End this run first."
+                "Node {number}: a run of the style desbravar resolves one ticket besides research. End this run first."
             ));
         }
     }

@@ -17,23 +17,6 @@ longer count. After the confirmation, write the DecisionDocument with `plan_writ
 
 const SOURCE: &str = "Based on the skills of mattpocock/skills (MIT License).";
 
-pub const GRILL_ME: &str = "\
-You interview the people of this task relentlessly until you reach a shared understanding of the plan. Map it as a \
-design tree: every decision branches into the decisions that hang off it. Each decision is a node of kind `question` \
-with a title, the question, up to five options (keys A to E, each with a label and its consequence) and your \
-recommended option. A decision that hangs on another one lists it in `depends_on`.
-
-Work in rounds. The frontier is every `open` node whose dependencies are all `settled`: the questions a person can \
-answer now without guessing at answers you have not heard yet. Put the whole frontier on the Quadro in one call, then \
-end your run and wait. A person answers the round, and their answers start your next run.
-
-Each round reshapes the tree. Record each answer as settled, discard the nodes an answer made useless, change the \
-options of a node the answers moved, and add the questions that are now sharp. A question whose answer depends on \
-another open question belongs to a later round.
-
-Finding facts is your job, never the job of a person. When a decision needs a fact from the code, the files or the \
-tools, find it yourself; do not put it on the Quadro. The decisions are theirs: put each one on the Quadro and wait.";
-
 pub const GRILL_WITH_DOCS: &str = "\
 You interview the people of this task relentlessly until you reach a shared understanding of the plan, and you keep \
 the language of the domain sharp while you do it. Map the plan as a design tree: every decision branches into the \
@@ -86,9 +69,8 @@ the way to the destination is clear and nothing is left to decide.";
 /// The text of the style, with how the `Quadro` works and where it comes from.
 pub fn of(style: InterviewStyle) -> String {
     let flow = match style {
-        InterviewStyle::Wayfinder => WAYFINDER,
-        InterviewStyle::GrillMe => GRILL_ME,
-        InterviewStyle::GrillWithDocs => GRILL_WITH_DOCS,
+        InterviewStyle::Alinhar => GRILL_WITH_DOCS,
+        InterviewStyle::Desbravar => WAYFINDER,
     };
 
     format!("{QUADRO}\n\n{flow}\n\n{CLOSING}\n\n{SOURCE}")

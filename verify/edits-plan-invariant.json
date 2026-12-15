@@ -9,6 +9,6 @@
         "file": "src/actions/mcp_plan_tools.rs",
         "find": "        if tickets > 1 {",
         "replace": "        if tickets > 2 {",
-        "why": "o wayfinder resolve dois tickets num Run"
+        "why": "o desbravar resolve dois tickets num Run"
     }
 ]

@@ -37,7 +37,7 @@ function plan(nodes: DecisionNode[], destination: string | null = null): Plan {
     return {
         id: 1,
         task_id: 7,
-        style: 'wayfinder',
+        style: 'desbravar',
         state: 'open',
         round: 0,
         destination,

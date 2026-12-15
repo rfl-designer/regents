@@ -1,8 +1,10 @@
+use app::actions::interactive_plans::rename_old_styles;
 use app::actions::wiki::{self, Writer};
 use app::models::{
     DecisionNode, DecisionNodeDependency, InteractivePlan, InterviewStyle, Member, Message, NodeKind, NodeSituation,
     PlanState, Run, Task, User, WikiPage,
 };
+use laravel::db;
 use laravel::model::{create, update};
 use laravel::testing::TestResponse;
 use laravel::testing::prelude::*;
@@ -52,20 +54,20 @@ async fn a_task_created_in_the_interactive_plan_gets_a_quadro_in_its_style(app: 
     let line = line(&app).await?;
     let plan = plan_column().await?;
 
-    let chosen = create_in(&app, &line, plan.id, "Mapa", Some("wayfinder")).await?;
+    let chosen = create_in(&app, &line, plan.id, "Mapa", Some("desbravar")).await?;
     let quadro = plan_of(&chosen).await?.expect("a Quadro");
     assert_eq!(
         (quadro.style, quadro.state, quadro.round),
-        (InterviewStyle::Wayfinder, PlanState::Open, 0)
+        (InterviewStyle::Desbravar, PlanState::Open, 0)
     );
 
     let default = create_in(&app, &line, plan.id, "Padrão", None).await?;
     assert_eq!(
         plan_of(&default).await?.expect("a Quadro").style,
-        InterviewStyle::GrillWithDocs
+        InterviewStyle::Alinhar
     );
 
-    let elsewhere = create_in(&app, &line, line.backlog, "No Backlog", Some("grill_me")).await?;
+    let elsewhere = create_in(&app, &line, line.backlog, "No Backlog", Some("alinhar")).await?;
     assert!(
         plan_of(&elsewhere).await?.is_none(),
         "only the InteractivePlan has a Quadro"
@@ -87,7 +89,7 @@ async fn a_task_created_in_the_interactive_plan_gets_a_quadro_in_its_style(app: 
 async fn the_quadro_survives_leaving_and_comes_back_open(app: Application) -> laravel::Result<()> {
     let line = line(&app).await?;
     let plan = plan_column().await?;
-    let task = create_in(&app, &line, plan.id, "Volta", Some("grill_me")).await?;
+    let task = create_in(&app, &line, plan.id, "Volta", Some("alinhar")).await?;
     let first = plan_of(&task).await?.expect("a Quadro");
     let mut closing = first.clone();
     update!(closing {
@@ -103,14 +105,14 @@ async fn the_quadro_survives_leaving_and_comes_back_open(app: Application) -> la
         PlanState::Closing,
         "leaving changes nothing"
     );
-    move_with(&app, &line, &task, plan.id, Some("wayfinder"))
+    move_with(&app, &line, &task, plan.id, Some("desbravar"))
         .await
         .assert_redirect();
 
     let again = plan_of(&task).await?.expect("kept");
     assert_eq!(
         (again.id, again.state, again.style),
-        (first.id, PlanState::Open, InterviewStyle::Wayfinder)
+        (first.id, PlanState::Open, InterviewStyle::Desbravar)
     );
     move_with(&app, &line, &task, line.backlog, None)
         .await
@@ -118,7 +120,7 @@ async fn the_quadro_survives_leaving_and_comes_back_open(app: Application) -> la
     move_with(&app, &line, &task, plan.id, None).await.assert_redirect();
     assert_eq!(
         plan_of(&task).await?.expect("kept").style,
-        InterviewStyle::Wayfinder,
+        InterviewStyle::Desbravar,
         "no style keeps the style"
     );
 
@@ -164,18 +166,21 @@ async fn a_member_changes_the_style_only_in_the_interactive_plan(app: Applicatio
     let body: Value = app
         .put(plan_url(&line, &task, ""))
         .acting_as(&line.world.owner)
-        .json(json!({ "style": "grill_me" }))
+        .json(json!({ "style": "desbravar" }))
         .await
         .assert_ok()
         .json();
-    assert_eq!(body["style"], "grill_me");
-    assert_eq!(plan_of(&task).await?.expect("a Quadro").style, InterviewStyle::GrillMe);
+    assert_eq!(body["style"], "desbravar");
+    assert_eq!(
+        plan_of(&task).await?.expect("a Quadro").style,
+        InterviewStyle::Desbravar
+    );
     let notice = Message::query()
         .filter(Message::channel_id.eq(task.channel_id))
         .order_by(Message::sequence.desc())
         .first_or_fail()
         .await?;
-    assert_eq!(notice.body, "Estilo: grill-me");
+    assert_eq!(notice.body, "Estilo: desbravar");
     assert!(
         crate::boards::runs_in(&task).await?.is_empty(),
         "the change starts no Run"
@@ -187,7 +192,7 @@ async fn a_member_changes_the_style_only_in_the_interactive_plan(app: Applicatio
     let refused: Value = app
         .put(plan_url(&line, &task, ""))
         .acting_as(&line.world.owner)
-        .json(json!({ "style": "wayfinder" }))
+        .json(json!({ "style": "alinhar" }))
         .await
         .assert_status(409)
         .json();
@@ -218,13 +223,7 @@ async fn the_quadro_answers_in_json_to_who_sees_the_task(app: Application) -> la
             &body["editable"],
             &body["wiki_page"]
         ),
-        (
-            &json!("grill_with_docs"),
-            &json!("open"),
-            &json!(0),
-            &json!(true),
-            &Value::Null
-        )
+        (&json!("alinhar"), &json!("open"), &json!(0), &json!(true), &Value::Null)
     );
     assert_eq!(body["nodes"], json!([]));
 
@@ -238,7 +237,7 @@ async fn the_quadro_answers_in_json_to_who_sees_the_task(app: Application) -> la
         .assert_not_found();
     app.put(plan_url(&line, &task, ""))
         .acting_as(&outside)
-        .json(json!({ "style": "grill_me" }))
+        .json(json!({ "style": "desbravar" }))
         .await
         .assert_not_found();
 
@@ -331,7 +330,7 @@ fn ticket(reference: &str, kind: &str) -> Value {
 
 #[laravel::test]
 async fn only_the_run_of_the_interactive_plan_has_the_tools_of_the_quadro(app: Application) -> laravel::Result<()> {
-    let mut interview = interview(&app, "grill_me").await?;
+    let mut interview = interview(&app, "alinhar").await?;
     let tools = names(&mut interview.daemon, interview.run_id).await;
     assert!(tools.contains(&"plan_read".to_owned()), "{tools:?}");
     assert!(tools.contains(&"plan_write_nodes".to_owned()), "{tools:?}");
@@ -359,7 +358,7 @@ async fn only_the_run_of_the_interactive_plan_has_the_tools_of_the_quadro(app: A
 async fn the_agent_writes_nodes_that_cite_each_other_and_the_quadro_shows_them(
     app: Application,
 ) -> laravel::Result<()> {
-    let mut interview = interview(&app, "grill_with_docs").await?;
+    let mut interview = interview(&app, "alinhar").await?;
 
     let (ok, text) = interview
         .write(json!([
@@ -402,7 +401,7 @@ async fn the_agent_writes_nodes_that_cite_each_other_and_the_quadro_shows_them(
 
 #[laravel::test]
 async fn a_refused_write_saves_no_part_of_the_call(app: Application) -> laravel::Result<()> {
-    let mut interview = interview(&app, "grill_me").await?;
+    let mut interview = interview(&app, "alinhar").await?;
     let (ok, text) = interview
         .write(json!([
             question("a", json!([])),
@@ -426,7 +425,7 @@ async fn a_refused_write_saves_no_part_of_the_call(app: Application) -> laravel:
         let other = create_in(&app, &interview.line, interview.line.backlog, "Outra", None).await?;
         let plan = create!(InteractivePlan {
             task_id: other.id,
-            style: InterviewStyle::GrillMe,
+            style: InterviewStyle::Alinhar,
         })
         .await?;
         create!(DecisionNode {
@@ -499,7 +498,7 @@ async fn dependencies(node_id: i64) -> laravel::Result<Vec<i64>> {
 
 #[laravel::test]
 async fn a_parent_is_a_grilling_ticket(app: Application) -> laravel::Result<()> {
-    let mut interview = interview(&app, "wayfinder").await?;
+    let mut interview = interview(&app, "desbravar").await?;
     let mut child = question("filha", json!([]));
     child["parent"] = json!("pesquisa");
 
@@ -518,8 +517,8 @@ async fn a_parent_is_a_grilling_ticket(app: Application) -> laravel::Result<()> 
 }
 
 #[laravel::test]
-async fn a_run_of_the_wayfinder_resolves_one_ticket_besides_research(app: Application) -> laravel::Result<()> {
-    let mut interview = interview(&app, "wayfinder").await?;
+async fn a_run_of_the_desbravar_resolves_one_ticket_besides_research(app: Application) -> laravel::Result<()> {
+    let mut interview = interview(&app, "desbravar").await?;
     let mut child = question("filha", json!([]));
     child["parent"] = json!("conversa");
     let (ok, text) = call(
@@ -602,15 +601,15 @@ async fn a_run_of_the_wayfinder_resolves_one_ticket_besides_research(app: Applic
 }
 
 #[laravel::test]
-async fn after_a_change_to_grill_me_the_tickets_that_exist_still_resolve(app: Application) -> laravel::Result<()> {
-    let mut interview = interview(&app, "wayfinder").await?;
+async fn after_a_change_to_alinhar_the_tickets_that_exist_still_resolve(app: Application) -> laravel::Result<()> {
+    let mut interview = interview(&app, "desbravar").await?;
     let (ok, text) = interview
         .write(json!([ticket("r", "research"), ticket("t", "task")]))
         .await;
     assert!(ok, "{text}");
     app.put(plan_url(&interview.line, &interview.task, ""))
         .acting_as(&interview.line.world.owner)
-        .json(json!({ "style": "grill_me" }))
+        .json(json!({ "style": "alinhar" }))
         .await
         .assert_ok();
     let (research, task) = (
@@ -635,8 +634,133 @@ async fn after_a_change_to_grill_me_the_tickets_that_exist_still_resolve(app: Ap
 }
 
 #[laravel::test]
+async fn after_a_change_to_alinhar_two_tickets_resolve_in_one_run(app: Application) -> laravel::Result<()> {
+    let mut interview = interview(&app, "desbravar").await?;
+    let owner = interview.line.world.owner.clone();
+    let (ok, text) = interview.write(json!([ticket("a", "task"), ticket("b", "task")])).await;
+    assert!(ok, "{text}");
+    finish(&mut interview.daemon, interview.run_id, FinishResult::Completed).await;
+    let (a, b) = (
+        interview.node("Ticket a").await?.id,
+        interview.node("Ticket b").await?.id,
+    );
+    for id in [a, b] {
+        interview
+            .draft(&app, &owner, id, json!({ "text": "Feito." }))
+            .await
+            .assert_ok();
+    }
+    interview.send(&app).await.assert_ok();
+    app.put(interview.at(""))
+        .acting_as(&owner)
+        .json(json!({ "style": "alinhar" }))
+        .await
+        .assert_ok();
+    interview.run_id = start_of(&mut interview.daemon).await.run_id;
+
+    let (ok, text) = interview
+        .write(json!([
+            { "id": a, "resolution": "Conta criada." },
+            { "id": b, "resolution": "Senha definida." },
+        ]))
+        .await;
+    assert!(ok, "{text}");
+    assert_eq!(
+        (
+            interview.node("Ticket a").await?.situation,
+            interview.node("Ticket b").await?.situation
+        ),
+        (NodeSituation::Settled, NodeSituation::Settled)
+    );
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn an_old_style_is_refused(app: Application) -> laravel::Result<()> {
+    let line = line(&app).await?;
+    let plan = plan_column().await?;
+    for old in ["grill_me", "grill_with_docs", "wayfinder"] {
+        post(
+            &app,
+            &line.world,
+            "tasks",
+            json!({ "column_id": plan.id, "title": "Antiga", "style": old }),
+        )
+        .await
+        .assert_status(422);
+    }
+    assert!(Task::query().filter(Task::title.eq("Antiga")).first().await?.is_none());
+
+    let task = create_in(&app, &line, plan.id, "Quadro", None).await?;
+    app.put(plan_url(&line, &task, ""))
+        .acting_as(&line.world.owner)
+        .json(json!({ "style": "wayfinder" }))
+        .await
+        .assert_status(422);
+    assert_eq!(plan_of(&task).await?.expect("a Quadro").style, InterviewStyle::Alinhar);
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn only_a_map_of_the_desbravar_takes_a_destination(app: Application) -> laravel::Result<()> {
+    let mut interview = interview(&app, "alinhar").await?;
+    let (ok, text) = call(
+        &mut interview.daemon,
+        interview.run_id,
+        "plan_write_nodes",
+        json!({ "destination": "Uma Spec do login.", "nodes": [question("a", json!([]))] }),
+    )
+    .await;
+
+    assert!(!ok, "expected a refusal, got {text}");
+    assert!(
+        text.contains("Only a map of the style desbravar has a `destination`."),
+        "{text}"
+    );
+    assert_eq!(interview.plan().await?.destination, None);
+    assert!(interview.nodes().await?.is_empty());
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn the_migration_renames_the_old_styles(app: Application) -> laravel::Result<()> {
+    let line = line(&app).await?;
+    let plan = plan_column().await?;
+    let mut ids = Vec::new();
+    for (title, old) in [("Um", "grill_me"), ("Dois", "grill_with_docs"), ("Tres", "wayfinder")] {
+        let task = create_in(&app, &line, plan.id, title, None).await?;
+        let task_id = task.id;
+        db::query!("UPDATE interactive_plans SET style = {old} WHERE task_id = {task_id}")
+            .update()
+            .await?;
+        ids.push(task);
+    }
+
+    rename_old_styles().await?;
+    rename_old_styles().await?;
+
+    let mut styles = Vec::new();
+    for task in &ids {
+        styles.push(plan_of(task).await?.expect("a Quadro").style);
+    }
+    assert_eq!(
+        styles,
+        [
+            InterviewStyle::Alinhar,
+            InterviewStyle::Alinhar,
+            InterviewStyle::Desbravar
+        ]
+    );
+
+    Ok(())
+}
+
+#[laravel::test]
 async fn new_options_delete_the_draft_of_the_node(app: Application) -> laravel::Result<()> {
-    let mut interview = interview(&app, "grill_me").await?;
+    let mut interview = interview(&app, "alinhar").await?;
     let (ok, text) = interview
         .write(json!([question("a", json!([])), question("b", json!([]))]))
         .await;
@@ -674,7 +798,7 @@ async fn new_options_delete_the_draft_of_the_node(app: Application) -> laravel::
 
 #[laravel::test]
 async fn a_new_open_node_reopens_a_closing_quadro_and_a_confirmed_one_refuses(app: Application) -> laravel::Result<()> {
-    let mut interview = interview(&app, "grill_me").await?;
+    let mut interview = interview(&app, "alinhar").await?;
     let mut plan = interview.plan().await?;
     update!(plan {
         state: PlanState::Closing
@@ -731,7 +855,7 @@ impl Interview {
 
 #[laravel::test]
 async fn a_draft_goes_only_on_a_node_of_the_frontier(app: Application) -> laravel::Result<()> {
-    let mut interview = interview(&app, "grill_me").await?;
+    let mut interview = interview(&app, "alinhar").await?;
     let (ok, text) = interview
         .write(json!([question("a", json!([])), question("b", json!(["a"]))]))
         .await;
@@ -766,7 +890,7 @@ async fn a_draft_goes_only_on_a_node_of_the_frontier(app: Application) -> larave
     let other = create_in(&app, &interview.line, interview.line.backlog, "Outra", None).await?;
     let plan = create!(InteractivePlan {
         task_id: other.id,
-        style: InterviewStyle::GrillMe,
+        style: InterviewStyle::Alinhar,
     })
     .await?;
     let foreign = create!(DecisionNode {
@@ -801,7 +925,7 @@ async fn a_draft_goes_only_on_a_node_of_the_frontier(app: Application) -> larave
 
 #[laravel::test]
 async fn research_and_grilling_take_no_draft_and_the_last_member_wins(app: Application) -> laravel::Result<()> {
-    let mut interview = interview(&app, "wayfinder").await?;
+    let mut interview = interview(&app, "desbravar").await?;
     let (ok, text) = interview
         .write(json!([
             ticket("r", "research"),
@@ -847,7 +971,7 @@ async fn research_and_grilling_take_no_draft_and_the_last_member_wins(app: Appli
 async fn a_round_decides_the_questions_keeps_the_ticket_answers_and_starts_a_run(
     app: Application,
 ) -> laravel::Result<()> {
-    let mut interview = interview(&app, "wayfinder").await?;
+    let mut interview = interview(&app, "desbravar").await?;
     let (ok, text) = interview
         .write(json!([question("q", json!([])), ticket("t", "task")]))
         .await;
@@ -910,7 +1034,7 @@ async fn a_round_decides_the_questions_keeps_the_ticket_answers_and_starts_a_run
 
 #[laravel::test]
 async fn a_new_wording_of_a_question_drops_its_draft(app: Application) -> laravel::Result<()> {
-    let mut interview = interview(&app, "grill_me").await?;
+    let mut interview = interview(&app, "alinhar").await?;
     let (ok, text) = interview
         .write(json!([question("a", json!([])), question("b", json!([]))]))
         .await;
@@ -944,7 +1068,7 @@ async fn a_new_wording_of_a_question_drops_its_draft(app: Application) -> larave
 
 #[laravel::test]
 async fn a_draft_with_a_key_the_agent_removed_refuses_the_whole_round(app: Application) -> laravel::Result<()> {
-    let mut interview = interview(&app, "grill_me").await?;
+    let mut interview = interview(&app, "alinhar").await?;
     let (ok, text) = interview
         .write(json!([question("a", json!([])), question("b", json!([]))]))
         .await;
@@ -980,7 +1104,7 @@ async fn a_draft_with_a_key_the_agent_removed_refuses_the_whole_round(app: Appli
 
 #[laravel::test]
 async fn a_doubt_starts_a_run_and_the_agent_answers_it_under_the_node(app: Application) -> laravel::Result<()> {
-    let mut interview = interview(&app, "grill_me").await?;
+    let mut interview = interview(&app, "alinhar").await?;
     let (ok, text) = interview
         .write(json!([question("a", json!([])), question("b", json!([]))]))
         .await;
@@ -1067,7 +1191,7 @@ async fn a_doubt_starts_a_run_and_the_agent_answers_it_under_the_node(app: Appli
 async fn the_actions_on_the_quadro_answer_404_outside_the_channel_and_409_outside_the_plan(
     app: Application,
 ) -> laravel::Result<()> {
-    let mut interview = interview(&app, "grill_me").await?;
+    let mut interview = interview(&app, "alinhar").await?;
     let (ok, text) = interview.write(json!([question("a", json!([]))])).await;
     assert!(ok, "{text}");
     let a = interview.node("Pergunta a").await?.id;
@@ -1118,7 +1242,7 @@ impl Interview {
 
 #[laravel::test]
 async fn the_agent_proposes_the_end_only_with_no_open_or_fog_node(app: Application) -> laravel::Result<()> {
-    let mut interview = interview(&app, "grill_me").await?;
+    let mut interview = interview(&app, "alinhar").await?;
     let (ok, text) = interview
         .write(json!([question("a", json!([])), question("b", json!(["a"]))]))
         .await;
@@ -1163,7 +1287,7 @@ async fn the_agent_proposes_the_end_only_with_no_open_or_fog_node(app: Applicati
 async fn a_member_confirms_the_end_and_continues_only_when_no_run_is_on_the_way(
     app: Application,
 ) -> laravel::Result<()> {
-    let interview = interview(&app, "grill_me").await?;
+    let interview = interview(&app, "alinhar").await?;
     let owner = interview.line.world.owner.clone();
     let closing = interview.at("/closing");
 
@@ -1252,7 +1376,7 @@ async fn with_no_run_on_the_way_a_confirmed_quadro_continues_or_asks_the_documen
 async fn the_decision_document_is_a_wiki_page_of_the_channel_and_takes_new_revisions(
     app: Application,
 ) -> laravel::Result<()> {
-    let mut interview = interview(&app, "grill_with_docs").await?;
+    let mut interview = interview(&app, "alinhar").await?;
     let mut task = fresh(&interview.task).await?;
     update!(task {
         title: "Entrar [x] rápido".to_owned()
@@ -1296,7 +1420,7 @@ async fn the_decision_document_is_a_wiki_page_of_the_channel_and_takes_new_revis
     assert_eq!(page.channel_id, Some(general_id));
     assert_eq!(
         page.summary,
-        format!("Decisões do InteractivePlan da Task {} (grill-with-docs)", task.id)
+        format!("Decisões do InteractivePlan da Task {} (alinhar)", task.id)
     );
     assert!(text.contains(&format!("[[{title} (2)]]")), "{text}");
     let body: Value = app
@@ -1325,7 +1449,7 @@ async fn the_decision_document_is_a_wiki_page_of_the_channel_and_takes_new_revis
 async fn complete_task_waits_for_the_document_and_the_handoff_closes_the_quadro(
     app: Application,
 ) -> laravel::Result<()> {
-    let mut interview = interview(&app, "grill_me").await?;
+    let mut interview = interview(&app, "alinhar").await?;
     let refused = |text: &str| text.contains("Grave o DecisionDocument antes");
 
     let (ok, text) = interview.tool("complete_task", json!({})).await;
@@ -1364,7 +1488,7 @@ async fn complete_task_waits_for_the_document_and_the_handoff_closes_the_quadro(
 
 #[laravel::test]
 async fn a_deleted_decision_document_holds_the_task(app: Application) -> laravel::Result<()> {
-    let mut interview = interview(&app, "grill_me").await?;
+    let mut interview = interview(&app, "alinhar").await?;
     interview.set_state(PlanState::Confirmed).await?;
     let delete_page = async |interview: &Interview| -> laravel::Result<()> {
         let page = WikiPage::find_or_fail(interview.plan().await?.wiki_page_id.expect("the page")).await?;
@@ -1394,7 +1518,7 @@ async fn a_deleted_decision_document_holds_the_task(app: Application) -> laravel
 
 #[laravel::test]
 async fn a_paused_task_stays_and_its_quadro_stays_confirmed(app: Application) -> laravel::Result<()> {
-    let mut interview = interview(&app, "grill_me").await?;
+    let mut interview = interview(&app, "alinhar").await?;
     interview.set_state(PlanState::Confirmed).await?;
     let (ok, text) = interview
         .tool("plan_write_document", json!({ "content": "# Decisões" }))
@@ -1420,7 +1544,7 @@ async fn a_paused_task_stays_and_its_quadro_stays_confirmed(app: Application) ->
 
 #[laravel::test]
 async fn reject_task_in_the_interactive_plan_keeps_the_state_of_the_quadro(app: Application) -> laravel::Result<()> {
-    let mut interview = interview(&app, "grill_me").await?;
+    let mut interview = interview(&app, "alinhar").await?;
     let line = &interview.line;
     let task = line.create(&app, line.backlog, "Rejeitar").await?;
     let plan = plan_column().await?;
@@ -1454,7 +1578,7 @@ async fn reject_task_in_the_interactive_plan_keeps_the_state_of_the_quadro(app: 
 async fn the_end_routes_answer_404_outside_the_channel_and_409_outside_the_plan(
     app: Application,
 ) -> laravel::Result<()> {
-    let interview = interview(&app, "grill_me").await?;
+    let interview = interview(&app, "alinhar").await?;
     let (_, outside) = interview.line.world.other_members().await?;
     for (method, rest) in [("post", "/closing"), ("delete", "/closing"), ("post", "/document")] {
         let url = interview.at(rest);
@@ -1492,7 +1616,7 @@ async fn the_end_routes_answer_404_outside_the_channel_and_409_outside_the_plan(
 async fn an_interview_goes_from_the_first_node_to_the_decision_document_and_the_next_column(
     app: Application,
 ) -> laravel::Result<()> {
-    let mut interview = interview(&app, "grill_me").await?;
+    let mut interview = interview(&app, "alinhar").await?;
     let owner = interview.line.world.owner.clone();
     let (ok, text) = interview
         .write(json!([question("a", json!([])), question("b", json!(["a"]))]))
