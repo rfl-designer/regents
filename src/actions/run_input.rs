@@ -7,7 +7,9 @@ use crate::actions::channel_agents::{colleague_lines, colleagues};
 use crate::actions::routines;
 use crate::actions::runs::joined_text;
 use crate::actions::wiki::{self, Reach};
-use crate::actions::{agent_instructions, agent_memory, interactive_plans, interview_protocols, maestro_reach, tasks};
+use crate::actions::{
+    agent_instructions, agent_memory, boards, interactive_plans, interview_protocols, maestro_reach, tasks,
+};
 use crate::models::{
     Agent, AgentSession, Attachment, Channel, ColumnKind, ConversationKind, DirectInfo, Member, Message, Routine, Run,
     RunCause, RunStatus, RunTrigger,
@@ -151,10 +153,16 @@ pub async fn build(run: &Run, session: &AgentSession) -> laravel::Result<RunInpu
                         .await?
                         .map(|plan| plan.style)
                         .unwrap_or_default();
+                    let columns: Vec<String> = boards::columns_of(task.board_id)
+                        .await?
+                        .into_iter()
+                        .filter(|other| other.kind != ColumnKind::InteractivePlan)
+                        .map(|other| other.name)
+                        .collect();
                     assignment.push_str(&format!(
                         "## Interview protocol: {}\n\n{}\n\n",
                         style.key(),
-                        interview_protocols::of(style)
+                        interview_protocols::of(style, &columns)
                     ));
                 }
                 assignment.push_str(&format!(

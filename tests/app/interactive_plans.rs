@@ -1685,3 +1685,58 @@ async fn an_interview_goes_from_the_first_node_to_the_decision_document_and_the_
 
     Ok(())
 }
+
+#[laravel::test]
+async fn plan_read_shows_the_document_after_it_is_written(app: Application) -> laravel::Result<()> {
+    let mut interview = interview(&app, "alinhar").await?;
+    let owner = interview.line.world.owner.clone();
+    let document = async |interview: &mut Interview| -> Value {
+        let (ok, text) = interview.tool("plan_read", json!({})).await;
+        assert!(ok, "{text}");
+        serde_json::from_str::<Value>(&text).expect("json")["document"].clone()
+    };
+    assert_eq!(document(&mut interview).await, Value::Null);
+
+    let (ok, text) = interview.write(json!([question("a", json!([]))])).await;
+    assert!(ok, "{text}");
+    finish(&mut interview.daemon, interview.run_id, FinishResult::Completed).await;
+    let a = interview.node("Pergunta a").await?.id;
+    interview
+        .draft(&app, &owner, a, json!({ "option": "B" }))
+        .await
+        .assert_ok();
+    interview.send(&app).await.assert_ok();
+    interview.run_id = start_of(&mut interview.daemon).await.run_id;
+    let (ok, text) = interview
+        .tool("plan_propose_close", json!({ "summary": "Tudo decidido." }))
+        .await;
+    assert!(ok, "{text}");
+    finish(&mut interview.daemon, interview.run_id, FinishResult::Completed).await;
+    app.post(interview.at("/closing"))
+        .acting_as(&owner)
+        .json(json!({}))
+        .await
+        .assert_ok();
+    interview.run_id = start_of(&mut interview.daemon).await.run_id;
+    assert_eq!(document(&mut interview).await, Value::Null);
+
+    let (ok, text) = interview
+        .tool("plan_write_document", json!({ "content": "# Decisões" }))
+        .await;
+    assert!(ok, "{text}");
+    let (ok, text) = interview.tool("complete_task", json!({})).await;
+    assert!(ok, "{text}");
+    finish(&mut interview.daemon, interview.run_id, FinishResult::Completed).await;
+
+    let title = WikiPage::find_or_fail(interview.plan().await?.wiki_page_id.expect("the page"))
+        .await?
+        .title;
+    let plan = plan_column().await?;
+    move_with(&app, &interview.line, &interview.task, plan.id, None)
+        .await
+        .assert_redirect();
+    interview.run_id = start_of(&mut interview.daemon).await.run_id;
+    assert_eq!(document(&mut interview).await, json!(title));
+
+    Ok(())
+}

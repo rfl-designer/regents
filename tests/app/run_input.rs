@@ -1636,16 +1636,113 @@ async fn the_run_of_the_interactive_plan_reads_the_protocol_of_its_style(app: Ap
     let input = start_of(&mut daemon).await.input;
     let (protocol, stage) = input.split_once("## Your stage: InteractivePlan").expect("the stage");
     assert!(protocol.contains("## Interview protocol: alinhar"), "{input}");
-    assert!(
-        protocol.contains("Based on the skills of mattpocock/skills (MIT License)."),
-        "{input}"
-    );
+    let parts = [
+        "The interview lives on the Quadro",
+        "`.agents/skills/alinhar/SKILL.md`",
+        "this protocol prevails",
+        "The columns of this board, in order: Backlog, Implementação, Revisão, Aprovação, Done.",
+        "Built-in protocol:",
+        "You interview the people of this task relentlessly",
+        "plan_propose_close",
+        "Glossário e ADRs",
+        "Depende do Protótipo",
+        "Próxima etapa",
+        "Based on the skills of mattpocock/skills (MIT License).",
+    ];
+    let mut from = 0;
+    for part in parts {
+        let at = protocol[from..]
+            .find(part)
+            .unwrap_or_else(|| panic!("{part:?} is missing or out of order after byte {from} in {input}"));
+        from += at + part.len();
+    }
     assert!(stage.contains("Entreviste o Member."));
 
     line.create(&app, line.build, "Implementar").await?;
     let input = start_of(&mut daemon).await.input;
     assert!(input.contains("## Your stage: Implementação"), "{input}");
     assert!(!input.contains("## Interview protocol"), "{input}");
+
+    Ok(())
+}
+
+/// The input of the first `Run` of one `Task` per style, each created in the InteractivePlan.
+async fn plan_inputs(app: &Application, styles: &[&str]) -> laravel::Result<Vec<String>> {
+    use crate::boards::{line, plan_column, post, start_of};
+
+    let line = line(app).await?;
+    let plan = plan_column().await?;
+    app.put(crate::boards::url(&line.world, &format!("columns/{}", plan.id)))
+        .acting_as(&line.world.owner)
+        .json(json!({ "name": "InteractivePlan", "kind": "interactive_plan", "agent_id": line.qa.id, "instruction": "Entreviste o Member.", "next_column_id": line.backlog }))
+        .await
+        .assert_redirect();
+    let mut daemon = line.daemon().await;
+    let mut inputs = Vec::new();
+    for style in styles {
+        post(
+            app,
+            &line.world,
+            "tasks",
+            json!({ "column_id": plan.id, "title": format!("Planejar {style}"), "description": "Planeje.", "style": style }),
+        )
+        .await
+        .assert_redirect();
+        let started = start_of(&mut daemon).await;
+        crate::boards::finish(&mut daemon, started.run_id, FinishResult::Completed).await;
+        inputs.push(started.input);
+    }
+
+    Ok(inputs)
+}
+
+#[laravel::test]
+async fn the_protocol_of_desbravar_points_to_its_skill(app: Application) -> laravel::Result<()> {
+    let input = plan_inputs(&app, &["desbravar"]).await?.remove(0);
+
+    assert!(input.contains("`.agents/skills/desbravar/SKILL.md`"), "{input}");
+    assert!(
+        input.contains("The work of this task is too big to see at once"),
+        "{input}"
+    );
+    assert!(!input.contains(".agents/skills/alinhar/"), "{input}");
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn the_protocol_names_no_old_style_or_kind(app: Application) -> laravel::Result<()> {
+    let styles = ["alinhar", "desbravar"];
+    for (style, input) in styles.iter().zip(plan_inputs(&app, &styles).await?) {
+        for old in ["wayfinder", "grill_me", "grill_with_docs", "grilling"] {
+            assert!(!input.contains(old), "{old} in the input of {style}: {input}");
+        }
+        if *style == "desbravar" {
+            let kinds = input
+                .split("Its kind is")
+                .nth(1)
+                .and_then(|rest| rest.split('.').next())
+                .expect("the list of kinds");
+            assert!(!kinds.contains("prototype"), "{kinds}");
+        }
+    }
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn the_protocol_tells_the_agent_when_to_say_the_skill_is_missing_and_how_to_come_back(
+    app: Application,
+) -> laravel::Result<()> {
+    let input = plan_inputs(&app, &["alinhar"]).await?.remove(0);
+
+    for rule in [
+        "say so once",
+        "When `plan_read` shows a `document`",
+        "Create each of these nodes once",
+    ] {
+        assert!(input.contains(rule), "{rule:?} missing in {input}");
+    }
 
     Ok(())
 }

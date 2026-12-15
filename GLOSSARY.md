@@ -118,14 +118,14 @@ _Avoid_: Lane, list, stage, status bucket
 
 **InteractivePlan**:
 The fixed first **Column** of every **Board**, before the Backlog, owned by an **Agent** that whoever configures the **Board** chooses, where that **Agent** interviews **Members** about a **Task** on a whiteboard of decision nodes, in one **InterviewStyle**, until no decision is open; a **Task** enters it only when a **Member** puts it there, and leaves it with a **DecisionDocument**.
-_Avoid_: Grill column, planning board, discovery
+_Avoid_: Planning board, discovery
 
 **InterviewStyle**:
-The way the **InteractivePlan** interviews for one **Task**: `wayfinder` (a map with a destination, fog and out-of-scope areas, whose typed decision nodes are resolved one per **Run**), `grill-me` (rounds of questions over a design tree), or `grill-with-docs` (the same rounds, which also change the glossary and the ADRs of the repository).
+The way the **InteractivePlan** interviews for one **Task**: `alinhar` (rounds of questions over a design tree, which also change the glossary and the ADRs of the repository) or `desbravar` (a map with a destination, fog and out-of-scope areas, whose typed decision nodes are resolved one per **Run**). The flow of each one comes from a skill file of the repository where the **Run** works; without that file, Regents has a built-in flow. The rules of the whiteboard that Regents sends prevail over the skill.
 _Avoid_: Mode, template, interview type
 
 **DecisionNode**:
-One decision on the whiteboard of a **Task** in the **InteractivePlan**, with its question, its options and the recommended one, the decisions it depends on, and, once settled, the answer and the **Member** who gave it; in the `wayfinder` **InterviewStyle**, it can also be a ticket of the map (research, prototype, grilling or task), a fog item or an out-of-scope item.
+One decision on the whiteboard of a **Task** in the **InteractivePlan**, with its question, its options and the recommended one, the decisions it depends on, and, once settled, the answer and the **Member** who gave it; in the `desbravar` **InterviewStyle**, it can also be a ticket of the map (research, interview or task), a fog item or an out-of-scope item.
 _Avoid_: Card, question card, ticket, step
 
 **DecisionDocument**:
