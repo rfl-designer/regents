@@ -78,6 +78,20 @@ pub async fn rename_old_styles() -> laravel::Result<()> {
     .await
 }
 
+pub async fn rename_old_kinds() -> laravel::Result<()> {
+    db::transaction(async |_| {
+        db::query!("UPDATE decision_nodes SET kind = 'interview' WHERE kind = 'grilling'")
+            .update()
+            .await?;
+        db::query!("UPDATE decision_nodes SET kind = 'task' WHERE kind = 'prototype'")
+            .update()
+            .await?;
+
+        Ok(())
+    })
+    .await
+}
+
 pub async fn of_task(task_id: i64) -> laravel::Result<Option<InteractivePlan>> {
     InteractivePlan::query()
         .filter(InteractivePlan::task_id.eq(task_id))
@@ -247,8 +261,8 @@ pub async fn clear_draft(task: &Task, node_id: i64) -> Result<(), PlanError> {
     .await
 }
 
-/// Sends every draft as the answers of the next round: a `question` is decided, a `prototype` or a `task` keeps the
-/// answer and waits for the `Agent`. One invalid draft refuses the whole round. The `Message` starts the `Run`.
+/// Sends every draft as the answers of the next round: a `question` is decided, a `task` keeps the answer and
+/// waits for the `Agent`. One invalid draft refuses the whole round. The `Message` starts the `Run`.
 pub async fn send_round(member: &Member, task: &Task) -> Result<(), PlanError> {
     let thread = Channel::find_or_fail(task.channel_id).await?;
     publish_plan_message(member, &thread, None, async |_| {

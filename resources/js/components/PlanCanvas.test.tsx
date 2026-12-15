@@ -51,7 +51,7 @@ function plan(nodes: DecisionNode[], destination: string | null = null): Plan {
 test('one edge per dependency, a dashed one per parent, and the frontier marked', () => {
     const { nodes, edges } = canvasGraph(
         plan([
-            node(1, { kind: 'grilling' }),
+            node(1, { kind: 'interview' }),
             node(2, { parent_id: 1 }),
             node(3, { depends_on: [2], situation: 'open' }),
             node(4, { depends_on: [1, 3] }),

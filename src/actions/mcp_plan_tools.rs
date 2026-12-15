@@ -49,7 +49,7 @@ pub(crate) async fn definitions(run: &Run, agent: &Agent) -> laravel::Result<Vec
         "nodes": { "type": "array", "maxItems": NODES_PER_CALL, "items": { "type": "object", "properties": {
             "id": { "type": "integer", "description": "The node to change. Only the keys you send change." },
             "ref": { "type": "string", "description": "A name for a new node, to cite it in this same call." },
-            "kind": { "type": "string", "enum": ["question", "research", "prototype", "grilling", "task"] },
+            "kind": { "type": "string", "enum": ["question", "research", "interview", "task"] },
             "title": { "type": "string", "maxLength": TITLE_LIMIT },
             "question": { "type": "string" },
             "options": { "type": "array", "maxItems": 5, "items": { "type": "object", "required": ["key", "label", "consequence"], "properties": {
@@ -59,7 +59,7 @@ pub(crate) async fn definitions(run: &Run, agent: &Agent) -> laravel::Result<Vec
             } } },
             "recommended": { "type": ["string", "null"], "description": "The key of one of the options." },
             "depends_on": { "type": "array", "items": pointer },
-            "parent": { "description": "The grilling ticket this question belongs to: an id or a ref.", "oneOf": [{ "type": "integer" }, { "type": "string" }, { "type": "null" }] },
+            "parent": { "description": "The interview ticket this question belongs to: an id or a ref.", "oneOf": [{ "type": "integer" }, { "type": "string" }, { "type": "null" }] },
             "situation": { "type": "string", "enum": ["open", "fog", "out_of_scope", "discarded"] },
             "reason": { "type": "string", "description": "Why the node is discarded." },
             "resolution": { "type": "string", "description": "Resolves a ticket: it becomes settled." },
@@ -824,8 +824,8 @@ fn check_shape(nodes: &[Draft], rewired: &HashSet<i64>) -> Result<(), String> {
             if node.kind != NodeKind::Question {
                 return Err(format!("{name}: only a question has a parent."));
             }
-            if by_id.get(&parent).map(|parent| parent.kind) != Some(NodeKind::Grilling) {
-                return Err(format!("{name}: the parent is not a grilling ticket."));
+            if by_id.get(&parent).map(|parent| parent.kind) != Some(NodeKind::Interview) {
+                return Err(format!("{name}: the parent is not an interview ticket."));
             }
         }
         if !rewired.contains(&node.id) {
@@ -899,18 +899,18 @@ fn check_resolutions(
         match node.kind {
             NodeKind::Question => return Err(fail("a person settles a question; only a ticket takes `resolution`")),
             NodeKind::Research => {}
-            NodeKind::Prototype | NodeKind::Task if !node.answered => {
+            NodeKind::Task if !node.answered => {
                 return Err(fail("this ticket resolves only after a person answers it"));
             }
-            NodeKind::Prototype | NodeKind::Task => {}
-            NodeKind::Grilling => {
+            NodeKind::Task => {}
+            NodeKind::Interview => {
                 let waiting = nodes.iter().any(|child| {
                     child.parent == Some(node.id)
                         && !matches!(child.situation, NodeSituation::Settled | NodeSituation::Discarded)
                 });
                 if waiting {
                     return Err(fail(
-                        "this grilling ticket resolves only when its questions are settled",
+                        "this interview ticket resolves only when its questions are settled",
                     ));
                 }
             }
@@ -1024,8 +1024,7 @@ fn kind_key(kind: NodeKind) -> &'static str {
     match kind {
         NodeKind::Question => "question",
         NodeKind::Research => "research",
-        NodeKind::Prototype => "prototype",
-        NodeKind::Grilling => "grilling",
+        NodeKind::Interview => "interview",
         NodeKind::Task => "task",
     }
 }

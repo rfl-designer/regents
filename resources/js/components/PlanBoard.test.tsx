@@ -64,7 +64,7 @@ test('the list follows the dependencies, puts the questions under their ticket a
         plan([
             node(1, { depends_on: [3] }),
             node(2, { situation: 'fog', question: '' }),
-            node(3, { kind: 'grilling', options: [], recommended: null }),
+            node(3, { kind: 'interview', options: [], recommended: null }),
             node(4, { parent_id: 3 }),
             node(5, { situation: 'out_of_scope' }),
             node(6),
@@ -75,6 +75,38 @@ test('the list follows the dependencies, puts the questions under their ticket a
     expect(html.indexOf('Neblina')).toBeLessThan(html.indexOf('data-node="2"'));
     expect(html.indexOf('Fora do escopo')).toBeLessThan(html.indexOf('data-node="5"'));
     expect(html).toMatch(/data-node="4" class="[^"]*ml-5/);
+});
+
+test('an interview ticket shows its label with its questions right under it', () => {
+    const html = render(
+        plan([
+            node(1, { parent_id: 3 }),
+            node(2),
+            node(3, { kind: 'interview', options: [], recommended: null }),
+            node(4, { parent_id: 3 }),
+        ]),
+    );
+    const ticket = html.slice(html.indexOf('data-node="3"'), html.indexOf('data-node="1"'));
+
+    expect(order(html)).toEqual([2, 3, 1, 4]);
+    expect(ticket).toContain('Entrevista');
+    expect(ticket).not.toContain('Espera outras decisões');
+});
+
+test('a Quadro alinhar with only questions shows no destination and no fog', () => {
+    const settled = node(2, { situation: 'settled', answer_option: 'A' });
+    const html = render(plan([node(1), settled], { style: 'alinhar' }));
+
+    expect(order(html)).toEqual([1, 2]);
+    expect(html).not.toContain('Destino');
+    expect(html).not.toContain('Neblina');
+});
+
+test('a Quadro alinhar with a node in the fog shows the fog', () => {
+    const html = render(plan([node(1), node(2, { situation: 'fog' })], { style: 'alinhar' }));
+
+    expect(html.indexOf('Neblina')).toBeGreaterThan(html.indexOf('data-node="1"'));
+    expect(html.indexOf('Neblina')).toBeLessThan(html.indexOf('data-node="2"'));
 });
 
 test('only a node of the frontier shows the answer field', () => {

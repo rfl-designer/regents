@@ -80,7 +80,9 @@ export default function PlanBoard({ plan, planUrl, onPlan, noAgent }: Props) {
                 node={node}
                 answerable={open && frontier}
                 askable={askable && node.situation !== 'discarded'}
-                waiting={node.situation === 'open' && !frontier && node.kind !== 'research' && node.kind !== 'grilling'}
+                waiting={
+                    node.situation === 'open' && !frontier && node.kind !== 'research' && node.kind !== 'interview'
+                }
                 depth={depth}
                 fresh={fresh.has(node.id)}
                 planUrl={planUrl}

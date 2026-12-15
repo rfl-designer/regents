@@ -48,7 +48,7 @@ const SITUATION_CLASS: Record<DecisionNode['situation'], string> = {
 
 /**
  * The `Quadro` as a graph: one card per node in layers from the dependencies (top to bottom), an edge from each
- * dependency to the node that waits for it, a dashed edge from a `grilling` ticket to each of its questions. The fog
+ * dependency to the node that waits for it, a dashed edge from an `interview` ticket to each of its questions. The fog
  * and the nodes out of scope are two areas on the right.
  */
 export function canvasGraph(plan: Plan, labels: { fog: string; outOfScope: string }) {

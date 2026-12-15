@@ -9,8 +9,7 @@ import type { DecisionNode, NodeKind, Plan } from '@/types/board';
 export const KIND_LABELS: Record<NodeKind, Key> = {
     question: 'plan.kind_question',
     research: 'plan.kind_research',
-    prototype: 'plan.kind_prototype',
-    grilling: 'plan.kind_grilling',
+    interview: 'plan.kind_interview',
     task: 'plan.kind_task',
 };
 
