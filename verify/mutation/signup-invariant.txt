@@ -1,0 +1,16 @@
+signup-invariant: 13 de 14 defeitos plantados pegos (runner à mão: cada edit sozinho no próprio arquivo, comando da linha, arquivo restaurado)
+caught	src/actions/totp.rs	os dados de novo na segunda aba trocam o segredo e a primeira aba fica com um segredo morto
+caught	src/actions/setup.rs	um setup e um convite com o mesmo e-mail novo ao mesmo tempo dão erro 500
+caught	src/actions/invitations.rs	dois convites com o mesmo e-mail novo ao mesmo tempo dão erro 500
+caught	src/actions/invitations.rs	um convite revogado entre os dados e o código cria o Member
+caught	src/actions/invitations.rs	uma revogação lida antes do código grava revoked_at num convite aceito
+caught	src/actions/setup.rs	um setup token trocado por outro link ainda cria o Owner
+caught	src/actions/setup.rs	pelo setup, o Owner nasce sem TOTP active
+caught	src/actions/invitations.rs	pelo convite, o User nasce sem TOTP active
+caught	src/actions/totp.rs	um código errado cria a conta
+caught	src/http/handlers/setup_totps.rs	um código depois dos 900 s cria a conta
+caught	src/http/handlers/setup_totps.rs	o código certo não encerra o PendingSignup e a sessão guarda o hash e o segredo depois do cadastro
+caught	src/http/handlers/setup.rs	pelo Funnel, os dados do setup criam o Owner sem código
+caught	src/http/handlers/invitation_acceptances.rs	pelo Funnel, os dados do convite criam o User sem código
+survived	src/actions/invitations.rs	duas aceitações do mesmo convite não esperam uma pela outra
+nota: o sobrevivente é equivalente para o User novo. Sem o lock da linha do convite, a segunda aceitação passa pela checagem de status, mas o índice único de users.email a barra, e ela responde EmailTaken. O lock protege o aceite de um User que já existe, caminho fora desta propriedade.

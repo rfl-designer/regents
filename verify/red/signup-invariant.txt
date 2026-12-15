@@ -1,0 +1,20 @@
+FAIL
+defeito plantado: os dados de novo na segunda aba trocam o segredo e a primeira aba fica com um segredo morto (src/actions/totp.rs)
+comando: DATABASE_URL=postgres://postgres:postgres@127.0.0.1/regents_test cargo test -q --test app -- setup:: invitations:: && DATABASE_URL=postgres://postgres:postgres@127.0.0.1/regents_test cargo test -q --test concurrency signups::
+
+running 36 tests
+............................... 31/36
+setup::through_funnel_a_second_tab_keeps_the_secret_the_first_tab_shows --- FAILED
+....
+failures:
+
+---- setup::through_funnel_a_second_tab_keeps_the_secret_the_first_tab_shows stdout ----
+Error: Error { status: 404, type: "laravel::model::ModelNotFound", context: [], error: No query results for model `User`., location: Some(Location { file: "tests/app/setup.rs", line: 353, column: 10 }) }
+
+
+failures:
+    setup::through_funnel_a_second_tab_keeps_the_secret_the_first_tab_shows
+
+test result: FAILED. 35 passed; 1 failed; 0 ignored; 0 measured; 1116 filtered out; finished in 4.61s
+
+error: test failed, to rerun pass `--test app`
