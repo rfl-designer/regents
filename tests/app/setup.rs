@@ -496,3 +496,51 @@ async fn secret_on_the_page(app: &Application, after: &TestResponse) -> String {
         .expect("the page shows the enrollment")
         .to_owned()
 }
+
+/// Finding of the breaker agent: the browser's back button showed the QR code and the secret of the account that
+/// the code had just created. The page with the secret stays encrypted in the history, and the code clears it.
+#[laravel::test(app = app::testing::with_public_access)]
+async fn through_funnel_the_page_with_the_secret_stays_encrypted_in_the_history(
+    app: Application,
+) -> laravel::Result<()> {
+    SetupToken::factory().token(TOKEN).create().await?;
+    let details = app
+        .post(URL)
+        .header(FUNNEL.0, FUNNEL.1)
+        .form(form("rafael@example.com"))
+        .await;
+
+    let page = app
+        .get(URL)
+        .header(FUNNEL.0, FUNNEL.1)
+        .with_cookies_from(&details)
+        .await;
+    let page = page.assert_inertia();
+    page.has("enrollment.secret");
+    assert!(
+        page.page().encrypt_history,
+        "the secret on the page must not stay readable in the history"
+    );
+
+    Ok(())
+}
+
+#[laravel::test(app = app::testing::with_public_access)]
+async fn through_funnel_the_right_code_clears_the_history_with_the_secret(app: Application) -> laravel::Result<()> {
+    SetupToken::factory().token(TOKEN).create().await?;
+    let details = app
+        .post(URL)
+        .header(FUNNEL.0, FUNNEL.1)
+        .form(form("rafael@example.com"))
+        .await;
+    let secret = secret_on_the_page(&app, &details).await;
+
+    app.post(format!("{URL}/totp"))
+        .header(FUNNEL.0, FUNNEL.1)
+        .with_cookies_from(&details)
+        .form([("code", code_for(&secret))])
+        .await
+        .assert_session_has("inertia.clear_history", true);
+
+    Ok(())
+}

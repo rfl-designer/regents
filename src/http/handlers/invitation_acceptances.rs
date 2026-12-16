@@ -69,11 +69,14 @@ pub async fn show(
         signed_in => signed_in,
         tailscale_login => login_of(&request).filter(|_| user.is_none_or(|user| user.tailscale_login.is_none())),
     };
-    if let Some(pending) = pending_signup(&session, &token).filter(|_| !signed_in) {
+    let pending = pending_signup(&session, &token).filter(|_| !signed_in);
+    let secret_on_page = pending.is_some();
+    if let Some(pending) = pending {
         props.insert("enrollment", pending.enrollment()?);
     }
 
-    Ok(inertia::render("invitations/Accept", props))
+    // The secret on the page must not stay readable in the browser's history.
+    Ok(inertia::render("invitations/Accept", props).encrypt_history(secret_on_page))
 }
 
 /// Through Funnel a new `User` only opens the TOTP step: `invitation_totps::store` creates it after the code.
@@ -183,6 +186,8 @@ pub async fn complete(
     }
     if verified {
         session.put(VERIFIED, user.id);
+        // The back button must not bring back the page with the secret of the account just created.
+        inertia::clear_history()?;
     }
     let workspace = Workspace::find_or_fail(member.workspace_id).await?;
     let general = workspace.default_channel_id.or_abort(500)?;
