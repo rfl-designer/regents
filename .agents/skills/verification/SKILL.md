@@ -67,7 +67,7 @@ Quando o diff toca a interface que o usuário vê (templates, componentes de UI,
 
 Se a configuração registra um Mapa de Features, leia o Arquivo de Feature afetado antes de provar. Exercite as entradas e os caminhos que a mudança afeta. Se o comportamento visível mudou, atualize o arquivo no mesmo diff, segundo a seção `Manutenção` do índice do mapa. Sem mapa, `/mapear` cria um.
 
-Se a feature exigir verificação recorrente, leia [references/protocolo-do-app.md](references/protocolo-do-app.md) para registrar um protocolo reutilizável no projeto.
+Se a feature exigir verificação recorrente, leia [references/protocolo-do-app.md](references/protocolo-do-app.md) para registrar um protocolo reutilizável no projeto. A seção `Regents: fluxo do Funnel` traz a receita do Funnel e do TOTP.
 
 ## 5. Evidência de saída
 Reporte comando, alcance, resultado, estado verificado (commit ou arquivos/diff) e caminho dos artefatos.

@@ -182,6 +182,7 @@ export function TotpEnrollment({
     onSubmit,
     fieldRef,
     startRef,
+    stacked = false,
     children,
 }: {
     enrollment: Enrollment;
@@ -194,6 +195,8 @@ export function TotpEnrollment({
     fieldRef?: Ref<HTMLInputElement>;
     /** The first step, where the page puts the focus when the enrollment opens. */
     startRef?: Ref<HTMLParagraphElement>;
+    /** One column at every width: for a narrow card, such as the sign-up pages, where a row has no room. */
+    stacked?: boolean;
     children?: ReactNode;
 }) {
     const { t } = useI18n();
@@ -213,17 +216,17 @@ export function TotpEnrollment({
             <Step number={1} stepRef={startRef}>
                 {t('totp.scan')}
             </Step>
-            <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:pl-9">
+            <div className={`flex flex-col gap-4 sm:pl-9 ${stacked ? '' : 'sm:flex-row sm:items-center'}`}>
                 {!manual && (
                     <div
                         role="img"
                         aria-label={t('totp.qr_label')}
-                        className="size-48 shrink-0 self-center overflow-hidden rounded-lg border border-line bg-white p-2 sm:self-start [@media(max-height:480px)]:size-32 [&>svg]:size-full"
+                        className={`size-48 shrink-0 self-center overflow-hidden rounded-lg border border-line bg-white p-2 ${stacked ? '' : 'sm:self-start'} [@media(max-height:480px)]:size-32 [&>svg]:size-full`}
                         // The SVG comes from the server (crate `qrcode`), never from what a person typed.
                         dangerouslySetInnerHTML={{ __html: enrollment.qr_svg }}
                     />
                 )}
-                <div className="flex min-w-0 flex-col gap-2 sm:flex-1">
+                <div className={`flex min-w-0 flex-col gap-2 ${stacked ? '' : 'sm:flex-1'}`}>
                     <a href={enrollment.uri} className={`${button} border border-line hover:bg-canvas`}>
                         {t('totp.open_app')}
                     </a>

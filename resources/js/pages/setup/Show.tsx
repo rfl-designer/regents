@@ -2,6 +2,8 @@ import { Form, Head, usePage } from '@inertiajs/react';
 
 import { useId } from 'react';
 
+import type { Enrollment } from '@/components/AccountAccess';
+import SignupTotp, { StatusNotice } from '@/components/SignupTotp';
 import AuthLayout from '@/layouts/AuthLayout';
 import { focusFirstInvalid } from '@/lib/formErrors';
 import { useI18n } from '@/lib/i18n';
@@ -44,7 +46,8 @@ function Field({
     );
 }
 
-export default function Show() {
+/** `enrollment`: only through Funnel, after the details and before the account exists. */
+export default function Show({ enrollment }: { enrollment?: Enrollment }) {
     const { t } = useI18n();
     const { url } = usePage();
 
@@ -52,7 +55,24 @@ export default function Show() {
         <AuthLayout>
             <Head title={t('setup.title')} />
             <h1 className="font-display text-xl font-semibold">{t('setup.heading')}</h1>
+            {enrollment ? (
+                <div className="mt-6">
+                    <SignupTotp enrollment={enrollment} />
+                </div>
+            ) : (
+                <SetupForm url={url} />
+            )}
+        </AuthLayout>
+    );
+}
+
+function SetupForm({ url }: { url: string }) {
+    const { t } = useI18n();
+
+    return (
+        <>
             <p className="mt-2 mb-6 text-sm text-muted">{t('setup.intro')}</p>
+            <StatusNotice />
             <Form
                 action={url}
                 method="post"
@@ -106,6 +126,6 @@ export default function Show() {
                     </>
                 )}
             </Form>
-        </AuthLayout>
+        </>
     );
 }

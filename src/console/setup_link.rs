@@ -10,11 +10,17 @@ use crate::support::tokens::token_hash;
 /// Print a single-use setup URL, valid for 24 h. Older unused setup tokens stop working.
 #[command("setup:link")]
 async fn setup_link(console: &mut Console) -> laravel::Result<()> {
+    console.line(new_setup_link().await?);
+
+    Ok(())
+}
+
+/// A new setup token in place of the unused ones, as the URL that redeems it.
+pub async fn new_setup_link() -> laravel::Result<String> {
     // With the flag off the /setup route does not exist, so the link would only 404.
     if !laravel::config().section::<Features>().workspace {
         return Err(laravel::Error::msg("setup:link needs FEATURE_WORKSPACE=true."));
     }
-
     let token = laravel::str::random(43);
 
     db::transaction(async |_| {
@@ -30,7 +36,5 @@ async fn setup_link(console: &mut Console) -> laravel::Result<()> {
     })
     .await?;
 
-    console.line(laravel::url::to(&format!("/setup/{token}")));
-
-    Ok(())
+    Ok(laravel::url::to(&format!("/setup/{token}")))
 }

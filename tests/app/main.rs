@@ -23,6 +23,7 @@ mod budget_ui;
 mod channel_agents;
 mod channel_roots;
 mod channels;
+mod dev_commands;
 mod device_channel;
 mod device_grants;
 mod devices;

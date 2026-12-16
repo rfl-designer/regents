@@ -2,11 +2,20 @@ import { Form, Head, Link, usePage } from '@inertiajs/react';
 
 import { useId } from 'react';
 
+import type { Enrollment } from '@/components/AccountAccess';
+import SignupTotp, { StatusNotice } from '@/components/SignupTotp';
 import AuthLayout from '@/layouts/AuthLayout';
 import { focusFirstInvalid } from '@/lib/formErrors';
 import { useI18n } from '@/lib/i18n';
 
-type Props = { workspace: string; role: 'admin' | 'member'; signed_in: boolean; tailscale_login: string | null };
+type Props = {
+    workspace: string;
+    role: 'admin' | 'member';
+    signed_in: boolean;
+    tailscale_login: string | null;
+    /** Only through Funnel, after the details and before the account exists. */
+    enrollment?: Enrollment;
+};
 
 const ROLE_LABELS = { admin: 'Admin', member: 'Member' };
 
@@ -48,9 +57,8 @@ function Field({
     );
 }
 
-export default function Accept({ workspace, role, signed_in, tailscale_login }: Props) {
+export default function Accept({ workspace, role, signed_in, tailscale_login, enrollment }: Props) {
     const { t } = useI18n();
-    const { url } = usePage();
 
     return (
         <AuthLayout>
@@ -59,6 +67,22 @@ export default function Accept({ workspace, role, signed_in, tailscale_login }: 
                 {t('invitation_accept.heading', { workspace })}
             </h1>
             <p className="mt-2 mb-6 text-sm text-muted">{t('invitation_accept.intro', { role: ROLE_LABELS[role] })}</p>
+            {enrollment ? (
+                <SignupTotp enrollment={enrollment} />
+            ) : (
+                <AcceptForm signed_in={signed_in} tailscale_login={tailscale_login} />
+            )}
+        </AuthLayout>
+    );
+}
+
+function AcceptForm({ signed_in, tailscale_login }: Pick<Props, 'signed_in' | 'tailscale_login'>) {
+    const { t } = useI18n();
+    const { url } = usePage();
+
+    return (
+        <>
+            <StatusNotice />
             <Form
                 action={url}
                 method="post"
@@ -139,6 +163,6 @@ export default function Accept({ workspace, role, signed_in, tailscale_login }: 
                     {t('invitation_accept.have_account')}
                 </Link>
             )}
-        </AuthLayout>
+        </>
     );
 }

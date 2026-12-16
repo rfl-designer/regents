@@ -1,0 +1,29 @@
+FAIL
+defeito plantado: a transação não confere a revogação: um convite revogado entre os passos ainda cria (verify/tla/PendingSignup.tla)
+comando: verify/tla/check.sh
+
+VIOLATED ARevokedInvitationNeverCreatesAMember
+  State 1: <Initial
+  State 2: <SubmitDetails(s1,t1,"invitation",d1)
+  State 3: <SubmitDetails(s2,t1,"invitation",d1)
+  State 4: <RevokeCheck
+  State 5: <RevokeWrite
+  State 6: <Load(<<s1, c1>>,t1)
+  State 7: <Confirm(<<s1, c1>>)
+  State 8: <LockLink(<<s1, c1>>)
+  State 9: <CheckEmail(<<s1, c1>>)
+  State 10: <Insert(<<s1, c1>>)
+VIOLATED ASupersededSetupTokenNeverCreatesAnOwner
+  State 1: <Initial
+  State 2: <SubmitDetails(s1,t1,"invitation",d1)
+  State 3: <SubmitDetails(s1,t1,"setup",d1)
+  State 4: <Supersede
+  State 5: <Load(<<s1, c1>>,t1)
+  State 6: <Confirm(<<s1, c1>>)
+  State 7: <LockLink(<<s1, c1>>)
+  State 8: <CheckEmail(<<s1, c1>>)
+  State 9: <Insert(<<s1, c1>>)
+holds: NoUserWithoutActiveTotp NoUserWithoutTheRightCode AnAccountHasTheDetailsOfTheTabThatSentTheCode OneUserPerEmail ADoubleCodeCreatesOneAccount AnExpiredSignupCreatesNothing ACreatedAccountLeavesNoPendingSignup EveryRefusalHasAReason EveryTabShowsTheLiveSecret
+Progress(10) at 2026-12-16 09:55:41: 288,805 states generated (288,805 s/min), 94,425 distinct states found (94,425 ds/min), 48,565 states left on queue.
+4813107 states generated, 1203740 distinct states found, 0 states left on queue.
+The depth of the complete state graph search is 27.

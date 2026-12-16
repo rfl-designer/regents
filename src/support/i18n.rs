@@ -680,6 +680,10 @@ pub static TEXTS: &[(&str, &str)] = &[
         "The time for the code ran out. Sign in again.",
     ),
     (
+        "O tempo para o código acabou. Preencha os dados de novo.",
+        "The time for the code ran out. Fill in your details again.",
+    ),
+    (
         "Pela internet, esta conta precisa de um app autenticador. Cadastre um na tela de preferências, a partir da Tailnet.",
         "Over the internet, this account needs an authenticator app. Set one up on the preferences page, from the Tailnet.",
     ),
