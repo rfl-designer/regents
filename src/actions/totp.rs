@@ -59,8 +59,9 @@ pub struct PendingSignup {
 }
 
 impl PendingSignup {
-    /// The details sent again for the same link, from a second tab, keep the secret of the live sign-up: the first
-    /// tab still shows it.
+    /// The same details sent again for the same link, such as from a second tab, keep the secret of the live
+    /// sign-up: the first tab still shows it. Other details get a new secret, so the code of the first tab never
+    /// creates the account of the second one.
     pub async fn start(
         session: &Session,
         token: &str,
@@ -69,15 +70,23 @@ impl PendingSignup {
         password: &Password,
         workspace_name: Option<String>,
     ) -> laravel::Result<Self> {
+        let email = email.trim().to_lowercase();
         let secret = match pending_signup(session, token) {
-            Some(live) => live.secret,
-            None => crypt::encrypt_string(&totp::base32(&totp::new_secret()))?,
+            Some(live)
+                if live.name == name
+                    && live.email == email
+                    && live.workspace_name == workspace_name
+                    && hash::check(password, &live.password_hash).await =>
+            {
+                live.secret
+            }
+            _ => crypt::encrypt_string(&totp::base32(&totp::new_secret()))?,
         };
 
         Ok(Self {
             token_hash: token_hash(token),
             name,
-            email: email.trim().to_lowercase(),
+            email,
             password_hash: hash::make(password).await?.into_string(),
             workspace_name,
             secret,

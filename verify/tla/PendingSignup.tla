@@ -17,13 +17,15 @@
 (* session does.                                                           *)
 (*                                                                         *)
 (* ReuseSecret, UniqueAsTaken and RevokeRechecks switch on the three       *)
-(* fixes. FALSE FALSE FALSE is the code before them; TLC finds a          *)
-(* counterexample for each.                                               *)
+(* fixes. "never" FALSE FALSE is the code before them; TLC finds a        *)
+(* counterexample for each. "always" is the first version of fix 1, which  *)
+(* the breaker agent found creating the account of the other tab.         *)
 (***************************************************************************)
 EXTENDS Naturals, FiniteSets, TLC
 
-CONSTANTS Sessions, Tabs, Copies, MaxDetails,
-    ReuseSecret,   \* fix 1: the details sent again for the same link keep the live secret
+CONSTANTS Sessions, Tabs, Copies, Data, MaxDetails,
+    ReuseSecret,   \* fix 1, what a second submission for the same link does with the live secret:
+                   \* "never" (new secret), "always" (keep it), "same" (keep it only for the same details)
     UniqueAsTaken, \* fix 2: the unique violation of users.email answers "email taken"
     RevokeRechecks \* fix 3: revoke_invitation checks again, under the lock, that the Invitation is pending
 
@@ -32,21 +34,21 @@ None == [link |-> "none"]
 Requests == Sessions \X Copies
 
 VARIABLES
-    pending,    \* session -> None or [link, secret, fresh]
-    screen,     \* session -> tab -> None or [link, secret, live]: what the tab shows
+    pending,    \* session -> None or [link, secret, fresh, data]; data = the details typed
+    screen,     \* session -> tab -> None or [link, secret, live, data]: what the tab shows
     link,       \* link -> "open" | "used"
     revoked,    \* links revoked or superseded (revoked_at, superseded_at)
     revoker,    \* "idle" | "checked" | "done": an owner revoking the Invitation
-    users,      \* set of [secret, totp]: the Users with the one email
+    users,      \* set of [secret, totp, data]: the Users with the one email
     members,    \* Members the Invitation created
     owners,     \* Owners the setup token created
     lockHolder, \* link -> {} or {request}: the row lock (lock_for_update)
-    req,        \* request -> [pc, tab, snap, code, link, result]
+    req,        \* request -> [pc, tab, data, snap, code, link, result]
     secrets     \* secrets made so far; the next one is secrets + 1
 
 vars == <<pending, screen, link, revoked, revoker, users, members, owners, lockHolder, req, secrets>>
 
-Idle == [pc |-> "idle", tab |-> "none", snap |-> None, code |-> 0, link |-> "none", result |-> "none"]
+Idle == [pc |-> "idle", tab |-> "none", data |-> "none", snap |-> None, code |-> 0, link |-> "none", result |-> "none"]
 
 Init ==
     /\ pending = [s \in Sessions |-> None]
@@ -62,16 +64,17 @@ Init ==
     /\ secrets = 0
 
 (* Step 1. The handler checks the link and that the email is free, then   *)
-(* writes a PendingSignup over whatever the session held. With            *)
-(* ReuseSecret a live PendingSignup of the same link keeps its secret.    *)
-SubmitDetails(s, t, l) ==
+(* writes a PendingSignup over whatever the session held. ReuseSecret says *)
+(* when a live PendingSignup of the same link keeps its secret.            *)
+SubmitDetails(s, t, l, d) ==
     /\ secrets < MaxDetails
     /\ link[l] = "open" /\ l \notin revoked
     /\ users = {}
-    /\ LET keep == ReuseSecret /\ pending[s] # None /\ pending[s].link = l /\ pending[s].fresh
+    /\ LET live == pending[s] # None /\ pending[s].link = l /\ pending[s].fresh
+           keep == live /\ (ReuseSecret = "always" \/ (ReuseSecret = "same" /\ pending[s].data = d))
            secret == IF keep THEN pending[s].secret ELSE secrets + 1
-       IN /\ pending' = [pending EXCEPT ![s] = [link |-> l, secret |-> secret, fresh |-> TRUE]]
-          /\ screen' = [screen EXCEPT ![s][t] = [link |-> l, secret |-> secret, live |-> TRUE]]
+       IN /\ pending' = [pending EXCEPT ![s] = [link |-> l, secret |-> secret, fresh |-> TRUE, data |-> d]]
+          /\ screen' = [screen EXCEPT ![s][t] = [link |-> l, secret |-> secret, live |-> TRUE, data |-> d]]
           /\ secrets' = IF keep THEN secrets ELSE secrets + 1
     /\ UNCHANGED <<link, revoked, revoker, users, members, owners, lockHolder, req>>
 
@@ -80,7 +83,7 @@ Reload(s, t) ==
     /\ screen[s][t] # None
     /\ screen' = [screen EXCEPT ![s][t] =
           IF pending[s] # None /\ pending[s].fresh /\ pending[s].link = screen[s][t].link
-          THEN [link |-> pending[s].link, secret |-> pending[s].secret, live |-> TRUE]
+          THEN [link |-> pending[s].link, secret |-> pending[s].secret, live |-> TRUE, data |-> pending[s].data]
           ELSE None]
     /\ screen' # screen
     /\ UNCHANGED <<pending, link, revoked, revoker, users, members, owners, lockHolder, req, secrets>>
@@ -128,7 +131,7 @@ Expire(s) ==
 Load(r, t) ==
     /\ req[r].pc = "idle"
     /\ screen[r[1]][t] # None
-    /\ req' = [req EXCEPT ![r] = [pc |-> "loaded", tab |-> t, snap |-> pending[r[1]],
+    /\ req' = [req EXCEPT ![r] = [pc |-> "loaded", tab |-> t, data |-> screen[r[1]][t].data, snap |-> pending[r[1]],
                                   code |-> screen[r[1]][t].secret,
                                   link |-> screen[r[1]][t].link, result |-> "none"]]
     /\ UNCHANGED <<pending, screen, link, revoked, revoker, users, members, owners, lockHolder, secrets>>
@@ -185,7 +188,7 @@ CheckEmail(r) ==
 Insert(r) ==
     /\ req[r].pc = "checked"
     /\ IF users = {}
-       THEN /\ users' = {[secret |-> req[r].code, totp |-> TRUE]}
+       THEN /\ users' = {[secret |-> req[r].code, totp |-> TRUE, data |-> req[r].snap.data]}
             /\ link' = [link EXCEPT ![req[r].link] = "used"]
             /\ members' = IF req[r].link = "invitation" THEN members + 1 ELSE members
             /\ owners' = IF req[r].link = "setup" THEN owners + 1 ELSE owners
@@ -203,7 +206,7 @@ Release(r) ==
     /\ UNCHANGED <<pending, screen, link, revoked, revoker, users, members, owners, secrets>>
 
 Next ==
-    \/ \E s \in Sessions, t \in Tabs, l \in Links : SubmitDetails(s, t, l)
+    \/ \E s \in Sessions, t \in Tabs, l \in Links, d \in Data : SubmitDetails(s, t, l, d)
     \/ \E s \in Sessions, t \in Tabs : Reload(s, t)
     \/ RevokeCheck \/ RevokeWrite \/ Supersede
     \/ \E s \in Sessions : Expire(s)
@@ -212,7 +215,7 @@ Next ==
 
 Spec == Init /\ [][Next]_vars
 
-Symmetry == Permutations(Sessions) \cup Permutations(Tabs) \cup Permutations(Copies)
+Symmetry == Permutations(Sessions) \cup Permutations(Tabs) \cup Permutations(Copies) \cup Permutations(Data)
 
 -----------------------------------------------------------------------------
 (* Invariants. *)
@@ -223,7 +226,12 @@ NoUserWithoutActiveTotp == \A u \in users : u.totp
 (* and that secret becomes the TOTP of the User.                           *)
 NoUserWithoutTheRightCode ==
     \A r \in Requests : req[r].result = "created" =>
-        req[r].code = req[r].snap.secret /\ users = {[secret |-> req[r].snap.secret, totp |-> TRUE]}
+        req[r].code = req[r].snap.secret /\ users = {[secret |-> req[r].snap.secret, totp |-> TRUE, data |-> req[r].snap.data]}
+
+(* The account has the details of the tab whose code created it, not those *)
+(* a second tab typed after it.                                            *)
+AnAccountHasTheDetailsOfTheTabThatSentTheCode ==
+    \A r \in Requests : req[r].result = "created" => req[r].snap.data = req[r].data
 
 ARevokedInvitationNeverCreatesAMember == "invitation" \in revoked => members = 0
 
@@ -248,11 +256,13 @@ ACreatedAccountLeavesNoPendingSignup ==
 EveryRefusalHasAReason == \A r \in Requests : req[r].result # "server error"
 
 (* The secret a tab shows inside its 900 s is the one its code checks     *)
-(* against: two tabs of one link never leave a tab with a dead secret.    *)
+(* against, while the session still holds the details of that tab: two    *)
+(* tabs with the same details never leave a tab with a dead secret.       *)
 EveryTabShowsTheLiveSecret ==
     \A s \in Sessions, t \in Tabs :
         (screen[s][t] # None /\ screen[s][t].live /\ pending[s] # None
-            /\ pending[s].fresh /\ pending[s].link = screen[s][t].link)
+            /\ pending[s].fresh /\ pending[s].link = screen[s][t].link
+            /\ pending[s].data = screen[s][t].data)
             => screen[s][t].secret = pending[s].secret
 
 =============================================================================

@@ -19,8 +19,8 @@
  },
  {
   "file": "verify/tla/PendingSignup.tla",
-  "find": "       THEN /\\ users' = {[secret |-> req[r].code, totp |-> TRUE]}",
-  "replace": "       THEN /\\ users' = {[secret |-> req[r].code, totp |-> FALSE]}",
+  "find": "       THEN /\\ users' = {[secret |-> req[r].code, totp |-> TRUE, data |-> req[r].snap.data]}",
+  "replace": "       THEN /\\ users' = {[secret |-> req[r].code, totp |-> FALSE, data |-> req[r].snap.data]}",
   "why": "o User nasce sem TOTP active"
  },
  {
@@ -64,5 +64,11 @@
   "find": "Supersede ==\n    /\\ lockHolder[\"setup\"] = {}\n",
   "replace": "Supersede ==\n",
   "why": "o setup token novo troca o antigo sem esperar o lock da transação"
+ },
+ {
+  "file": "verify/tla/PendingSignup.tla",
+  "find": "(ReuseSecret = \"same\" /\\ pending[s].data = d)",
+  "replace": "(ReuseSecret = \"same\")",
+  "why": "o mesmo segredo para dados diferentes: o código da aba A cria a conta da aba B"
  }
 ]

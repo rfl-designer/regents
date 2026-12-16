@@ -2,6 +2,7 @@ use app::actions::totp::{PENDING_SIGNUP, VERIFIED};
 use app::models::{Channel, Member, MemberRole, SetupToken, User, UserTotp, Workspace};
 use app::support::totp::{code_at, from_base32, step_of};
 use laravel::hash;
+use laravel::testing::TestResponse;
 use laravel::testing::prelude::*;
 use serde_json::Value;
 
@@ -360,4 +361,132 @@ async fn through_funnel_a_second_tab_keeps_the_secret_the_first_tab_shows(app: A
     assert!(totp.confirmed_at.is_some());
 
     Ok(())
+}
+
+/// Finding of the breaker agent: two tabs of one session with different details. The code of the first tab must not
+/// create the account of the second one, whichever detail the second tab changed.
+#[laravel::test(app = app::testing::with_public_access)]
+async fn through_funnel_details_that_change_in_a_second_tab_get_a_new_secret(app: Application) -> laravel::Result<()> {
+    SetupToken::factory().token(TOKEN).create().await?;
+    let first_tab = app
+        .post(URL)
+        .header(FUNNEL.0, FUNNEL.1)
+        .form(form("tab-a@example.com"))
+        .await;
+    let first_secret = secret_on_the_page(&app, &first_tab).await;
+
+    let other_details = [
+        [
+            ("name", "Outra"),
+            ("email", "tab-a@example.com"),
+            ("password", "uma-senha-longa"),
+            ("workspace_name", "Orquestra"),
+        ],
+        [
+            ("name", "  Rafael  "),
+            ("email", "tab-b@example.com"),
+            ("password", "uma-senha-longa"),
+            ("workspace_name", "Orquestra"),
+        ],
+        [
+            ("name", "  Rafael  "),
+            ("email", "tab-a@example.com"),
+            ("password", "outra-senha-longa"),
+            ("workspace_name", "Orquestra"),
+        ],
+        [
+            ("name", "  Rafael  "),
+            ("email", "tab-a@example.com"),
+            ("password", "uma-senha-longa"),
+            ("workspace_name", "Outro"),
+        ],
+    ];
+    for details in other_details {
+        let second_tab = app
+            .post(URL)
+            .header(FUNNEL.0, FUNNEL.1)
+            .with_cookies_from(&first_tab)
+            .form(details)
+            .await;
+        let second_secret = secret_on_the_page(&app, &second_tab).await;
+        assert_ne!(first_secret, second_secret, "other details, same secret: {details:?}");
+
+        app.post(format!("{URL}/totp"))
+            .header(FUNNEL.0, FUNNEL.1)
+            .with_cookies_from(&second_tab)
+            .form([("code", code_for(&first_secret))])
+            .await
+            .assert_invalid_messages(&[("code", "Código inválido.")]);
+        assert_nothing_created(&app).await;
+    }
+
+    let last_tab = app
+        .post(URL)
+        .header(FUNNEL.0, FUNNEL.1)
+        .with_cookies_from(&first_tab)
+        .form(form("tab-b@example.com"))
+        .await;
+    let last_secret = secret_on_the_page(&app, &last_tab).await;
+    let created = app
+        .post(format!("{URL}/totp"))
+        .header(FUNNEL.0, FUNNEL.1)
+        .with_cookies_from(&last_tab)
+        .form([("code", code_for(&last_secret))])
+        .await;
+    let user = User::query()
+        .filter(User::email.eq("tab-b@example.com"))
+        .first_or_fail()
+        .await?;
+    created.assert_authenticated_as(&user);
+
+    Ok(())
+}
+
+/// Finding of the breaker agent: the email got an account between the details and the code. The page that follows
+/// must say so, not show an empty form.
+#[laravel::test(app = app::testing::with_public_access)]
+async fn through_funnel_an_email_taken_before_the_code_is_said_on_the_form_that_follows(
+    app: Application,
+) -> laravel::Result<()> {
+    SetupToken::factory().token(TOKEN).create().await?;
+    let details = app
+        .post(URL)
+        .header(FUNNEL.0, FUNNEL.1)
+        .form(form("rafael@example.com"))
+        .await;
+    let secret = secret_on_the_page(&app, &details).await;
+    User::factory()
+        .state(|user, _| user.email("rafael@example.com"))
+        .create()
+        .await?;
+
+    let refused = app
+        .post(format!("{URL}/totp"))
+        .header(FUNNEL.0, FUNNEL.1)
+        .with_cookies_from(&details)
+        .form([("code", code_for(&secret))])
+        .await;
+
+    refused.assert_invalid_messages(&[("email", "Este e-mail já tem conta.")]);
+    let page = app
+        .get(URL)
+        .header(FUNNEL.0, FUNNEL.1)
+        .with_cookies_from(&refused)
+        .await;
+    let page = page.assert_inertia();
+    page.component("setup/Show");
+    page.missing("enrollment");
+    page.equals("errors.email", "Este e-mail já tem conta.");
+
+    Ok(())
+}
+
+async fn secret_on_the_page(app: &Application, after: &TestResponse) -> String {
+    let page = app.get(URL).header(FUNNEL.0, FUNNEL.1).with_cookies_from(after).await;
+
+    page.assert_inertia()
+        .prop("enrollment.secret")
+        .and_then(Value::as_str)
+        .expect("the page shows the enrollment")
+        .to_owned()
 }

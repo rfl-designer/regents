@@ -1,6 +1,6 @@
 import { useForm, usePage } from '@inertiajs/react';
 
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 
 import { type Enrollment, TotpEnrollment } from '@/components/AccountAccess';
 import { useI18n } from '@/lib/i18n';
@@ -51,13 +51,27 @@ export default function SignupTotp({ enrollment }: { enrollment: Enrollment }) {
     );
 }
 
-/** The notice the server flashes, such as the end of the time for the code. */
+/**
+ * The notice above the form: the status the server flashed, such as the end of the time for the code, and the email
+ * error of a sign-up that the code refused. The email error is read once, when the form appears; later errors show
+ * on their own field.
+ */
 export function StatusNotice() {
-    const { status } = usePage<{ status?: string | null }>().props;
+    const { status, errors } = usePage<{ status?: string | null; errors?: { email?: string } }>().props;
+    const [refusedEmail] = useState(errors?.email);
 
-    return status ? (
-        <p role="status" className="mb-4 text-sm text-muted">
-            {status}
-        </p>
-    ) : null;
+    return (
+        <>
+            {status && (
+                <p role="status" className="mb-4 text-sm text-muted">
+                    {status}
+                </p>
+            )}
+            {refusedEmail && (
+                <p role="alert" className="mb-4 text-sm text-danger">
+                    {refusedEmail}
+                </p>
+            )}
+        </>
+    );
 }
