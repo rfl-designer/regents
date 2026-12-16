@@ -373,8 +373,6 @@ async fn through_funnel_details_that_change_in_a_second_tab_get_a_new_secret(app
         .header(FUNNEL.0, FUNNEL.1)
         .form(form("tab-a@example.com"))
         .await;
-    let first_secret = secret_on_the_page(&app, &first_tab).await;
-
     let other_details = [
         [
             ("name", "Outra"),
@@ -402,19 +400,27 @@ async fn through_funnel_details_that_change_in_a_second_tab_get_a_new_secret(app
         ],
     ];
     for details in other_details {
-        let second_tab = app
+        // Each change is against the original details, not against the change before it.
+        let base_tab = app
             .post(URL)
             .header(FUNNEL.0, FUNNEL.1)
             .with_cookies_from(&first_tab)
+            .form(form("tab-a@example.com"))
+            .await;
+        let base_secret = secret_on_the_page(&app, &base_tab).await;
+        let second_tab = app
+            .post(URL)
+            .header(FUNNEL.0, FUNNEL.1)
+            .with_cookies_from(&base_tab)
             .form(details)
             .await;
         let second_secret = secret_on_the_page(&app, &second_tab).await;
-        assert_ne!(first_secret, second_secret, "other details, same secret: {details:?}");
+        assert_ne!(base_secret, second_secret, "other details, same secret: {details:?}");
 
         app.post(format!("{URL}/totp"))
             .header(FUNNEL.0, FUNNEL.1)
             .with_cookies_from(&second_tab)
-            .form([("code", code_for(&first_secret))])
+            .form([("code", code_for(&base_secret))])
             .await
             .assert_invalid_messages(&[("code", "Código inválido.")]);
         assert_nothing_created(&app).await;

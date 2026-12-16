@@ -1,20 +1,25 @@
 FAIL
-defeito plantado: os dados de novo na segunda aba trocam o segredo e a primeira aba fica com um segredo morto (src/actions/totp.rs)
+defeito plantado: nome diferente na segunda aba mantém o segredo e o código da aba A cria a conta da aba B (src/actions/totp.rs)
 comando: DATABASE_URL=postgres://postgres:postgres@127.0.0.1/regents_test cargo test -q --test app -- setup:: invitations:: && DATABASE_URL=postgres://postgres:postgres@127.0.0.1/regents_test cargo test -q --test concurrency signups::
 
-running 36 tests
-............................... 31/36
-setup::through_funnel_a_second_tab_keeps_the_secret_the_first_tab_shows --- FAILED
-....
-failures:
-
----- setup::through_funnel_a_second_tab_keeps_the_secret_the_first_tab_shows stdout ----
-Error: Error { status: 404, type: "laravel::model::ModelNotFound", context: [], error: No query results for model `User`., location: Some(Location { file: "tests/app/setup.rs", line: 353, column: 10 }) }
-
+running 38 tests
+..................................... 37/38
+setup::through_funnel_details_that_change_in_a_second_tab_get_a_new_secret --- FAILED
 
 failures:
-    setup::through_funnel_a_second_tab_keeps_the_secret_the_first_tab_shows
 
-test result: FAILED. 35 passed; 1 failed; 0 ignored; 0 measured; 1116 filtered out; finished in 4.61s
+---- setup::through_funnel_details_that_change_in_a_second_tab_get_a_new_secret stdout ----
+
+thread 'setup::through_funnel_details_that_change_in_a_second_tab_get_a_new_secret' (14631) panicked at tests/app/setup.rs:412:9:
+assertion `left != right` failed: other details, same secret: [("name", "Outra"), ("email", "tab-a@example.com"), ("password", "uma-senha-longa"), ("workspace_name", "Orquestra")]
+  left: "YXOJH36TYWXQSWEZALHDZBAWHGQZ3QYH"
+ right: "YXOJH36TYWXQSWEZALHDZBAWHGQZ3QYH"
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+
+failures:
+    setup::through_funnel_details_that_change_in_a_second_tab_get_a_new_secret
+
+test result: FAILED. 37 passed; 1 failed; 0 ignored; 0 measured; 1116 filtered out; finished in 2.45s
 
 error: test failed, to rerun pass `--test app`
