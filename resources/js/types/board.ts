@@ -101,7 +101,7 @@ export type WaitingTask = {
 
 export type InterviewStyle = 'alinhar' | 'desbravar';
 export type PlanState = 'open' | 'closing' | 'confirmed' | 'closed';
-export type NodeKind = 'question' | 'research' | 'prototype' | 'grilling' | 'task';
+export type NodeKind = 'question' | 'research' | 'interview' | 'task';
 export type NodeSituation = 'open' | 'settled' | 'fog' | 'out_of_scope' | 'discarded';
 
 /** How the interface writes each `InterviewStyle`. */

@@ -1,4 +1,4 @@
-use app::actions::interactive_plans::rename_old_styles;
+use app::actions::interactive_plans::{rename_old_kinds, rename_old_styles};
 use app::actions::wiki::{self, Writer};
 use app::models::{
     DecisionNode, DecisionNodeDependency, InteractivePlan, InterviewStyle, Member, Message, NodeKind, NodeSituation,
@@ -11,7 +11,7 @@ use laravel::testing::prelude::*;
 use regents_protocol::run::FinishResult;
 use serde_json::{Value, json};
 
-use crate::boards::{Line, call, finish, fresh, line, names, plan_column, post, runs_in, start_of, thread, url};
+use crate::boards::{Line, call, finish, fresh, line, names, plan_column, post, runs_in, start_of, thread, tool, url};
 use crate::support::fake_daemon::FakeDaemon;
 
 async fn plan_of(task: &Task) -> laravel::Result<Option<InteractivePlan>> {
@@ -289,6 +289,14 @@ impl Interview {
         assert!(text.contains(part), "expected {part:?} in {text}");
     }
 
+    async fn change_style(&self, app: &Application, style: &str) {
+        app.put(plan_url(&self.line, &self.task, ""))
+            .acting_as(&self.line.world.owner)
+            .json(json!({ "style": style }))
+            .await
+            .assert_ok();
+    }
+
     async fn plan(&self) -> laravel::Result<InteractivePlan> {
         Ok(plan_of(&self.task).await?.expect("a Quadro"))
     }
@@ -497,18 +505,21 @@ async fn dependencies(node_id: i64) -> laravel::Result<Vec<i64>> {
 }
 
 #[laravel::test]
-async fn a_parent_is_a_grilling_ticket(app: Application) -> laravel::Result<()> {
+async fn a_parent_is_an_interview_ticket(app: Application) -> laravel::Result<()> {
     let mut interview = interview(&app, "desbravar").await?;
     let mut child = question("filha", json!([]));
     child["parent"] = json!("pesquisa");
 
     interview
-        .refused(json!([ticket("pesquisa", "research"), child]), "not a grilling ticket")
+        .refused(
+            json!([ticket("pesquisa", "research"), child]),
+            "the parent is not an interview ticket.",
+        )
         .await;
     assert!(interview.nodes().await?.is_empty());
 
     child["parent"] = json!("conversa");
-    let (ok, text) = interview.write(json!([ticket("conversa", "grilling"), child])).await;
+    let (ok, text) = interview.write(json!([ticket("conversa", "interview"), child])).await;
     assert!(ok, "{text}");
     let parent = interview.node("Ticket conversa").await?;
     assert_eq!(interview.node("Pergunta filha").await?.parent_id, Some(parent.id));
@@ -529,9 +540,9 @@ async fn a_run_of_the_desbravar_resolves_one_ticket_besides_research(app: Applic
             ticket("r1", "research"),
             ticket("r2", "research"),
             ticket("t", "task"),
-            ticket("p", "prototype"),
-            ticket("sem", "prototype"),
-            ticket("conversa", "grilling"),
+            ticket("p", "task"),
+            ticket("sem", "task"),
+            ticket("conversa", "interview"),
             child,
         ] }),
     )
@@ -576,7 +587,7 @@ async fn a_run_of_the_desbravar_resolves_one_ticket_besides_research(app: Applic
     interview
         .refused(
             json!([{ "id": conversa, "resolution": "Decidido." }]),
-            "questions are settled",
+            "this interview ticket resolves only when its questions are settled",
         )
         .await;
     let (ok, text) = interview
@@ -759,6 +770,187 @@ async fn the_migration_renames_the_old_styles(app: Application) -> laravel::Resu
 }
 
 #[laravel::test]
+async fn the_kinds_prototype_and_grilling_are_refused(app: Application) -> laravel::Result<()> {
+    let mut interview = interview(&app, "desbravar").await?;
+    for style in ["desbravar", "alinhar"] {
+        interview.change_style(&app, style).await;
+        for old in ["prototype", "grilling"] {
+            interview
+                .refused(json!([ticket("antigo", old)]), &format!("unknown variant `{old}`"))
+                .await;
+        }
+    }
+    assert!(interview.nodes().await?.is_empty());
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn a_question_takes_an_interview_parent_in_both_styles(app: Application) -> laravel::Result<()> {
+    let mut interview = interview(&app, "desbravar").await?;
+    let (ok, text) = interview
+        .write(json!([
+            ticket("conversa", "interview"),
+            ticket("t", "task"),
+            ticket("r", "research")
+        ]))
+        .await;
+    assert!(ok, "{text}");
+    let parent = interview.node("Ticket conversa").await?.id;
+    let others = [
+        interview.node("Ticket t").await?.id,
+        interview.node("Ticket r").await?.id,
+    ];
+
+    for style in ["desbravar", "alinhar"] {
+        interview.change_style(&app, style).await;
+        let mut child = question(style, json!([]));
+        for other in others {
+            child["parent"] = json!(other);
+            interview
+                .refused(json!([child]), "the parent is not an interview ticket.")
+                .await;
+        }
+        child["parent"] = json!(parent);
+        let (ok, text) = interview.write(json!([child])).await;
+        assert!(ok, "{text}");
+        assert_eq!(
+            interview.node(&format!("Pergunta {style}")).await?.parent_id,
+            Some(parent)
+        );
+    }
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn an_interview_ticket_resolves_once_its_questions_are_settled_or_discarded(
+    app: Application,
+) -> laravel::Result<()> {
+    let mut interview = interview(&app, "desbravar").await?;
+    let (mut a, mut b) = (question("a", json!([])), question("b", json!([])));
+    a["parent"] = json!("conversa");
+    b["parent"] = json!("conversa");
+    let (ok, text) = interview.write(json!([ticket("conversa", "interview"), a, b])).await;
+    assert!(ok, "{text}");
+    let (a, b, conversa) = (
+        interview.node("Pergunta a").await?.id,
+        interview.node("Pergunta b").await?.id,
+        interview.node("Ticket conversa").await?.id,
+    );
+    let resolution = json!([{ "id": conversa, "resolution": "Decidido." }]);
+
+    let mut settled = DecisionNode::find_or_fail(a).await?;
+    update!(settled {
+        situation: NodeSituation::Settled,
+    })
+    .await?;
+    interview
+        .refused(resolution.clone(), "only when its questions are settled")
+        .await;
+    let (ok, text) = interview
+        .write(json!([{ "id": b, "situation": "discarded", "reason": "A resposta de a basta." }]))
+        .await;
+    assert!(ok, "{text}");
+    let (ok, text) = interview.write(resolution).await;
+    assert!(ok, "{text}");
+    assert_eq!(
+        DecisionNode::find_or_fail(conversa).await?.situation,
+        NodeSituation::Settled
+    );
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn fog_and_out_of_scope_work_in_both_styles(app: Application) -> laravel::Result<()> {
+    let mut interview = interview(&app, "desbravar").await?;
+    for style in ["desbravar", "alinhar"] {
+        interview.change_style(&app, style).await;
+        let (vague, precise) = (format!("vaga-{style}"), format!("precisa-{style}"));
+        let mut fog = question(&vague, json!([]));
+        fog["situation"] = json!("fog");
+        let (ok, text) = interview.write(json!([fog, question(&precise, json!([]))])).await;
+        assert!(ok, "{text}");
+        let open = interview.node(&format!("Pergunta {precise}")).await?;
+        assert_eq!(open.situation, NodeSituation::Open);
+
+        let (ok, text) = interview
+            .write(json!([{ "id": open.id, "situation": "out_of_scope" }]))
+            .await;
+        assert!(ok, "{text}");
+        assert_eq!(
+            (
+                interview.node(&format!("Pergunta {vague}")).await?.situation,
+                interview.node(&format!("Pergunta {precise}")).await?.situation
+            ),
+            (NodeSituation::Fog, NodeSituation::OutOfScope)
+        );
+    }
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn the_schema_of_plan_write_nodes_lists_the_four_kinds(app: Application) -> laravel::Result<()> {
+    let mut interview = interview(&app, "alinhar").await?;
+    let listed = tool(&mut interview.daemon, interview.run_id, "tools/list", json!({})).await;
+    let write = listed["tools"]
+        .as_array()
+        .expect("a tool list")
+        .iter()
+        .find(|tool| tool["name"] == "plan_write_nodes")
+        .expect("plan_write_nodes");
+    let node = &write["inputSchema"]["properties"]["nodes"]["items"]["properties"];
+
+    assert_eq!(
+        node["kind"]["enum"],
+        json!(["question", "research", "interview", "task"])
+    );
+    assert_eq!(
+        node["parent"]["description"],
+        json!("The interview ticket this question belongs to: an id or a ref.")
+    );
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn the_migration_renames_the_old_kinds(app: Application) -> laravel::Result<()> {
+    let mut interview = interview(&app, "desbravar").await?;
+    let (ok, text) = interview
+        .write(json!([
+            ticket("conversa", "task"),
+            ticket("prova", "research"),
+            ticket("r", "research"),
+            question("q", json!([]))
+        ]))
+        .await;
+    assert!(ok, "{text}");
+    for (title, old) in [("Ticket conversa", "grilling"), ("Ticket prova", "prototype")] {
+        db::query!("UPDATE decision_nodes SET kind = {old} WHERE title = {title}")
+            .update()
+            .await?;
+    }
+
+    rename_old_kinds().await?;
+    rename_old_kinds().await?;
+
+    let kinds: Vec<NodeKind> = interview.nodes().await?.into_iter().map(|node| node.kind).collect();
+    assert_eq!(
+        kinds,
+        [
+            NodeKind::Interview,
+            NodeKind::Task,
+            NodeKind::Research,
+            NodeKind::Question
+        ]
+    );
+
+    Ok(())
+}
+
+#[laravel::test]
 async fn new_options_delete_the_draft_of_the_node(app: Application) -> laravel::Result<()> {
     let mut interview = interview(&app, "alinhar").await?;
     let (ok, text) = interview
@@ -924,19 +1116,19 @@ async fn a_draft_goes_only_on_a_node_of_the_frontier(app: Application) -> larave
 }
 
 #[laravel::test]
-async fn research_and_grilling_take_no_draft_and_the_last_member_wins(app: Application) -> laravel::Result<()> {
+async fn research_and_interview_take_no_draft_and_the_last_member_wins(app: Application) -> laravel::Result<()> {
     let mut interview = interview(&app, "desbravar").await?;
     let (ok, text) = interview
         .write(json!([
             ticket("r", "research"),
-            ticket("g", "grilling"),
+            ticket("i", "interview"),
             ticket("t", "task")
         ]))
         .await;
     assert!(ok, "{text}");
     let owner = interview.line.world.owner.clone();
     let (inside, _) = interview.line.world.other_members().await?;
-    for title in ["Ticket r", "Ticket g"] {
+    for title in ["Ticket r", "Ticket i"] {
         let id = interview.node(title).await?.id;
         interview
             .draft(&app, &owner, id, json!({ "text": "Eu faço." }))

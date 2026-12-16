@@ -29,7 +29,7 @@ pub struct InteractivePlan {
 pub struct DecisionNode {
     pub id: i64,
     pub interactive_plan_id: i64,
-    /// The `grilling` ticket a `question` of the `desbravar` belongs to.
+    /// The `interview` ticket a `question` of the `desbravar` belongs to.
     pub parent_id: Option<i64>,
     pub kind: NodeKind,
     pub situation: NodeSituation,
@@ -126,15 +126,14 @@ impl PlanState {
 pub enum NodeKind {
     Question,
     Research,
-    Prototype,
-    Grilling,
+    Interview,
     Task,
 }
 
 impl NodeKind {
-    /// A `Member` answers it with a draft: `research` the `Agent` resolves alone, `grilling` its questions resolve.
+    /// A `Member` answers it with a draft: `research` the `Agent` resolves alone, `interview` its questions resolve.
     pub fn takes_answer(self) -> bool {
-        matches!(self, Self::Question | Self::Prototype | Self::Task)
+        matches!(self, Self::Question | Self::Task)
     }
 
     /// A ticket of the `desbravar`.

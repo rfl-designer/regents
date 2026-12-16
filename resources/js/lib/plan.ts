@@ -94,7 +94,7 @@ export async function planAction(
     }
 }
 
-const ANSWERED_KINDS: NodeKind[] = ['question', 'prototype', 'task'];
+const ANSWERED_KINDS: NodeKind[] = ['question', 'task'];
 
 /** A node of the Fronteira: open, of a kind a `Member` answers, with every dependency settled. */
 export function onFrontier(node: DecisionNode, nodes: DecisionNode[]): boolean {
@@ -128,7 +128,7 @@ function topological(nodes: DecisionNode[]): DecisionNode[] {
 }
 
 /**
- * The `Quadro` as a list: in the order of the dependencies, each question of a `grilling` ticket right under it, and
+ * The `Quadro` as a list: in the order of the dependencies, each question of an `interview` ticket right under it, and
  * the fog and the nodes out of scope apart, at the end.
  */
 export function orderNodes(nodes: DecisionNode[]): {

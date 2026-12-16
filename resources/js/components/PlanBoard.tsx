@@ -78,9 +78,9 @@ export default function PlanBoard({ plan, planUrl, onPlan, noAgent }: Props) {
             <PlanNodeCard
                 key={`${node.id}:${node.situation}`}
                 node={node}
+                nodes={plan.nodes}
                 answerable={open && frontier}
                 askable={askable && node.situation !== 'discarded'}
-                waiting={node.situation === 'open' && !frontier && node.kind !== 'research' && node.kind !== 'grilling'}
                 depth={depth}
                 fresh={fresh.has(node.id)}
                 planUrl={planUrl}
@@ -107,7 +107,7 @@ export default function PlanBoard({ plan, planUrl, onPlan, noAgent }: Props) {
                 {plan.destination && (
                     <section className="mb-3 rounded-xl bg-canvas px-3 py-2">
                         <h4 className="text-xs font-semibold text-muted uppercase">{t('plan.destination')}</h4>
-                        <p className="text-sm whitespace-pre-wrap">{plan.destination}</p>
+                        <p className="text-sm whitespace-pre-wrap wrap-anywhere">{plan.destination}</p>
                     </section>
                 )}
                 {plan.nodes.length === 0 && (

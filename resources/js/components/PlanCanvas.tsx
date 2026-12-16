@@ -32,7 +32,7 @@ const MINIMAP_FROM = 12;
 /** Below this zoom the title of a card is too small to read. */
 const READABLE = 0.75;
 const floating =
-    'min-h-11 rounded-lg border border-line bg-panel px-3 text-sm font-medium text-ink shadow-sm transition-colors duration-150 ease-ui pointer-fine:hover:bg-ink/5';
+    'min-h-11 rounded-lg border border-line bg-panel px-3 text-sm font-medium text-ink shadow-sm press active:bg-ink/5 pointer-fine:hover:bg-ink/5';
 
 type CardData = { node: DecisionNode; frontier: boolean; fresh: boolean };
 type AreaData = { label: string };
@@ -48,7 +48,7 @@ const SITUATION_CLASS: Record<DecisionNode['situation'], string> = {
 
 /**
  * The `Quadro` as a graph: one card per node in layers from the dependencies (top to bottom), an edge from each
- * dependency to the node that waits for it, a dashed edge from a `grilling` ticket to each of its questions. The fog
+ * dependency to the node that waits for it, a dashed edge from an `interview` ticket to each of its questions. The fog
  * and the nodes out of scope are two areas on the right.
  */
 export function canvasGraph(plan: Plan, labels: { fog: string; outOfScope: string }) {
@@ -273,7 +273,9 @@ export default function PlanCanvas({ plan, planUrl, onPlan, noAgent, onCrowded }
             {plan.destination && (
                 <section className="shrink-0 border-b border-line bg-canvas px-4 py-2">
                     <h4 className="text-xs font-semibold text-muted uppercase">{t('plan.destination')}</h4>
-                    <p className="line-clamp-2 text-sm">{plan.destination}</p>
+                    <p className="line-clamp-2 text-sm wrap-anywhere" title={plan.destination}>
+                        {plan.destination}
+                    </p>
                 </section>
             )}
             <div className="flex min-h-0 flex-1">
@@ -337,20 +339,20 @@ export default function PlanCanvas({ plan, planUrl, onPlan, noAgent, onCrowded }
                         <button
                             type="button"
                             onClick={close}
-                            className="ml-auto min-h-11 rounded-lg px-3 text-sm text-muted pointer-fine:hover:bg-ink/5"
+                            className="ml-auto min-h-11 rounded-lg px-3 text-sm text-muted press active:bg-ink/5 pointer-fine:hover:bg-ink/5"
                         >
                             {t('common.close')}
                         </button>
                         <PlanNodeCard
                             key={`${node.id}:${node.situation}`}
                             node={node}
+                            nodes={plan.nodes}
                             answerable={open && frontier}
                             askable={
                                 plan.editable &&
                                 (plan.state === 'open' || plan.state === 'closing') &&
                                 node.situation !== 'discarded'
                             }
-                            waiting={node.situation === 'open' && !frontier}
                             depth={0}
                             planUrl={planUrl}
                             onPlan={(next) => {
