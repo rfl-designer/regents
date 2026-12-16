@@ -5,7 +5,7 @@ use ring::rand::{SecureRandom, SystemRandom};
 use url::form_urlencoded::byte_serialize;
 
 const ALPHABET: &[u8; 32] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZ234567";
-const STEP_SECONDS: i64 = 30;
+pub const STEP_SECONDS: i64 = 30;
 const DIGITS: u32 = 6;
 const SECRET_BYTES: usize = 20;
 

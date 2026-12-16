@@ -6,7 +6,6 @@ use crate::http::handlers::attachments;
 use crate::http::handlers::interactive_plans;
 use crate::http::handlers::messages;
 use crate::http::handlers::run_retries;
-use crate::http::handlers::setup;
 use crate::http::handlers::{
     agent_archives, agent_budgets, agent_runs, agent_secrets, agent_sessions, agent_tools, agents, approval_decisions,
     audit_events, channel_agents, channel_notification_levels, channel_participants, channel_participations,
@@ -21,7 +20,7 @@ use crate::http::handlers::{
 };
 use crate::http::handlers::{board_lines, boards, columns, task_moves, task_pauses, task_reviews, tasks};
 use crate::http::handlers::{do_not_disturb, do_not_disturb_schedules, notification_settings, notifications};
-use crate::http::handlers::{invitation_acceptances, invitations};
+use crate::http::handlers::{invitation_acceptances, invitation_totps, invitations};
 use crate::http::handlers::{mcp_server_checks, mcp_server_tools, mcp_servers};
 use crate::http::handlers::{
     onboardings, pairing_requests, passwords, tailscale_links, user_totp_enrollments, user_totps,
@@ -29,6 +28,7 @@ use crate::http::handlers::{
 use crate::http::handlers::{plan_closings, plan_documents, plan_doubts, plan_drafts, plan_rounds};
 use crate::http::handlers::{push_keys, push_subscriptions, read_markers, unread_marks};
 use crate::http::handlers::{routine_firings, routine_pauses, routine_schedules, routines, searches};
+use crate::http::handlers::{setup, setup_totps};
 use crate::http::middleware::require_verified_session;
 
 pub fn routes(route: &mut Router) {
@@ -40,8 +40,10 @@ pub fn routes(route: &mut Router) {
     route.post("/two-factor", two_factor_challenges::store);
     route.get("/setup/{token}", setup::show);
     route.post("/setup/{token}", setup::store);
+    route.post("/setup/{token}/totp", setup_totps::store);
     route.get("/invitations/{token}", invitation_acceptances::show);
     route.post("/invitations/{token}", invitation_acceptances::store);
+    route.post("/invitations/{token}/totp", invitation_totps::store);
 
     route
         .middleware((Authenticate, require_verified_session))

@@ -1,0 +1,14 @@
+signup-model: 11 de 12 defeitos plantados pegos (runner à mão: cada edit sozinho no próprio arquivo, comando da linha, arquivo restaurado)
+caught	verify/tla/PendingSignup.tla	a transação não confere a revogação: um convite revogado entre os passos ainda cria
+caught	verify/tla/PendingSignup.tla	o código não confere os 900 s
+caught	verify/tla/PendingSignup.tla	qualquer código cria a conta
+caught	verify/tla/PendingSignup.tla	o User nasce sem TOTP active
+caught	verify/tla/PendingSignup.tla	sem o índice único, o mesmo e-mail vira dois Users
+caught	verify/tla/PendingSignup.tla	a violação do índice único volta a ser erro 500
+caught	verify/tla/PendingSignup.tla	os dados de novo na segunda aba trocam o segredo
+caught	verify/tla/PendingSignup.tla	o código certo não encerra o PendingSignup
+survived	verify/tla/PendingSignup.tla	a transação não espera o lock da linha do convite
+caught	verify/tla/PendingSignup.tla	a revogação não confere de novo, sob o lock, se o convite ainda está pendente
+caught	verify/tla/PendingSignup.tla	o setup token novo troca o antigo sem esperar o lock da transação
+caught	verify/tla/PendingSignup.tla	o mesmo segredo para dados diferentes: o código da aba A cria a conta da aba B
+nota: o sobrevivente é equivalente neste modelo. Sem o lock da linha, as duas transações passam pela checagem do link, e o índice único de users.email barra o segundo User ("email taken"). O lock protege o aceite de um User que já existe, e esse caminho fica fora do modelo.

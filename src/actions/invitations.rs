@@ -1,5 +1,5 @@
 use laravel::db;
-use laravel::hash::Password;
+use laravel::hash::PasswordHash;
 use laravel::model::{create, update};
 use laravel::prelude::*;
 use laravel::time::Timestamp;
@@ -7,6 +7,7 @@ use serde_json::{Value, json};
 
 use crate::actions::audit_events::{self, Subject};
 use crate::actions::channels::join_channel;
+use crate::actions::totp::{ConfirmedTotp, create_active};
 use crate::events::MembershipChanged;
 use crate::models::{
     AuditAction, AuditSubject, Channel, Invitation, InvitationRole, InvitationStatus, Member, MemberRole, User,
@@ -16,10 +17,12 @@ use crate::support::tokens::token_hash;
 
 pub enum Acceptor {
     Existing(Box<User>),
+    /// The password comes hashed; with `Some(totp)` the `User` is born with that TOTP `active`.
     New {
         name: String,
         email: String,
-        password: Password,
+        password: PasswordHash,
+        totp: Option<ConfirmedTotp>,
     },
 }
 
@@ -87,7 +90,8 @@ pub async fn revoke_invitation(actor: &User, invitation: Invitation) -> laravel:
             .lock_for_update()
             .first_or_fail()
             .await?;
-        if invitation.revoked_at.is_some() {
+        // The page read the status without this lock: an acceptance may have committed since.
+        if invitation.status(laravel::now()) != InvitationStatus::Pending {
             return Ok(());
         }
         let before = invitation_fields(&invitation);
@@ -119,6 +123,8 @@ fn invitation_fields(invitation: &Invitation) -> Value {
 }
 
 pub async fn accept_invitation(token: &str, acceptor: Acceptor) -> Result<(User, Member), InvitationError> {
+    let creates_user = matches!(acceptor, Acceptor::New { .. });
+
     db::transaction(async |tx| {
         let Some(mut invitation) = Invitation::query()
             .filter(Invitation::token_hash.eq(token_hash(token)))
@@ -135,12 +141,21 @@ pub async fn accept_invitation(token: &str, acceptor: Acceptor) -> Result<(User,
 
         let user = match acceptor {
             Acceptor::Existing(user) => *user,
-            Acceptor::New { name, email, password } => {
+            Acceptor::New {
+                name,
+                email,
+                password,
+                totp,
+            } => {
                 let email = email.trim().to_lowercase();
                 if User::query().filter(User::email.eq(&email)).exists().await? {
                     return Ok(Err(InvitationError::EmailTaken));
                 }
-                create!(User { name, email, password }).await?
+                let user = create!(User { name, email, password }).await?;
+                if let Some(totp) = &totp {
+                    create_active(&user, totp).await?;
+                }
+                user
             }
         };
 
@@ -186,5 +201,13 @@ pub async fn accept_invitation(token: &str, acceptor: Acceptor) -> Result<(User,
 
         Ok(Ok((user, member)))
     })
-    .await?
+    .await
+    // Two sign-ups with the same new email can both pass the check above; the unique index refuses the second.
+    .unwrap_or_else(|error| {
+        Err(if creates_user && db::is_unique_violation(&error) {
+            InvitationError::EmailTaken
+        } else {
+            error.into()
+        })
+    })
 }

@@ -114,6 +114,9 @@ const ptBR = {
     'totp.copy_failed': 'Selecionado: copie à mão.',
     'totp.type_code': 'Digite o código que o app mostra agora.',
     'totp.code': 'Código de 6 dígitos',
+    'totp_signup.title': 'Cadastre o app autenticador',
+    'totp_signup.intro':
+        'Pela internet, a sua conta precisa de um app autenticador. A conta é criada só depois do código certo.',
     'totp.confirm': 'Confirmar',
     'totp.cancel': 'Cancelar',
     'totp.remove_intro': 'Remover encerra a sua sessão nos outros dispositivos.',
@@ -1574,6 +1577,9 @@ const en: Record<Key, string> = {
     'totp.copy_failed': 'Selected: copy it by hand.',
     'totp.type_code': 'Type the code the app shows now.',
     'totp.code': '6-digit code',
+    'totp_signup.title': 'Set up the authenticator app',
+    'totp_signup.intro':
+        'Over the internet, your account needs an authenticator app. The account is created only after the right code.',
     'totp.confirm': 'Confirm',
     'totp.cancel': 'Cancel',
     'totp.remove_intro': 'Removing it ends your session on the other devices.',

@@ -11,5 +11,6 @@ mod members;
 mod routines;
 mod run_recovery;
 mod runs;
+mod signups;
 mod threads;
 mod totp;
