@@ -19,7 +19,10 @@ pub async fn show(session: Session, Params(token): Params<String>) -> laravel::R
     }
 
     Ok(match pending_signup(&session, &token) {
-        Some(pending) => inertia::render("setup/Show", props! { enrollment => pending.enrollment()? }),
+        // The secret on the page must not stay readable in the browser's history.
+        Some(pending) => {
+            inertia::render("setup/Show", props! { enrollment => pending.enrollment()? }).encrypt_history(true)
+        }
         None => inertia::render("setup/Show", props! {}),
     })
 }
@@ -85,6 +88,8 @@ pub async fn complete(
     auth.login(&user).remember(true).await?;
     if verified {
         session.put(VERIFIED, user.id);
+        // The back button must not bring back the page with the secret of the account just created.
+        inertia::clear_history()?;
     }
 
     let member = Member::query()

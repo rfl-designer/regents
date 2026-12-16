@@ -676,6 +676,53 @@ async fn through_funnel_a_revocation_that_read_before_the_code_leaves_the_invita
     Ok(())
 }
 
+/// Finding of the breaker agent: the browser's back button showed the QR code and the secret of the account that the
+/// code had just created. The page with the secret stays encrypted in the history, and the code clears it.
+#[laravel::test(app = app::testing::with_public_access)]
+async fn through_funnel_the_page_with_the_secret_stays_encrypted_in_the_history(
+    app: Application,
+) -> laravel::Result<()> {
+    let setup = setup().await?;
+    invitation_by(&setup.owner_member, InvitationRole::Member).await?;
+    let details = app
+        .post(URL)
+        .header(FUNNEL.0, FUNNEL.1)
+        .form(sign_up("bia@example.com"))
+        .await;
+
+    let page = app
+        .get(URL)
+        .header(FUNNEL.0, FUNNEL.1)
+        .with_cookies_from(&details)
+        .await;
+    let page = page.assert_inertia();
+    page.has("enrollment.secret");
+    assert!(
+        page.page().encrypt_history,
+        "the secret on the page must not stay readable in the history"
+    );
+
+    Ok(())
+}
+
+#[laravel::test(app = app::testing::with_public_access)]
+async fn through_funnel_the_right_code_clears_the_history_with_the_secret(app: Application) -> laravel::Result<()> {
+    let setup = setup().await?;
+    invitation_by(&setup.owner_member, InvitationRole::Member).await?;
+    let details = app
+        .post(URL)
+        .header(FUNNEL.0, FUNNEL.1)
+        .form(sign_up("bia@example.com"))
+        .await;
+    let secret = enrollment_secret(&app, &details).await;
+
+    send_code(&app, &code_for(&secret), &details)
+        .await
+        .assert_session_has("inertia.clear_history", true);
+
+    Ok(())
+}
+
 /// `ADoubleCodeCreatesOneAccount` (verify/tla/PendingSignup.tla): the right code sent twice from the same page, the
 /// second with the cookies the first one had, creates one `User`, one TOTP and one `Member`.
 #[laravel::test(app = app::testing::with_public_access)]
