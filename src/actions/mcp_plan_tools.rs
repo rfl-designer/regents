@@ -76,7 +76,7 @@ pub(crate) async fn definitions(run: &Run, agent: &Agent) -> laravel::Result<Vec
     Ok(vec![
         json!({
             "name": "plan_read",
-            "description": "Read the Quadro of this task: its style, state, round and every node with its answer.",
+            "description": "Read the Quadro of this task: its style, state, round and every node with its answer. `document` is the title of the DecisionDocument when this Quadro already has one.",
             "inputSchema": { "type": "object", "properties": {} },
         }),
         json!({
@@ -135,11 +135,16 @@ async fn read(plan: &InteractivePlan) -> Result<String, Failure> {
     for node in nodes_of(plan.id).await? {
         nodes.push(node_json(&node, &dependencies, &mut names).await?);
     }
+    let document = match plan.wiki_page_id {
+        Some(id) => WikiPage::find(id).await?.map(|page| page.title),
+        None => None,
+    };
     let quadro = json!({
         "style": plan.style.key(),
         "state": plan.state.key(),
         "round": plan.round,
         "destination": plan.destination,
+        "document": document,
         "nodes": nodes,
         "doubts": open_doubts(plan.id).await?,
     });
