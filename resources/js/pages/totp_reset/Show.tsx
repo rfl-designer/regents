@@ -61,6 +61,7 @@ function PasswordForm({ name }: { name: string }) {
                                     name="password"
                                     type="password"
                                     autoComplete="current-password"
+                                    enterKeyHint="go"
                                     required
                                     autoFocus
                                     aria-invalid={errors.password ? true : undefined}

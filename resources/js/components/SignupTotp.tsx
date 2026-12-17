@@ -34,7 +34,13 @@ export default function SignupTotp({
             // A refused code is gone and the field waits for the next one.
             onError: () => {
                 form.reset('code');
-                window.setTimeout(() => codeField.current?.focus());
+                window.setTimeout(() => {
+                    codeField.current?.focus();
+                    // The focus stops at the field; the retry button below it must stay in reach too.
+                    codeField.current?.form
+                        ?.querySelector('button[type="submit"]')
+                        ?.scrollIntoView({ block: 'nearest' });
+                });
             },
         });
 
