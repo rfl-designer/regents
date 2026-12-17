@@ -114,6 +114,6 @@ jobs:
                   GH_TOKEN: ${{ github.token }}
               run: |
                   sed -i "s/__VERSION__/$VERSION/" install/install.sh
-                  cd install && sha256sum compose.yaml serve.json regents > SHA256SUMS
+                  cd install && sha256sum compose.yaml serve.json serve-funnel.json regents > SHA256SUMS
                   gh release create "$GITHUB_REF_NAME" --verify-tag --generate-notes \
-                      install.sh compose.yaml serve.json regents SHA256SUMS
+                      install.sh compose.yaml serve.json serve-funnel.json regents SHA256SUMS

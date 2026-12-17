@@ -3,8 +3,8 @@
 #
 #   curl -fsSL https://github.com/rfl-designer/regents/releases/latest/download/install.sh | sudo sh
 #
-# Sem terminal, as respostas vêm de TS_HOSTNAME, TS_AUTHKEY, REGENTS_USE_AS_DEVICE (yes|no), REGENTS_DEVICE_USER e
-# REGENTS_DEVICE_ROOT.
+# Sem terminal, as respostas vêm de TS_HOSTNAME, TS_AUTHKEY, REGENTS_PUBLIC_ACCESS (true|false),
+# REGENTS_USE_AS_DEVICE (yes|no), REGENTS_DEVICE_USER e REGENTS_DEVICE_ROOT.
 set -eu
 umask 077
 
@@ -56,7 +56,7 @@ check_host() {
 download_release() {
     release=$(mktemp -d)
     trap 'rm -rf "$release"' EXIT
-    for file in compose.yaml serve.json regents SHA256SUMS; do
+    for file in compose.yaml serve.json serve-funnel.json regents SHA256SUMS; do
         curl -fsSL "$RELEASES/download/v$REGENTS_VERSION/$file" -o "$release/$file" ||
             fail "Não consegui baixar $file da versão $REGENTS_VERSION."
     done
@@ -74,12 +74,34 @@ back_up_before_upgrade() {
         fail "O backup falhou, e nada mudou. A versão $installed continua no ar."
 }
 
+# Só uma instalação nova pergunta: rodar de novo não muda o que o host escolheu.
+choose_public_access() {
+    if [ -z "$(setting REGENTS_PUBLIC_ACCESS)" ]; then
+        choice=false
+        if [ ! -f .env ]; then
+            choice=${REGENTS_PUBLIC_ACCESS:-$(ask 'Abrir o Regents também na internet, pelo Tailscale Funnel? Quem entra de fora precisa de senha e app autenticador. [s/N]' n)}
+        fi
+        case $choice in [SsYy]* | true) choice=true ;; *) choice=false ;; esac
+        save REGENTS_PUBLIC_ACCESS "$choice"
+    fi
+    # O compose prefere o ambiente ao .env.
+    unset REGENTS_PUBLIC_ACCESS
+}
+
+write_serve_config() {
+    serve='serve.json'
+    [ "$(setting REGENTS_PUBLIC_ACCESS)" != true ] || serve='serve-funnel.json'
+    install -m 644 "$serve" config/serve.json.new && mv config/serve.json.new config/serve.json
+}
+
 install_files() {
     mkdir -p config backups secrets
     [ -s secrets/app_key ] || echo "base64:$(head -c 32 /dev/urandom | base64)" >secrets/app_key
     [ -s secrets/postgres_password ] || head -c 32 /dev/urandom | sha256sum | cut -d' ' -f1 >secrets/postgres_password
     install -m 644 "$release/compose.yaml" compose.yaml.new && mv compose.yaml.new compose.yaml
-    install -m 644 "$release/serve.json" config/serve.json.new && mv config/serve.json.new config/serve.json
+    install -m 644 "$release/serve.json" serve.json
+    install -m 644 "$release/serve-funnel.json" serve-funnel.json
+    write_serve_config
     install -m 755 "$release/regents" regents.new && mv regents.new regents
     chmod 755 config
     mkdir -p /usr/local/bin
@@ -122,6 +144,27 @@ join_tailnet() {
     domain=$(echo "$state" | sed -n 's/.*"CertDomains":\["\([^"]*\)".*/\1/p')
     [ -n "$domain" ] || fail "O nó entrou na Tailnet, mas falta MagicDNS ou HTTPS.
 Ligue os dois em https://login.tailscale.com/admin/dns e rode este instalador de novo."
+}
+
+# A policy da Tailnet dá o atributo `funnel` ao nó. Sem `--peers=false`, o de outro nó contaria.
+funnel_allowed() {
+    docker compose exec -T tailscale tailscale status --json --peers=false 2>/dev/null |
+        tr -d ' \t\n' | grep -q '"funnel":'
+}
+
+confirm_funnel() {
+    [ "$(setting REGENTS_PUBLIC_ACCESS)" = true ] || return 0
+    ! funnel_allowed || return 0
+    save REGENTS_PUBLIC_ACCESS false
+    write_serve_config
+    cat <<'RULE'
+
+O PublicAccess ficou desligado: a policy da Tailnet não dá o atributo funnel a este nó.
+Adicione esta regra em https://login.tailscale.com/admin/acls:
+  "nodeAttrs": [{ "target": ["tag:… ou o usuário do nó"], "attr": ["funnel"] }]
+Depois de adicionar, rode: sudo regents public-access on
+
+RULE
 }
 
 start() {
@@ -175,8 +218,10 @@ main() {
     first_install=$(setting APP_URL)
     download_release
     back_up_before_upgrade
+    choose_public_access
     install_files
     join_tailnet
+    confirm_funnel
     start
     save APP_URL "$APP_URL"
 
