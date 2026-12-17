@@ -142,14 +142,17 @@ pub fn pending_signup(session: &Session, token: &str) -> Option<PendingSignup> {
 pub struct PendingReset {
     /// The hash of the URL token, so the code of one link never completes another.
     pub token_hash: String,
+    /// The digest of the password hash that was checked: a new password ends the step the old one opened.
+    password_digest: String,
     secret: String,
     pub started_at: i64,
 }
 
 impl PendingReset {
-    pub fn start(token: &str) -> laravel::Result<Self> {
+    pub fn start(token: &str, user: &User) -> laravel::Result<Self> {
         Ok(Self {
             token_hash: token_hash(token),
+            password_digest: token_hash(user.password.as_str()),
             secret: crypt::encrypt_string(&totp::base32(&totp::new_secret()))?,
             started_at: laravel::now().timestamp().as_second(),
         })
@@ -157,6 +160,10 @@ impl PendingReset {
 
     pub fn is_for(&self, token: &str) -> bool {
         self.token_hash == token_hash(token)
+    }
+
+    pub fn holds_password_of(&self, user: &User) -> bool {
+        self.password_digest == token_hash(user.password.as_str())
     }
 
     pub fn expired(&self, now: i64) -> bool {
@@ -408,9 +415,10 @@ pub async fn can_redeem(link: &TotpResetToken, user: &User) -> laravel::Result<b
     Ok(link.is_valid(laravel::now()) && user.disabled_at.is_none() && !is_active_for(user).await?)
 }
 
-/// Spends the link and creates the TOTP. `false` when the link stopped working meanwhile.
-pub async fn redeem_reset(link: &TotpResetToken, confirmed: &ConfirmedTotp) -> laravel::Result<bool> {
-    let (link_id, user_id) = (link.id, link.user_id);
+/// Spends the link and creates the TOTP of `checked`, the `User` as they were when their password was checked.
+/// `false` when the link stopped working or the password changed meanwhile.
+pub async fn redeem_reset(link: &TotpResetToken, checked: &User, confirmed: &ConfirmedTotp) -> laravel::Result<bool> {
+    let (link_id, user_id) = (link.id, checked.id);
     db::transaction(async |_| {
         let user = User::query()
             .filter(User::id.eq(user_id))
@@ -423,7 +431,10 @@ pub async fn redeem_reset(link: &TotpResetToken, confirmed: &ConfirmedTotp) -> l
             .first_or_fail()
             .await?;
         // An enrollment on the preferences page may be confirming right now: its row is read locked.
-        if locked(&user).await?.is_some_and(|row| row.is_active()) || !can_redeem(&link, &user).await? {
+        if user.password != checked.password
+            || locked(&user).await?.is_some_and(|row| row.is_active())
+            || !can_redeem(&link, &user).await?
+        {
             return Ok(false);
         }
         create_active(&user, confirmed).await?;

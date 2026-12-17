@@ -24,9 +24,11 @@ pub async fn show(session: Session, Params(token): Params<String>) -> laravel::R
     let Some((_, user)) = redeemable(&token).await? else {
         return Ok(invalid());
     };
-    let pending = session
-        .get::<PendingReset>(RESET)
-        .filter(|pending| pending.is_for(&token) && !pending.expired(laravel::now().timestamp().as_second()));
+    let pending = session.get::<PendingReset>(RESET).filter(|pending| {
+        pending.is_for(&token)
+            && pending.holds_password_of(&user)
+            && !pending.expired(laravel::now().timestamp().as_second())
+    });
 
     Ok(match pending {
         Some(pending) => inertia::render(
@@ -49,10 +51,11 @@ pub async fn store(
     let Some((_, user)) = redeemable(&token).await? else {
         return Ok(invalid().into_response());
     };
-    if auth.validate(&user.email, &form.password).await?.is_none() {
+    // The returned `User` has the hash that matched, which `validate` may have just replaced.
+    let Some(user) = auth.validate(&user.email, &form.password).await? else {
         return Err(InvalidInput::new().with("password", "Senha inválida.").into());
-    }
-    session.put(RESET, PendingReset::start(&token)?);
+    };
+    session.put(RESET, PendingReset::start(&token, &user)?);
 
     Ok(Redirect::to(format!("/totp-reset/{token}")).into_response())
 }
@@ -78,10 +81,15 @@ pub async fn update(
     let Some((link, user)) = redeemable(&token).await? else {
         return Ok(Redirect::to(back));
     };
+    if !pending.holds_password_of(&user) {
+        session.forget(RESET);
+
+        return Ok(Redirect::to(back));
+    }
     let Some(confirmed) = pending.confirm(&form.code)? else {
         return Err(InvalidInput::new().with("code", "Código inválido.").into());
     };
-    if !totp::redeem_reset(&link, &confirmed).await? {
+    if !totp::redeem_reset(&link, &user, &confirmed).await? {
         return Ok(Redirect::to(back));
     }
     session.forget(RESET);

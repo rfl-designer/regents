@@ -4,6 +4,7 @@ use app::support::totp::{code_at, from_base32, step_of};
 use laravel::testing::prelude::*;
 use laravel::testing::{TestRequest, TestResponse};
 use laravel::time::ToSpan;
+use serde_json::Value;
 
 const FUNNEL: (&str, &str) = ("tailscale-funnel-request", "?1");
 const INVALID: &str = "totp_reset/Invalid";
@@ -166,6 +167,12 @@ async fn through_funnel_the_link_takes_the_password_and_a_code_and_signs_in_once
         .assert_invalid_messages(&[("code", "Código inválido.")])
         .assert_guest();
     assert_eq!(enrollment_secret(&app, &link, &typed).await, secret);
+    typed.assert_session_where(RESET, |pending: Value| !pending.to_string().contains(&secret));
+    let page = get(&app, &link).with_cookies_from(&typed).await;
+    assert!(
+        page.assert_inertia().page().encrypt_history,
+        "the page with the secret stays encrypted in the history"
+    );
 
     let done = confirm(&app, &link, &code_of(&secret)).with_cookies_from(&typed).await;
     done.assert_redirect_to("/")
@@ -278,6 +285,12 @@ async fn a_code_sent_more_than_900_seconds_after_the_password_asks_for_it_again(
     let secret = enrollment_secret(&app, &link, &typed).await;
 
     app.travel(901.seconds());
+    get(&app, &link)
+        .with_cookies_from(&typed)
+        .await
+        .assert_inertia()
+        .component(SHOW)
+        .missing("enrollment");
     let late = confirm(&app, &link, &code_of(&secret)).with_cookies_from(&typed).await;
     late.assert_redirect_to(&link)
         .assert_session_has("status", EXPIRED)
@@ -325,15 +338,66 @@ async fn a_link_is_spent_only_once(app: Application) -> laravel::Result<()> {
         step: 1,
     };
 
-    assert!(totp::redeem_reset(&link, &confirmed(b"12345678901234567890")).await?);
+    assert!(totp::redeem_reset(&link, &ana, &confirmed(b"12345678901234567890")).await?);
     let first = totp_of(&ana).await?.expect("the new TOTP");
     // Without the TOTP again, only the spent link refuses the second call.
     totp::remove(&ana).await?;
-    assert!(!totp::redeem_reset(&link, &confirmed(b"09876543210987654321")).await?);
+    assert!(!totp::redeem_reset(&link, &ana, &confirmed(b"09876543210987654321")).await?);
 
     assert!(first.is_active());
     assert!(totp_of(&ana).await?.is_none());
     app.assert_database_count("totp_reset_tokens", 1).await;
+
+    Ok(())
+}
+
+#[laravel::test(app = app::testing::with_public_access)]
+async fn a_new_password_ends_the_step_that_the_old_one_opened(app: Application) -> laravel::Result<()> {
+    let ana = user_with_totp().await?;
+    let link = reset(&app, &ana).await;
+    let typed = password(&app, &link, "password").await;
+    let secret = enrollment_secret(&app, &link, &typed).await;
+
+    app.command(&format!("user:reset-password {}", ana.email))
+        .expects_password("New password", "uma-senha-nova")
+        .await
+        .assert_successful();
+
+    get(&app, &link)
+        .with_cookies_from(&typed)
+        .await
+        .assert_inertia()
+        .component(SHOW)
+        .missing("enrollment");
+    confirm(&app, &link, &code_of(&secret))
+        .with_cookies_from(&typed)
+        .await
+        .assert_redirect_to(&link)
+        .assert_session_missing(RESET)
+        .assert_guest();
+    assert!(totp_of(&ana).await?.is_none());
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn a_password_changed_before_the_link_is_spent_refuses_it(app: Application) -> laravel::Result<()> {
+    let checked = User::factory().create().await?;
+    let link = TotpResetToken::factory()
+        .for_(TotpResetToken::user, &checked)
+        .create()
+        .await?;
+    app.command(&format!("user:reset-password {}", checked.email))
+        .expects_password("New password", "uma-senha-nova")
+        .await
+        .assert_successful();
+
+    let confirmed = ConfirmedTotp {
+        secret: b"12345678901234567890".to_vec(),
+        step: 1,
+    };
+    assert!(!totp::redeem_reset(&link, &checked, &confirmed).await?);
+    assert!(totp_of(&checked).await?.is_none());
 
     Ok(())
 }
