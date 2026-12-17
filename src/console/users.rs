@@ -1,6 +1,6 @@
 use laravel::console::{Console, command};
 
-use crate::actions::accounts;
+use crate::actions::{accounts, totp};
 use crate::models::User;
 
 /// Set a new password for a User and end their sessions. A disabled User can sign in again.
@@ -24,6 +24,21 @@ fn password_length(password: &str) -> Result<(), &'static str> {
         12..=128 => Ok(()),
         _ => Err("The password has 12 to 128 characters."),
     }
+}
+
+/// Remove the authenticator app of a User, end their sessions and print a link to set up a new one.
+#[command("user:reset-totp")]
+async fn reset_totp(console: &mut Console, email: String) -> laravel::Result<()> {
+    let user = find(&email).await?;
+    let token = totp::reset(&user).await?;
+
+    console.line(laravel::url::to(&format!("/totp-reset/{token}")));
+    console.success(format!(
+        "Every session of {} ended. Send this single-use link (24 h) to them.",
+        user.email
+    ));
+
+    Ok(())
 }
 
 /// Disable a User: end their sessions, remove their Tailscale link and revoke their Devices.

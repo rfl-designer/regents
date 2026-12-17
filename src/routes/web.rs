@@ -28,7 +28,7 @@ use crate::http::handlers::{
 use crate::http::handlers::{plan_closings, plan_documents, plan_doubts, plan_drafts, plan_rounds};
 use crate::http::handlers::{push_keys, push_subscriptions, read_markers, unread_marks};
 use crate::http::handlers::{routine_firings, routine_pauses, routine_schedules, routines, searches};
-use crate::http::handlers::{setup, setup_totps};
+use crate::http::handlers::{setup, setup_totps, totp_resets};
 use crate::http::middleware::require_verified_session;
 
 pub fn routes(route: &mut Router) {
@@ -41,6 +41,9 @@ pub fn routes(route: &mut Router) {
     route.get("/setup/{token}", setup::show);
     route.post("/setup/{token}", setup::store);
     route.post("/setup/{token}/totp", setup_totps::store);
+    route.get("/totp-reset/{token}", totp_resets::show);
+    route.post("/totp-reset/{token}", totp_resets::store);
+    route.post("/totp-reset/{token}/confirm", totp_resets::update);
     route.get("/invitations/{token}", invitation_acceptances::show);
     route.post("/invitations/{token}", invitation_acceptances::store);
     route.post("/invitations/{token}/totp", invitation_totps::store);

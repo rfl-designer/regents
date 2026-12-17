@@ -6,10 +6,20 @@ import { type Enrollment, TotpEnrollment } from '@/components/AccountAccess';
 import { useI18n } from '@/lib/i18n';
 
 /**
- * The TOTP step of a sign-up through Funnel (an Invitation or a setup link). The account is created only with the
- * right code, so the page sends the code to `<this URL>/totp`.
+ * The TOTP step of a page without a session: a sign-up through Funnel (an Invitation or a setup link) or a Link de
+ * recadastro. Nothing is saved before the right code, so the page sends the code to `<this URL>/<action>`.
  */
-export default function SignupTotp({ enrollment }: { enrollment: Enrollment }) {
+export default function SignupTotp({
+    enrollment,
+    action = 'totp',
+    title,
+    intro,
+}: {
+    enrollment: Enrollment;
+    action?: string;
+    title?: string;
+    intro?: string;
+}) {
     const { t } = useI18n();
     const { url } = usePage();
     const form = useForm({ code: '' });
@@ -19,7 +29,7 @@ export default function SignupTotp({ enrollment }: { enrollment: Enrollment }) {
     useEffect(() => start.current?.focus(), []);
 
     const send = () =>
-        form.post(`${url.split('?')[0]}/totp`, {
+        form.post(`${url.split('?')[0]}/${action}`, {
             preserveScroll: true,
             // A refused code is gone and the field waits for the next one.
             onError: () => {
@@ -32,9 +42,9 @@ export default function SignupTotp({ enrollment }: { enrollment: Enrollment }) {
         <section aria-labelledby="signup-totp-title" className="flex flex-col gap-4">
             <div>
                 <h2 id="signup-totp-title" className="font-display text-lg font-semibold">
-                    {t('totp_signup.title')}
+                    {title ?? t('totp_signup.title')}
                 </h2>
-                <p className="mt-1 text-sm text-muted">{t('totp_signup.intro')}</p>
+                <p className="mt-1 text-sm text-muted">{intro ?? t('totp_signup.intro')}</p>
             </div>
             <TotpEnrollment
                 enrollment={enrollment}
