@@ -64,10 +64,18 @@ public_access() {
     fi
 }
 
-# A policy da Tailnet dá o atributo `funnel` ao nó. Sem `--peers=false`, o de outro nó contaria.
+# O estado do nó como uma linha sem espaços. Sem `--peers=false`, o atributo de outro nó contaria.
+node_status() {
+    compose exec -T tailscale tailscale status --json --peers=false 2>/dev/null | tr -d ' \t\n'
+}
+
+# Só um nó no ar sabe o que a policy da Tailnet lhe dá.
+node_running() {
+    node_status | grep -q '"BackendState":"Running"'
+}
+
 funnel_allowed() {
-    compose exec -T tailscale tailscale status --json --peers=false 2>/dev/null |
-        tr -d ' \t\n' | grep -q '"funnel":'
+    node_status | grep -q '"funnel":'
 }
 
 funnel_state() {
@@ -89,6 +97,7 @@ set_public_access() {
 public_access_command() {
     case ${1:-} in
     on)
+        node_running || fail "O nó do Tailscale não está pronto, e nada mudou. Veja: sudo regents logs tailscale"
         funnel_allowed || fail "A policy da Tailnet não dá o atributo funnel a este nó, e nada mudou.
 Adicione esta regra em https://login.tailscale.com/admin/acls e rode o comando de novo:
   \"nodeAttrs\": [{ \"target\": [\"tag:… ou o usuário do nó\"], \"attr\": [\"funnel\"] }]"
