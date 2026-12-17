@@ -24,6 +24,7 @@ mod routine;
 mod run;
 mod setup_token;
 mod task_worktree_removal;
+mod totp_reset_token;
 mod user;
 mod user_totp;
 mod wiki;
@@ -70,6 +71,7 @@ pub use run::{
 };
 pub use setup_token::{SetupToken, SetupTokenFactory};
 pub use task_worktree_removal::TaskWorktreeRemoval;
+pub use totp_reset_token::{TotpResetToken, TotpResetTokenFactory};
 pub use user::{Locale, User, UserFactory};
 pub use user_totp::{UserTotp, UserTotpFactory};
 pub use wiki::{AgentMemory, AgentMemoryRevision, WikiPage, WikiPageRevision};

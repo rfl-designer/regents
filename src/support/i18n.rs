@@ -675,6 +675,11 @@ pub static TEXTS: &[(&str, &str)] = &[
     ("A senha atual não confere.", "The current password is wrong."),
     ("Informe o código.", "Enter the code."),
     ("Código inválido.", "Invalid code."),
+    ("Senha inválida.", "Invalid password."),
+    (
+        "O tempo para o código acabou. Digite a senha de novo.",
+        "The time for the code ran out. Type the password again.",
+    ),
     (
         "O tempo para o código acabou. Entre de novo.",
         "The time for the code ran out. Sign in again.",

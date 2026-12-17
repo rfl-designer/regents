@@ -14,8 +14,10 @@ export type Tailscale = {
 };
 
 const card = 'flex flex-col gap-4 rounded-xl border border-line bg-panel p-4';
-const button =
-    'flex min-h-11 items-center self-start rounded-lg px-4 text-sm font-medium transition-colors duration-200 ease-ui disabled:cursor-not-allowed disabled:opacity-60';
+const buttonShape =
+    'flex min-h-11 items-center self-start rounded-lg px-4 text-sm font-medium disabled:cursor-not-allowed disabled:opacity-60';
+const button = `${buttonShape} transition-colors duration-200 ease-ui`;
+const pressButton = `${buttonShape} press`;
 
 export function TailscaleCard({ tailscale }: { tailscale: Tailscale }) {
     const { t } = useI18n();
@@ -201,7 +203,7 @@ export function TotpEnrollment({
 }) {
     const { t } = useI18n();
     const [copy, setCopy] = useState<'idle' | 'copied' | 'failed'>('idle');
-    const [manual, setManual] = useState(false);
+    const errorId = useId();
     const secretText = useRef<HTMLElement>(null);
     const grouped = enrollment.secret.match(/.{1,4}/g)?.join(' ') ?? enrollment.secret;
 
@@ -216,24 +218,23 @@ export function TotpEnrollment({
             <Step number={1} stepRef={startRef}>
                 {t('totp.scan')}
             </Step>
-            <div className={`flex flex-col gap-4 sm:pl-9 ${stacked ? '' : 'sm:flex-row sm:items-center'}`}>
-                {!manual && (
-                    <div
-                        role="img"
-                        aria-label={t('totp.qr_label')}
-                        className={`size-48 shrink-0 self-center overflow-hidden rounded-lg border border-line bg-white p-2 ${stacked ? '' : 'sm:self-start'} [@media(max-height:480px)]:size-32 [&>svg]:size-full`}
-                        // The SVG comes from the server (crate `qrcode`), never from what a person typed.
-                        dangerouslySetInnerHTML={{ __html: enrollment.qr_svg }}
-                    />
-                )}
+            <div className={`group/scan flex flex-col gap-4 sm:pl-9 ${stacked ? '' : 'sm:flex-row sm:items-center'}`}>
+                {/* CSS hides the QR code in the same frame the key opens; a state would do it one frame later, in two jumps. */}
+                <div
+                    role="img"
+                    aria-label={t('totp.qr_label')}
+                    className={`size-48 shrink-0 self-center overflow-hidden rounded-lg border border-line bg-white p-2 group-has-[details[open]]/scan:hidden ${stacked ? '' : 'sm:self-start'} [@media(max-height:480px)]:size-32 [&>svg]:size-full`}
+                    // The SVG comes from the server (crate `qrcode`), never from what a person typed.
+                    dangerouslySetInnerHTML={{ __html: enrollment.qr_svg }}
+                />
                 <div className={`flex min-w-0 flex-col gap-2 ${stacked ? '' : 'sm:flex-1'}`}>
-                    <a href={enrollment.uri} className={`${button} border border-line hover:bg-canvas`}>
+                    <a
+                        href={enrollment.uri}
+                        className={`${pressButton} border border-line py-2 hover:bg-canvas ${stacked ? 'w-full justify-center text-center text-balance' : ''}`}
+                    >
                         {t('totp.open_app')}
                     </a>
-                    <details
-                        className="group min-w-0 text-sm"
-                        onToggle={(event) => setManual(event.currentTarget.open)}
-                    >
+                    <details className="group min-w-0 text-sm">
                         <summary className="flex min-h-11 cursor-pointer list-none items-center gap-2 font-medium text-ink [&::-webkit-details-marker]:hidden">
                             <span
                                 aria-hidden="true"
@@ -264,11 +265,19 @@ export function TotpEnrollment({
                                     }
                                     window.setTimeout(() => setCopy('idle'), 2000);
                                 }}
-                                className={`${button} border border-line hover:bg-canvas`}
+                                className={`${pressButton} border border-line hover:bg-canvas`}
                             >
-                                {copy === 'copied' ? `✓ ${t('totp.copied')}` : t('totp.copy_secret')}
+                                {/* Both labels share one cell, so the button keeps its width when the label changes. */}
+                                <span className="grid">
+                                    <span className={`col-start-1 row-start-1 ${copy === 'copied' ? 'invisible' : ''}`}>
+                                        {t('totp.copy_secret')}
+                                    </span>
+                                    <span className={`col-start-1 row-start-1 ${copy === 'copied' ? '' : 'invisible'}`}>
+                                        ✓ {t('totp.copied')}
+                                    </span>
+                                </span>
                             </button>
-                            <p role="status" className="text-sm text-muted">
+                            <p role="status" className="min-h-5 text-sm text-muted">
                                 {copy === 'failed' && t('totp.copy_failed')}
                             </p>
                         </div>
@@ -276,28 +285,36 @@ export function TotpEnrollment({
                 </div>
             </div>
             <Step number={2}>{t('totp.type_code')}</Step>
-            <label className="flex flex-col gap-1 text-sm text-muted sm:pl-9">
-                {t('totp.code')}
-                <input
-                    ref={fieldRef}
-                    type="text"
-                    required
-                    inputMode="numeric"
-                    autoComplete="one-time-code"
-                    pattern="[0-9]{6}"
-                    readOnly={processing}
-                    value={code}
-                    onChange={(event) => onCode(event.target.value.replace(/\D/g, '').slice(0, 6))}
-                    className={`${fieldClass} max-w-48 border-muted/60! font-mono tracking-[0.3em]`}
-                />
-                <Problem text={error} />
-            </label>
+            <div className="flex flex-col gap-1 text-sm sm:pl-9">
+                <label className="flex flex-col gap-1 text-muted">
+                    {t('totp.code')}
+                    <input
+                        ref={fieldRef}
+                        type="text"
+                        required
+                        inputMode="numeric"
+                        autoComplete="one-time-code"
+                        enterKeyHint="go"
+                        pattern="[0-9]{6}"
+                        readOnly={processing}
+                        value={code}
+                        onChange={(event) => onCode(event.target.value.replace(/\D/g, '').slice(0, 6))}
+                        aria-invalid={error ? true : undefined}
+                        aria-describedby={error ? errorId : undefined}
+                        className={`${fieldClass} max-w-48 border-muted/60! font-mono tracking-[0.3em]`}
+                    />
+                </label>
+                {/* The line is always there, so a refused code does not push the button down. */}
+                <span id={errorId} role="alert" className="min-h-5 text-danger">
+                    {error}
+                </span>
+            </div>
             <div className="flex flex-wrap items-center gap-3 sm:pl-9">
                 <button
                     type="submit"
                     disabled={processing || code.length !== 6}
                     aria-busy={processing}
-                    className={`${button} bg-accent text-on-accent hover:bg-accent/85 aria-busy:motion-safe:animate-pulse`}
+                    className={`${pressButton} bg-accent text-on-accent hover:bg-accent/85 aria-busy:motion-safe:animate-pulse ${stacked ? 'w-full justify-center' : ''}`}
                 >
                     {t('totp.confirm')}
                 </button>

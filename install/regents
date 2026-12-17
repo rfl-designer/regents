@@ -13,6 +13,7 @@ USAGE="Uso: regents <comando>
   upgrade [versão]             Faz um backup e instala a versão (padrão: a mais nova)
   setup-link                   Gera outra URL de setup, válida por 24 h
   user:reset-password <email>  Define uma senha nova e reativa o User
+  user:reset-totp <email>      Remove o app autenticador e imprime um link para cadastrar outro
   user:disable <email>         Encerra as sessões e revoga os Devices do User
   uninstall [--purge]          Remove os containers; com --purge, apaga também os dados"
 
@@ -108,7 +109,7 @@ main() {
     command=${1:-}
     [ $# -eq 0 ] || shift
     case $command in
-    status | logs | backup | restore | upgrade | setup-link | user:reset-password | user:disable | uninstall) ;;
+    status | logs | backup | restore | upgrade | setup-link | user:reset-password | user:reset-totp | user:disable | uninstall) ;;
     *) fail "$USAGE" ;;
     esac
     [ "$(id -u)" -eq 0 ] || fail "Rode com sudo: sudo regents $command"

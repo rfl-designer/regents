@@ -73,6 +73,7 @@ mod stream;
 mod task_worktrees;
 mod threads;
 mod totp;
+mod totp_resets;
 mod two_factor;
 mod web_push;
 mod welcome;

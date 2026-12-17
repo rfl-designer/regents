@@ -80,6 +80,7 @@ pub mod task_pauses;
 pub mod task_reviews;
 pub mod tasks;
 pub mod thread_replies;
+pub mod totp_resets;
 pub mod two_factor_challenges;
 pub mod unread_marks;
 pub mod user_totp_enrollments;

@@ -5,12 +5,13 @@ use laravel::db;
 use laravel::hash::{self, Password, PasswordHash};
 use laravel::model::{create, update};
 use laravel::session::Session;
+use laravel::time::ToSpan;
 use qrcode::QrCode;
 use qrcode::render::svg;
 use serde::{Deserialize, Serialize};
 
 use crate::actions::accounts::end_streams;
-use crate::models::{User, UserTotp};
+use crate::models::{TotpResetToken, User, UserTotp};
 use crate::support::tokens::token_hash;
 use crate::support::totp;
 
@@ -28,6 +29,12 @@ pub const PENDING_SIGNUP: &str = "totp.pending_signup";
 
 /// How long a `PendingSignup` waits for the code.
 pub const PENDING_SIGNUP_SECONDS: i64 = 900;
+
+/// The session key of a Link de recadastro that passed the password and waits for the first code of the new TOTP.
+pub const RESET: &str = "totp.reset";
+
+/// How long a `PendingReset` waits for the code.
+pub const RESET_SECONDS: i64 = 900;
 
 /// The password step of a login through Funnel: who passed it, whether they asked to be remembered, and when.
 #[derive(Serialize, Deserialize)]
@@ -128,6 +135,56 @@ pub fn pending_signup(session: &Session, token: &str) -> Option<PendingSignup> {
     session
         .get::<PendingSignup>(PENDING_SIGNUP)
         .filter(|pending| pending.is_for(token) && !pending.expired(laravel::now().timestamp().as_second()))
+}
+
+/// The password step of a Link de recadastro: the new secret waits in the session, encrypted, for its first code.
+#[derive(Serialize, Deserialize)]
+pub struct PendingReset {
+    /// The hash of the URL token, so the code of one link never completes another.
+    pub token_hash: String,
+    /// The digest of the password hash that was checked: a new password ends the step the old one opened.
+    password_digest: String,
+    secret: String,
+    pub started_at: i64,
+}
+
+impl PendingReset {
+    pub fn start(token: &str, user: &User) -> laravel::Result<Self> {
+        Ok(Self {
+            token_hash: token_hash(token),
+            password_digest: token_hash(user.password.as_str()),
+            secret: crypt::encrypt_string(&totp::base32(&totp::new_secret()))?,
+            started_at: laravel::now().timestamp().as_second(),
+        })
+    }
+
+    pub fn is_for(&self, token: &str) -> bool {
+        self.token_hash == token_hash(token)
+    }
+
+    pub fn holds_password_of(&self, user: &User) -> bool {
+        self.password_digest == token_hash(user.password.as_str())
+    }
+
+    pub fn expired(&self, now: i64) -> bool {
+        now - self.started_at > RESET_SECONDS
+    }
+
+    pub fn enrollment(&self, email: &str) -> laravel::Result<Enrollment> {
+        Ok(enrollment_of(email, &self.secret_bytes()?))
+    }
+
+    /// The TOTP to create, when `code` holds for the secret.
+    pub fn confirm(&self, code: &str) -> laravel::Result<Option<ConfirmedTotp>> {
+        let secret = self.secret_bytes()?;
+
+        Ok(totp::matching_step(&secret, code, now_step()).map(|step| ConfirmedTotp { secret, step }))
+    }
+
+    fn secret_bytes(&self) -> laravel::Result<Vec<u8>> {
+        totp::from_base32(&crypt::decrypt_string(&self.secret)?)
+            .ok_or_else(|| laravel::Error::msg("the secret of a pending reset is not Base32"))
+    }
 }
 
 /// What the screen of enrollment shows: the secret as text and as a QR code of the URI.
@@ -318,6 +375,77 @@ pub async fn end_sessions(user: &User, keep: Option<&str>) -> laravel::Result<()
         .await?;
 
     end_streams(user).await
+}
+
+/// Removes the TOTP of `user`, ends every session and returns the token of a new Link de recadastro. Older links stop
+/// working.
+pub async fn reset(user: &User) -> laravel::Result<String> {
+    let token = laravel::str::random(43);
+    db::transaction(async |_| {
+        // Two resets at once would each leave a live link: the row of the `User` keeps them apart.
+        User::query()
+            .filter(User::id.eq(user.id))
+            .lock_for_update()
+            .first()
+            .await?;
+        remove(user).await?;
+        update!(TotpResetToken::query().filter(
+            TotpResetToken::user_id.eq(user.id)
+                & TotpResetToken::used_at.is_null()
+                & TotpResetToken::superseded_at.is_null()
+        ) {
+            superseded_at: laravel::now()
+        })
+        .await?;
+        create!(TotpResetToken {
+            user_id: user.id,
+            token_hash: token_hash(&token),
+            expires_at: laravel::now() + TotpResetToken::LIFETIME_HOURS.hours(),
+        })
+        .await
+    })
+    .await?;
+    end_sessions(user, None).await?;
+
+    Ok(token)
+}
+
+/// Whether the link still lets `user` set up a TOTP.
+pub async fn can_redeem(link: &TotpResetToken, user: &User) -> laravel::Result<bool> {
+    Ok(link.is_valid(laravel::now()) && user.disabled_at.is_none() && !is_active_for(user).await?)
+}
+
+/// Spends the link and creates the TOTP of `checked`, the `User` as they were when their password was checked.
+/// `false` when the link stopped working or the password changed meanwhile.
+pub async fn redeem_reset(link: &TotpResetToken, checked: &User, confirmed: &ConfirmedTotp) -> laravel::Result<bool> {
+    let (link_id, user_id) = (link.id, checked.id);
+    db::transaction(async |_| {
+        let user = User::query()
+            .filter(User::id.eq(user_id))
+            .lock_for_update()
+            .first_or_fail()
+            .await?;
+        let mut link = TotpResetToken::query()
+            .filter(TotpResetToken::id.eq(link_id))
+            .lock_for_update()
+            .first_or_fail()
+            .await?;
+        // An enrollment on the preferences page may be confirming right now: its row is read locked.
+        if user.password != checked.password
+            || locked(&user).await?.is_some_and(|row| row.is_active())
+            || !can_redeem(&link, &user).await?
+        {
+            return Ok(false);
+        }
+        create_active(&user, confirmed).await?;
+        update!(link {
+            used_at: laravel::now()
+        })
+        .await?;
+
+        Ok(true)
+    })
+    .await
 }
 
 async fn locked(user: &User) -> laravel::Result<Option<UserTotp>> {
