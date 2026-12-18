@@ -15,6 +15,10 @@ Spec aprovada: `docs/specs/0001-cloudsession-por-webhook.md`. Termos: `GLOSSARY.
    - `src/testing.rs`, `tests/app/main.rs`, `src/routes/web.rs`, `src/app.rs`: cada ticket acrescenta linhas próprias. `database/migrations/`: um arquivo por ticket, com carimbo crescente.
 4. **Menor decomposição segura:** 5 tickets. Ordem de execução: 01, 02, 03, 04, 05. Os tickets 03 e 04 podem andar em paralelo. Os tickets 04 e 05 saem juntos: só com o 04, retomar uma **Task** pausada pelo prazo ainda cria **Run**, e a Spec só fica inteira depois do 05.
 
+## Teste do `claude --cloud` sem terminal (18/12/2026)
+
+Rafael rodou, na VPS, `env -i HOME=... PATH=... bash -c 'claude --cloud "<prompt>" < /dev/null'`. O comando criou a sessão, imprimiu `Created cloud session: <título>`, `View: https://claude.ai/code/session_...` e `Resume with: claude --teleport session_...`, e saiu com código 0, sem perguntar nada. A decisão de que o Agent da Column dispara o comando pelo shell continua valendo. Falta confirmar que a sessão fez push com a linha `Regents-Etapa` no último commit.
+
 ## Decisões de design do plano
 
 A Spec deixa estas decisões abertas. O plano as toma, e cada ticket as repete onde vale.
