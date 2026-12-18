@@ -150,6 +150,10 @@ _Avoid_: Chief of Staff, assistant, admin bot, system bot
 A persistent conversational context maintained by an **Agent** for a single scope (the main timeline of a **Channel**, the main timeline of a **DirectMessage**, a **Thread**, or a **Task**), spanning one or more **Runs**, at most one of them running at a time; a **Member** can reset the **Session** of a main timeline to start it fresh, and each **Agent** working on a **Task** keeps its own **Session** for it; the **Maestro** keeps one **Session** per scope and per **Member** on whose behalf it acts.
 _Avoid_: Conversation state, CLI thread, context window
 
+**CloudSession**:
+A Claude Code session on claude.ai that an **Agent** of a **Column** starts from a **Device** for one **Task**, on the branch `regents/task-<id>`, to write the code outside the **Device**; Regents does not watch it, learns of its progress only through signed GitHub events for that branch, and moves the **Task** when the push that ends the stage arrives. It is not a **Session**, it has no **Run** status, and its cost is never counted in a **Budget**.
+_Avoid_: Cloud run, remote session, cloud Session
+
 **Run**:
 A single discrete execution of an **Agent** within a **Session**, triggered by a **Mention**, **DirectMessage**, **Column** entry, or **Routine**, tracking its status and resource usage, and ending as `Completed`, `Failed` (its runtime ended with an error), `Interrupted` (its execution was lost), or `Stopped` (by a **Member**, by its **Task** leaving the **Column**, or by a **Budget**), even when it never left the queue.
 _Avoid_: Execution, job, turn, invocation, attempt
@@ -175,7 +179,7 @@ An optional token ceiling for a daily, weekly, or monthly calendar window, set o
 _Avoid_: Quota, limit, spending cap, billing plan, cost
 
 **AuditEvent**:
-An immutable record of a configuration change in a **Workspace** (to an **Agent**, **ChannelRoot**, **Device**, **DeviceGrant**, **Budget**, **McpServer**, **AgentSecret**, **Routine**, **Member** role, or **Invitation**), naming who made it and, when the **Maestro** made it on their behalf, the **Maestro** and any **Agent** that asked it, when, and the previous and new values; `Owner` and `Admin` **Members** see all of them, and a **Device**'s owning **User** sees those about their **Devices** and **DeviceGrants**.
+An immutable record of a configuration change in a **Workspace** (to an **Agent**, **Channel**, **ChannelRoot**, **Device**, **DeviceGrant**, **Budget**, **McpServer**, **AgentSecret**, **Routine**, **Member** role, or **Invitation**), naming who made it and, when the **Maestro** made it on their behalf, the **Maestro** and any **Agent** that asked it, when, and the previous and new values; `Owner` and `Admin` **Members** see all of them, and a **Device**'s owning **User** sees those about their **Devices** and **DeviceGrants**.
 _Avoid_: Log entry, activity, history, change log
 
 ### Knowledge & Memory
