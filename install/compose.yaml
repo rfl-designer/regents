@@ -54,7 +54,7 @@ services:
             - ./config:/config:ro
         networks: [egress, data]
         healthcheck:
-            test: ['CMD', 'wget', '-qO', '/dev/null', 'http://127.0.0.2:9002/readyz']
+            test: ['CMD', 'wget', '-qO', '/dev/null', 'http://127.0.0.2:9002/healthz']
             interval: 10s
             retries: 12
 

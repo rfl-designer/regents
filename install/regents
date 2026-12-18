@@ -74,6 +74,11 @@ node_running() {
     node_status | grep -q '"BackendState":"Running"'
 }
 
+# Sem HTTPS na Tailnet, o containerboot ignora o serve.json em silêncio.
+https_enabled() {
+    node_status | grep -q '"CertDomains":\["'
+}
+
 funnel_allowed() {
     node_status | grep -q '"funnel":'
 }
@@ -98,6 +103,8 @@ public_access_command() {
     case ${1:-} in
     on)
         node_running || fail "O nó do Tailscale não está pronto, e nada mudou. Veja: sudo regents logs tailscale"
+        https_enabled || fail "A Tailnet não tem MagicDNS e HTTPS, e nada mudou.
+Ligue os dois em https://login.tailscale.com/admin/dns e rode o comando de novo."
         funnel_allowed || fail "A policy da Tailnet não dá o atributo funnel a este nó, e nada mudou.
 Adicione esta regra em https://login.tailscale.com/admin/acls e rode o comando de novo:
   \"nodeAttrs\": [{ \"target\": [\"tag:… ou o usuário do nó\"], \"attr\": [\"funnel\"] }]"
