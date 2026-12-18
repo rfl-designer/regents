@@ -19,6 +19,7 @@ x-app: &app
         SERVER_HOST: 127.0.0.2
         SERVER_PORT: '8080'
         TAILSCALE_SERVE: 'true'
+        REGENTS_PUBLIC_ACCESS: ${REGENTS_PUBLIC_ACCESS:-false}
         PGHOST: postgres
         PGUSER: regents
         PGDATABASE: regents

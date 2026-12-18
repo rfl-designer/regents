@@ -7,6 +7,7 @@ DIR=$(dirname "$(readlink -f "$0")")
 USAGE="Uso: regents <comando>
 
   status                       Containers, versão, endereço, anexos e último backup
+  public-access on|off|status  Liga, desliga ou mostra o acesso pela internet (Funnel)
   logs [serviço…] [-f]         Junta os logs dos containers
   backup                       Faz um backup agora em $DIR/backups
   restore <nome>               Troca o banco, os anexos e a APP_KEY pelos do backup
@@ -30,6 +31,15 @@ compose() {
     docker compose --project-directory "$DIR" "$@"
 }
 
+save() {
+    (
+        umask 077
+        { grep -v "^$1=" "$DIR/.env" || true; } >"$DIR/.env.new"
+        echo "$1=$2" >>"$DIR/.env.new"
+        mv "$DIR/.env.new" "$DIR/.env"
+    )
+}
+
 # Com a saída ou a entrada num pipe não há terminal para o container.
 app() {
     if [ -t 0 ] && [ -t 1 ]; then
@@ -46,8 +56,68 @@ confirm() {
     [ "$answer" = "$2" ] || fail "Nada mudou."
 }
 
+public_access() {
+    if [ "$(setting REGENTS_PUBLIC_ACCESS)" = true ]; then
+        echo ligado
+    else
+        echo desligado
+    fi
+}
+
+# O estado do nó como uma linha sem espaços. Sem `--peers=false`, o atributo de outro nó contaria.
+node_status() {
+    compose exec -T tailscale tailscale status --json --peers=false 2>/dev/null | tr -d ' \t\n'
+}
+
+# Só um nó no ar sabe o que a policy da Tailnet lhe dá.
+node_running() {
+    node_status | grep -q '"BackendState":"Running"'
+}
+
+funnel_allowed() {
+    node_status | grep -q '"funnel":'
+}
+
+funnel_state() {
+    if compose exec -T tailscale tailscale funnel status 2>/dev/null | grep -q 'Funnel on'; then
+        echo ligado
+    else
+        echo desligado
+    fi
+}
+
+# set_public_access <true|false> <serve.json da release>
+set_public_access() {
+    save REGENTS_PUBLIC_ACCESS "$1"
+    install -m 644 "$DIR/$2" "$DIR/config/serve.json.new"
+    mv "$DIR/config/serve.json.new" "$DIR/config/serve.json"
+    compose up --detach --force-recreate tailscale app
+}
+
+public_access_command() {
+    case ${1:-} in
+    on)
+        node_running || fail "O nó do Tailscale não está pronto, e nada mudou. Veja: sudo regents logs tailscale"
+        funnel_allowed || fail "A policy da Tailnet não dá o atributo funnel a este nó, e nada mudou.
+Adicione esta regra em https://login.tailscale.com/admin/acls e rode o comando de novo:
+  \"nodeAttrs\": [{ \"target\": [\"tag:… ou o usuário do nó\"], \"attr\": [\"funnel\"] }]"
+        set_public_access true serve-funnel.json
+        echo "PublicAccess ligado em $(setting APP_URL)"
+        ;;
+    off)
+        set_public_access false serve.json
+        echo "PublicAccess desligado"
+        ;;
+    status) echo "PublicAccess: $(public_access) em $(setting APP_URL)" ;;
+    *) fail "$USAGE" ;;
+    esac
+}
+
 status() {
     echo "Regents $(setting REGENTS_VERSION) em $(setting APP_URL)"
+    echo "PublicAccess: $(public_access)"
+    [ "$(public_access)" = "$(funnel_state)" ] ||
+        echo "PublicAccess divergente: rode sudo regents public-access on ou off"
     compose ps --format 'table {{.Service}}\t{{.Status}}'
     echo
     app status
@@ -106,16 +176,19 @@ uninstall() {
 
 main() {
     RELEASES=${REGENTS_RELEASES:-https://github.com/rfl-designer/regents/releases}
+    # O compose prefere o ambiente ao .env.
+    unset REGENTS_PUBLIC_ACCESS
     command=${1:-}
     [ $# -eq 0 ] || shift
     case $command in
-    status | logs | backup | restore | upgrade | setup-link | user:reset-password | user:reset-totp | user:disable | uninstall) ;;
+    status | public-access | logs | backup | restore | upgrade | setup-link | user:reset-password | user:reset-totp | user:disable | uninstall) ;;
     *) fail "$USAGE" ;;
     esac
     [ "$(id -u)" -eq 0 ] || fail "Rode com sudo: sudo regents $command"
 
     case $command in
     status) status ;;
+    public-access) public_access_command "$@" ;;
     logs) compose logs --tail 200 "$@" ;;
     backup) compose run --rm -T scheduler regents-backup manual ;;
     restore) restore "$@" ;;

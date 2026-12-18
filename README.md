@@ -10,7 +10,7 @@ Você precisa de uma VPS Linux (amd64 ou arm64) com Docker e Docker Compose v2, 
 curl -fsSL https://github.com/rfl-designer/regents/releases/latest/download/install.sh | sudo sh
 ```
 
-O instalador grava tudo em `/opt/regents`, entra na Tailnet, sobe os containers e mostra o link de uso único que cria o `Owner`. O app só atende pela Tailnet: nenhuma porta fica aberta na internet. Depois do link, o guia **Primeiros passos** leva até o primeiro Run.
+O instalador grava tudo em `/opt/regents`, entra na Tailnet, sobe os containers e mostra o link de uso único que cria o `Owner`. O app atende pela Tailnet, e nenhuma porta fica aberta na VPS. Numa instalação nova, o instalador pergunta pelo PublicAccess (padrão: não). Depois do link, o guia **Primeiros passos** leva até o primeiro Run.
 
 O instalador também oferece usar a VPS como Device. Para isso o próprio host precisa estar na Tailnet, porque o nó da instância vive dentro do Docker.
 
@@ -20,17 +20,25 @@ O repositório e o pacote no GHCR precisam ser públicos para que esse comando f
 
 | Comando | O que faz |
 | --- | --- |
-| `sudo regents status` | Containers, versão, endereço, anexos e último backup |
+| `sudo regents status` | Containers, versão, endereço, PublicAccess, anexos e último backup |
+| `sudo regents public-access on\|off\|status` | Liga, desliga ou mostra o PublicAccess |
 | `sudo regents logs [serviço…] [-f]` | Logs dos containers |
 | `sudo regents backup` | Faz um backup agora |
 | `sudo regents restore <nome>` | Troca o banco, os anexos e a `APP_KEY` pelos do backup |
 | `sudo regents upgrade [versão]` | Faz um backup e instala a versão |
 | `sudo regents setup-link` | Gera outro link de setup |
 | `sudo regents user:reset-password <email>` | Define uma senha nova e reativa o User |
+| `sudo regents user:reset-totp <email>` | Remove o app autenticador, encerra as sessões e imprime um link para cadastrar outro |
 | `sudo regents user:disable <email>` | Encerra as sessões e revoga os Devices do User |
 | `sudo regents uninstall [--purge]` | Remove os containers; com `--purge`, apaga também os dados |
 
 Os backups diários ficam em `/opt/regents/backups`, na mesma máquina, e cada um contém a `APP_KEY`, que abre os segredos do banco. Copie a pasta para outro lugar seguro.
+
+### PublicAccess: entrar de fora da Tailnet
+
+O PublicAccess é desligado por padrão. Ligado, o mesmo endereço `https://<nó>.ts.net` responde também na internet, pelo Tailscale Funnel. Pela internet, o login exige a senha e o código de um app autenticador, que o User cadastra na página da conta. Pela Tailnet, nada muda. Um Device continua a precisar da Tailnet.
+
+Para ligar, dê o atributo `funnel` ao nó na policy da Tailnet (`nodeAttrs`, em https://login.tailscale.com/admin/acls) e rode `sudo regents public-access on`. Se um User perde o app autenticador, rode `sudo regents user:reset-totp <email>` e envie a ele o link impresso: vale 24 h e pede a senha atual.
 
 ### Entrar com o Tailscale
 
