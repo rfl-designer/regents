@@ -10,12 +10,12 @@ Hoje, o código de uma **Task** só nasce nos **Devices**, com as credenciais da
 
 - **CloudSession**: sessão do Claude Code em claude.ai, iniciada por um Agent a partir de um **Device**, para uma **Task**, no branch `regents/task-<id>` (GLOSSARY.md). Não é uma **Session**.
 - **Task**, **Column**, **Thread**, **Handoff**, **Agent**, **Device**, **TaskWorktree**, **Budget**, **PublicAccess**, **AutonomyLevel**, **ApprovalRequest**, **AuditEvent**, **ChannelRoot**: como no GLOSSARY.md.
-- **Column com Agent**: Column que roda um Agent (`runs_agent`). Column de revisão humana, passiva e a InteractivePlan não contam. Nenhum nome de Column é obrigatório.
+- **Column com Agent**: Column do tipo Agent, cujo Agent participa do Channel da **Task**. Column de revisão humana, passiva e a InteractivePlan não contam. Nenhum nome de Column é obrigatório.
 - **Destino da Column**: o destino configurado da Column, o mesmo que o **Handoff** usa.
 - **Última Column**: a Column de maior posição do **Board**.
 - **Channel da Task**: o Channel raiz da **Thread** da **Task**.
 - **Evento do GitHub**: um envio assinado da GitHub App. Esta Spec trata só do tipo `push`.
-- **Linha de etapa**: última linha não vazia da mensagem do `head_commit` do push, no formato `Regents-Etapa: <nome>`. A palavra `Regents-Etapa` não distingue maiúsculas. Espaços nas pontas, `\r\n` e linhas finais em branco são ignorados. `<nome>` casa com o nome da Column em que a **Task** está depois da normalização NFD sem marcas combinantes, sem diferença de maiúsculas e de espaços repetidos. Se o **Board** tiver duas Columns com o mesmo nome normalizado, vale a de menor posição.
+- **Linha de etapa**: última linha não vazia da mensagem do `head_commit` do push, no formato `Regents-Etapa: <nome>`. A palavra `Regents-Etapa` não distingue maiúsculas. Espaços nas pontas, `\r\n` e linhas finais em branco são ignorados. `<nome>` casa com o nome da Column em que a **Task** está depois da normalização NFD sem marcas combinantes, sem diferença de maiúsculas e de espaços repetidos.
 - **Repositório do Channel**: o par `dono/nome` que o Channel da **Task** guarda. Cada Channel guarda no máximo um. A comparação com o `repository.full_name` do evento ignora maiúsculas.
 - **Relógio da nuvem**: dois dados da **Task**, "esperando desde" e "último evento aceito". Uma **Task** com "esperando desde" preenchido está **esperando a nuvem**.
 - **Prazo da nuvem**: horas sem evento aceito, contadas do "último evento aceito", depois das quais a **Task** pausa. Padrão: 6 horas.
@@ -67,7 +67,7 @@ Hoje a movimentação de uma **Task** exige um **Member** ou um **Handoff** de u
   2. `ref` que não começa com `refs/heads/`, branch fora do padrão `regents/task-<número>`, ou push sem `head_commit` (branch apagado): `Ignorada`, sem registro.
   3. Nenhuma **Task** com esse número, ou **Task** fora de um **Board**: `Ignorada`.
   4. O repositório do evento difere do repositório do Channel (Channel sem repositório configurado também difere): `Ignorada`.
-  5. **Task** na última Column ou em Column sem Agent: só grava a mensagem de push na **Thread** (`Registrada`), sem mudar o relógio da nuvem.
+  5. **Task** na última Column ou em Column que não é Column com Agent: `Ignorada`, sem mensagem, porque nenhum Agent assina a mensagem do Regents.
   6. **Task** pausada: só grava a mensagem de push (`Registrada`), sem mexer no relógio da nuvem. Com linha de etapa, o resultado é `Avisada`, e uma pessoa retoma e move.
   7. Todo push aceito atualiza o "último evento aceito" e, se "esperando desde" estiver vazio, o preenche. Grava a mensagem de push na **Thread**.
   8. Com linha de etapa:
@@ -110,8 +110,8 @@ Na Costura (ação "aplicar um push à Task"), com banco real e fake de fila:
 - push sem linha de etapa registra, atualiza o último evento e preenche "esperando desde";
 - linha de etapa de outra Column, **Task** pausada e Column sem destino avisam e não movem;
 - repositório diferente, Channel sem repositório, tag, branch apagado, branch fora do padrão, **Task** inexistente: nada muda;
-- **Task** em Column sem Agent ou na última Column: só registra;
-- a linha de etapa tolera maiúsculas, acentos, espaços repetidos e `\r\n`; Columns de mesmo nome normalizado escolhem a de menor posição;
+- **Task** em Column que não é Column com Agent ou na última Column: `Ignorada`, sem mensagem;
+- a linha de etapa tolera maiúsculas, acentos, espaços repetidos e `\r\n`;
 - o relógio começa no fim de uma **Run** sem `complete`, e um push dentro do prazo o renova;
 - o prazo vencido pausa a **Task**, para as **Run**s e grava a mensagem;
 - retomar uma **Task** que esperava a nuvem não cria **Run**; retomar outra continua criando;

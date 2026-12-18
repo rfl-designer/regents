@@ -1,0 +1,22 @@
+# Ticket 01: Quem configura o Board define o repositório do Channel
+
+Spec: `docs/specs/0001-cloudsession-por-webhook.md`. Plano: `00-plano.md` (decisões de design do plano valem para este ticket).
+
+**Objetivo observável:** `Owner`, `Admin` e o criador do Channel gravam `dono/nome` no Channel, e o **AuditEvent** `Channel`/`Updated` mostra o valor anterior e o novo.
+
+**Bloqueado por:** Nenhum
+
+**Ponteiros de Contexto:**
+- Criar `database/migrations/2026_12_31_000001_add_repository_to_channels.rs`: `channels.repository`, `string` anulável de 200 caracteres. As migrações são lidas de `database/migrations` (`src/app.rs`, macro `migrations!`); siga `database/migrations/2026_12_30_000001_create_totp_reset_tokens.rs`.
+- Modificar `src/models/channel.rs`: campo `repository: Option<String>` em `Channel`.
+- Modificar `src/models/audit_event.rs`: `AuditSubject::Channel`, com `as_str` igual a `"channel"`.
+- Modificar `src/actions/channels.rs`: `set_repository(actor: &User, channel: &Channel, repository: Option<String>)`, que devolve `laravel::Result<Result<(), ChannelRepositoryError>>` no estilo de `channel_roots::set`. Regra de formato: `dono/nome`, com exatamente uma barra, cada parte com 1 a 100 caracteres de `A-Za-z0-9._-`, nome sem o sufixo `.git`; vazio ou só espaços grava `None`. O valor é gravado como digitado, sem espaços nas pontas. Valor igual ao atual, comparado exatamente, não grava nem gera **AuditEvent**. A gravação e o **AuditEvent** (`AuditAction::Updated`, valores `{"repository": anterior}` e `{"repository": novo}`, `subject_name` igual ao nome do Channel, e `channel_id` do Channel nos dois valores, como `channel_roots::set` faz) ficam na mesma `db::transaction`, como em `src/actions/channel_roots.rs` (`set`) e `src/actions/audit_events.rs`.
+- Criar `src/http/handlers/channel_repositories.rs` (declarar em `src/http/handlers/mod.rs`) com `update`, no estilo de `src/http/handlers/channel_roots.rs`: `PUT /workspaces/{workspace}/channels/{channel}/repository`. Registrar a rota em `src/routes/web.rs`, ao lado das rotas de `roots`. Autorização: `can_configure` (`src/models/board.rs`: `Owner`, `Admin` e quem criou o Channel); quem não pode recebe `403`. A rota só vale para Channel de `kind` `Channel`; DirectMessage e Thread recebem `404`. Formato inválido volta ao formulário com a mensagem "Use o formato dono/nome, sem .git." (traduzida em `src/support/i18n.rs` e `resources/js/lib/dictionary.ts`, como as outras).
+- Modificar `src/http/handlers/channels.rs` (`show`): enviar `repository` e `can_edit_repository` (igual a `can_configure(&current.member, &channel)` e Channel de `kind` `Channel`). `channel_roots` continua só para `can_manage_agents`, então o criador `Member` precisa de um componente próprio.
+- Criar `resources/js/components/ChannelRepository.tsx` (com `ChannelRepository.test.tsx`): campo "Repositório do Channel" com botão de salvar, mostrado só quando `can_edit_repository` é verdadeiro. Incluí-lo em `resources/js/pages/channels/Show.tsx`, perto de `ChannelRoots`. Acrescentar as chaves de tradução em `resources/js/lib/dictionary.ts`.
+- Tela de auditoria: acrescentar `'channel'` a `AuditSubject` em `resources/js/types/audit.ts`, a `AUDIT_SUBJECTS` e a `SUBJECTS` em `resources/js/lib/audit.ts` (chave `audit.subject.channel`, texto "Channel") e a `dictionary.ts`. Em `src/actions/audit_trail.rs`, acrescente `AuditSubject::Channel` ao `matches!` que troca o `subject_name` por `HIDDEN` (o de `AuditSubject::Routine | AuditSubject::ChannelRoot`) e confira `hidden_events` e `written_channels`, para que o `channel_id` dos valores esconda o evento de quem não lê o Channel.
+
+**Critério de Aceite em teste:**
+- `tests/app/channel_repositories.rs` (declarar em `tests/app/main.rs`), na Fronteira HTTP: `Owner`, `Admin` e o criador `Member` gravam e limpam o valor; um `Member` comum recebe `403`; `dono/nome.git`, `dono`, `a/b/c` e vazio com espaços seguem a regra; gravar o mesmo valor duas vezes gera um só **AuditEvent**; o **AuditEvent** tem o sujeito `channel`, a ação `updated` e os dois valores; DirectMessage recebe `404`; a página do Channel entrega `repository` e `can_edit_repository` ao criador `Member`; um `Admin` que não participa de um Channel privado vê o evento com o nome escondido (`HIDDEN`).
+- `resources/js/components/ChannelRepository.test.tsx`: o campo aparece quando `can_edit_repository` é verdadeiro e não aparece quando é falso.
+- `npm run types:check` passa, com o novo sujeito na tela de auditoria.
